@@ -152,7 +152,7 @@ export function jobPanelMeta(
     return {
       ...(variant?.camera ? { camera: variant.camera } : {}),
       blocks: [
-        { name: "Identitas", text: analysis?.identity?.identityString },
+        { name: "Identitas", text: job.input.savedIdentity ?? analysis?.identity?.identityString },
         { name: "Pose", text: variant ? `${variant.poseLead} ${variant.poseDetail}` : undefined },
         { name: "Outfit", text: analysis?.outfit?.join(", ") },
       ],

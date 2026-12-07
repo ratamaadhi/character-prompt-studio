@@ -109,7 +109,10 @@ export function buildAnalysisRequest(input: Input) {
     `Return ${n} pose/camera variants; retain identity, outfit, scene and light.`,
     `Variety: ${input.variety ?? "mixed"}; do not invent scene changes unsupported by references.`,
     input.fit ? `Requested garment fit: ${input.fit}.` : "Use the visible garment fit.",
-    input.savedCharacter ? `Frozen saved identity (use verbatim): ${input.savedCharacter.identity}` : "",
+    input.savedCharacter
+      ? `Frozen saved identity (used verbatim by the app): ${input.savedCharacter.identity}\n` +
+        "It already covers build and hair: set identity.traitString to an empty string, do not restate, shorten or edit it, and add no warnings about it."
+      : "",
     "Translate notes into English in direction, preserving valid image mentions; otherwise use an empty string.",
     notesInstruction(notes),
   ].filter(Boolean).join("\n");
@@ -220,7 +223,9 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
   const warnings = [...analysis.warnings];
   const [limitedIdentity] = input.savedCharacter ? [input.savedCharacter.identity] : limitFragments([ident.identityString], "Identitas", warnings);
   const identity = input.savedCharacter?.identity ?? safe(limitedIdentity!);
-  const traits = safe(ident.traitString);
+  // A saved identity already carries build and hair; the model's restatement would
+  // duplicate it (and, after safe swaps, contradict it).
+  const traits = input.savedCharacter ? "" : safe(ident.traitString);
   if (input.savedCharacter && input.policySafe !== false) {
     const frozenSwaps = new Set<string>();
     safeText(input.savedCharacter.identity, frozenSwaps);

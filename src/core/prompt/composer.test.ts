@@ -156,6 +156,14 @@ describe("composer", () => {
     expect(outfit).toContain("@image_2");
     expect(result.warnings?.join(" ")).toContain("dipotong");
   });
+  it("uses only the frozen saved identity, without the model's trait restatement", () => {
+    const saved = { identity: "mid-20s woman, narrow waist, dark brown sleek hair" };
+    const restated: Analysis = { ...sample, identity: { ...sample.identity, traitString: "a narrow waist and dark brown sleek hair" } };
+    const prompt = assemble(restated, { ...input, savedCharacter: saved }).prompts[0];
+    expect(prompt).toContain("The subject is mid-20s woman, narrow waist, dark brown sleek hair from character turnaround model @image_1, locked from @image_1.");
+    expect(prompt).not.toContain("slender waist");
+    expect(buildAnalysisRequest({ ...input, savedCharacter: saved }).prompt).toMatch(/traitString.*empty/i);
+  });
   it("returns refusal and no prompts", () => {
     const result = assemble({ ...sample, refusal: "Cannot safely describe the image" }, input);
     expect(result.refusal).toBe("Cannot safely describe the image");

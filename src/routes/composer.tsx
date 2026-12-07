@@ -429,7 +429,7 @@ function ComposerPage() {
                         attachments={attachments}
                         {...(variant?.camera ? { camera: variant.camera } : {})}
                         blocks={[
-                          { name: "Identitas", text: jobCharacter?.identity ?? analysis?.identity.identityString },
+                          { name: "Identitas", text: (job?.input.menu === "composer" ? job.input.savedIdentity : undefined) ?? jobCharacter?.identity ?? analysis?.identity.identityString },
                           { name: "Pose", text: variant ? `${variant.poseLead} ${variant.poseDetail}` : undefined },
                           { name: "Outfit", text: analysis?.outfit.join(", ") },
                         ]}

@@ -103,6 +103,8 @@ export interface ComposerJobInput {
   mapping: composer.Mapping;
   /** Id of a Karakter Tersimpan; its frozen identity string replaces image analysis of the identity. */
   savedCharacterId?: string;
+  /** Server-filled at start: the saved identity as it was, so the job outlives edits to the character. */
+  savedIdentity?: string;
   notes?: string;
   variants?: VariantCount;
   style?: Style;
