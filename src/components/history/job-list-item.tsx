@@ -37,7 +37,7 @@ export function JobListItem({
     <article
       className={cn(
         "rounded-[18px] bg-card p-3.5 transition-shadow",
-        selected ? "ring-3 ring-sodium" : "hover:bg-card/85",
+        selected ? "ring-2 ring-inset ring-sodium" : "hover:bg-card/85",
       )}
     >
       <button
@@ -67,9 +67,10 @@ export function JobListItem({
                   return (
                     <div key={`${url}-${idx}`} className="relative h-12 w-9 overflow-hidden rounded-[8px] bg-frame">
                       {isVideo ? (
-                        <div className="flex size-full items-center justify-center bg-chip text-muted-foreground">
-                          <FilmIcon className="size-4" />
-                        </div>
+                        <>
+                          <video src={`${url}#t=0.1`} muted playsInline preload="metadata" className="size-full object-cover" />
+                          <FilmIcon className="absolute right-0.5 bottom-0.5 size-3 text-white drop-shadow" />
+                        </>
                       ) : (
                         <img src={url} alt="" className="size-full object-cover" loading="lazy" />
                       )}

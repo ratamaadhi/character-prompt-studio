@@ -80,6 +80,17 @@ export function formatJobTime(iso: string): string {
 }
 
 export function jobAttachments(job: Job): PanelAttachment[] {
+  const list = baseAttachments(job);
+  // Motion's result only lists image attachments; the reference video is always
+  // attached second in Flow, so show it in the panel and strip too.
+  if (job.input.menu === "motion" && !list.some((a) => a.label === "@video_1")) {
+    const video = job.uploads.find((u) => u.id === (job.input as { videoUploadId: string }).videoUploadId);
+    list.push({ order: list.length + 1, label: "@video_1", kind: "video", ...(video ? { url: video.url, name: video.name } : {}) });
+  }
+  return list;
+}
+
+function baseAttachments(job: Job): PanelAttachment[] {
   const uploadById = new Map(job.uploads.map((u) => [u.id, u]));
   const resultAttachments = job.result?.attachments ?? [];
 
@@ -124,9 +135,11 @@ export function jobAttachments(job: Job): PanelAttachment[] {
   }
 
   const photo = uploadById.get(job.input.photoUploadId);
-  return photo
-    ? [{ order: 1, label: "@image_1", url: photo.url, name: photo.name }]
-    : [];
+  const video = uploadById.get(job.input.videoUploadId);
+  return [
+    { order: 1, label: "@image_1", ...(photo ? { url: photo.url, name: photo.name } : {}) },
+    { order: 2, label: "@video_1", kind: "video" as const, ...(video ? { url: video.url, name: video.name } : {}) },
+  ];
 }
 
 export function jobPanelMeta(

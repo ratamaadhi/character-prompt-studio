@@ -1,5 +1,5 @@
-import { CheckIcon, PencilLineIcon, SlidersHorizontalIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { CheckIcon, ChevronDownIcon, PencilLineIcon, SlidersHorizontalIcon } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { BLOCK_WORD_LIMIT, PromptText, wordCount } from "@/lib/prompt-marks";
@@ -11,7 +11,20 @@ export interface PanelAttachment {
   label: string;
   url?: string;
   name?: string;
+  /** Defaults to "image". A video shows its first frame. */
+  kind?: "image" | "video";
 }
+
+/** First frame of a video, or the image itself; empty when there is no file yet. */
+function AttachmentThumb({ attachment: a, alt }: { attachment: PanelAttachment; alt: string }) {
+  if (!a.url) return null;
+  if (a.kind === "video")
+    return <video src={`${a.url}#t=0.1`} muted playsInline preload="metadata" aria-label={alt || undefined} className="size-full object-cover" />;
+  return <img src={a.url} alt={alt} className="size-full object-cover" />;
+}
+
+/** Collapsed caption height: about 14 lines at 15px/1.6. */
+const COLLAPSED_PX = 336;
 
 export interface PanelBlock {
   name: string;
@@ -55,9 +68,26 @@ export function PromptPanel({
   const [raw, setRaw] = useState<string | null>(null);
   const copyBtn = useRef<HTMLButtonElement>(null);
   const counted = blocks.map((b) => ({ ...b, words: wordCount(b.text) }));
+  const article = useRef<HTMLElement>(null);
+  const caption = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [long, setLong] = useState(false);
+
+  // Collapse only captions that are actually taller than the clamp, and re-check
+  // when the panel resizes (column width changes the line count).
+  useLayoutEffect(() => {
+    const el = caption.current;
+    if (!el) return;
+    const check = () => setLong(el.scrollHeight > COLLAPSED_PX + 24);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, raw]);
+  const clamped = long && !expanded;
 
   return (
-    <article className="flex flex-col overflow-hidden rounded-[18px] bg-card">
+    <article ref={article} className="flex flex-col overflow-hidden rounded-[18px] bg-card">
       <div className="relative m-2 mb-0 flex min-h-36 gap-2 rounded-[14px] bg-frame p-3">
         <ol className="flex gap-2" aria-label="Lampiran">
           {attachments.map((a) => (
@@ -70,7 +100,7 @@ export function PromptPanel({
                 litLabel === a.label && "ring-3 ring-sodium",
               )}
             >
-              <div className="aspect-[3/4] bg-chip">{a.url && <img src={a.url} alt={a.name ?? a.label} className="size-full object-cover" />}</div>
+              <div className="aspect-[3/4] bg-chip"><AttachmentThumb attachment={a} alt={a.name ?? a.label} /></div>
               <span className="px-1.5 py-1 text-[11px] font-semibold tabular-nums">
                 {a.order} · {a.label}
               </span>
@@ -94,9 +124,31 @@ export function PromptPanel({
 
       <div className="flex-1 px-5 pt-4 pb-3">
         {raw === null ? (
-          <p className="text-[15px] leading-[1.6] whitespace-pre-line text-pretty">
-            <PromptText text={text} litLabel={litLabel} onHoverLabel={onHoverLabel} />
-          </p>
+          <>
+            <p
+              ref={caption}
+              id={`panel-${index}-caption`}
+              className="overflow-hidden text-[15px] leading-[1.6] whitespace-pre-line text-pretty"
+              style={clamped ? { maxHeight: COLLAPSED_PX, maskImage: "linear-gradient(to bottom, #000 70%, transparent)" } : undefined}
+            >
+              <PromptText text={text} litLabel={litLabel} onHoverLabel={onHoverLabel} />
+            </p>
+            {long && (
+              <button
+                type="button"
+                aria-expanded={expanded}
+                aria-controls={`panel-${index}-caption`}
+                onClick={() => {
+                  if (expanded) article.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+                  setExpanded(!expanded);
+                }}
+                className="mt-2 inline-flex items-center gap-1 rounded-full text-sm font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {expanded ? "Ringkas" : "Tampilkan semua"}
+                <ChevronDownIcon className={cn("size-4 transition-transform", expanded && "rotate-180")} />
+              </button>
+            )}
+          </>
         ) : (
           <Textarea
             autoFocus
@@ -174,7 +226,7 @@ export function FlowStrip({ attachments, guide, pulse }: { attachments: PanelAtt
         <span className="text-sm font-semibold text-muted-foreground">Lampirkan di Flow dengan urutan</span>
         {attachments.map((a) => (
           <span key={`${a.order}-${a.label}`} className="flex items-center gap-2 text-sm font-semibold">
-            <span className="size-9 overflow-hidden rounded-[8px] bg-card">{a.url && <img src={a.url} alt="" className="size-full object-cover" />}</span>
+            <span className="size-9 overflow-hidden rounded-[8px] bg-card"><AttachmentThumb attachment={a} alt="" /></span>
             <span className="tabular-nums">
               {a.order}. {a.label}
               {a.name ? <span className="font-normal text-muted-foreground"> {a.name}</span> : null}

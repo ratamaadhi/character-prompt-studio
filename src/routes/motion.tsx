@@ -96,7 +96,7 @@ function MotionPage() {
   const jobVideo = job?.uploads.find((u) => u.id === motionInput?.videoUploadId);
   const attachments: PanelAttachment[] = [
     { order: 1, label: "@image_1", ...(jobPhoto ? { url: jobPhoto.url, name: jobPhoto.name } : {}) },
-    { order: 2, label: "@video_1", ...(jobVideo ? { name: jobVideo.name } : {}) },
+    { order: 2, label: "@video_1", kind: "video", ...(jobVideo ? { url: jobVideo.url, name: jobVideo.name } : {}) },
   ];
 
   return (

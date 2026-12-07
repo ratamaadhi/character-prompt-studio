@@ -199,7 +199,8 @@ function JobInputSummary({
                   {m.upload?.kind === "video" ? (
                     <>
                       <video
-                        src={m.upload.url}
+                        src={`${m.upload.url}#t=0.1`}
+                        preload="metadata"
                         muted
                         playsInline
                         loop
