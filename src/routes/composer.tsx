@@ -1,0 +1,426 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { z } from "zod";
+import { defaultMappings, type Analysis, type Mapping, type Preset } from "@/core/prompt/composer";
+import type { ImageLabel, Style, VariantCount } from "@/core/prompt/shared";
+import type { ComposerJobInput, SavedCharacter, Upload } from "@/server/contract";
+import { cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { useCopyDrip } from "@/components/goo";
+import { MediaTile } from "@/components/workspace/media-tile";
+import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
+import { JobProblem, JobStatusLine, RunningPanel, Warnings } from "@/components/workspace/job-status";
+import { ComposerBlockEditor } from "@/components/composer/block-editor";
+import { useRunner } from "@/lib/runner-context";
+import { jobNumber, useJob } from "@/lib/use-job";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/composer")({
+  validateSearch: z.object({ job: z.string().optional() }),
+  head: () => ({ meta: [{ title: "Composer · Prompt Studio" }] }),
+  component: ComposerPage,
+});
+
+const PRESETS: { id: Preset; label: string }[] = [
+  { id: "matching", label: "Matching" },
+  { id: "outfit", label: "Ganti Outfit" },
+  { id: "background", label: "Ganti Background" },
+  { id: "pose", label: "Ganti Pose" },
+];
+
+const SLOTS: { key: keyof Mapping; label: string }[] = [
+  { key: "identity", label: "Identitas" },
+  { key: "outfit", label: "Outfit" },
+  { key: "pose", label: "Pose" },
+  { key: "background", label: "Background" },
+  { key: "light", label: "Cahaya & grade" },
+];
+
+const STYLES: { id: Style; label: string }[] = [
+  { id: "raw-mobile", label: "Raw mobile" },
+  { id: "studio-clean", label: "Studio bersih" },
+  { id: "cinematic", label: "Sinematik" },
+  { id: "editorial", label: "Editorial" },
+];
+
+const LABELS = ["@image_1", "@image_2", "@image_3", "@image_4"] as const satisfies ImageLabel[];
+
+function ComposerPage() {
+  const { job: jobId } = Route.useSearch();
+  const navigate = useNavigate({ from: "/composer" });
+  const { selection, choice } = useRunner();
+  const { job, setJob, reload } = useJob(jobId);
+
+  const [uploads, setUploads] = useState<(Upload | undefined)[]>([undefined, undefined, undefined, undefined]);
+  const [preset, setPreset] = useState<Preset>("matching");
+  const [mapping, setMapping] = useState<Mapping>(defaultMappings.matching);
+  const [savedCharacterId, setSavedCharacterId] = useState<string>();
+  const [notes, setNotes] = useState("");
+  const [variants, setVariants] = useState<VariantCount>(1);
+  const [style, setStyle] = useState<Style>("raw-mobile");
+  const [saved, setSaved] = useState<SavedCharacter[]>([]);
+  const [lit, setLit] = useState<string | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [pulse, setPulse] = useState(false);
+  const [seededFrom, setSeededFrom] = useState<string>();
+
+  useEffect(() => {
+    listSavedCharacters().then(setSaved, () => setSaved([]));
+  }, []);
+
+  // Reopening a job from Riwayat restores its inputs so it can be re-run or tweaked.
+  useEffect(() => {
+    if (!job || job.input.menu !== "composer" || seededFrom === job.id) return;
+    const input = job.input;
+    const byId = new Map(job.uploads.map((u) => [u.id, u]));
+    setUploads(LABELS.map((l) => byId.get(input.images.find((i) => i.label === l)?.uploadId ?? "")));
+    setPreset(input.preset);
+    setMapping(input.mapping);
+    setSavedCharacterId(input.savedCharacterId);
+    setNotes(input.notes ?? "");
+    setVariants(input.variants ?? 1);
+    setStyle(input.style ?? "raw-mobile");
+    setSeededFrom(job.id);
+  }, [job, seededFrom]);
+
+  const present = LABELS.filter((_, i) => uploads[i]);
+  const urlOf = useCallback(
+    (label: string) => {
+      const i = LABELS.indexOf(label as (typeof LABELS)[number]);
+      return i >= 0 ? uploads[i]?.url : undefined;
+    },
+    [uploads],
+  );
+
+  const missing = SLOTS.filter((s) => {
+    const v = mapping[s.key];
+    if (s.key === "identity" && savedCharacterId) return false;
+    return v && !present.includes(v as (typeof LABELS)[number]);
+  });
+  const canRun = !!selection && present.length > 0 && missing.length === 0 && !starting && job?.status !== "running";
+
+  function choosePreset(p: Preset) {
+    setPreset(p);
+    setMapping(defaultMappings[p]);
+  }
+
+  async function run() {
+    if (!selection) return;
+    const input: ComposerJobInput = {
+      menu: "composer",
+      images: LABELS.flatMap((label, i) => (uploads[i] ? [{ label, uploadId: uploads[i].id }] : [])),
+      preset,
+      mapping,
+      ...(savedCharacterId ? { savedCharacterId } : {}),
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+      variants,
+      style,
+    };
+    setStarting(true);
+    try {
+      const { jobId: id } = await startJob({ data: { runner: selection, input } });
+      setSeededFrom(id);
+      await navigate({ search: { job: id } });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Analisis tidak bisa dimulai.");
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  const onLand = useCallback(() => {
+    setPulse(true);
+    setTimeout(() => setPulse(false), 450);
+  }, []);
+  const { drip, overlay } = useCopyDrip(onLand);
+
+  async function copy(index: number, text: string, button: HTMLElement) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      toast.error("Clipboard tidak bisa diakses browser.");
+      return;
+    }
+    drip(button);
+    if (job) setJob(await markCopied({ data: { jobId: job.id, index } }));
+  }
+
+  const result = job?.status === "done" ? job.result : undefined;
+  const analysis = job?.analysis as Analysis | undefined;
+  const attachments: PanelAttachment[] = useMemo(
+    () =>
+      (result?.attachments ?? []).map((a) => ({
+        order: a.order,
+        label: a.label,
+        url: job?.uploads.find((u) => u.id === (job.input.menu === "composer" ? job.input.images.find((i) => i.label === a.label)?.uploadId : ""))?.url ?? urlOf(a.label),
+        ...(a.name ? { name: a.name } : {}),
+      })),
+    [result, job, urlOf],
+  );
+
+  const savedCharacter = saved.find((c) => c.id === savedCharacterId);
+
+  return (
+    <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[380px_1fr] lg:px-6">
+      {overlay}
+      <aside className="flex flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky lg:top-20">
+        <div className="flex items-baseline justify-between gap-3">
+          <h1 className="text-sm font-bold">Composer</h1>
+          <span className="font-numeral text-lg">JOB {jobNumber(job?.number)}</span>
+        </div>
+
+        <div role="radiogroup" aria-label="Preset" className="grid grid-cols-2 gap-1 rounded-[16px] bg-chip p-1">
+          {PRESETS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              role="radio"
+              aria-checked={preset === p.id}
+              onClick={() => choosePreset(p.id)}
+              className={cn(
+                "rounded-full px-3 py-1.5 text-[13px] font-semibold whitespace-nowrap transition-colors",
+                preset === p.id ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+
+        <section aria-label="Gambar referensi">
+          <div className="grid grid-cols-4 gap-2">
+            {LABELS.map((label, i) => (
+              <MediaTile
+                key={label}
+                label={label}
+                upload={uploads[i]}
+                lit={lit === label}
+                className="aspect-[3/4]"
+                onHover={(h) => setLit(h && uploads[i] ? label : null)}
+                onUploaded={(u) => setUploads((prev) => prev.map((x, k) => (k === i ? u : x)))}
+                onRemove={() => setUploads((prev) => prev.map((x, k) => (k === i ? undefined : x)))}
+              />
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Maks 4 gambar. Label @image mengikuti urutan kotak.</p>
+        </section>
+
+        <section aria-label="Pemetaan slot">
+          <h2 className="mb-1 text-xs font-bold text-muted-foreground">Pemetaan slot</h2>
+          <div className="divide-y divide-chip">
+            {SLOTS.map((s) => {
+              const value = mapping[s.key] ?? mapping.identity;
+              const isIdentity = s.key === "identity";
+              const locked = isIdentity || value === mapping.identity;
+              return (
+                <div key={s.key} className="flex items-center gap-2 py-1.5">
+                  <span className="w-28 shrink-0 text-sm text-muted-foreground">{s.label}</span>
+                  <Select
+                    value={isIdentity && savedCharacterId ? `saved:${savedCharacterId}` : value}
+                    onValueChange={(v) => {
+                      if (isIdentity && v.startsWith("saved:")) {
+                        setSavedCharacterId(v.slice(6));
+                        return;
+                      }
+                      if (isIdentity) setSavedCharacterId(undefined);
+                      setMapping((m) => ({ ...m, [s.key]: v as ImageLabel }));
+                    }}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      aria-label={s.label}
+                      className="h-8 min-w-0 flex-1 rounded-full border-0 bg-chip shadow-none"
+                      onMouseEnter={() => setLit(isIdentity && savedCharacterId ? null : value)}
+                      onMouseLeave={() => setLit(null)}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {LABELS.map((l, i) => (
+                        <SelectItem key={l} value={l} disabled={!uploads[i]}>
+                          {l}
+                          {uploads[i] ? "" : " · kosong"}
+                        </SelectItem>
+                      ))}
+                      {isIdentity &&
+                        saved.map((c) => (
+                          <SelectItem key={c.id} value={`saved:${c.id}`}>
+                            Karakter: {c.name}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                  <span
+                    className={cn(
+                      "w-14 shrink-0 rounded-full py-0.5 text-center text-[11px] font-bold tracking-wide",
+                      locked ? "bg-sodium text-on-sodium" : "bg-chip text-foreground",
+                    )}
+                  >
+                    {locked ? "KUNCI" : "SALIN"}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          {savedCharacter && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Identitas beku dari <span className="font-semibold text-foreground">{savedCharacter.name}</span>; tetap lampirkan sheet-nya di Flow.
+            </p>
+          )}
+          {missing.length > 0 && present.length > 0 && (
+            <p className="mt-2 text-xs font-semibold text-destructive">
+              {missing.map((m) => m.label).join(", ")} menunjuk gambar yang belum diunggah.
+            </p>
+          )}
+        </section>
+
+        <section>
+          <label htmlFor="notes" className="mb-1 block text-xs font-bold text-muted-foreground">
+            Catatan
+          </label>
+          <Textarea
+            id="notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="mis. tas dari @image_3, duduk dekat jendela"
+            className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none"
+          />
+          {present.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {present.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  onClick={() => setNotes((n) => `${n}${n && !n.endsWith(" ") ? " " : ""}${l} `)}
+                  onMouseEnter={() => setLit(l)}
+                  onMouseLeave={() => setLit(null)}
+                  className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+                >
+                  + {l}
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <div className="flex gap-2">
+          <Select value={String(variants)} onValueChange={(v) => setVariants(Number(v) as VariantCount)}>
+            <SelectTrigger aria-label="Jumlah varian" className="h-11 rounded-full border-0 bg-chip shadow-none">
+              <SelectValue>{variants} varian</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {[1, 2, 3, 4].map((n) => (
+                <SelectItem key={n} value={String(n)}>
+                  {n} varian
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={style} onValueChange={(v) => setStyle(v as Style)}>
+            <SelectTrigger aria-label="Gaya" className="h-11 flex-1 rounded-full border-0 bg-chip shadow-none">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {STYLES.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  {s.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <Button size="lg" disabled={!canRun} onClick={run}>
+          {starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}
+        </Button>
+        {!selection && choice === undefined && <p className="-mt-3 text-xs text-muted-foreground">Pilih runner di bar atas dulu.</p>}
+      </aside>
+
+      <main className="flex min-w-0 flex-col gap-4">
+        {!job ? (
+          <EmptyState />
+        ) : (
+          <>
+            <JobStatusLine
+              job={job}
+              onCancel={async () => {
+                await cancelJob({ data: { id: job.id } });
+                await reload();
+              }}
+            />
+            {job.status === "running" && <RunningPanel variants={job.input.menu === "composer" ? (job.input.variants ?? 1) : 1} />}
+            {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} />}
+            {result && !result.refusal && (
+              <>
+                <div className="grid gap-4 xl:grid-cols-2">
+                  {job.panels.map((p) => {
+                    const variant = analysis?.variants[p.index];
+                    return (
+                      <PromptPanel
+                        key={p.index}
+                        index={p.index}
+                        text={p.text}
+                        edited={p.edited}
+                        {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})}
+                        attachments={attachments}
+                        {...(variant?.camera ? { camera: variant.camera } : {})}
+                        blocks={[
+                          { name: "Identitas", text: analysis?.identity.identityString },
+                          { name: "Pose", text: variant ? `${variant.poseLead} ${variant.poseDetail}` : undefined },
+                          { name: "Outfit", text: analysis?.outfit.join(", ") },
+                        ]}
+                        litLabel={lit}
+                        onHoverLabel={setLit}
+                        onCopy={(btn) => void copy(p.index, p.text, btn)}
+                        onEditBlocks={() => setEditing(p.index)}
+                        onSaveText={async (text) => setJob(await setPanelText({ data: { jobId: job.id, index: p.index, text } }))}
+                      />
+                    );
+                  })}
+                </div>
+                <Warnings items={[...(result.warnings ?? []), ...(result.policySwaps?.length ? [`Kata diganti agar lolos filter Flow: ${result.policySwaps.join("; ")}`] : [])]} />
+                <FlowStrip attachments={attachments} {...(result.attachmentGuide ? { guide: result.attachmentGuide } : {})} pulse={pulse} />
+              </>
+            )}
+          </>
+        )}
+      </main>
+
+      {job && analysis && editing !== null && (
+        <ComposerBlockEditor
+          job={job}
+          analysis={analysis}
+          variantIndex={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(j) => setJob(j)}
+        />
+      )}
+    </div>
+  );
+}
+
+function EmptyState() {
+  const steps = [
+    ["Unggah", "Masukkan sampai 4 gambar. Gambar pertama biasanya sheet atau foto karakter."],
+    ["Petakan", "Pilih gambar untuk tiap slot. KUNCI menjaga identitas, SALIN mengambil outfit, pose, latar, atau cahaya."],
+    ["Analisis", "Runner membaca gambar dan menulis panel prompt. Salin, lalu lampirkan di Flow sesuai urutan."],
+  ];
+  return (
+    <div className="grid gap-4 lg:grid-cols-3">
+      {steps.map(([t, d], i) => (
+        <div key={t} className="flex min-h-56 flex-col rounded-[18px] bg-card p-2">
+          <div className="flex h-24 items-start justify-end rounded-[14px] bg-frame p-3">
+            <span className="font-numeral text-[44px] leading-none text-foreground/20">{String(i + 1).padStart(2, "0")}</span>
+          </div>
+          <div className="px-3 pt-4 pb-2">
+            <p className="font-bold">{t}</p>
+            <p className="mt-1 text-sm text-pretty text-muted-foreground">{d}</p>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

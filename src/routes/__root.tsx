@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 import { Outlet, createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 import appCss from "../styles/app.css?url";
+import { AppShell, themeBootScript } from "@/components/app-shell";
+import { RunnerProvider } from "@/lib/runner-context";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { Toaster } from "@/components/ui/sonner";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -17,15 +21,23 @@ export const Route = createRootRoute({
 function RootComponent() {
   return (
     <RootDocument>
-      <Outlet />
+      <TooltipProvider delayDuration={300}>
+        <RunnerProvider>
+          <AppShell>
+            <Outlet />
+          </AppShell>
+        </RunnerProvider>
+        <Toaster position="bottom-center" />
+      </TooltipProvider>
     </RootDocument>
   );
 }
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="id">
+    <html lang="id" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
         <HeadContent />
       </head>
       <body>

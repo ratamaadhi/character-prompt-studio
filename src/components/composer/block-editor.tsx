@@ -1,0 +1,169 @@
+import { Loader2Icon, RefreshCwIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import type { Analysis, Slot } from "@/core/prompt/composer";
+import type { Job } from "@/server/contract";
+import { regenerateSlot, updateAnalysis } from "@/server/api";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { BLOCK_WORD_LIMIT, wordCount } from "@/lib/prompt-marks";
+import { cn } from "@/lib/utils";
+
+/**
+ * Edit the Composer analysis block by block. Saving re-assembles every panel on the
+ * server; "Ulang" asks the runner to regenerate just that slot.
+ */
+export function ComposerBlockEditor({
+  job,
+  analysis,
+  variantIndex,
+  onClose,
+  onSaved,
+}: {
+  job: Job;
+  analysis: Analysis;
+  variantIndex: number;
+  onClose: () => void;
+  onSaved: (job: Job) => void;
+}) {
+  const [draft, setDraft] = useState<Analysis>(() => structuredClone(analysis));
+  const [busySlot, setBusySlot] = useState<Slot | null>(null);
+  const [saving, setSaving] = useState(false);
+  const v = draft.variants[variantIndex];
+
+  function patch(fn: (a: Analysis) => void) {
+    setDraft((d) => {
+      const next = structuredClone(d);
+      fn(next);
+      return next;
+    });
+  }
+
+  async function regenerate(slot: Slot) {
+    setBusySlot(slot);
+    try {
+      const j = await regenerateSlot({ data: { jobId: job.id, slot } });
+      onSaved(j);
+      const fresh = j.analysis as Analysis;
+      setDraft((d) => ({ ...d, [slot]: fresh[slot] }));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal membuat ulang blok.");
+    } finally {
+      setBusySlot(null);
+    }
+  }
+
+  async function save() {
+    setSaving(true);
+    try {
+      onSaved(await updateAnalysis({ data: { jobId: job.id, analysis: draft } }));
+      onClose();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Blok tidak bisa disimpan.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const lines = (xs: string[]) => xs.join("\n");
+  const unlines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
+
+  return (
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="w-full gap-0 overflow-y-auto border-0 bg-background sm:max-w-xl">
+        <SheetHeader className="pb-2">
+          <SheetTitle className="flex items-baseline gap-3">
+            Edit blok <span className="font-numeral text-lg">{String(variantIndex + 1).padStart(2, "0")}</span>
+          </SheetTitle>
+          <SheetDescription>
+            Identitas, outfit, latar dan cahaya dipakai semua panel. Pose dan kamera hanya untuk panel ini.
+            {job.rawEdited ? " Teks yang diedit manual akan diganti hasil rakitan blok." : ""}
+          </SheetDescription>
+        </SheetHeader>
+
+        <div className="flex flex-col gap-3 px-4 pb-4">
+          <Block title="Identitas" slot="identity" busy={busySlot} onRegenerate={regenerate} text={draft.identity.identityString}>
+            <Field label="Identitas beku" value={draft.identity.identityString} onChange={(s) => patch((a) => void (a.identity.identityString = s))} />
+            <Field label="Ciri tambahan" value={draft.identity.traitString} onChange={(s) => patch((a) => void (a.identity.traitString = s))} rows={2} />
+          </Block>
+          {v && (
+            <Block title="Pose & kamera" slot="variants" busy={busySlot} onRegenerate={regenerate} text={`${v.poseLead} ${v.poseDetail}`}>
+              <Field label="Pose (singkat)" value={v.poseLead} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.poseLead = s))} rows={1} />
+              <Field label="Detail pose" value={v.poseDetail} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.poseDetail = s))} />
+              <Field label="Kamera" value={v.camera} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.camera = s))} rows={2} />
+            </Block>
+          )}
+          <Block title="Outfit" slot="outfit" busy={busySlot} onRegenerate={regenerate} text={draft.outfit.join(" ")}>
+            <Field label="Satu item per baris" value={lines(draft.outfit)} onChange={(s) => patch((a) => void (a.outfit = unlines(s)))} rows={4} />
+          </Block>
+          <Block title="Latar" slot="scene" busy={busySlot} onRegenerate={regenerate} text={draft.scene.objects.join(" ")}>
+            <Field label="Satu objek per baris" value={lines(draft.scene.objects)} onChange={(s) => patch((a) => void (a.scene.objects = unlines(s)))} rows={4} />
+          </Block>
+          <Block title="Cahaya & grade" slot="light" busy={busySlot} onRegenerate={regenerate} text={`${draft.light.description} ${draft.light.grade}`}>
+            <Field label="Cahaya" value={draft.light.description} onChange={(s) => patch((a) => void (a.light.description = s))} rows={2} />
+            <Field label="Grade" value={draft.light.grade} onChange={(s) => patch((a) => void (a.light.grade = s))} rows={1} />
+          </Block>
+          <Block title="Arahan" slot="direction" busy={busySlot} onRegenerate={regenerate} text={draft.direction}>
+            <Field label="Arahan tambahan" value={draft.direction} onChange={(s) => patch((a) => void (a.direction = s))} rows={2} />
+          </Block>
+        </div>
+
+        <SheetFooter className="sticky bottom-0 flex-row justify-end bg-background/95 backdrop-blur">
+          <Button variant="secondary" onClick={onClose}>
+            Batal
+          </Button>
+          <Button onClick={save} disabled={saving}>
+            {saving ? "Menyimpan…" : "Simpan & rakit ulang"}
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function Block({
+  title,
+  slot,
+  text,
+  busy,
+  onRegenerate,
+  children,
+}: {
+  title: string;
+  slot: Slot;
+  text: string;
+  busy: Slot | null;
+  onRegenerate: (slot: Slot) => void;
+  children: React.ReactNode;
+}) {
+  const words = wordCount(text);
+  return (
+    <section className="rounded-[18px] bg-card p-4">
+      <div className="mb-2 flex items-center gap-2">
+        <h3 className="text-sm font-bold">{title}</h3>
+        <span className={cn("text-xs tabular-nums", words > BLOCK_WORD_LIMIT ? "font-bold text-destructive" : "text-muted-foreground")}>
+          {words}/{BLOCK_WORD_LIMIT} kata
+        </span>
+        <Button variant="ghost" size="sm" className="ml-auto" disabled={busy !== null} onClick={() => onRegenerate(slot)}>
+          {busy === slot ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />} Ulang
+        </Button>
+      </div>
+      <div className="flex flex-col gap-2.5">{children}</div>
+    </section>
+  );
+}
+
+function Field({ label, value, onChange, rows = 3 }: { label: string; value: string; onChange: (s: string) => void; rows?: number }) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-xs font-semibold text-muted-foreground">{label}</span>
+      <Textarea
+        value={value}
+        rows={rows}
+        onChange={(e) => onChange(e.target.value)}
+        className="min-h-0 rounded-[12px] border-0 bg-chip text-sm shadow-none"
+      />
+    </label>
+  );
+}
