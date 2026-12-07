@@ -1,11 +1,11 @@
-import { CheckCircle2Icon, Loader2Icon, TerminalIcon, TriangleAlertIcon, WifiIcon } from "lucide-react";
+import { Loader2Icon, RefreshCwIcon, TerminalIcon, TriangleAlertIcon, WifiIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { RunnerChoice, VisionStatus } from "@/server/contract";
 import { runVisionTest } from "@/server/api";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+import { CardSkeleton, SectionError, SectionHeader, StatusPill } from "./shared";
 
 function formatTestedAt(iso: string) {
   const date = new Date(iso);
@@ -27,12 +27,12 @@ export function RunnersSection({
   choices,
   loading,
   error,
-  onTested,
+  onRefresh,
 }: {
   choices: RunnerChoice[] | null;
   loading: boolean;
   error: string | null;
-  onTested: () => Promise<void>;
+  onRefresh: () => Promise<void>;
 }) {
   const [selectedModels, setSelectedModels] = useState<Record<string, string>>({});
   const [testingKeys, setTestingKeys] = useState<Record<string, boolean>>({});
@@ -50,7 +50,7 @@ export function RunnersSection({
           ...(modelId ? { model: modelId } : {}),
         },
       });
-      await onTested();
+      await onRefresh();
       if (status.passed) {
         toast.success(`Tes vision ${choice.label} lolos.`);
       } else {
@@ -71,26 +71,24 @@ export function RunnersSection({
 
   return (
     <section aria-labelledby="runners-heading" className="flex flex-col gap-3">
-      <div>
-        <div className="flex items-baseline gap-2.5">
-          <h2 id="runners-heading" className="text-base font-bold">
-            Runner &amp; tes vision
-          </h2>
-        </div>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          Deteksi CLI lokal dan koneksi API. Pasangan runner dan model yang gagal tes vision tidak bisa dipilih di menu.
-        </p>
-      </div>
+      <SectionHeader
+        id="runners-heading"
+        title="Runner & tes vision"
+        description="Tes vision mengirim gambar uji ke model. Pasangan runner dan model yang gagal tidak bisa dipilih di menu."
+        action={
+          <Button variant="secondary" onClick={() => void onRefresh()} disabled={loading}>
+            {loading ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
+            Deteksi ulang
+          </Button>
+        }
+      />
 
-      {error && (
-        <div className="rounded-[18px] bg-card p-5 text-sm text-destructive">
-          Gagal memeriksa runner: {error}
-        </div>
-      )}
+      {error && <SectionError message={`Gagal memeriksa runner: ${error}`} onRetry={() => void onRefresh()} />}
 
       {loading && !ordered && (
-        <div className="rounded-[18px] bg-card p-5 text-sm text-muted-foreground">
-          Mendeteksi runner lokal dan koneksi…
+        <div className="grid gap-3 md:grid-cols-2">
+          <CardSkeleton label="Mendeteksi runner lokal dan koneksi…" />
+          <CardSkeleton label="" />
         </div>
       )}
 
@@ -116,13 +114,7 @@ export function RunnersSection({
             const testErr = testErrors[choice.key];
 
             return (
-              <article
-                key={choice.key}
-                className={cn(
-                  "flex flex-col justify-between gap-3 rounded-[18px] bg-card p-2",
-                  !choice.installed && "opacity-75",
-                )}
-              >
+              <article key={choice.key} className="flex flex-col gap-3 rounded-[18px] bg-card p-2">
                 <div className="rounded-[14px] bg-frame p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
@@ -133,16 +125,17 @@ export function RunnersSection({
                       )}
                       <h3 className="truncate text-[15px] font-bold">{choice.label}</h3>
                     </div>
-                    <span
-                      className={cn(
-                        "shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold",
-                        choice.installed
-                          ? "bg-chip text-foreground"
-                          : "bg-chip text-muted-foreground",
-                      )}
-                    >
-                      {choice.installed ? "Terpasang" : "Tidak terpasang"}
-                    </span>
+                    {!choice.installed ? (
+                      <StatusPill tone="muted">Tidak terpasang</StatusPill>
+                    ) : testing ? (
+                      <StatusPill busy>Menguji…</StatusPill>
+                    ) : !vision ? (
+                      <StatusPill tone="muted">Belum dites</StatusPill>
+                    ) : vision.passed ? (
+                      <StatusPill>Lolos vision</StatusPill>
+                    ) : (
+                      <StatusPill tone="error">Gagal vision</StatusPill>
+                    )}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {isApi ? "Koneksi API" : "CLI lokal"}
@@ -150,26 +143,28 @@ export function RunnersSection({
                   </p>
                 </div>
 
-                <div className="flex flex-col gap-3 px-2.5 pb-2">
+                <div className="flex flex-col gap-2 px-2.5 pb-2">
                   {!choice.installed ? (
                     <p className="text-xs text-muted-foreground">
-                      Perintah tidak ditemukan di PATH. Pasang {choice.label} terlebih dahulu lalu muat ulang halaman.
+                      Perintah tidak ditemukan di PATH. Pasang {choice.label}, lalu klik Deteksi ulang.
                     </p>
                   ) : (
                     <>
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex items-center gap-2">
                         <Select
                           value={selectedModel || "__default"}
-                          onValueChange={(v) =>
+                          disabled={testing}
+                          onValueChange={(v) => {
                             setSelectedModels((prev) => ({
                               ...prev,
                               [choice.key]: v === "__default" ? "" : v,
-                            }))
-                          }
+                            }));
+                            setTestErrors((prev) => ({ ...prev, [choice.key]: null }));
+                          }}
                         >
                           <SelectTrigger
                             aria-label={`Model untuk ${choice.label}`}
-                            className="h-9 min-w-0 flex-1 rounded-full border-0 bg-chip px-3 text-sm shadow-none"
+                            className="h-9 min-w-0 flex-1 rounded-full border-0 bg-chip px-3 text-sm shadow-none dark:bg-chip"
                           >
                             <SelectValue>{modelObj?.label ?? "Default"}</SelectValue>
                           </SelectTrigger>
@@ -184,16 +179,17 @@ export function RunnersSection({
                         </Select>
 
                         <Button
-                          size="default"
+                          variant="secondary"
                           disabled={testing}
+                          aria-label={`Tes vision ${choice.label}`}
                           onClick={() => void handleTest(choice, selectedModel)}
                         >
                           {testing ? <Loader2Icon className="animate-spin" /> : null}
-                          {testing ? "Menguji…" : "Tes vision"}
+                          Tes vision
                         </Button>
                       </div>
 
-                      <VisionResultBox vision={vision} error={testErr ?? null} />
+                      {!testing && <VisionDetail vision={vision} error={testErr ?? null} />}
                     </>
                   )}
                 </div>
@@ -206,50 +202,26 @@ export function RunnersSection({
   );
 }
 
-function VisionResultBox({
+function VisionDetail({
   vision,
   error,
 }: {
   vision: VisionStatus | null;
   error: string | null;
 }) {
-  if (error) {
-    return (
-      <div className="flex items-start gap-2 rounded-[12px] bg-destructive/10 px-3 py-2 text-xs text-destructive">
-        <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
-        <p className="font-semibold">{error}</p>
-      </div>
-    );
-  }
-
-  if (!vision) {
-    return (
-      <div className="rounded-[12px] bg-chip/60 px-3 py-2 text-xs text-muted-foreground">
-        Belum dites. Klik <span className="font-semibold text-foreground">Tes vision</span> untuk mengirim gambar uji ke model ini.
-      </div>
-    );
-  }
-
-  if (vision.passed) {
-    return (
-      <div className="flex items-start gap-2 rounded-[12px] bg-frame px-3 py-2 text-xs">
-        <CheckCircle2Icon className="mt-0.5 size-3.5 shrink-0 text-foreground" />
-        <div className="min-w-0">
-          <p className="font-semibold text-foreground">Lolos tes vision</p>
-          <p className="text-muted-foreground">Diuji {formatTestedAt(vision.testedAt)}</p>
-        </div>
-      </div>
-    );
-  }
+  const failure = error ?? (vision && !vision.passed ? (vision.reason ?? "Model tidak membaca gambar uji.") : null);
 
   return (
-    <div className="flex items-start gap-2 rounded-[12px] bg-destructive/10 px-3 py-2 text-xs text-destructive">
-      <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
-      <div className="min-w-0">
-        <p className="font-semibold">Gagal tes vision</p>
-        {vision.reason && <p className="mt-0.5 text-pretty">{vision.reason}</p>}
-        <p className="mt-0.5 opacity-80">Diuji {formatTestedAt(vision.testedAt)}</p>
-      </div>
-    </div>
+    <>
+      {failure && (
+        <div className="flex items-start gap-2 rounded-[12px] bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+          <p className="min-w-0 font-semibold text-pretty">{failure}</p>
+        </div>
+      )}
+      {vision && !error && (
+        <p className="px-1 text-xs text-muted-foreground tabular-nums">Diuji {formatTestedAt(vision.testedAt)}</p>
+      )}
+    </>
   );
 }

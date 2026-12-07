@@ -1,6 +1,7 @@
-import { CheckCircle2Icon, FilmIcon, Loader2Icon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
+import { FilmIcon, Loader2Icon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 import type { FfmpegStatus } from "@/core/media/frames";
 import { Button } from "@/components/ui/button";
+import { SectionHeader, StatusPill } from "./shared";
 
 export function SystemSection({
   status,
@@ -15,42 +16,30 @@ export function SystemSection({
 }) {
   return (
     <section aria-labelledby="system-heading" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-baseline gap-2.5">
-            <h2 id="system-heading" className="text-base font-bold">
-              Sistem
-            </h2>
-          </div>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Prasyarat sistem untuk mengekstrak grid 9 frame video di menu Motion.
-          </p>
-        </div>
-
-        <Button variant="secondary" onClick={() => void onRecheck()} disabled={loading}>
-          {loading ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
-          Periksa ulang
-        </Button>
-      </div>
+      <SectionHeader
+        id="system-heading"
+        title="Sistem"
+        description="Prasyarat sistem untuk mengekstrak grid 9 frame video di menu Motion."
+        action={
+          <Button variant="secondary" onClick={() => void onRecheck()} disabled={loading}>
+            {loading ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
+            Periksa ulang
+          </Button>
+        }
+      />
 
       <div className="rounded-[18px] bg-card p-2">
         <div className="rounded-[14px] bg-frame p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <FilmIcon className="size-4 text-muted-foreground" />
-              <h3 className="text-[15px] font-bold">ffmpeg &amp; ffprobe (Motion)</h3>
+              <h3 className="text-[15px] font-bold">ffmpeg &amp; ffprobe</h3>
             </div>
 
             {status && (
-              <span
-                className={
-                  status.available
-                    ? "rounded-full bg-chip px-2.5 py-0.5 text-[11px] font-bold text-foreground"
-                    : "rounded-full bg-destructive/15 px-2.5 py-0.5 text-[11px] font-bold text-destructive"
-                }
-              >
+              <StatusPill tone={status.available ? "neutral" : "error"}>
                 {status.available ? "Tersedia" : "Belum tersedia"}
-              </span>
+              </StatusPill>
             )}
           </div>
         </div>
@@ -65,7 +54,7 @@ export function SystemSection({
           )}
 
           {status && status.available && (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <dl className="grid gap-3 sm:grid-cols-2">
               <BinaryInfo
                 name="ffmpeg"
                 version={status.ffmpegVersion}
@@ -76,7 +65,7 @@ export function SystemSection({
                 version={status.ffprobeVersion}
                 path={status.ffprobePath}
               />
-            </div>
+            </dl>
           )}
 
           {status && !status.available && (
@@ -128,15 +117,12 @@ function BinaryInfo({
   path?: string;
 }) {
   return (
-    <div className="rounded-[14px] bg-frame p-3.5">
-      <div className="flex items-center gap-1.5 text-xs font-bold">
-        <CheckCircle2Icon className="size-3.5 text-foreground" />
-        <span>{name}</span>
-        {version && <span className="font-normal text-muted-foreground">· {version}</span>}
-      </div>
-      {path && (
-        <p className="mt-1.5 break-all font-mono text-xs text-muted-foreground">{path}</p>
-      )}
+    <div className="min-w-0">
+      <dt className="text-xs font-bold">
+        {name}
+        {version && <span className="font-normal text-muted-foreground tabular-nums"> · {version}</span>}
+      </dt>
+      {path && <dd className="mt-1 break-all font-mono text-xs text-muted-foreground">{path}</dd>}
     </div>
   );
 }

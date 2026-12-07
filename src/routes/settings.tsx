@@ -68,20 +68,19 @@ function SettingsPage() {
   }, [loadConnections, loadRunners, loadMotion]);
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 pt-2 pb-12 lg:px-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 rounded-[18px] bg-card px-5 py-4">
-        <div>
-          <h1 className="text-lg font-bold tracking-tight">Pengaturan</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Kelola koneksi API, uji kemampuan vision runner lokal, dan cek prasyarat sistem.
-          </p>
-        </div>
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 pt-4 pb-12 lg:px-6">
+      <header>
+        <h1 className="text-lg font-bold tracking-tight">Pengaturan</h1>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          Koneksi API, tes vision runner, dan prasyarat sistem.
+        </p>
       </header>
 
       <ConnectionsSection
         connections={connections}
         loading={loadingConnections}
         error={connectionsError}
+        onRetry={loadConnections}
         onChanged={async () => {
           await Promise.all([loadConnections(), loadRunners()]);
         }}
@@ -91,7 +90,7 @@ function SettingsPage() {
         choices={choices}
         loading={loadingRunners}
         error={runnersError}
-        onTested={loadRunners}
+        onRefresh={loadRunners}
       />
 
       <SystemSection
