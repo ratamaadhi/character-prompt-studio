@@ -1,0 +1,1 @@
+Look at the attached image. Report its background color and every shape in it, with each shape's color and horizontal position (left, center or right). Answer only with a JSON object matching the given schema: {"background_color": string, "shapes": [{"shape": string, "color": string, "position": "left"|"center"|"right"}], "description": string}. Do not use any tools.

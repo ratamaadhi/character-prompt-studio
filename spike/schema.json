@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["background_color", "shapes", "description"],
+  "properties": {
+    "background_color": { "type": "string" },
+    "shapes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["shape", "color", "position"],
+        "properties": {
+          "shape": { "type": "string" },
+          "color": { "type": "string" },
+          "position": { "type": "string", "enum": ["left", "center", "right"] }
+        }
+      }
+    },
+    "description": { "type": "string" }
+  }
+}
