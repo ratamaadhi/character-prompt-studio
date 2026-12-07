@@ -162,3 +162,123 @@
   50% { left: calc(100% - 1.25rem); }
 }
 .goo-drop { animation: goo-drop 2.4s ease-in-out infinite; }
+
+.select-goo {
+  --menu-anchor-x: min(50%, calc(var(--radix-select-trigger-width) / 2));
+  --menu-anchor-y: 0%;
+  --menu-join: -8px;
+  isolation: isolate;
+  min-width: min(max(9rem, var(--radix-select-trigger-width)), calc(100dvw - 24px));
+  max-width: calc(100dvw - 24px);
+}
+
+.select-goo[data-align="end"] {
+  --menu-anchor-x: max(50%, calc(100% - var(--radix-select-trigger-width) / 2));
+}
+
+.select-goo[data-side="top"] {
+  --menu-anchor-y: 100%;
+  --menu-join: 8px;
+}
+
+.select-goo-shapes {
+  --shape-pad: 24px;
+  position: absolute;
+  inset: calc(-1 * var(--shape-pad)) 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  filter: url(#goo) drop-shadow(0 8px 12px rgb(0 0 0 / 0.22));
+}
+
+.select-goo-shapes::before,
+.select-goo-shapes::after {
+  content: "";
+  position: absolute;
+  background: var(--card);
+}
+
+.select-goo-shapes::before {
+  inset: var(--shape-pad) 0;
+  border-radius: inherit;
+  transform-origin: var(--menu-anchor-x) var(--menu-anchor-y);
+}
+
+.select-goo-shapes::after {
+  top: var(--shape-pad);
+  left: var(--menu-anchor-x);
+  width: 24px;
+  height: 30px;
+  border-radius: 50%;
+  opacity: 0;
+  translate: -50% calc(-50% + var(--menu-join));
+}
+
+.select-goo[data-side="top"] .select-goo-shapes::after {
+  top: calc(100% - var(--shape-pad));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .select-goo {
+    --menu-folded: translateY(calc(var(--menu-join) * 1.5)) scale(0.16, 0.14);
+  }
+
+  .select-goo-shapes::before {
+    transition: transform 360ms cubic-bezier(.58, 0, .22, 1), border-radius 360ms cubic-bezier(.58, 0, .22, 1);
+  }
+
+  .select-goo[data-state="open"] .select-goo-shapes::after {
+    animation: select-goo-join 360ms ease-in-out both;
+  }
+
+  .select-goo > :not(.select-goo-shapes) {
+    transition: opacity 140ms ease 190ms;
+  }
+
+  @starting-style {
+    .select-goo[data-state="open"] .select-goo-shapes::before {
+      transform: var(--menu-folded);
+      border-radius: 50%;
+    }
+
+    .select-goo[data-state="open"] > :not(.select-goo-shapes) {
+      opacity: 0;
+    }
+  }
+
+  /* Radix keeps the panel mounted for this exit animation. */
+  .select-goo[data-state="closed"] {
+    animation: select-goo-exit 260ms linear both;
+    pointer-events: none;
+  }
+
+  .select-goo[data-state="closed"] .select-goo-shapes::before {
+    transform: var(--menu-folded);
+    border-radius: 50%;
+    transition-duration: 260ms;
+  }
+
+  .select-goo[data-state="closed"] .select-goo-shapes::after {
+    animation: select-goo-join-close 260ms ease-in-out both;
+  }
+
+  .select-goo[data-state="closed"] > :not(.select-goo-shapes) {
+    opacity: 0;
+    transition: opacity 90ms ease;
+  }
+}
+
+@keyframes select-goo-join {
+  0%, 68%, 100% { opacity: 0; scale: 0.55; }
+  24%, 43% { opacity: 1; scale: 1; }
+}
+
+@keyframes select-goo-join-close {
+  0%, 35%, 100% { opacity: 0; scale: 0.55; }
+  64%, 85% { opacity: 1; scale: 1; }
+}
+
+@keyframes select-goo-exit {
+  0%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}

@@ -11,6 +11,7 @@ import { JobDetail } from "@/components/history/job-detail";
 import { MENU_LABELS } from "@/components/history/job-helpers";
 import { JobListItem } from "@/components/history/job-list-item";
 import { cn } from "@/lib/utils";
+import { handleSelectionKeys } from "@/lib/selection-keyboard";
 
 export const Route = createFileRoute("/history")({
   validateSearch: z.object({ job: z.string().optional() }),
@@ -41,6 +42,7 @@ function HistoryPage() {
   const [pulse, setPulse] = useState(false);
 
   const inFlight = useRef(new Set<string>());
+  const listRef = useRef<HTMLDivElement>(null);
 
   const refreshList = useCallback(async () => {
     try {
@@ -131,6 +133,46 @@ function HistoryPage() {
       cancelled = true;
     };
   }, [filtered, details, fetchJobDetail]);
+
+  // Load older cards as they approach the visible list, including after changing filters.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || filtered.length <= 30) return;
+    const cards = Array.from(list.querySelectorAll<HTMLElement>("[data-history-job-id]")).slice(30);
+
+    if (typeof IntersectionObserver === "undefined") {
+      let cancelled = false;
+      const hydrate = async () => {
+        for (let i = 0; i < cards.length && !cancelled; i += 6) {
+          await Promise.all(cards.slice(i, i + 6).map((card) => {
+            const id = card.dataset.historyJobId;
+            return id && card.dataset.historyDetailLoaded !== "true"
+              ? fetchJobDetail(id).catch(() => null)
+              : null;
+          }));
+        }
+      };
+      void hydrate();
+      return () => { cancelled = true; };
+    }
+
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const card = entry.target as HTMLElement;
+        const id = card.dataset.historyJobId;
+        if (!id || card.dataset.historyDetailLoaded === "true") {
+          observer.unobserve(card);
+          continue;
+        }
+        void fetchJobDetail(id).then((job) => {
+          if (job) observer.unobserve(card);
+        }).catch(() => null);
+      }
+    }, { rootMargin: "400px" });
+    cards.forEach((card) => observer.observe(card));
+    return () => observer.disconnect();
+  }, [filtered, fetchJobDetail, searchJobId]);
 
   // Poll while any job in the list is running.
   const runningIds = useMemo(
@@ -268,7 +310,7 @@ function HistoryPage() {
             </span>
           </div>
 
-          <div role="tablist" aria-label="Filter menu" className="grid grid-cols-4 gap-1 rounded-[16px] bg-chip p-1">
+          <div role="tablist" aria-label="Filter menu" onKeyDown={(event) => handleSelectionKeys(event, "tab")} className="grid grid-cols-4 gap-1 rounded-[16px] bg-chip p-1">
             {FILTERS.map((item) => {
               const active = filter === item.id;
               return (
@@ -276,10 +318,13 @@ function HistoryPage() {
                   key={item.id}
                   type="button"
                   role="tab"
+                  id={`history-filter-${item.id}`}
                   aria-selected={active}
+                  aria-controls="history-filtered-list"
+                  tabIndex={active ? 0 : -1}
                   onClick={() => changeFilter(item.id)}
                   className={cn(
-                    "rounded-full px-2 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors",
+                    "rounded-full px-2 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     active ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -293,7 +338,7 @@ function HistoryPage() {
           </div>
         </div>
 
-        <div className="flex flex-col gap-3 overflow-y-auto pr-0.5 lg:pb-2">
+        <div ref={listRef} id="history-filtered-list" role="tabpanel" aria-labelledby={`history-filter-${filter}`} className="flex flex-col gap-3 overflow-y-auto pr-0.5 lg:pb-2">
           {filtered.length === 0 ? (
             <div className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-5">
               <p className="text-sm font-semibold">Belum ada riwayat untuk menu {MENU_LABELS[filter as Menu]}.</p>
@@ -400,7 +445,7 @@ function EmptyHistory() {
         ].map(([title, desc], i) => (
           <div key={title} className="flex min-h-44 flex-col rounded-[18px] bg-card p-2">
             <div className="flex h-20 items-start justify-end rounded-[14px] bg-frame p-3">
-              <span className="font-numeral text-[36px] leading-none text-foreground/20">
+              <span className="font-numeral text-[36px] leading-none text-muted-foreground">
                 {String(i + 1).padStart(2, "0")}
               </span>
             </div>

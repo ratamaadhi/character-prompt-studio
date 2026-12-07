@@ -11,6 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { useCopyDrip } from "@/components/goo";
 import { MediaTile } from "@/components/workspace/media-tile";
+import { RecentHistory } from "@/components/workspace/recent-history";
+import { GettingStarted } from "@/components/workspace/getting-started";
 import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { useRunner } from "@/lib/runner-context";
@@ -108,10 +110,10 @@ function MotionPage() {
         {availability === "error" && <div role="alert" className="rounded-[12px] bg-chip p-3 text-sm">Pemeriksaan ffmpeg gagal. <button type="button" onClick={checkAvailability} className="font-semibold underline">Coba lagi</button></div>}
         <section aria-label="Referensi Motion">
           <div className="grid grid-cols-2 gap-3">
-            <div><p className="mb-2 text-xs font-bold text-muted-foreground">Foto karakter</p><MediaTile label="@image_1" upload={photo} lit={lit === "@image_1"} className="aspect-[3/4]" emptyText="Tambah foto" onHover={(h) => setLit(h && photo ? "@image_1" : null)} onUploaded={(u) => u.kind === "image" ? setPhoto(u) : toast.error("Pilih foto PNG, JPEG, atau WebP.")} onRemove={() => setPhoto(undefined)} /></div>
+            <div><p className="mb-2 text-xs font-bold text-muted-foreground">Foto karakter</p><MediaTile label="@image_1" upload={photo} pasteFallback lit={lit === "@image_1"} className="aspect-[3/4]" emptyText="Tambah foto" onHover={(h) => setLit(h && photo ? "@image_1" : null)} onUploaded={(u) => u.kind === "image" ? setPhoto(u) : toast.error("Pilih foto PNG, JPEG, atau WebP.")} onRemove={() => setPhoto(undefined)} /></div>
             <div><p className="mb-2 text-xs font-bold text-muted-foreground">Video referensi</p><MediaTile kind="video" label="@video_1" upload={video} lit={lit === "@video_1"} className="aspect-[3/4]" emptyText="Tambah video" onHover={(h) => setLit(h && video ? "@video_1" : null)} onUploaded={(u) => u.kind === "video" ? setVideo(u) : toast.error("Pilih video MP4 atau MOV.")} onRemove={() => setVideo(undefined)} /></div>
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">Video MP4 atau MOV, maksimal 15 detik. Video yang lebih panjang harus dipotong terlebih dahulu.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Tempel foto dengan ⌘V atau Ctrl+V. Video MP4 atau MOV maksimal 15 detik. Potong video yang lebih panjang sebelum diunggah.</p>
         </section>
         <div className="rounded-[12px] bg-chip p-3 text-sm text-muted-foreground"><p><strong className="text-foreground">Foto</strong> mengunci identitas, outfit, latar, dan cahaya.</p><p className="mt-1"><strong className="text-foreground">Video</strong> memberi gerak, ekspresi, dan gerak kamera.</p></div>
         <section><label htmlFor="motion-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Catatan</label><Textarea id="motion-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="mis. gerakan tangan lebih halus" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none" /></section>
@@ -127,7 +129,7 @@ function MotionPage() {
         {!selection && choice === undefined && <p className="-mt-3 text-xs text-muted-foreground">Pilih runner di bar atas dulu.</p>}
       </aside>
       <main className="flex min-w-0 flex-col gap-4">
-        {!job ? <EmptyState /> : <>
+        {!job ? <><GettingStarted menu="motion"><EmptyState /></GettingStarted>{!jobId && <RecentHistory menu="motion" fallback={null} />}</> : <>
           <JobStatusLine job={job} onCancel={async () => { await cancelJob({ data: { id: job.id } }); await reload(); }} />
           {job.status === "running" && <RunningPanel variants={job.input.menu === "motion" ? (job.input.options.variants ?? 1) : 1} />}
           {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} />}
@@ -144,5 +146,5 @@ function MotionPage() {
 
 function EmptyState() {
   const steps = [["Unggah", "Masukkan foto karakter dan video referensi hingga 15 detik."], ["Atur", "Pilih gaya dan kecepatan gerak. Identitas dan outfit tetap mengikuti foto."], ["Analisis", "Runner membaca sembilan frame video dan menulis prompt untuk disalin ke Flow."]];
-  return <div className="grid gap-4 lg:grid-cols-3">{steps.map(([title, description], i) => <div key={title} className="flex min-h-56 flex-col rounded-[18px] bg-card p-2"><div className="flex h-24 items-start justify-end rounded-[14px] bg-frame p-3"><span className="font-numeral text-[44px] leading-none text-foreground/20">{String(i + 1).padStart(2, "0")}</span></div><div className="px-3 pt-4 pb-2"><p className="font-bold">{title}</p><p className="mt-1 text-sm text-pretty text-muted-foreground">{description}</p></div></div>)}</div>;
+  return <div className="grid gap-4 lg:grid-cols-3">{steps.map(([title, description], i) => <div key={title} className="flex min-h-56 flex-col rounded-[18px] bg-card p-2"><div className="flex h-24 items-start justify-end rounded-[14px] bg-frame p-3"><span className="font-numeral text-[44px] leading-none text-muted-foreground">{String(i + 1).padStart(2, "0")}</span></div><div className="px-3 pt-4 pb-2"><p className="font-bold">{title}</p><p className="mt-1 text-sm text-pretty text-muted-foreground">{description}</p></div></div>)}</div>;
 }

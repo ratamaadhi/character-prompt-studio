@@ -71,7 +71,7 @@ function RunnerPicker() {
         <SelectTrigger aria-label="Runner" className="h-8 rounded-full border-0 bg-card px-3 text-sm font-semibold shadow-none">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent motion="goo" position="popper" align="start" sideOffset={8}>
           <SelectGroup>
             <SelectLabel>Runner</SelectLabel>
             {installed.map((c) => (
@@ -87,7 +87,7 @@ function RunnerPicker() {
         <SelectTrigger aria-label="Model" className="h-8 rounded-full border-0 bg-transparent px-3 text-sm shadow-none">
           <SelectValue>{model?.label ?? (selection?.model || "Model default")}</SelectValue>
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent motion="goo" position="popper" align="end" sideOffset={8}>
           <SelectGroup>
             <SelectLabel>Model</SelectLabel>
             {choice.models.map((m) => (

@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { prefersReducedMotion } from "@/components/goo";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { ImagePreview } from "@/components/workspace/image-preview";
 import { BLOCK_WORD_LIMIT, PromptText, blockWords } from "@/lib/prompt-marks";
 import { clockTime } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
@@ -17,11 +18,11 @@ export interface PanelAttachment {
 }
 
 /** First frame of a video, or the image itself; empty when there is no file yet. */
-function AttachmentThumb({ attachment: a, alt }: { attachment: PanelAttachment; alt: string }) {
+function AttachmentThumb({ attachment: a }: { attachment: PanelAttachment }) {
   if (!a.url) return null;
   if (a.kind === "video")
-    return <video src={`${a.url}#t=0.1`} muted playsInline preload="metadata" aria-label={alt || undefined} className="size-full object-cover" />;
-  return <img src={a.url} alt={alt} className="size-full object-cover" />;
+    return <video src={`${a.url}#t=0.1`} muted playsInline preload="metadata" aria-label={a.name ?? a.label} className="size-full object-cover" />;
+  return <ImagePreview src={a.url} name={a.name ?? "Gambar referensi"} label={a.label} />;
 }
 
 /** Collapsed caption height: about 14 lines at 15px/1.6. */
@@ -103,7 +104,7 @@ export function PromptPanel({
                 litLabel === a.label && "ring-3 ring-foreground/60",
               )}
             >
-              <div className="aspect-[3/4] bg-chip"><AttachmentThumb attachment={a} alt={a.name ?? a.label} /></div>
+              <div className="aspect-[3/4] bg-chip"><AttachmentThumb attachment={a} /></div>
               <span className="px-1.5 py-1 text-[11px] font-semibold tabular-nums">
                 {a.order} · {a.label}
               </span>
@@ -238,7 +239,7 @@ export function FlowStrip({ attachments, guide, pulse }: { attachments: PanelAtt
         <span className="text-sm font-semibold text-muted-foreground">Lampirkan di Flow dengan urutan</span>
         {attachments.map((a) => (
           <span key={`${a.order}-${a.label}`} className="flex items-center gap-2 text-sm font-semibold">
-            <span className="size-9 overflow-hidden rounded-[8px] bg-card"><AttachmentThumb attachment={a} alt="" /></span>
+            <span className="size-9 shrink-0 overflow-hidden rounded-[8px] bg-card"><AttachmentThumb attachment={a} /></span>
             <span className="tabular-nums">
               {a.order}. {a.label}
               {a.name ? <span className="font-normal text-muted-foreground"> {a.name}</span> : null}

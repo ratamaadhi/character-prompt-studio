@@ -4,8 +4,11 @@ import { SelectGroup, SelectItem, SelectLabel, SelectSeparator } from "@/compone
 /** Select values for saved characters, kept apart from the `@image_k` ones. */
 export const SAVED_PREFIX = "saved:";
 
-/** Karakter Tersimpan inside the Identitas select: source photo over a name plate. */
-export function SavedCharacterOptions({ characters }: { characters: SavedCharacter[] }) {
+/** Enter selects the character. The photo and Alt+Enter open its preview. */
+export function SavedCharacterOptions({ characters, onPreview }: {
+  characters: SavedCharacter[];
+  onPreview: (character: SavedCharacter) => void;
+}) {
   if (!characters.length) return null;
   return (
     <>
@@ -13,8 +16,30 @@ export function SavedCharacterOptions({ characters }: { characters: SavedCharact
       <SelectGroup>
         <SelectLabel>Karakter Tersimpan</SelectLabel>
         {characters.map((c) => (
-          <SelectItem key={c.id} value={`${SAVED_PREFIX}${c.id}`}>
-            <img src={c.sourceUpload.url} alt="" className="h-10 w-8 shrink-0 rounded-[6px] bg-chip object-cover" />
+          <SelectItem
+            key={c.id}
+            value={`${SAVED_PREFIX}${c.id}`}
+            aria-keyshortcuts="Alt+Enter"
+            onKeyDown={(event) => {
+              if (event.altKey && event.key === "Enter") {
+                event.preventDefault();
+                event.stopPropagation();
+                onPreview(c);
+              }
+            }}
+          >
+            <img
+              src={c.sourceUpload.url}
+              alt=""
+              draggable={false}
+              title={`Pratinjau ${c.name}`}
+              className="h-10 w-8 shrink-0 cursor-zoom-in rounded-[6px] bg-chip object-cover"
+              onPointerUp={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                onPreview(c);
+              }}
+            />
             <span className="max-w-40 truncate font-bold">{c.name}</span>
           </SelectItem>
         ))}

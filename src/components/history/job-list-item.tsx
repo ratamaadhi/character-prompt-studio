@@ -1,6 +1,7 @@
 import { CopyIcon, FilmIcon, Loader2Icon, XIcon } from "lucide-react";
 import type { Job, JobSummary } from "@/server/contract";
 import { Button } from "@/components/ui/button";
+import { ImagePreview } from "@/components/workspace/image-preview";
 import { clockTime, formatDuration, jobNumber } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 import { formatJobTime, jobMenuSubtitle, MENU_LABELS, statusLabel } from "./job-helpers";
@@ -32,54 +33,60 @@ export function JobListItem({
   const copiedPanels = detail?.panels.filter((p) => p.copiedAt) ?? [];
   const excerpt = detail?.panels[0]?.text ?? summary.firstPromptExcerpt;
   const duration = detail?.durationMs ? formatDuration(detail.durationMs) : undefined;
+  const number = jobNumber(summary.number);
+  const hasSummary = summary.thumbnailUrls.length > 0 || !!excerpt || status === "running" || !!detail?.error?.message;
+  const summaryId = `job-summary-${summary.id}`;
 
   return (
     <article
+      data-history-job-id={summary.id}
+      data-history-detail-loaded={!!detail}
       className={cn(
         "rounded-[18px] p-3.5 transition-colors",
         selected ? "bg-chip ring-2 ring-muted-foreground ring-inset" : "bg-card hover:bg-card/85",
       )}
     >
-      <button
-        type="button"
-        onClick={onSelect}
-        aria-current={selected ? "true" : undefined}
-        className="flex w-full flex-col gap-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-[12px]"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="relative flex flex-col gap-2.5">
+        <button
+          type="button"
+          onClick={onSelect}
+          aria-current={selected ? "true" : undefined}
+          aria-describedby={hasSummary ? summaryId : undefined}
+          className="flex w-full flex-wrap items-center justify-between gap-2 text-left outline-none after:absolute after:inset-0 after:z-10 after:rounded-[12px] focus-visible:after:ring-2 focus-visible:after:ring-ring"
+        >
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-numeral text-base leading-none">JOB {jobNumber(summary.number)}</span>
+            <span className="font-numeral text-base leading-none">JOB {number}</span>
             <span className="rounded-full bg-chip px-2.5 py-0.5 text-xs font-semibold text-foreground">
               {MENU_LABELS[summary.menu]}
               {subtitle ? ` · ${subtitle}` : ""}
             </span>
           </div>
           <StatusPill status={status} refused={refused} />
-        </div>
+        </button>
 
-        {(summary.thumbnailUrls.length > 0 || excerpt || status === "running" || detail?.error?.message) && (
+        {hasSummary && (
           <div className="flex items-start gap-2.5">
             {summary.thumbnailUrls.length > 0 && (
-              <div className="flex shrink-0 gap-1.5" aria-hidden>
+              <div className="flex shrink-0 gap-1.5">
                 {summary.thumbnailUrls.slice(0, 4).map((url, idx) => {
-                  const upload = detail?.uploads[idx];
+                  const upload = detail?.uploads.find((media) => media.url === url);
                   const isVideo = upload ? upload.kind === "video" : summary.menu === "motion" && idx === 1;
                   return (
-                    <div key={`${url}-${idx}`} className="relative h-12 w-9 overflow-hidden rounded-[8px] bg-frame">
+                    <div key={`${url}-${idx}`} className={cn("relative h-12 w-9 overflow-hidden rounded-[8px] bg-frame", !isVideo && "z-20")}>
                       {isVideo ? (
                         <>
-                          <video src={`${url}#t=0.1`} muted playsInline preload="metadata" className="size-full object-cover" />
-                          <FilmIcon className="absolute right-0.5 bottom-0.5 size-3 text-white drop-shadow" />
+                          <video src={`${url}#t=0.1`} muted playsInline preload="metadata" className="size-full object-cover" aria-hidden />
+                          <FilmIcon className="absolute right-0.5 bottom-0.5 size-3 text-white drop-shadow" aria-hidden />
                         </>
                       ) : (
-                        <img src={url} alt="" className="size-full object-cover" loading="lazy" />
+                        <ImagePreview src={url} name={upload?.name ?? `Gambar ${idx + 1}`} label={`JOB ${number} · gambar ${idx + 1}`} loading="lazy" />
                       )}
                     </div>
                   );
                 })}
               </div>
             )}
-            <div className="min-w-0 flex-1">
+            <div id={summaryId} className="min-w-0 flex-1">
               {excerpt ? (
                 <p className="line-clamp-2 text-[13px] leading-snug text-pretty text-muted-foreground">{excerpt}</p>
               ) : status === "running" ? (
@@ -113,7 +120,7 @@ export function JobListItem({
             )}
           </div>
         )}
-      </button>
+      </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 text-xs text-muted-foreground">

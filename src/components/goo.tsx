@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
+import { handleSelectionKeys } from "@/lib/selection-keyboard";
 
 export function GooDefs() {
   return (
@@ -23,7 +24,11 @@ export function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-// ---------- Tab pill that melts between menu items ----------
+// ---------- Selection pill with a trailing drop ----------
+
+const pillMotion = { duration: 300, easing: "cubic-bezier(.6,0,.2,1)" };
+const trailMotion = { delay: 140, duration: 500, easing: "cubic-bezier(.5,0,.2,1)" };
+const trailSize = 24;
 
 export interface GooTabItem {
   key: string;
@@ -57,7 +62,7 @@ export function GooTabs({ items, activeKey }: { items: GooTabItem[]; activeKey: 
     // No active tab (e.g. on Pengaturan): drop the trailing blob with the pill, or it
     // lingers on its own as a stray dot.
     if (!box || prefersReducedMotion()) return setTrail(box);
-    const t = setTimeout(() => setTrail(box), 140);
+    const t = setTimeout(() => setTrail(box), trailMotion.delay);
     return () => clearTimeout(t);
   }, [box]);
 
@@ -66,14 +71,24 @@ export function GooTabs({ items, activeKey }: { items: GooTabItem[]; activeKey: 
       <div aria-hidden className="pointer-events-none absolute inset-y-0 -inset-x-4" style={{ filter: "url(#goo)" }}>
         {box && (
           <span
-            className="absolute top-1/2 h-9 -translate-y-1/2 rounded-full bg-sodium transition-[left,width] duration-300 ease-[cubic-bezier(.6,0,.2,1)]"
-            style={{ left: box.left + 16, width: box.width }}
+            className="absolute top-1/2 h-9 -translate-y-1/2 rounded-full bg-sodium transition-[left,width]"
+            style={{
+              left: box.left + 16,
+              width: box.width,
+              transitionDuration: `${pillMotion.duration}ms`,
+              transitionTimingFunction: pillMotion.easing,
+            }}
           />
         )}
         {trail && (
           <span
-            className="absolute top-1/2 h-6 -translate-y-1/2 rounded-full bg-sodium transition-[left,width] duration-500 ease-[cubic-bezier(.5,0,.2,1)]"
-            style={{ left: trail.left + 16 + trail.width / 2 - 12, width: 24 }}
+            className="absolute top-1/2 h-6 -translate-y-1/2 rounded-full bg-sodium transition-[left,width]"
+            style={{
+              left: trail.left + 16 + (trail.width - trailSize) / 2,
+              width: trailSize,
+              transitionDuration: `${trailMotion.duration}ms`,
+              transitionTimingFunction: trailMotion.easing,
+            }}
           />
         )}
       </div>
@@ -88,6 +103,83 @@ export function GooTabs({ items, activeKey }: { items: GooTabItem[]; activeKey: 
           })}
         </span>
       ))}
+    </div>
+  );
+}
+
+/** Animates the fill between radio buttons that sit in one row or a grid. */
+export function GooSegments({ label, value, className, children }: {
+  label: string;
+  value: string | number;
+  className: string;
+  children: ReactNode;
+}) {
+  const track = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLSpanElement>(null);
+  const trail = useRef<HTMLSpanElement>(null);
+  const selected = useRef<Element | null>(null);
+  const animations = useRef<Animation[]>([]);
+
+  const stop = useCallback(() => {
+    for (const animation of animations.current) {
+      animation.onfinish = null;
+      animation.cancel();
+    }
+    animations.current = [];
+    track.current?.removeAttribute("data-goo-moving");
+  }, []);
+
+  useLayoutEffect(() => {
+    const group = track.current;
+    const from = selected.current;
+    const to = group?.querySelector('[role="radio"][aria-checked="true"]') ?? null;
+    selected.current = to;
+    if (!group || !from || !to || from === to || !pill.current || !trail.current) return;
+    if (prefersReducedMotion()) {
+      stop();
+      return;
+    }
+
+    const trackBox = group.getBoundingClientRect();
+    const destination = to.getBoundingClientRect();
+    const moving = animations.current.length > 0;
+    const start = (moving ? pill.current : from).getBoundingClientRect();
+    const trailStart = moving ? trail.current.getBoundingClientRect() : start;
+    const position = (box: DOMRect, width = box.width, height = box.height): Keyframe => ({
+      transform: `translate(${box.left - trackBox.left + (box.width - width) / 2}px, ${box.top - trackBox.top + (box.height - height) / 2}px)`,
+      width: `${width}px`,
+      height: `${height}px`,
+    });
+
+    stop();
+    group.setAttribute("data-goo-moving", "");
+    const slide = pill.current.animate([position(start), position(destination)], { ...pillMotion, fill: "both" });
+    const follow = trail.current.animate(
+      [position(trailStart, trailSize, trailSize), position(destination, trailSize, trailSize)],
+      { ...trailMotion, fill: "both" },
+    );
+    animations.current = [slide, follow];
+    follow.onfinish = stop;
+  }, [value, stop]);
+
+  useEffect(() => {
+    window.addEventListener("resize", stop);
+    return () => {
+      window.removeEventListener("resize", stop);
+      stop();
+    };
+  }, [stop]);
+
+  return (
+    <div ref={track} role="radiogroup" aria-label={label} onKeyDown={(event) => handleSelectionKeys(event, "radio")} className={cn(
+      "group/goo relative isolate motion-safe:data-[goo-moving]:[&>[aria-checked=true]]:bg-transparent",
+      className,
+    )}>
+      <div aria-hidden className="pointer-events-none invisible absolute inset-0 -z-10 group-data-[goo-moving]/goo:visible motion-reduce:hidden" style={{ filter: "url(#goo)" }}>
+        <span ref={pill} className="absolute top-0 left-0 rounded-full bg-card" />
+        <span ref={trail} className="absolute top-0 left-0 rounded-full bg-card" />
+      </div>
+      {children}
     </div>
   );
 }

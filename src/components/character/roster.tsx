@@ -5,6 +5,7 @@ import type { SavedCharacter } from "@/server/contract";
 import { deleteCharacter, renameCharacter } from "@/server/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ImagePreview } from "@/components/workspace/image-preview";
 
 const fail = (e: unknown, fallback: string) => void toast.error(e instanceof Error ? e.message : fallback);
 
@@ -88,7 +89,9 @@ function Plate({
 
   return (
     <li className="flex flex-col rounded-[18px] bg-card p-2">
-      <img src={character.sourceUpload.url} alt={`Foto sumber ${character.name}`} title={character.identity} className="aspect-[4/5] w-full rounded-[14px] bg-chip object-cover" />
+      <div className="aspect-[4/5] w-full rounded-[14px] bg-chip" title={character.identity}>
+        <ImagePreview src={character.sourceUpload.url} name={character.sourceUpload.name} label={character.name} loading="lazy" />
+      </div>
 
       <div className="flex h-11 items-center gap-1 pt-1 pl-2">
         {mode === "rename" ? (

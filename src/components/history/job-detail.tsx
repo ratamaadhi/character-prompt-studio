@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { attachmentGuideFor } from "@/core/prompt/motion";
 import type { Job } from "@/server/contract";
 import { Button } from "@/components/ui/button";
+import { ImagePreview } from "@/components/workspace/image-preview";
 import { JobProblem, JobStatusLine, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { FlowStrip, PromptPanel } from "@/components/workspace/prompt-panel";
 import { cn } from "@/lib/utils";
@@ -220,7 +221,7 @@ function JobInputSummary({
                       </span>
                     </>
                   ) : m.upload?.url ? (
-                    <img src={m.upload.url} alt={m.upload.name} className="size-full object-cover" />
+                    <ImagePreview src={m.upload.url} name={m.upload.name} label={m.label} />
                   ) : (
                     <div className="flex size-full items-center justify-center text-muted-foreground">
                       <FilmIcon className="size-4" />

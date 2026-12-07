@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Dialog } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -9,8 +10,11 @@ import { cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } fr
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useCopyDrip } from "@/components/goo";
+import { GooSegments, useCopyDrip } from "@/components/goo";
+import { ImagePreviewContent } from "@/components/workspace/image-preview";
 import { MediaTile } from "@/components/workspace/media-tile";
+import { RecentHistory } from "@/components/workspace/recent-history";
+import { GettingStarted } from "@/components/workspace/getting-started";
 import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { ComposerBlockEditor } from "@/components/composer/block-editor";
@@ -66,6 +70,10 @@ function ComposerPage() {
   // undefined while loading, so a restored choice is not reported as deleted too early.
   const [saved, setSaved] = useState<SavedCharacter[]>();
   const linkedCharacter = useRef<string>(undefined);
+  const identityTrigger = useRef<HTMLButtonElement>(null);
+  const pendingPreview = useRef<SavedCharacter>(undefined);
+  const [identityOpen, setIdentityOpen] = useState(false);
+  const [characterPreview, setCharacterPreview] = useState<SavedCharacter>();
   const [lit, setLit] = useState<string | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [starting, setStarting] = useState(false);
@@ -121,8 +129,22 @@ function ComposerPage() {
     else toast.error("Karakter tersimpan tidak ditemukan.");
   }, [characterParam, jobId, saved, chooseCharacter]);
 
+  function previewSavedCharacter(character: SavedCharacter) {
+    pendingPreview.current = character;
+    setIdentityOpen(false);
+  }
+
+  function finishIdentitySelect(event: Event) {
+    const character = pendingPreview.current;
+    if (!character) return;
+    event.preventDefault();
+    pendingPreview.current = undefined;
+    setCharacterPreview(character);
+  }
+
   const savedCharacter = saved?.find((c) => c.id === savedCharacterId);
   const characterGone = !!savedCharacterId && !!saved && !savedCharacter;
+  const pasteSlot = Math.max(0, uploads.findIndex((upload) => !upload));
 
   const present = LABELS.filter((_, i) => uploads[i]);
   const urlOf = useCallback(
@@ -219,23 +241,24 @@ function ComposerPage() {
           <span className="font-numeral text-lg">JOB {jobNumber(job?.number)}</span>
         </div>
 
-        <div role="radiogroup" aria-label="Preset" className="grid grid-cols-2 gap-1 rounded-[16px] bg-chip p-1">
+        <GooSegments label="Preset" value={preset} className="grid grid-cols-2 gap-1 rounded-[16px] bg-chip p-1">
           {PRESETS.map((p) => (
             <button
               key={p.id}
               type="button"
               role="radio"
               aria-checked={preset === p.id}
+              tabIndex={preset === p.id ? 0 : -1}
               onClick={() => choosePreset(p.id)}
               className={cn(
-                "rounded-full px-3 py-1.5 text-[13px] font-semibold whitespace-nowrap transition-colors",
+                "rounded-full px-3 py-1.5 text-[13px] font-semibold whitespace-nowrap transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 preset === p.id ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
               {p.label}
             </button>
           ))}
-        </div>
+        </GooSegments>
 
         <section aria-label="Gambar referensi">
           <div className="grid grid-cols-4 gap-2">
@@ -246,6 +269,7 @@ function ComposerPage() {
                   <MediaTile
                     label={label}
                     upload={uploads[i]}
+                    pasteFallback={i === pasteSlot}
                     lit={lit === label}
                     className="aspect-[3/4]"
                     {...(plate ? { emptyText: "Foto/sheet" } : {})}
@@ -262,7 +286,7 @@ function ComposerPage() {
               );
             })}
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">Maks 4 gambar. Label @image mengikuti urutan kotak.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Maks 4 gambar. Tempel gambar ke kotak kosong dengan ⌘V atau Ctrl+V.</p>
         </section>
 
         <section aria-label="Pemetaan slot">
@@ -276,6 +300,7 @@ function ComposerPage() {
                 <div key={s.key} className="flex items-center gap-2 py-1.5">
                   <span className="w-20 shrink-0 text-sm text-muted-foreground sm:w-28">{s.label}</span>
                   <Select
+                    {...(isIdentity ? { open: identityOpen, onOpenChange: setIdentityOpen } : {})}
                     value={isIdentity && savedCharacterId ? `${SAVED_PREFIX}${savedCharacterId}` : value}
                     onValueChange={(v) => {
                       if (!v) return;
@@ -289,6 +314,7 @@ function ComposerPage() {
                     }}
                   >
                     <SelectTrigger
+                      ref={isIdentity ? identityTrigger : undefined}
                       size="sm"
                       aria-label={s.label}
                       className="h-8 min-w-0 flex-1 rounded-full border-0 bg-chip shadow-none sm:min-w-[6.75rem]"
@@ -297,14 +323,14 @@ function ComposerPage() {
                     >
                       <SelectValue>{isIdentity && characterGone ? "Terhapus" : value}</SelectValue>
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent {...(isIdentity ? { onCloseAutoFocus: finishIdentitySelect } : {})}>
                       {LABELS.map((l, i) => (
                         <SelectItem key={l} value={l} disabled={!uploads[i]}>
                           {l}
                           {uploads[i] ? "" : " · kosong"}
                         </SelectItem>
                       ))}
-                      {isIdentity && <SavedCharacterOptions characters={saved ?? []} />}
+                      {isIdentity && <SavedCharacterOptions characters={saved ?? []} onPreview={previewSavedCharacter} />}
                     </SelectContent>
                   </Select>
                   <span
@@ -402,7 +428,7 @@ function ComposerPage() {
 
       <main className="flex min-w-0 flex-col gap-4">
         {!job ? (
-          <EmptyState />
+          <><GettingStarted menu="composer"><EmptyState /></GettingStarted>{!jobId && <RecentHistory menu="composer" fallback={null} />}</>
         ) : (
           <>
             <JobStatusLine
@@ -450,6 +476,22 @@ function ComposerPage() {
         )}
       </main>
 
+      <Dialog.Root open={!!characterPreview} onOpenChange={(open) => {
+        if (!open) setCharacterPreview(undefined);
+      }}>
+        {characterPreview && (
+          <ImagePreviewContent
+            src={characterPreview.sourceUpload.url}
+            name={characterPreview.sourceUpload.name}
+            label={characterPreview.name}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              identityTrigger.current?.focus({ preventScroll: true });
+            }}
+          />
+        )}
+      </Dialog.Root>
+
       {job && analysis && editing !== null && (
         <ComposerBlockEditor
           job={job}
@@ -475,7 +517,7 @@ function EmptyState() {
       {steps.map(([t, d], i) => (
         <div key={t} className="flex min-h-56 flex-col rounded-[18px] bg-card p-2">
           <div className="flex h-24 items-start justify-end rounded-[14px] bg-frame p-3">
-            <span className="font-numeral text-[44px] leading-none text-foreground/20">{String(i + 1).padStart(2, "0")}</span>
+            <span className="font-numeral text-[44px] leading-none text-muted-foreground">{String(i + 1).padStart(2, "0")}</span>
           </div>
           <div className="px-3 pt-4 pb-2">
             <p className="font-bold">{t}</p>

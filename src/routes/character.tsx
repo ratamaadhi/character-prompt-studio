@@ -10,8 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { useCopyDrip } from "@/components/goo";
+import { GooSegments, useCopyDrip } from "@/components/goo";
 import { MediaTile } from "@/components/workspace/media-tile";
+import { GettingStarted } from "@/components/workspace/getting-started";
 import { FlowStrip, PromptPanel, type PanelAttachment, type PanelBlock } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { CharacterBlockEditor } from "@/components/character/block-editor";
@@ -168,6 +169,7 @@ function CharacterPage() {
           <MediaTile
             label="@image_1"
             upload={upload}
+            pasteFallback
             lit={lit === "@image_1"}
             className="aspect-[3/4] w-32 shrink-0"
             emptyText="Tambah foto"
@@ -175,7 +177,7 @@ function CharacterPage() {
             onUploaded={setUpload}
             onRemove={() => setUpload(undefined)}
           />
-          <p className="self-end text-xs text-pretty text-muted-foreground">Satu foto: manusia dewasa atau hewan.</p>
+          <p className="self-end text-xs text-pretty text-muted-foreground">Gunakan satu foto manusia dewasa atau hewan. Tempel dengan ⌘V atau Ctrl+V.</p>
         </section>
 
         <section aria-label="Pengaturan prompt" className="flex flex-col gap-3">
@@ -208,23 +210,24 @@ function CharacterPage() {
             </Select>
           </Row>
           <Row label="Intensitas">
-            <div role="radiogroup" aria-label="Intensitas" className="grid grid-cols-4 gap-1 rounded-full bg-chip p-1">
+            <GooSegments label="Intensitas" value={intensity} className="grid grid-cols-4 gap-1 rounded-full bg-chip p-1">
               {LEVELS.map((n) => (
                 <button
                   key={n}
                   type="button"
                   role="radio"
                   aria-checked={intensity === n}
+                  tabIndex={intensity === n ? 0 : -1}
                   onClick={() => setIntensity(n)}
                   className={cn(
-                    "rounded-full py-1 text-[13px] font-semibold tabular-nums transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "rounded-full py-1 text-[13px] font-semibold tabular-nums transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     intensity === n ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {n}
                 </button>
               ))}
-            </div>
+            </GooSegments>
           </Row>
           <p className="-mt-1 text-xs text-muted-foreground">Bentuk tubuh dan ketatnya pakaian. Hanya untuk subjek perempuan.</p>
 
@@ -254,7 +257,7 @@ function CharacterPage() {
 
       <main className="flex min-w-0 flex-col gap-4">
         {!job ? (
-          <EmptyState />
+          saved !== null ? <GettingStarted menu="character" hasSaved={saved.length > 0}><EmptyState /></GettingStarted> : null
         ) : (
           <>
             <JobStatusLine
@@ -336,7 +339,7 @@ function EmptyState() {
       {steps.map(([t, d], i) => (
         <div key={t} className="flex flex-col rounded-[18px] bg-card p-2">
           <div className="flex h-24 items-start justify-end rounded-[14px] bg-frame p-3">
-            <span className="font-numeral text-[44px] leading-none text-foreground/20">{String(i + 1).padStart(2, "0")}</span>
+            <span className="font-numeral text-[44px] leading-none text-muted-foreground">{String(i + 1).padStart(2, "0")}</span>
           </div>
           <div className="px-3 pt-4 pb-2">
             <p className="font-bold">{t}</p>
