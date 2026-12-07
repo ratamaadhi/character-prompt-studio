@@ -1,6 +1,105 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useCallback, useEffect, useState } from "react";
+import type { FfmpegStatus } from "@/core/media/frames";
+import type { ConnectionView } from "@/server/contract";
+import { checkMotionAvailability, listConnections } from "@/server/api";
+import { ConnectionsSection } from "@/components/settings/connections-section";
+import { RunnersSection } from "@/components/settings/runners-section";
+import { SystemSection } from "@/components/settings/system-section";
+import { useRunner } from "@/lib/runner-context";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({ meta: [{ title: "Pengaturan · Prompt Studio" }] }),
-  component: () => <main className="px-6 py-4 text-muted-foreground">Pengaturan segera hadir.</main>,
+  component: SettingsPage,
 });
+
+function SettingsPage() {
+  const { choices, refresh: refreshRunner } = useRunner();
+
+  const [connections, setConnections] = useState<ConnectionView[] | null>(null);
+  const [loadingConnections, setLoadingConnections] = useState(true);
+  const [connectionsError, setConnectionsError] = useState<string | null>(null);
+
+  const [loadingRunners, setLoadingRunners] = useState(choices === null);
+  const [runnersError, setRunnersError] = useState<string | null>(null);
+
+  const [motionStatus, setMotionStatus] = useState<FfmpegStatus | null>(null);
+  const [loadingMotion, setLoadingMotion] = useState(true);
+  const [motionError, setMotionError] = useState<string | null>(null);
+
+  const loadConnections = useCallback(async () => {
+    setLoadingConnections(true);
+    setConnectionsError(null);
+    try {
+      setConnections(await listConnections());
+    } catch (e) {
+      setConnectionsError(e instanceof Error ? e.message : "Gagal memuat koneksi.");
+    } finally {
+      setLoadingConnections(false);
+    }
+  }, []);
+
+  const loadRunners = useCallback(async () => {
+    setLoadingRunners(true);
+    setRunnersError(null);
+    try {
+      await refreshRunner();
+    } catch (e) {
+      setRunnersError(e instanceof Error ? e.message : "Gagal memeriksa runner.");
+    } finally {
+      setLoadingRunners(false);
+    }
+  }, [refreshRunner]);
+
+  const loadMotion = useCallback(async () => {
+    setLoadingMotion(true);
+    setMotionError(null);
+    try {
+      setMotionStatus(await checkMotionAvailability());
+    } catch (e) {
+      setMotionError(e instanceof Error ? e.message : "Gagal memeriksa ffmpeg.");
+    } finally {
+      setLoadingMotion(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void Promise.all([loadConnections(), loadRunners(), loadMotion()]);
+  }, [loadConnections, loadRunners, loadMotion]);
+
+  return (
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 pt-2 pb-12 lg:px-6">
+      <header className="flex flex-wrap items-end justify-between gap-4 rounded-[18px] bg-card px-5 py-4">
+        <div>
+          <h1 className="text-lg font-bold tracking-tight">Pengaturan</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Kelola koneksi API, uji kemampuan vision runner lokal, dan cek prasyarat sistem.
+          </p>
+        </div>
+      </header>
+
+      <ConnectionsSection
+        connections={connections}
+        loading={loadingConnections}
+        error={connectionsError}
+        onChanged={async () => {
+          await Promise.all([loadConnections(), loadRunners()]);
+        }}
+      />
+
+      <RunnersSection
+        choices={choices}
+        loading={loadingRunners}
+        error={runnersError}
+        onTested={loadRunners}
+      />
+
+      <SystemSection
+        status={motionStatus}
+        loading={loadingMotion}
+        error={motionError}
+        onRecheck={loadMotion}
+      />
+    </main>
+  );
+}
