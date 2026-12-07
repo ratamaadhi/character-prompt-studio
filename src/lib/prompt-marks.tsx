@@ -1,6 +1,7 @@
 // Renders prompt text with its source marks: "locked from @image_k" (KUNCI, amber)
 // and "copied from @image_k" (SALIN, ink). Hovering a mark lights its source image.
 
+import { limitFragments } from "@/core/prompt/shared";
 import { Fragment } from "react";
 import { cn } from "@/lib/utils";
 
@@ -49,3 +50,19 @@ export function wordCount(text: string | undefined | null) {
 }
 
 export const BLOCK_WORD_LIMIT = 80;
+
+/**
+ * Words a block contributes to the assembled prompt. Since 2026-12-07 the core trims
+ * over-long blocks while assembling (see docs/DECISIONS.md), so the meter counts the
+ * trimmed fragment. Jobs assembled before that still contain the raw fragment verbatim;
+ * for those the raw count is the truth.
+ */
+export function blockWords(fragment: string | undefined, prompt: string): { words: number; trimmed: boolean } {
+  const raw = wordCount(fragment);
+  if (!fragment || raw <= BLOCK_WORD_LIMIT || prompt.includes(fragment.trim())) return { words: raw, trimmed: false };
+  try {
+    return { words: wordCount(limitFragments([fragment], "", []).join(" ")), trimmed: true };
+  } catch {
+    return { words: raw, trimmed: false };
+  }
+}

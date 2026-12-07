@@ -315,6 +315,18 @@ describe("motion prompt module (v2.0.0)", () => {
     expect(res.warnings?.some((w) => w.includes("Sheet turnaround"))).toBe(true);
   });
 
+  it("trims oversized metered fragments and retains embedded source references", () => {
+    const long = Array.from({ length: 100 }, (_, i) => `detail${i}`).join(" ");
+    const result = motion.assemble({ ...baseAnalysis, motion: `${long}, from @video_1`, expression: "", outfit: `${long}, from @image_1` }, { photo, frameGrid });
+    const prompt = result.prompts[0]!;
+    const movement = prompt.split("shown in @video_1: ")[1]!.split(". He is dressed")[0]!;
+    const outfit = prompt.split("He is dressed in his exact ")[1]!.split(" from @image_1, with")[0]!;
+    expect(movement.trim().split(/\s+/).length).toBeLessThanOrEqual(80);
+    expect(outfit.trim().split(/\s+/).length).toBeLessThanOrEqual(80);
+    expect(movement).toContain("@video_1");
+    expect(result.warnings?.join(" ")).toContain("dipotong");
+  });
+
   it("returns empty prompts and keeps Flow attachments/guide on safety refusal", () => {
     const res = motion.assemble(
       { ...baseAnalysis, refusal: "Subject appears to be a minor." },

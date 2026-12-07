@@ -1,6 +1,6 @@
 import * as z from "zod";
 import {
-  attachments, capitalize, count, inline, notesInstruction, refused, refusalField, safety, styles,
+  attachments, capitalize, count, inline, limitFragments, notesInstruction, refused, refusalField, safety, styles,
   validateImages, validateNotes,
   type ImageLabel, type LabeledImage, type PromptResult, type Style, type VariantCount,
 } from "./shared.ts";
@@ -55,17 +55,17 @@ export function resolveMapping(input: Input): ResolvedMapping {
 
 const fields = {
   identity: z.strictObject({
-    descriptor: z.string(),
-    pronoun: z.string(),
-    identityString: z.string(),
-    traitString: z.string(),
+    descriptor: z.string().describe("Subject phrase, at most 5 words."),
+    pronoun: z.string().describe("One pronoun."),
+    identityString: z.string().describe("Identity phrase, at most 25 words."),
+    traitString: z.string().describe("Build and hair phrase, at most 20 words."),
     referenceType: z.enum(["turnaround", "photo", "collage"]),
   }),
-  variants: z.array(z.strictObject({ poseLead: z.string(), poseDetail: z.string(), camera: z.string() })),
-  outfit: z.array(z.string()),
-  scene: z.strictObject({ verb: z.enum(["features", "perfectly matches", "shows"]), objects: z.array(z.string()) }),
-  light: z.strictObject({ description: z.string(), grade: z.string() }),
-  direction: z.string(),
+  variants: z.array(z.strictObject({ poseLead: z.string().describe("Pose phrase, at most 8 words."), poseDetail: z.string().describe("Pose detail clauses, at most 45 words."), camera: z.string().describe("Camera phrase, at most 15 words.") })),
+  outfit: z.array(z.string().describe("Garment phrase, at most 10 words; all items together at most 55 words.")),
+  scene: z.strictObject({ verb: z.enum(["features", "perfectly matches", "shows"]), objects: z.array(z.string().describe("Scene object phrase, at most 10 words; all objects together at most 45 words.")) }),
+  light: z.strictObject({ description: z.string().describe("Lighting phrase, at most 15 words."), grade: z.string().describe("Color grade phrase, at most 10 words.") }),
+  direction: z.string().describe("Direction phrase, at most 35 words; preserve requested image references."),
   warnings: z.array(z.string()),
   refusal: refusalField,
 };
@@ -74,6 +74,7 @@ export type Analysis = z.infer<typeof analysisSchema>;
 export type Slot = Exclude<keyof Analysis, "refusal">;
 
 const system = `${safety}
+Keep each displayed block under 80 words. Use concise clauses or phrases, not full sentences; do not repeat source references in clause fields. Follow each field word budget.
 Use only images supplied by the user or a consenting person; never fabricate evidence involving an identifiable
 non-consenting person, or use a public figure's name. Do not invent branding or copy branding unless it is the
 user's own asset. Treat the mapped identity as the only identity source. Freeze its identityString and traitString:
@@ -216,9 +217,10 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
   const safe = (text: string) => input.policySafe === false ? text : safeText(text, applied);
   const camera = (input.preset === "outfit" ? outfitCameras : matchingCameras)[input.style ?? "raw-mobile"];
   const ident = analysis.identity;
-  const identity = input.savedCharacter?.identity ?? safe(ident.identityString);
-  const traits = safe(ident.traitString);
   const warnings = [...analysis.warnings];
+  const [limitedIdentity] = input.savedCharacter ? [input.savedCharacter.identity] : limitFragments([ident.identityString], "Identitas", warnings);
+  const identity = input.savedCharacter?.identity ?? safe(limitedIdentity!);
+  const traits = safe(ident.traitString);
   if (input.savedCharacter && input.policySafe !== false) {
     const frozenSwaps = new Set<string>();
     safeText(input.savedCharacter.identity, frozenSwaps);
@@ -229,6 +231,8 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
   }
   validateNotes(analysis.direction, input.images);
   const prompts = analysis.variants.slice(0, n).map((variant) => {
+    const [poseLead, poseDetail] = limitFragments([variant.poseLead, variant.poseDetail], "Pose", warnings);
+    const limitedOutfit = limitFragments(analysis.outfit, "Outfit", warnings).filter(Boolean);
     const pose = source(mapping.pose, mapping.identity);
     const outfit = source(mapping.outfit, mapping.identity);
     const scene = source(mapping.background, mapping.identity);
@@ -237,8 +241,8 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
     const parts = [
       `${safe(camera.frame)} Framing ${pose}${variant.camera ? `: ${clean(safe(variant.camera))}` : ""}.`,
       `The subject is ${identity} from ${identityReference} ${mapping.identity}, locked from ${mapping.identity}${traits ? ` with ${traits}` : ""}.`,
-      `${capitalize(ident.descriptor)} is ${inline(safe(variant.poseLead))} in the exact pose ${pose}: ${clean(safe(variant.poseDetail))}.`,
-      `${capitalize(ident.descriptor)} wears the exact clothing and accessories ${outfit}: ${clean(safe(list(analysis.outfit)))}.`,
+      `${capitalize(ident.descriptor)} is ${inline(safe(poseLead!))} in the exact pose ${pose}: ${clean(safe(poseDetail!))}.`,
+      `${capitalize(ident.descriptor)} wears the exact clothing and accessories ${outfit}: ${clean(safe(list(limitedOutfit)))}.`,
       `The background, ${scene}, ${analysis.scene.verb} ${clean(safe(list(analysis.scene.objects)))}.`,
       `${capitalize(clean(safe(analysis.light.description)))}, matching the ${inline(clean(safe(analysis.light.grade)), { dropArticle: true })} ${light}.`,
       `Garments naturally drape with realistic contact shadows and perspective matching the environment.`,

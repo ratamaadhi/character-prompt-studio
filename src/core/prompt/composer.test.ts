@@ -144,6 +144,18 @@ describe("composer", () => {
     expect(prompt).toContain("the silhouette is cocked slightly to the right");
     expect(prompt).toContain("matching the warm, saturated grade copied from @image_2.");
   });
+  it("trims oversized metered fragments and preserves references and attributions", () => {
+    const long = Array.from({ length: 100 }, (_, i) => `detail${i}`).join(" ");
+    const result = assemble({ ...sample, variants: [{ poseLead: "standing", poseDetail: `${long}, from @image_2`, camera: "" }], outfit: [`${long}, from @image_2`] }, { ...input, policySafe: false });
+    const prompt = result.prompts[0]!;
+    const pose = prompt.split("in the exact pose copied from @image_2: ")[1]!.split(". The subject wears")[0]!;
+    const outfit = prompt.split("accessories copied from @image_2: ")[1]!.split(". The background")[0]!;
+    expect(pose.trim().split(/\s+/).length).toBeLessThanOrEqual(80);
+    expect(outfit.trim().split(/\s+/).length).toBeLessThanOrEqual(80);
+    expect(pose).toContain("@image_2");
+    expect(outfit).toContain("@image_2");
+    expect(result.warnings?.join(" ")).toContain("dipotong");
+  });
   it("returns refusal and no prompts", () => {
     const result = assemble({ ...sample, refusal: "Cannot safely describe the image" }, input);
     expect(result.refusal).toBe("Cannot safely describe the image");

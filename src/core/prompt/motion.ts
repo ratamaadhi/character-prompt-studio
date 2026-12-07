@@ -6,6 +6,7 @@ import {
   refusalField,
   refused,
   inline,
+  limitFragments,
   safety,
   validateImages,
   validateNotes,
@@ -44,21 +45,21 @@ export interface Input {
 }
 
 const fields = {
-  identity: z.string(),
+  identity: z.string().describe("Concise identity phrase or clauses, at most 25 words; no full sentences or repeated source references."),
   pronoun: z.enum(["she", "he", "they", "it"]),
-  skinTone: z.string(),
-  bodyProportions: z.string(),
-  motion: z.string(),
-  expression: z.string(),
-  outfit: z.string(),
-  clothDynamics: z.string(),
-  environment: z.string(),
-  lighting: z.string(),
-  camera: z.string(),
+  skinTone: z.string().describe("Concise skinTone phrase or clauses, at most 8 words; no full sentences or repeated source references."),
+  bodyProportions: z.string().describe("Concise bodyProportions phrase or clauses, at most 10 words; no full sentences or repeated source references."),
+  motion: z.string().describe("Concise motion phrase or clauses, at most 50 words; no full sentences or repeated source references."),
+  expression: z.string().describe("Concise expression phrase or clauses, at most 12 words; no full sentences or repeated source references."),
+  outfit: z.string().describe("Concise outfit phrase or clauses, at most 45 words; no full sentences or repeated source references."),
+  clothDynamics: z.string().describe("Concise clothDynamics phrase or clauses, at most 10 words; no full sentences or repeated source references."),
+  environment: z.string().describe("Concise environment phrase or clauses, at most 25 words; no full sentences or repeated source references."),
+  lighting: z.string().describe("Concise lighting phrase or clauses, at most 12 words; no full sentences or repeated source references."),
+  camera: z.string().describe("Concise camera phrase or clauses, at most 20 words; no full sentences or repeated source references."),
   objectBoundMotion: z.boolean(),
   strippedReferenceItems: z.array(z.string()),
-  variants: z.array(z.string()),
-  direction: z.string(),
+  variants: z.array(z.string().describe("Variation phrase, at most 20 words.")),
+  direction: z.string().describe("Concise direction phrase or clauses, at most 35 words; no full sentences or repeated source references."),
   refusal: refusalField,
 };
 
@@ -115,6 +116,7 @@ const SLOT_GUIDANCE: Record<Slot, string> = {
 
 const system = [
   safety,
+  "Keep each displayed block under 80 words; follow the field budgets. Use concise clauses or phrases, not full sentences, and do not repeat source references in clause fields.",
   "You analyze inputs for a Motion Control video prompt following the Skenario B Lock Rule:",
   "1. LOCKED FROM @image_1 (when attached): face structure, eyes, skin tone, identity, body build",
   "and proportions, exact clothing, accessories, visible hair or headwear, background environment,",
@@ -438,12 +440,18 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
     }
   }
 
+  const trimWarnings: string[] = [];
+  const limited = { ...analysis,
+    identity: limitFragments([analysis.identity], "Identitas", trimWarnings)[0]!,
+    motion: limitFragments([analysis.motion], "Gerak", trimWarnings)[0]!,
+    outfit: limitFragments([analysis.outfit], "Outfit", trimWarnings)[0]!,
+  };
   const direction = normalizeClause(analysis.direction);
   const baseSentences = [
     SLOT_1_FRAME,
-    formatSubjectSlot(analysis, hasPhoto),
-    formatMotionSlot(analysis, motionSpeed, hasPhoto),
-    formatOutfitSlot(analysis, hasPhoto),
+    formatSubjectSlot(limited, hasPhoto),
+    formatMotionSlot(limited, motionSpeed, hasPhoto),
+    formatOutfitSlot(limited, hasPhoto),
     formatSceneCameraSlot(analysis, scene, hasPhoto),
     ...(direction ? [`Additional direction: ${direction}.`] : []),
   ];
@@ -459,7 +467,7 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
     return normalizeTokens(parts.join(" ").replace(/\s+/g, " ").trim());
   });
 
-  const warnings = auditPrompt(prompts[0] ?? "", analysis, input);
+  const warnings = [...trimWarnings, ...auditPrompt(prompts[0] ?? "", analysis, input)];
 
   return {
     prompts,

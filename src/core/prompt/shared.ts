@@ -54,3 +54,37 @@ export function inline(text: string, { dropArticle = false } = {}): string {
 export function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+/** Limit the same analysis fragments counted by the prompt panel, retaining source marks. */
+export function limitFragments(fragments: string[], block: string, warnings: string[]): string[] {
+  const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
+  if (fragments.reduce((n, s) => n + words(s), 0) <= 80) return fragments;
+  const chunks = fragments.map((fragment) => fragment.split(/(?<=[,;.!?])\s+/).filter(Boolean));
+  const protectedRef = /(?:\b(?:locked|copied)\s+from\s+)?@(?:image|video)_\d+/gi;
+  const total = () => chunks.flat().reduce((n, s) => n + words(s), 0);
+  for (let i = chunks.length - 1; i >= 0 && total() > 80; i--) {
+    for (let j = chunks[i]!.length - 1; j >= 0 && total() > 80; j--) {
+      const clause = chunks[i]![j]!;
+      if (!(i === 0 && j === 0) && !protectedRef.test(clause) && chunks.flat().length > 1 && total() - words(clause) >= 20) chunks[i]!.splice(j, 1);
+      protectedRef.lastIndex = 0;
+    }
+  }
+  while (total() > 80) {
+    let removed = false;
+    for (let i = chunks.length - 1; i >= 0 && !removed; i--) {
+      for (let j = chunks[i]!.length - 1; j >= 0 && !removed; j--) {
+        const text = chunks[i]![j]!;
+        const protectedRanges = [...text.matchAll(protectedRef)].map((m) => [m.index!, m.index! + m[0].length]);
+        const tokens = [...text.matchAll(/\S+/g)];
+        const token = tokens.findLast((m) => !protectedRanges.some(([start, end]) => m.index! < end! && m.index! + m[0].length > start!));
+        if (token) {
+          chunks[i]![j] = `${text.slice(0, token.index)}${text.slice(token.index! + token[0].length)}`.trim();
+          removed = true;
+        }
+      }
+    }
+    if (!removed) throw new Error(`Blok ${block} memiliki terlalu banyak referensi untuk batas 80 kata.`);
+  }
+  warnings.push(`Blok ${block} dipotong ke maksimal 80 kata; detail sekunder dibuang.`);
+  return chunks.map((parts) => parts.join(" ").replace(/[\s,;]+$/, ""));
+}

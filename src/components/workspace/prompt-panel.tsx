@@ -2,7 +2,7 @@ import { CheckIcon, ChevronDownIcon, PencilLineIcon, SlidersHorizontalIcon } fro
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { BLOCK_WORD_LIMIT, PromptText, wordCount } from "@/lib/prompt-marks";
+import { BLOCK_WORD_LIMIT, PromptText, blockWords } from "@/lib/prompt-marks";
 import { clockTime } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 
@@ -67,7 +67,7 @@ export function PromptPanel({
 }) {
   const [raw, setRaw] = useState<string | null>(null);
   const copyBtn = useRef<HTMLButtonElement>(null);
-  const counted = blocks.map((b) => ({ ...b, words: wordCount(b.text) }));
+  const counted = blocks.map((b) => ({ ...b, ...blockWords(b.text, text) }));
   const article = useRef<HTMLElement>(null);
   const caption = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -166,6 +166,7 @@ export function PromptPanel({
           {counted.map((b) => (
             <span key={b.name} className="flex items-center gap-1.5">
               {b.name} {b.words}/{BLOCK_WORD_LIMIT}
+              {b.trimmed && <span title="Blok ini dipotong ke 80 kata saat prompt dirakit.">· dipotong</span>}
               <span className="h-1 w-8 overflow-hidden rounded-full bg-chip">
                 <span
                   className={cn("block h-full rounded-full", b.words > BLOCK_WORD_LIMIT ? "bg-destructive" : "bg-foreground/50")}

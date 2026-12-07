@@ -47,3 +47,7 @@ Spike runner (Desember 2026) membuktikan dua hal yang bertentangan dengan D4. Pe
 
 ## D15 — Pilihan produk modul prompt v1
 Diputuskan pemilik setelah modul prompt selesai (2026-12-07). Karakter: *intensity knob* memakai default skill sumber, level 2; level 0–3 tetap bisa dipilih. Karakter menerima hewan spesies apa pun memakai template hewan; field `animal.quadruped` memilih klausa anatomi supaya hewan bukan berkaki empat tidak diberi "four paws". Motion: foto karakter wajib di UI sesuai PRD; mode tanpa foto anchor di `src/core` tidak dipakai di v1. Ditolak: default level 0, dan menolak hewan bukan berkaki empat.
+
+
+## D16 — Batas 80 kata per blok Composer dan Motion
+Disetujui pemilik 2026-12-07. Composer dan Motion mengikuti batas 80 kata per blok: instruksi analisis meminta frasa ringkas dengan anggaran kata per field, dan perakitan memangkas detail sekunder secara deterministik serta memberi peringatan dalam bahasa Indonesia bila batas terlampaui. Referensi sumber dan atribusi kunci/salin dipertahankan.
