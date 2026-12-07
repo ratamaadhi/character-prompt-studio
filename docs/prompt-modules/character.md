@@ -13,7 +13,7 @@ app), **remove**. "Test" names the `describe` block in the test file; `—` mean
 | # | Source item | Class | Reason | Code | Test |
 |---|---|---|---|---|---|
 | 01 | Hermes metadata (tags, related_skills, author, license) | remove | Hermes-specific | — | — |
-| 02 | One photo of a human adult or quadruped animal/pet | keep | Defines supported subjects; others are refused | `SYSTEM_PROMPT`, `Input.image` | analysis request |
+| 02 | One photo of a human adult or quadruped animal/pet | adapt | Owner widened to any animal; `animal.quadruped` picks the anatomy clause | `SYSTEM_PROMPT`, `Input.image` | analysis request |
 | 03 | Two outputs: Base hero shot and 4-panel Sheet | keep | PRD menu 1 | `assemble` | templates |
 | 04 | Structured `[Field: ...]` blocks | keep | Output format | `line` | templates |
 | 05 | Frozen identity/trait string for downstream generators | adapt | PRD "Karakter Tersimpan" | `identityString` | identity string |
@@ -106,10 +106,11 @@ Hijab Harmony, "pinned hijab" and hardcoded She/Woman. The only occurrence in th
 
 ## Open questions for the owner
 
-1. **Knob and pronoun (rows 24, 43).** Default level 2 adds `full bust ... wide hips` to every
+1. **Knob and pronoun (rows 24, 43).** Owner confirmed the skill's default (2026-12-07). Default level 2 adds `full bust ... wide hips` to every
    `she` subject; `he`/`they` subjects keep their observed build.
-2. **Non-quadruped animals (row 02).** The skill covers quadrupeds only, so birds, fish and so on are
-   refused. The PRD says "hewan".
+2. **Non-quadruped animals (row 02).** Decided by the owner (2026-12-07): any animal is accepted and
+   uses the animal templates; `animal.quadruped` switches the anatomy clause to
+   "natural species-appropriate anatomy" so a bird or fish is not given four paws.
 3. **Neutral anchor outfit (row 18).** It is fixed text and drops every accessory, glasses included.
 4. **Tailoring wording (rows 56, 57).** The skill lists terms but no finished level-3 clause; the app
    composes one from them.

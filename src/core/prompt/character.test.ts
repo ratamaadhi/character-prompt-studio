@@ -91,6 +91,7 @@ const cat: Analysis = {
     ears: "wide-set small rounded ears",
     eyes: "large round amber-copper eyes with natural bold black eyeliner rim",
     build: "cobby, plush, chubby compact build",
+    quadruped: true,
   },
   pose: "sitting upright, head level, gaze into the camera, deadpan expression",
   heldItem: null,
@@ -153,7 +154,7 @@ describe("analysis request", () => {
     expect(request.system).toContain("fully clothed");
     expect(request.system).toContain("non-distressed environments");
     expect(request.system).toContain("Never use see-through, sheer, or exposed-skin wording");
-    expect(request.system).toContain("quadruped");
+    expect(request.system).toContain("animal/pet of any species");
   });
 
   it("lists the extraction fields and the garment-cut rule", () => {
@@ -477,6 +478,13 @@ describe("word limit", () => {
   it("never drops the quadruped anatomy clause", () => {
     const wordy = { ...cat, animal: { ...cat.animal!, coat: filler("coat") } };
     expect(block(run(wordy).base, "Subject")).toContain("natural quadruped anatomy");
+  });
+
+  it("accepts non-quadruped animals with species-appropriate anatomy", () => {
+    const parrot = { ...cat, animal: { ...cat.animal!, breed: "Scarlet macaw parrot", quadruped: false } };
+    const subject = block(run(parrot).base, "Subject");
+    expect(subject).toContain("natural species-appropriate anatomy");
+    expect(subject).not.toContain("four paws");
   });
 });
 

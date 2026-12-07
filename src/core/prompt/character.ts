@@ -71,6 +71,7 @@ const animalSchema = z.strictObject({
   ears: text("Ear size and placement"),
   eyes: text("Eye shape, iris hue and rims"),
   build: text("Body frame and silhouette"),
+  quadruped: z.boolean().describe("True for four-legged animals (cats, dogs, horses); false otherwise"),
 });
 
 const fields = {
@@ -108,7 +109,7 @@ const SYSTEM_PROMPT = [
   "intimate imagery. Human subjects remain fully clothed.",
   "Animal/pet subjects must always be portrayed in safe, natural, and non-distressed environments.",
   "Never use see-through, sheer, or exposed-skin wording. Describe tension and silhouette only.",
-  "Supported subjects are one adult human or one quadruped animal/pet; otherwise set refusal.",
+  "Supported subjects are one adult human or one animal/pet of any species; otherwise set refusal.",
 ].join("\n");
 
 const HUMAN_AUDIT = [
@@ -130,7 +131,7 @@ const HUMAN_AUDIT = [
 ].join("\n");
 
 const ANIMAL_AUDIT = [
-  "Animal / quadruped subject: extract into `animal` (set `human` to null):",
+  "Animal subject: extract into `animal` (set `human` to null); set `quadruped` to whether it has four legs:",
   "- Breed & species.",
   "- Coat color & pattern: ground color and markings.",
   "- Skull & facial structure: head shape, jowls, muzzle.",
@@ -287,6 +288,7 @@ const NEUTRAL_OUTFIT =
   "plain white sneakers";
 
 const QUADRUPED_ANATOMY = "natural quadruped anatomy on four paws";
+const SPECIES_ANATOMY = "natural species-appropriate anatomy";
 const ANIMAL_NEGATIVE = "human hands, extra limbs, cartoon 3d render, anime style.";
 
 const FILTER_SWAPS = [
@@ -465,7 +467,7 @@ function animalSubject(animal: Animal): Clause[] {
     ...part(animal.ears, 1),
     ...part(animal.eyes, 1),
     ...part(animal.build, 1),
-    ...part(QUADRUPED_ANATOMY, 0),
+    ...part(animal.quadruped ? QUADRUPED_ANATOMY : SPECIES_ANATOMY, 0),
   ];
 }
 
