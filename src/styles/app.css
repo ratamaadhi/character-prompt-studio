@@ -1,0 +1,157 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/host-grotesk/wght.css";
+@import "@fontsource-variable/archivo/wdth.css";
+
+/* Dark follows the OS unless the user forces a theme via html[data-theme]. */
+@custom-variant dark {
+  :root[data-theme="dark"] & { @slot; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) & { @slot; } }
+}
+
+@theme inline {
+  --font-sans: "Host Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  /* Wide extra-bold numerals: panel and job numbers only. */
+  --font-numeral: "Archivo Variable", ui-sans-serif, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chip: var(--chip);
+  --color-frame: var(--frame);
+  --color-liquid: var(--liquid);
+  --color-on-liquid: var(--on-liquid);
+  --color-sodium: var(--sodium);
+  --color-on-sodium: var(--on-sodium);
+  --color-sodium-text: var(--sodium-text);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 14px;
+  --radius-xl: 18px; /* cards */
+  --radius-2xl: 22px;
+}
+
+/* Grafit & sodium — light */
+:root {
+  --background: #ededed;
+  --foreground: #121212;
+  --card: #ffffff;
+  --card-foreground: #121212;
+  --popover: #ffffff;
+  --popover-foreground: #121212;
+  --primary: var(--liquid);
+  --primary-foreground: var(--on-liquid);
+  --secondary: #e6e6e6;
+  --secondary-foreground: #121212;
+  --muted: #e6e6e6;
+  --muted-foreground: #5f5f5f;
+  --accent: #e6e6e6;
+  --accent-foreground: #121212;
+  --destructive: #c5321d;
+  --border: transparent;
+  --input: #e6e6e6;
+  --ring: #ffb000;
+  --chip: #e6e6e6;
+  --frame: #f3f3f3;
+  --liquid: #121212;
+  --on-liquid: #ffffff;
+  --sodium: #ffb000;
+  --on-sodium: #121212;
+  --sodium-text: #9a5b00;
+  --radius: 14px;
+  color-scheme: light;
+}
+
+/* Grafit & sodium — dark (neutral charcoal so reference photos keep their colour) */
+:root[data-theme="dark"] {
+  --background: #101010;
+  --foreground: #ededed;
+  --card: #1a1a1a;
+  --card-foreground: #ededed;
+  --popover: #1a1a1a;
+  --popover-foreground: #ededed;
+  --secondary: #262626;
+  --secondary-foreground: #ededed;
+  --muted: #262626;
+  --muted-foreground: #9a9a9a;
+  --accent: #262626;
+  --accent-foreground: #ededed;
+  --destructive: #ff6a52;
+  --input: #262626;
+  --chip: #262626;
+  --frame: #241d0e;
+  --liquid: #ffb000;
+  --on-liquid: #101010;
+  --on-sodium: #101010;
+  --sodium-text: #ffc23d;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --background: #101010;
+    --foreground: #ededed;
+    --card: #1a1a1a;
+    --card-foreground: #ededed;
+    --popover: #1a1a1a;
+    --popover-foreground: #ededed;
+    --secondary: #262626;
+    --secondary-foreground: #ededed;
+    --muted: #262626;
+    --muted-foreground: #9a9a9a;
+    --accent: #262626;
+    --accent-foreground: #ededed;
+    --destructive: #ff6a52;
+    --input: #262626;
+    --chip: #262626;
+    --frame: #241d0e;
+    --liquid: #ffb000;
+    --on-liquid: #101010;
+    --on-sodium: #101010;
+    --sodium-text: #ffc23d;
+    color-scheme: dark;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/60;
+  }
+  html {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  .font-numeral {
+    font-family: var(--font-numeral);
+    font-weight: 800;
+    font-stretch: 125%;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
