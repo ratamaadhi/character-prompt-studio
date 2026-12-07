@@ -1,0 +1,16 @@
+{
+  "background_color": "blue",
+  "shapes": [
+    {
+      "shape": "circle",
+      "color": "red",
+      "position": "left"
+    },
+    {
+      "shape": "square",
+      "color": "yellow",
+      "position": "right"
+    }
+  ],
+  "description": "A solid blue background with a red circle on the left and a yellow square on the right."
+}

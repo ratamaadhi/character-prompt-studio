@@ -12,6 +12,7 @@ App interaktif di localhost: tanpa SEO, tanpa RSC, state client berat. TanStack 
 Analisis dijalankan lewat salah satu dari lima adapter: Claude Code, Codex, OpenCode, Antigravity, atau endpoint Chat Completions kompatibel OpenAI dengan key milik user. Tidak ada SDK provider spesifik (mis. Anthropic SDK) di app — provider lain masuk lewat koneksi API kompatibel OpenAI. Chat Completions dipilih ketimbang Responses API karena paling luas didukung pihak ketiga.
 
 ## D4 — CLI dijalankan dalam mode cetak, terkunci
+*Digantikan oleh D14.*
 Tiap agent punya adapter mode cetak sendiri. CLI dipanggil tanpa tool, sandbox read-only, di folder sementara per job. ACP (Agent Client Protocol) dievaluasi nanti.
 
 ## D5 — Output terstruktur, prompt dirakit app
@@ -40,3 +41,6 @@ Bila nanti di-host: hanya runner API yang aktif, runner CLI disembunyikan, key d
 
 ## D13 — Dokumentasi keputusan
 Satu file ini, bukan folder ADR per keputusan.
+
+## D14 — CLI dijalankan non-interaktif tanpa tool; Antigravity lewat ACP (menggantikan D4)
+Spike runner (Desember 2026) membuktikan dua hal yang bertentangan dengan D4. Pertama, mode cetak `agy` menolak blok gambar, dan `@path` hanya jalan bila tool `read_file` diizinkan; satu-satunya jalur gambar tanpa tool adalah `agy acp`. Kedua, Claude Code, OpenCode, dan Antigravity tidak punya sandbox OS read-only. Maka: tiap runner CLI dijalankan non-interaktif dengan semua tool dimatikan, di folder sementara kosong per job yang dihapus setelahnya, dengan timeout. Sandbox OS dipakai bila runner menyediakannya. Antigravity memakai ACP (JSON-RPC lewat stdio) dan tanpa skema native, jadi JSON-nya dijaga oleh prompt plus validasi app dengan 1× retry. Ditolak: menunda Antigravity dari v1. Bukti: `spike/results/`.

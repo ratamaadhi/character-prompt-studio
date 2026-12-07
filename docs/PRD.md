@@ -23,17 +23,19 @@ Satu antarmuka, lima adapter. User memilih runner + model per job dari dropdown.
 
 | Runner | Kirim gambar | Output terstruktur | Model |
 |---|---|---|---|
-| Claude Code | `claude -p --input-format stream-json` (blok gambar base64) | `--json-schema` | `--model` |
+| Claude Code | `claude -p --input-format stream-json --output-format stream-json --verbose` (blok gambar base64 di stdin) | `--json-schema '<JSON inline>'` → `structured_output` di event `result` | `--model` |
 | Codex | `codex exec -i <file>` | `--output-schema <file>` | `-m` |
-| OpenCode | `opencode run -f <file>` | `--format json` + validasi app, 1× retry | `-m provider/model` |
-| Antigravity | `agy -p --input-format stream-json` (**dukungan gambar belum terbukti**) | `--json-schema` | `--model` |
+| OpenCode | `opencode run --standalone -f <file>` | `--format json` (NDJSON) + validasi app, 1× retry | `-m provider/model` |
+| Antigravity | `agy acp --sandbox` (ACP JSON-RPC; blok `image` di `session/prompt`) — mode cetak tidak menerima gambar | instruksi prompt + validasi app, 1× retry | `session/set_model` |
 | API kompatibel OpenAI | `POST {baseURL}/chat/completions`, `image_url` data URL base64 | `json_schema` → `json_object` → instruksi prompt; selalu divalidasi app, 1× retry | field `model` |
+
+Detail invocation, cara mematikan tool per runner, dan jebakan adapter ada di `spike/results/`.
 
 Persyaratan runner:
 
 - Deteksi CLI terpasang saat startup (`which` + versi). Runner yang tidak ada disembunyikan.
 - **Tes vision** per pasangan runner+model: kirim satu gambar uji, cek deskripsinya; hasil disimpan. Pasangan tanpa vision tidak bisa dipilih untuk menu.
-- CLI dijalankan tanpa tool (tanpa shell, tanpa edit file), sandbox read-only, di folder sementara per job yang dihapus setelah selesai.
+- CLI dijalankan non-interaktif dengan semua tool dimatikan (tanpa shell, tanpa baca/edit file), di folder sementara kosong per job yang dihapus setelah selesai. Sandbox OS dipakai bila runner menyediakannya (lihat D14).
 - **Koneksi API** bisa lebih dari satu (nama, base URL, key, model default). Key disimpan di file konfigurasi `0600` atau diambil dari env; UI hanya menampilkan versi tersamar (`sk-…abcd`); key tidak pernah ke browser, log, atau riwayat job. Kemampuan output terstruktur yang terdeteksi disimpan per koneksi.
 - Pemakaian token (`usage`) ditampilkan per job bila tersedia. Tanpa estimasi biaya.
 - Timeout 180 detik per job; job bisa dibatalkan dari UI.
@@ -93,13 +95,13 @@ Di luar v1: Cinematic Narrative (input naskah, bukan foto).
 ## Urutan pengerjaan
 
 1. Repo + `docs/PRD.md` + `docs/DECISIONS.md` + `AGENTS.md`. ✅
-2. **Spike runner** — kelima runner menerima 1 gambar dan mengembalikan JSON valid sesuai skema; termasuk membuktikan Antigravity menerima gambar.
+2. **Spike runner** — kelima runner menerima 1 gambar dan mengembalikan JSON valid sesuai skema; termasuk membuktikan Antigravity menerima gambar. **Selesai** — kelimanya lulus; Antigravity lewat ACP.
 3. `src/core` — adapter runner, modul prompt, skema JSON, ekstraksi frame.
 4. UI — diawali sesi `impeccable` (`init` + `concept-seed`, patokan: workspace kerja), lalu build.
 5. Pengujian — fake CLI + unit test; golden set manual 2–3 foto per menu sebelum rilis.
 
 ## Selesai v1 bila
 
-- Kelima runner lolos tes vision (atau Antigravity ditandai tidak mendukung gambar, terbukti di spike).
+- Kelima runner lolos tes vision.
 - Ketiga menu menghasilkan prompt yang lolos validasi skema untuk tiap golden set, dan hasilnya setara atau lebih baik dari output skill sumber.
 - Seluruh unit test, typecheck, dan lint hijau.
