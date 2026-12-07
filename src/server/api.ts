@@ -1,0 +1,26 @@
+import { createServerFn } from '@tanstack/react-start';
+import type { ConnectionInput, RunnerSelection, StartJobRequest, Job } from './contract.ts';
+
+type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+const serializableJob = (job: Job) => job as Omit<Job, 'analysis'> & { analysis?: Json };
+
+export const uploadMedia = createServerFn({method:'POST'}).validator((data:FormData)=>data).handler(async ({data})=>(await import('./service.server.ts')).service().upload(data));
+export const listRunnerChoices = createServerFn().handler(async ()=>(await import('./service.server.ts')).service().choices());
+export const checkMotionAvailability = createServerFn().handler(async ()=>(await import('./service.server.ts')).checkFfmpeg());
+export const runVisionTest = createServerFn({method:'POST'}).validator((data:RunnerSelection)=>data).handler(async ({data})=>(await import('./service.server.ts')).service().vision(data));
+export const listConnections = createServerFn().handler(async ()=>(await import('./store.server.ts')).store().views());
+export const saveConnection = createServerFn({method:'POST'}).validator((data:ConnectionInput)=>data).handler(async ({data})=>(await import('./store.server.ts')).store().saveConnection(data));
+export const deleteConnection = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>(await import('./store.server.ts')).store().deleteConnection(data.id));
+export const startJob = createServerFn({method:'POST'}).validator((data:StartJobRequest)=>data).handler(async ({data})=>(await import('./service.server.ts')).service().start(data));
+export const getJob = createServerFn().validator((data:{id:string})=>data).handler(async ({data})=>serializableJob((await import('./store.server.ts')).store().job(data.id)));
+export const listJobs = createServerFn().handler(async ()=>(await import('./service.server.ts')).service().list());
+export const cancelJob = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>serializableJob((await import('./service.server.ts')).service().cancel(data.id)));
+export const duplicateJob = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>{const s=(await import('./service.server.ts')).service(); const job=s.db.job(data.id); return s.start({runner:job.runner,input:job.input});});
+export const regenerateSlot = createServerFn({method:'POST'}).validator((data:{jobId:string;slot:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().regenerate(data.jobId,data.slot).then(serializableJob));
+export const updateAnalysis = createServerFn({method:'POST'}).validator((data:{jobId:string;analysis:unknown})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().update(data.jobId,data.analysis).then(serializableJob));
+export const setPanelText = createServerFn({method:'POST'}).validator((data:{jobId:string;index:number;text:string})=>data).handler(async ({data})=>serializableJob((await import('./service.server.ts')).service().panel(data.jobId,data.index,data.text)));
+export const markCopied = createServerFn({method:'POST'}).validator((data:{jobId:string;index:number})=>data).handler(async ({data})=>serializableJob((await import('./service.server.ts')).service().panel(data.jobId,data.index)));
+export const listSavedCharacters = createServerFn().handler(async ()=>(await import('./store.server.ts')).store().characters());
+export const saveCharacter = createServerFn({method:'POST'}).validator((data:{jobId:string;name:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().saveCharacter(data.jobId,data.name));
+export const renameCharacter = createServerFn({method:'POST'}).validator((data:{id:string;name:string})=>data).handler(async ({data})=>{const db=(await import('./store.server.ts')).store(); const character=db.character(data.id); character.name=data.name.trim(); if(!character.name) throw new Error('Nama wajib diisi.'); db.saveCharacter(character); return character;});
+export const deleteCharacter = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>(await import('./store.server.ts')).store().deleteCharacter(data.id));
