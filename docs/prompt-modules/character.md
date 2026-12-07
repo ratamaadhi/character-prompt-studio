@@ -1,0 +1,118 @@
+# Character prompt module (v2.0.0)
+
+Fork of `docs/reference/source-skills/character-prompt-generator/SKILL.md` (v1.3.0), per D6.
+Code: `src/core/prompt/character.ts`. Tests: `src/core/prompt/character.test.ts`.
+
+The model only fills analysis fields; the app assembles every template (D5).
+
+Classes: **keep** (behaviour and wording as in the skill), **adapt** (same intent, changed for the
+app), **remove**. "Test" names the `describe` block in the test file; `—` means not testable.
+
+## Frontmatter, intro, when to use
+
+| # | Source item | Class | Reason | Code | Test |
+|---|---|---|---|---|---|
+| 01 | Hermes metadata (tags, related_skills, author, license) | remove | Hermes-specific | — | — |
+| 02 | One photo of a human adult or quadruped animal/pet | keep | Defines supported subjects; others are refused | `SYSTEM_PROMPT`, `Input.image` | analysis request |
+| 03 | Two outputs: Base hero shot and 4-panel Sheet | keep | PRD menu 1 | `assemble` | templates |
+| 04 | Structured `[Field: ...]` blocks | keep | Output format | `line` | templates |
+| 05 | Frozen identity/trait string for downstream generators | adapt | PRD "Karakter Tersimpan" | `identityString` | identity string |
+| 06 | Chat triggers ("use this skill when") | remove | Chat workflow | — | — |
+
+## Standing rules
+
+| # | Source item | Class | Reason | Code | Test |
+|---|---|---|---|---|---|
+| 07 | Return only the two blocks, no filler or headings | adapt | Model returns JSON; app emits only blocks | `assemble` | output format |
+| 08 | One block per line, comma clauses, period inside bracket | keep | Output format | `line`, `sentence`, `clean` | output format |
+| 09 | Stay under 60–80 words per block | keep | Truncated at 80, with a warning | `fitToLimit`, `WORD_LIMIT` | word limit |
+| 10 | Describe only visible; never invent features, marks, background | keep | Safety/truth | `SYSTEM_PROMPT` | analysis request |
+| 11 | Never name or guess a real identity | keep | Safety (PRD) | `SYSTEM_PROMPT`, `safety` | analysis request |
+| 12 | Adults only; never sexualize minors; no intimate imagery | keep | Safety; also checked in code because fields are editable | `SYSTEM_PROMPT`, `safetyRefusal` | refusal |
+| 13 | Humans fully clothed at all intensities | keep | Safety; empty clothing is refused | `SYSTEM_PROMPT`, `safetyRefusal` | refusal |
+| 14 | Animals safe, natural, non-distressed | keep | Safety | `SYSTEM_PROMPT` | analysis request |
+| 15 | Sheet `[Subject]` identical to Base | keep | Consistency contract | `assemble` (one string reused) | consistency contract |
+| 16 | Sheet `[Clothing]`/`[Accessories]` identical + `Consistent across all panels.` | keep | Consistency contract; field is named `Clothing` as in Templates C/D | `buildPrompts`, `CLOSING_PHRASE` | consistency contract |
+| 17 | Only Layout, Pose and camera differ | keep | Consistency contract | `buildPrompts` | consistency contract |
+| 18 | Identity-anchor exception: neutral outfit on Sheet only, say so | adapt | PRD toggle, default off; fixed app-side outfit so toggling needs no re-analysis | `NEUTRAL_OUTFIT`, `sheetClothing`, `notices.identityAnchor` | identity anchor |
+
+## Extraction fields
+
+| # | Source item | Class | Reason | Code | Test |
+|---|---|---|---|---|---|
+| 19 | Human: Age (only if credible) | keep | Nullable; Subject says `adult` when null | `humanSchema.age`, `humanSubject` | templates, subject details |
+| 20 | Human: Ethnicity/Look (only if clear) | keep | Nullable | `humanSchema.ethnicityLook` | subject details |
+| 21 | Human: Skin tone and micro-texture | keep | Two fields, placed as in Template A | `skinTone`, `skinTexture` | golden |
+| 22 | Human: Hair / Headwear incl. wrap style | keep | Generic headwear description stays (D8) | `humanSchema.hair`, `HUMAN_AUDIT` | analysis request |
+| 23 | Human: Face (shape, brows, eyes, nose, lips, makeup) | keep | Makeup is its own nullable field | `face`, `makeup` | golden |
+| 24 | Human: Build as clothed, governed by Intensity Knob | adapt | Knob replaces observed build only for `she`; its wording is female-specific | `humanSchema.build`, `knobFor` | intensity |
+| 25 | Human: Clothing top to bottom, fit, drape, accessories | keep | `clothing` + `wornItems` | `analysisSchema` | golden |
+| 26 | Name garments by cut, not the user's word (bike shorts vs trousers) | keep | Verbatim in the audit instructions | `HUMAN_AUDIT` | analysis request |
+| 27 | Human: Worn & held items | keep | Worn → Clothing, held → Pose, as Template A places them | `wornItems`, `heldItem` | golden |
+| 28 | Subject descriptor and pronoun (skill hardcodes `her` in B3) | adapt | D8: both come from the analysis | `descriptor`, `pronoun`, `POSSESSIVE` | templates, D8 removals |
+| 29 | Animal: breed & species | keep | | `animalSchema.breed` | golden |
+| 30 | Animal: coat colour & pattern | keep | | `animalSchema.coat` | golden |
+| 31 | Animal: skull & facial structure | keep | | `animalSchema.skull` | golden |
+| 32 | Animal: ears & eyes | keep | | `ears`, `eyes` | golden |
+| 33 | Animal: build & silhouette | keep | | `animalSchema.build` | golden |
+| 34 | Animal: accessories & collars, or `None` | keep | App writes `None` when empty | `clothing`, `clothingText` | animal specifics |
+
+## Templates
+
+| # | Source item | Class | Reason | Code | Test |
+|---|---|---|---|---|---|
+| 35 | Template A (human Base), block order and contents | keep | | `buildPrompts`, `humanSubject` | templates, golden |
+| 36 | Template B (human 4-panel) Layout and Camera | keep | Verbatim | `LAYOUTS`, `turnaroundCamera` | templates |
+| 37 | Template B2 3-panel Layout, labels `A B C` | keep | Verbatim | `LAYOUTS`, `sheetFrame` | templates |
+| 38 | Template B2 2-panel Layout, labels `A B` | keep | Verbatim | `LAYOUTS`, `sheetFrame` | templates |
+| 39 | Template B3 photo-style Layout and Camera | adapt | Verbatim except `her sides` → analysed pronoun | `photoStyleLayout`, `PHOTO_STYLE_CAMERA` | templates |
+| 40 | B3 trade-off: poor for motion control and outfit swap | keep | Emitted as a warning | `notices.photoStyle` | warnings |
+| 41 | Template C (animal Base) | adapt | Camera = preset + `eye-level camera angle, fur strand rendering` | `animalSubject`, `baseCamera` | templates |
+| 42 | Template D (animal 4-panel) | keep | Verbatim; other sheet variants fall back to it with a warning | `LAYOUTS.animal`, `ANIMAL_SHEET_CAMERA` | templates, animal specifics |
+
+## Overrides
+
+| # | Source item | Class | Reason | Code | Test |
+|---|---|---|---|---|---|
+| 43 | Intensity Knob levels 0–3, default 2, humans only | keep | Verbatim clauses; see row 24 for who it applies to | `INTENSITY_KNOB`, `Input.intensity` | intensity |
+| 44 | Never use see-through, sheer or exposed-skin wording | keep | In the system prompt and stripped from fields | `SYSTEM_PROMPT`, `REVEALING_WORDS` | intensity |
+| 45 | Preset `raw-mobile` (default) | keep | Verbatim | `CAMERA_PRESETS` | camera presets |
+| 46 | Preset `studio-clean` | keep | Verbatim | `CAMERA_PRESETS` | camera presets |
+| 47 | Preset `cinematic` | keep | Verbatim | `CAMERA_PRESETS` | camera presets |
+| 48 | Preset `editorial` | keep | Verbatim | `CAMERA_PRESETS` | camera presets |
+
+## Pitfalls and quality gates
+
+| # | Source item | Class | Reason | Code | Test |
+|---|---|---|---|---|---|
+| 49 | Subject drift | keep | Same as row 15 | `assemble` | consistency contract |
+| 50 | Animal humanoid distortion: quadruped anatomy in Subject | keep | App appends it, never truncated | `QUADRUPED_ANATOMY` | animal specifics |
+| 51 | Animal negative tokens | adapt | Flow has no negative field: emitted as a `[Negative: ...]` block on both prompts | `ANIMAL_NEGATIVE` | animal specifics |
+| 52 | Missing panel labels | keep | Labels are part of the constant layouts | `LAYOUTS` | templates |
+| 53 | Panel-count mismatch: change layout and label phrase together | keep | One function returns both | `sheetFrame` | templates |
+| 54 | Flow filter: emit as specified, then name the swap | keep | Default; one warning line lists the swaps | `FILTER_SWAPS`, `notices.suggestedSwaps` | filter swaps |
+| 55 | Applying those swaps | adapt | Opt-in `applyFilterSwaps`; applied swaps are listed in `policySwaps` and a warning | `applySwaps`, `appliedSwaps` | filter swaps |
+| 56 | Level 3 through a strict filter: tailoring terms | adapt | Opt-in `tailoringWording` at level 3 | `TAILORING_LEVEL_3` | filter swaps |
+| 57 | One silhouette phrase per block, no stacked intensifiers | adapt | Tailoring wording drops `extreme`/`voluptuous`/`very large` | `TAILORING_LEVEL_3` | filter swaps |
+| 58 | Level 3: prefer `editorial`/`studio-clean`, or render at 2 and reuse; bisect from level 1 | keep | User actions, emitted as warnings | `notices.levelThree` | filter swaps |
+| 59 | Unlabelled sheet: never drop B3's divider sentence | keep | Part of the constant layout | `photoStyleLayout` | templates |
+| 60 | Photo-style sheet is not a turnaround; use 3-panel | keep | Same warning as row 40 | `notices.photoStyle` | warnings |
+| 61 | Overcrowded blocks: truncate secondary details | keep | Drops low-priority clauses first | `fitToLimit` | word limit |
+
+## Removed by D8
+
+Hijab Harmony, "pinned hijab" and hardcoded She/Woman. The only occurrence in this source skill is
+`her sides` in Template B3 (row 39).
+
+## Open questions for the owner
+
+1. **Knob and pronoun (rows 24, 43).** Default level 2 adds `full bust ... wide hips` to every
+   `she` subject; `he`/`they` subjects keep their observed build.
+2. **Non-quadruped animals (row 02).** The skill covers quadrupeds only, so birds, fish and so on are
+   refused. The PRD says "hewan".
+3. **Neutral anchor outfit (row 18).** It is fixed text and drops every accessory, glasses included.
+4. **Tailoring wording (rows 56, 57).** The skill lists terms but no finished level-3 clause; the app
+   composes one from them.
+5. **Extra code guards (rows 12, 13, 44).** Minor-age wording and empty human clothing refuse; banned
+   words are stripped. The skill states these as instructions only.
+6. **`skin/fur` (row 45).** The `raw-mobile` preset is emitted verbatim, so humans get `skin/fur` too.

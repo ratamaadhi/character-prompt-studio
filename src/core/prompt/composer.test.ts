@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest";
+import { toStrictJsonSchema } from "../runner/run-structured.ts";
+import {
+  analysisSchema, assemble, buildAnalysisRequest, buildSlotRequest, defaultMappings, resolveMapping,
+  type Analysis, type Input, type Preset,
+} from "./composer.ts";
+import type { LabeledImage } from "./shared.ts";
+
+const images: LabeledImage[] = [1, 2, 3, 4].map((n) => ({
+  label: `@image_${n}`, image: { path: `/image-${n}.jpg`, mimeType: "image/jpeg" }, name: `Image ${n}`,
+}));
+const input: Input = { images: images.slice(0, 2), preset: "matching" };
+const sample: Analysis = {
+  identity: {
+    descriptor: "The subject", pronoun: "they", identityString: "an adult person with fair skin",
+    traitString: "a natural figure and long straight dark brown hair", referenceType: "turnaround",
+  },
+  variants: [
+    { poseLead: "seated", poseDetail: "right knee raised, right arm resting across the knee, and left hand behind the neck", camera: "" },
+    { poseLead: "standing", poseDetail: "arms relaxed at the sides", camera: "a wider angle" },
+  ],
+  outfit: ["a white ribbed sleeveless top", "loose light blue high-waisted denim jeans", "a black smartwatch on the right wrist", "a thin silver bracelet on the left wrist"],
+  scene: { verb: "features", objects: ["a bright window on the left", "dark black curtains on the right"] },
+  light: { description: "Soft, directional window daylight illuminates the subject from the left", grade: "moody, cinematic, slightly desaturated color grade" },
+  direction: "", warnings: [], refusal: null,
+};
+
+describe("composer", () => {
+  it("provides strict JSON schemas for full and per-slot analyses", () => {
+    expect(() => toStrictJsonSchema(analysisSchema)).not.toThrow();
+    expect(() => toStrictJsonSchema(buildSlotRequest("identity", input, sample).schema)).not.toThrow();
+    expect(analysisSchema.safeParse({ ...sample, extra: 1 }).success).toBe(false);
+    expect(analysisSchema.safeParse({ ...sample, refusal: undefined }).success).toBe(false);
+  });
+  it.each([
+    ["matching", "@image_2", "@image_2", "@image_2", "@image_2"],
+    ["outfit", "@image_2", "@image_1", "@image_1", "@image_1"],
+    ["background", "@image_1", "@image_1", "@image_2", "@image_2"],
+    ["pose", "@image_1", "@image_2", "@image_1", "@image_1"],
+  ] as const)("maps the %s preset", (preset, outfit, pose, background, light) => {
+    expect(resolveMapping({ ...input, preset })).toEqual({ identity: "@image_1", outfit, pose, background, light });
+    expect(defaultMappings[preset].identity).toBe("@image_1");
+  });
+  it("falls back to identity and permits one image in several remapped roles", () => {
+    const mapped: Input = { ...input, images, mapping: { identity: "@image_3", outfit: "@image_4", pose: "@image_4" } };
+    expect(resolveMapping(mapped)).toEqual({ identity: "@image_3", outfit: "@image_4", pose: "@image_4", background: "@image_3", light: "@image_3" });
+    const prompt = assemble(sample, mapped).prompts[0];
+    expect(prompt).toContain("pose copied from @image_4");
+    expect(prompt).toContain("accessories copied from @image_4");
+    expect(prompt).toContain("background, locked from @image_3, features");
+    expect(() => resolveMapping({ ...input, mapping: { identity: "@image_4" } })).toThrow("Missing mapped image");
+  });
+  it("produces the corrected matching sample in seven slots with attributed sources", () => {
+    expect(assemble(sample, { ...input, policySafe: false }).prompts[0]).toBe(
+      "A raw vertical 9:16 amateur home photo, shot on iPhone 17 camera, f/2.2. Framing copied from @image_2. " +
+      "The subject is an adult person with fair skin from character turnaround model @image_1, locked from @image_1 with a natural figure and long straight dark brown hair. " +
+      "The subject is seated in the exact pose copied from @image_2: right knee raised, right arm resting across the knee, and left hand behind the neck. " +
+      "The subject wears the exact clothing and accessories copied from @image_2: a white ribbed sleeveless top, loose light blue high-waisted denim jeans, a black smartwatch on the right wrist, and a thin silver bracelet on the left wrist. " +
+      "The background, copied from @image_2, features a bright window on the left and dark black curtains on the right. " +
+      "Soft, directional window daylight illuminates the subject from the left, matching the moody, cinematic, slightly desaturated color grade copied from @image_2. " +
+      "Garments naturally drape with realistic contact shadows and perspective matching the environment. " +
+      "Realism copied from @image_2. High-detail skin surface with visible pores and natural imperfections, photorealistic, raw mobile upload aesthetic, no airbrushing, no-AI look."
+    );
+  });
+  it("assembles the outfit worked example with locked base and copied garments", () => {
+    const outfit: Analysis = {
+      ...sample,
+      identity: { ...sample.identity, identityString: "an adult person with warm light-medium skin tone", traitString: "natural hourglass proportions", referenceType: "photo" },
+      variants: [{ poseLead: "standing", poseDetail: "right hand on the waist, left arm relaxed, and a gentle smile", camera: "" }],
+      outfit: ["an oversized cream trench coat", "a mocha ribbed knit sweater", "wide-leg khaki trousers", "white chunky sneakers"],
+      scene: { verb: "features", objects: ["a textured grey concrete wall"] },
+      light: { description: "Direct sunlight illuminates the subject", grade: "natural color grade" },
+    };
+    const result = assemble(outfit, { ...input, preset: "outfit", policySafe: false });
+    expect(result.prompts[0]).toBe(
+      "A raw vertical 9:16 amateur photo, shot on iPhone 17 camera, f/2.2. Framing locked from @image_1. " +
+      "The subject is an adult person with warm light-medium skin tone from reference @image_1, locked from @image_1 with natural hourglass proportions. " +
+      "The subject is standing in the exact pose locked from @image_1: right hand on the waist, left arm relaxed, and a gentle smile. " +
+      "The subject wears the exact clothing and accessories copied from @image_2: an oversized cream trench coat, a mocha ribbed knit sweater, wide-leg khaki trousers, and white chunky sneakers. " +
+      "The background, locked from @image_1, features a textured grey concrete wall. " +
+      "Direct sunlight illuminates the subject, matching the natural color grade locked from @image_1. " +
+      "Garments naturally drape with realistic contact shadows and perspective matching the environment. " +
+      "Realism locked from @image_1. High-detail fabric texture with visible weave, realistic cloth creasing, photorealistic, raw mobile upload aesthetic, no airbrushing, no-AI look."
+    );
+    expect(result.prompts[0]).toContain("pose locked from @image_1");
+    expect(result.prompts[0]).toContain("accessories copied from @image_2: an oversized cream trench coat, a mocha ribbed knit sweater, wide-leg khaki trousers, and white chunky sneakers");
+    expect(result.prompts[0]).toContain("background, locked from @image_1, features");
+    expect(result.prompts[0]).toContain("High-detail fabric texture with visible weave");
+    expect(result.warnings).toContain("Identity anchoring may be weaker without a labeled turnaround sheet.");
+  });
+  it("freezes saved identity verbatim across variants and varies pose and camera", () => {
+    const result = assemble(sample, { ...input, variants: 2, savedCharacter: { identity: "  EXACT very large bust identity  " } });
+    expect(result.prompts).toHaveLength(2);
+    for (const prompt of result.prompts) expect(prompt).toContain("  EXACT very large bust identity  ");
+    expect(result.prompts[0]).toContain("seated");
+    expect(result.prompts[1]).toContain("a wider angle");
+    expect(result.warnings?.join(" ")).toContain("preserved verbatim");
+    expect(() => assemble(sample, { ...input, variants: 3 })).toThrow("Expected 3");
+  });
+  it("resolves notes and preserves attachment order", () => {
+    const options: Input = { ...input, images, notes: "bag from @image_3" };
+    expect(buildAnalysisRequest(options).prompt).toContain("bag from @image_3");
+    const result = assemble({ ...sample, direction: "Carry the bag from @image_3" }, options);
+    expect(result.prompts[0]).toContain("bag from @image_3");
+    expect(result.attachments.map((a) => [a.order, a.label])).toEqual(images.map((i, n) => [n + 1, i.label]));
+    expect(() => buildAnalysisRequest({ ...input, notes: "@image_3" })).toThrow("Unknown image mention");
+  });
+  it("applies and reports safe wording by default; raw mode retains source wording", () => {
+    const trigger = { ...sample, outfit: ["a crop top", "tight leggings"], identity: { ...sample.identity, traitString: "a voluptuous figure, very large bust and narrow waist" } };
+    const result = assemble(trigger, input);
+    expect(result.prompts[0]).not.toMatch(/crop top|tight leggings|voluptuous|very large bust|amateur home photo/i);
+    expect(result.policySwaps?.length).toBeGreaterThanOrEqual(5);
+    expect(assemble(trigger, { ...input, policySafe: false }).prompts[0]).toContain("crop top");
+  });
+  it.each(["raw-mobile", "studio-clean", "cinematic", "editorial"] as const)(
+    "keeps the %s preset consistent across variants",
+    (style) => {
+      const result = assemble(sample, { ...input, style, variants: 2, policySafe: false });
+      expect(result.prompts[0]!.split(". Framing")[0]).toBe(result.prompts[1]!.split(". Framing")[0]);
+      expect(result.prompts[0]!.split("Realism copied from @image_2. ")[1]).toBe(
+        result.prompts[1]!.split("Realism copied from @image_2. ")[1],
+      );
+    },
+  );
+  it("returns refusal and no prompts", () => {
+    const result = assemble({ ...sample, refusal: "Cannot safely describe the image" }, input);
+    expect(result.refusal).toBe("Cannot safely describe the image");
+    expect(result.prompts).toEqual([]);
+  });
+  it.each(["matching", "outfit", "background", "pose"] as Preset[])("keeps %s output compact and neutral", (preset) => {
+    const text = assemble(sample, { ...input, preset }).prompts[0];
+    expect(text).not.toMatch(/\n|@ image_|pinned hijab|hijab harmony|Woman character turnaround model/);
+    expect(text).toContain("@image_1");
+    expect(text).toContain("@image_2");
+  });
+});
