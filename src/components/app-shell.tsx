@@ -30,14 +30,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh">
       <GooDefs />
-      <header className="sticky top-0 z-40 flex h-16 items-center gap-6 bg-background/90 px-6 backdrop-blur">
+      <header className="sticky top-0 z-40 flex flex-wrap items-center gap-x-6 gap-y-2 bg-background/90 px-4 py-3 backdrop-blur lg:h-16 lg:flex-nowrap lg:px-6 lg:py-0">
         <Link to="/composer" className="text-[15px] font-bold tracking-tight">
           Prompt Studio
         </Link>
-        <nav aria-label="Menu">
+        <nav aria-label="Menu" className="order-last -mx-4 w-[calc(100%+2rem)] overflow-x-auto px-4 lg:order-none lg:mx-0 lg:w-auto lg:overflow-visible lg:px-0">
           <GooTabs items={items} activeKey={active} />
         </nav>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex min-w-0 items-center gap-2">
           <RunnerPicker />
           <ThemeToggle />
           <Button asChild variant="ghost" size="icon" aria-label="Pengaturan">
@@ -77,7 +77,7 @@ function RunnerPicker() {
             {installed.map((c) => (
               <SelectItem key={c.key} value={c.key}>
                 {c.label}
-                {c.version ? <span className="text-muted-foreground"> {c.version}</span> : null}
+                {c.version ? <span className="hidden text-muted-foreground sm:inline"> {c.version}</span> : null}
               </SelectItem>
             ))}
           </SelectGroup>

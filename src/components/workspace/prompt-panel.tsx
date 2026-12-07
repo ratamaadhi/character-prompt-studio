@@ -94,7 +94,7 @@ export function PromptPanel({
 
       <div className="flex-1 px-5 pt-4 pb-3">
         {raw === null ? (
-          <p className="text-[15px] leading-[1.6] text-pretty">
+          <p className="text-[15px] leading-[1.6] whitespace-pre-line text-pretty">
             <PromptText text={text} litLabel={litLabel} onHoverLabel={onHoverLabel} />
           </p>
         ) : (
