@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { defaultMappings, type Analysis, type Mapping, type Preset } from "@/core/prompt/composer";
@@ -14,12 +14,14 @@ import { MediaTile } from "@/components/workspace/media-tile";
 import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { ComposerBlockEditor } from "@/components/composer/block-editor";
+import { SAVED_PREFIX, SavedCharacterOptions } from "@/components/composer/saved-character";
 import { useRunner } from "@/lib/runner-context";
 import { jobNumber, useJob } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/composer")({
-  validateSearch: z.object({ job: z.string().optional() }),
+  // `character` preselects a Karakter Tersimpan as the identity; `job` wins when both are given.
+  validateSearch: z.object({ job: z.string().optional(), character: z.string().optional() }),
   head: () => ({ meta: [{ title: "Composer · Prompt Studio" }] }),
   component: ComposerPage,
 });
@@ -49,7 +51,7 @@ const STYLES: { id: Style; label: string }[] = [
 const LABELS = ["@image_1", "@image_2", "@image_3", "@image_4"] as const satisfies ImageLabel[];
 
 function ComposerPage() {
-  const { job: jobId } = Route.useSearch();
+  const { job: jobId, character: characterParam } = Route.useSearch();
   const navigate = useNavigate({ from: "/composer" });
   const { selection, choice } = useRunner();
   const { job, setJob, reload } = useJob(jobId);
@@ -61,7 +63,9 @@ function ComposerPage() {
   const [notes, setNotes] = useState("");
   const [variants, setVariants] = useState<VariantCount>(1);
   const [style, setStyle] = useState<Style>("raw-mobile");
-  const [saved, setSaved] = useState<SavedCharacter[]>([]);
+  // undefined while loading, so a restored choice is not reported as deleted too early.
+  const [saved, setSaved] = useState<SavedCharacter[]>();
+  const linkedCharacter = useRef<string>(undefined);
   const [lit, setLit] = useState<string | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [starting, setStarting] = useState(false);
@@ -69,7 +73,9 @@ function ComposerPage() {
   const [seededFrom, setSeededFrom] = useState<string>();
 
   useEffect(() => {
-    listSavedCharacters().then(setSaved, () => setSaved([]));
+    listSavedCharacters().then(setSaved, () => {
+      toast.error("Karakter Tersimpan tidak bisa dimuat.");
+    });
   }, []);
 
   // Reopening a job from Riwayat restores its inputs so it can be re-run or tweaked.
@@ -87,6 +93,37 @@ function ComposerPage() {
     setSeededFrom(job.id);
   }, [job, seededFrom]);
 
+  /**
+   * The server attaches only the tile images; a saved character adds its frozen identity
+   * text. So its source photo takes the identity tile and is attached like any reference.
+   */
+  const chooseCharacter = useCallback(
+    (c: SavedCharacter) => {
+      const found = uploads.findIndex((u) => u?.id === c.sourceUpload.id);
+      const i = found >= 0 ? found : LABELS.indexOf(mapping.identity as (typeof LABELS)[number]);
+      const replaced = uploads[i];
+      const wasCharacterPhoto = saved?.some((x) => x.sourceUpload.id === replaced?.id);
+      if (replaced && replaced.id !== c.sourceUpload.id && !wasCharacterPhoto) {
+        toast.info(`Gambar di ${LABELS[i]} diganti foto ${c.name}.`);
+      }
+      setUploads((prev) => prev.map((x, k) => (k === i ? c.sourceUpload : x)));
+      setMapping((m) => ({ ...m, identity: LABELS[i]! }));
+      setSavedCharacterId(c.id);
+    },
+    [uploads, mapping.identity, saved],
+  );
+
+  useEffect(() => {
+    if (!characterParam || jobId || !saved || linkedCharacter.current === characterParam) return;
+    linkedCharacter.current = characterParam;
+    const c = saved.find((x) => x.id === characterParam);
+    if (c) chooseCharacter(c);
+    else toast.error("Karakter tersimpan tidak ditemukan.");
+  }, [characterParam, jobId, saved, chooseCharacter]);
+
+  const savedCharacter = saved?.find((c) => c.id === savedCharacterId);
+  const characterGone = !!savedCharacterId && !!saved && !savedCharacter;
+
   const present = LABELS.filter((_, i) => uploads[i]);
   const urlOf = useCallback(
     (label: string) => {
@@ -98,14 +135,20 @@ function ComposerPage() {
 
   const missing = SLOTS.filter((s) => {
     const v = mapping[s.key];
-    if (s.key === "identity" && savedCharacterId) return false;
     return v && !present.includes(v as (typeof LABELS)[number]);
   });
-  const canRun = !!selection && present.length > 0 && missing.length === 0 && !starting && job?.status !== "running";
+  // The server only accepts @image_1..n without holes.
+  const gap = present.some((l, i) => l !== LABELS[i]);
+  const canRun =
+    !!selection && present.length > 0 && missing.length === 0 && !gap && !characterGone && !starting && job?.status !== "running";
 
   function choosePreset(p: Preset) {
     setPreset(p);
-    setMapping(defaultMappings[p]);
+    // A saved character keeps its tile: swap it with the preset's @image_1.
+    const keep = savedCharacterId ? mapping.identity : "@image_1";
+    const move = (l: ImageLabel | null | undefined) => (l === "@image_1" ? keep : l === keep ? "@image_1" : l);
+    const d = defaultMappings[p];
+    setMapping({ identity: keep, outfit: move(d.outfit), pose: move(d.pose), background: move(d.background), light: move(d.light) });
   }
 
   async function run() {
@@ -151,18 +194,21 @@ function ComposerPage() {
 
   const result = job?.status === "done" ? job.result : undefined;
   const analysis = job?.analysis as Analysis | undefined;
+  const jobInput = job?.input.menu === "composer" ? job.input : undefined;
+  const jobCharacter = saved?.find((c) => c.id === jobInput?.savedCharacterId);
   const attachments: PanelAttachment[] = useMemo(
     () =>
-      (result?.attachments ?? []).map((a) => ({
-        order: a.order,
-        label: a.label,
-        url: job?.uploads.find((u) => u.id === (job.input.menu === "composer" ? job.input.images.find((i) => i.label === a.label)?.uploadId : ""))?.url ?? urlOf(a.label),
-        ...(a.name ? { name: a.name } : {}),
-      })),
-    [result, job, urlOf],
+      (result?.attachments ?? []).map((a) => {
+        const name = jobCharacter && a.label === jobInput?.mapping.identity ? jobCharacter.name : a.name;
+        return {
+          order: a.order,
+          label: a.label,
+          url: job?.uploads.find((u) => u.id === jobInput?.images.find((i) => i.label === a.label)?.uploadId)?.url ?? urlOf(a.label),
+          ...(name ? { name } : {}),
+        };
+      }),
+    [result, job, jobInput, jobCharacter, urlOf],
   );
-
-  const savedCharacter = saved.find((c) => c.id === savedCharacterId);
 
   return (
     <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[380px_1fr] lg:px-6">
@@ -193,18 +239,28 @@ function ComposerPage() {
 
         <section aria-label="Gambar referensi">
           <div className="grid grid-cols-4 gap-2">
-            {LABELS.map((label, i) => (
-              <MediaTile
-                key={label}
-                label={label}
-                upload={uploads[i]}
-                lit={lit === label}
-                className="aspect-[3/4]"
-                onHover={(h) => setLit(h && uploads[i] ? label : null)}
-                onUploaded={(u) => setUploads((prev) => prev.map((x, k) => (k === i ? u : x)))}
-                onRemove={() => setUploads((prev) => prev.map((x, k) => (k === i ? undefined : x)))}
-              />
-            ))}
+            {LABELS.map((label, i) => {
+              const plate = label === mapping.identity ? savedCharacter?.name : undefined;
+              return (
+                <div key={label} className="group/tile relative">
+                  <MediaTile
+                    label={label}
+                    upload={uploads[i]}
+                    lit={lit === label}
+                    className="aspect-[3/4]"
+                    {...(plate ? { emptyText: "Foto/sheet" } : {})}
+                    onHover={(h) => setLit(h && uploads[i] ? label : null)}
+                    onUploaded={(u) => setUploads((prev) => prev.map((x, k) => (k === i ? u : x)))}
+                    onRemove={() => setUploads((prev) => prev.map((x, k) => (k === i ? undefined : x)))}
+                  />
+                  {plate && (
+                    <span className="pointer-events-none absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-sodium px-1.5 py-0.5 text-[10px] font-bold text-on-sodium group-hover/tile:opacity-0">
+                      {plate}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
           </div>
           <p className="mt-2 text-xs text-muted-foreground">Maks 4 gambar. Label @image mengikuti urutan kotak.</p>
         </section>
@@ -220,10 +276,12 @@ function ComposerPage() {
                 <div key={s.key} className="flex items-center gap-2 py-1.5">
                   <span className="w-28 shrink-0 text-sm text-muted-foreground">{s.label}</span>
                   <Select
-                    value={isIdentity && savedCharacterId ? `saved:${savedCharacterId}` : value}
+                    value={isIdentity && savedCharacterId ? `${SAVED_PREFIX}${savedCharacterId}` : value}
                     onValueChange={(v) => {
-                      if (isIdentity && v.startsWith("saved:")) {
-                        setSavedCharacterId(v.slice(6));
+                      if (!v) return;
+                      if (isIdentity && v.startsWith(SAVED_PREFIX)) {
+                        const c = saved?.find((x) => `${SAVED_PREFIX}${x.id}` === v);
+                        if (c) chooseCharacter(c);
                         return;
                       }
                       if (isIdentity) setSavedCharacterId(undefined);
@@ -233,11 +291,11 @@ function ComposerPage() {
                     <SelectTrigger
                       size="sm"
                       aria-label={s.label}
-                      className="h-8 min-w-0 flex-1 rounded-full border-0 bg-chip shadow-none"
-                      onMouseEnter={() => setLit(isIdentity && savedCharacterId ? null : value)}
+                      className="h-8 min-w-[6.75rem] flex-1 rounded-full border-0 bg-chip shadow-none"
+                      onMouseEnter={() => setLit(value)}
                       onMouseLeave={() => setLit(null)}
                     >
-                      <SelectValue />
+                      <SelectValue>{isIdentity && characterGone ? "Terhapus" : value}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {LABELS.map((l, i) => (
@@ -246,31 +304,34 @@ function ComposerPage() {
                           {uploads[i] ? "" : " · kosong"}
                         </SelectItem>
                       ))}
-                      {isIdentity &&
-                        saved.map((c) => (
-                          <SelectItem key={c.id} value={`saved:${c.id}`}>
-                            Karakter: {c.name}
-                          </SelectItem>
-                        ))}
+                      {isIdentity && <SavedCharacterOptions characters={saved ?? []} />}
                     </SelectContent>
                   </Select>
                   <span
+                    title={isIdentity ? savedCharacter?.name : undefined}
                     className={cn(
-                      "w-14 shrink-0 rounded-full py-0.5 text-center text-[11px] font-bold tracking-wide",
+                      "rounded-full py-0.5 text-center text-[11px] font-bold tracking-wide",
+                      isIdentity && savedCharacter ? "min-w-0 truncate px-2" : "w-14 shrink-0",
                       locked ? "bg-sodium text-on-sodium" : "bg-chip text-foreground",
                     )}
                   >
                     {locked ? "KUNCI" : "SALIN"}
+                    {isIdentity && savedCharacter ? ` · ${savedCharacter.name}` : ""}
                   </span>
                 </div>
               );
             })}
           </div>
           {savedCharacter && (
-            <p className="mt-2 text-xs text-muted-foreground">
-              Identitas beku dari <span className="font-semibold text-foreground">{savedCharacter.name}</span>; tetap lampirkan sheet-nya di Flow.
+            <p className="mt-2 text-xs text-pretty text-muted-foreground">
+              Teks identitas <span className="font-semibold text-foreground">{savedCharacter.name}</span> dipakai apa adanya, dan gambar di{" "}
+              {mapping.identity} ikut dilampirkan. Punya sheet-nya? Ganti gambar di kotak itu.
             </p>
           )}
+          {characterGone && (
+            <p className="mt-2 text-xs font-semibold text-destructive">Karakter tersimpan ini sudah dihapus. Pilih identitas lain.</p>
+          )}
+          {gap && <p className="mt-2 text-xs font-semibold text-destructive">Isi kotak gambar berurutan dari @image_1, tanpa celah.</p>}
           {missing.length > 0 && present.length > 0 && (
             <p className="mt-2 text-xs font-semibold text-destructive">
               {missing.map((m) => m.label).join(", ")} menunjuk gambar yang belum diunggah.
@@ -368,7 +429,7 @@ function ComposerPage() {
                         attachments={attachments}
                         {...(variant?.camera ? { camera: variant.camera } : {})}
                         blocks={[
-                          { name: "Identitas", text: analysis?.identity.identityString },
+                          { name: "Identitas", text: jobCharacter?.identity ?? analysis?.identity.identityString },
                           { name: "Pose", text: variant ? `${variant.poseLead} ${variant.poseDetail}` : undefined },
                           { name: "Outfit", text: analysis?.outfit.join(", ") },
                         ]}
@@ -394,6 +455,7 @@ function ComposerPage() {
           job={job}
           analysis={analysis}
           variantIndex={editing}
+          {...(jobCharacter ? { frozenIdentity: jobCharacter } : {})}
           onClose={() => setEditing(null)}
           onSaved={(j) => setJob(j)}
         />

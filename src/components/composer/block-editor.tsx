@@ -20,13 +20,18 @@ export function ComposerBlockEditor({
   variantIndex,
   onClose,
   onSaved,
+  frozenIdentity,
 }: {
   job: Job;
   analysis: Analysis;
   variantIndex: number;
   onClose: () => void;
   onSaved: (job: Job) => void;
+  /** The Karakter Tersimpan behind this job, for display. */
+  frozenIdentity?: { name: string; identity: string };
 }) {
+  // Assembly uses the saved identity verbatim, so edits to the analysed one would be ignored.
+  const frozen = job.input.menu === "composer" && !!job.input.savedCharacterId;
   const [draft, setDraft] = useState<Analysis>(() => structuredClone(analysis));
   const [busySlot, setBusySlot] = useState<Slot | null>(null);
   const [saving, setSaving] = useState(false);
@@ -83,8 +88,17 @@ export function ComposerBlockEditor({
         </SheetHeader>
 
         <div className="flex flex-col gap-3 px-4 pb-4">
-          <Block title="Identitas" slot="identity" busy={busySlot} onRegenerate={regenerate} text={draft.identity.identityString}>
-            <Field label="Identitas beku" value={draft.identity.identityString} onChange={(s) => patch((a) => void (a.identity.identityString = s))} />
+          <Block title="Identitas" slot="identity" busy={busySlot} onRegenerate={regenerate} text={frozen ? (frozenIdentity?.identity ?? "") : draft.identity.identityString}>
+            {frozen ? (
+              <div>
+                <span className="mb-1 block text-xs font-semibold text-muted-foreground">
+                  Identitas beku dari {frozenIdentity?.name ?? "Karakter Tersimpan"} · tidak bisa diubah di sini
+                </span>
+                {frozenIdentity && <p className="rounded-[12px] bg-chip px-3 py-2 text-sm text-muted-foreground">{frozenIdentity.identity}</p>}
+              </div>
+            ) : (
+              <Field label="Identitas beku" value={draft.identity.identityString} onChange={(s) => patch((a) => void (a.identity.identityString = s))} />
+            )}
             <Field label="Ciri tambahan" value={draft.identity.traitString} onChange={(s) => patch((a) => void (a.identity.traitString = s))} rows={2} />
           </Block>
           {v && (
