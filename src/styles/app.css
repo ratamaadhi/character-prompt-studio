@@ -68,7 +68,7 @@
   --destructive: #c5321d;
   --border: transparent;
   --input: #e6e6e6;
-  --ring: #ffb000;
+  --ring: var(--foreground);
   --chip: #e6e6e6;
   --frame: #f3f3f3;
   --liquid: #121212;

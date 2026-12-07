@@ -31,7 +31,7 @@ export function SaveBar({ jobId, onSaved }: { jobId: string; onSaved: (c: SavedC
     >
       {savedAs ? (
         <p role="status" className="flex items-center gap-2 text-sm font-semibold">
-          <CheckIcon className="size-4 text-sodium-text" /> Tersimpan sebagai {savedAs}
+          <CheckIcon className="size-4" /> Tersimpan sebagai {savedAs}
         </p>
       ) : (
         <>

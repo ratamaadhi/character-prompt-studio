@@ -59,7 +59,6 @@ export function ConnectionsSection({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-baseline gap-2.5">
-            <span className="font-numeral text-base text-muted-foreground">01</span>
             <h2 id="connections-heading" className="text-base font-bold">
               Koneksi API
             </h2>
@@ -115,7 +114,7 @@ export function ConnectionsSection({
                     <div className="flex min-w-0 items-center gap-2">
                       <h3 className="truncate text-[15px] font-bold">{c.name}</h3>
                       {isEnv && (
-                        <span className="shrink-0 rounded-full bg-sodium px-2.5 py-0.5 text-[11px] font-bold text-on-sodium">
+                        <span className="shrink-0 rounded-full bg-chip px-2.5 py-0.5 text-[11px] font-bold text-foreground">
                           ENV
                         </span>
                       )}

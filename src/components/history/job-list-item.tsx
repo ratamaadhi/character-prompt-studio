@@ -36,8 +36,8 @@ export function JobListItem({
   return (
     <article
       className={cn(
-        "rounded-[18px] bg-card p-3.5 transition-shadow",
-        selected ? "ring-2 ring-inset ring-sodium" : "hover:bg-card/85",
+        "rounded-[18px] p-3.5 transition-colors",
+        selected ? "bg-chip ring-2 ring-muted-foreground ring-inset" : "bg-card hover:bg-card/85",
       )}
     >
       <button
@@ -101,13 +101,13 @@ export function JobListItem({
               copiedPanels.map((p) => (
                 <span
                   key={p.index}
-                  className="rounded-full bg-sodium px-2 py-0.5 text-[11px] font-bold tracking-wide text-on-sodium tabular-nums"
+                  className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground tabular-nums"
                 >
                   {String(p.index + 1).padStart(2, "0")} DISALIN {clockTime(p.copiedAt!)}
                 </span>
               ))
             ) : (
-              <span className="rounded-full bg-sodium px-2 py-0.5 text-[11px] font-bold tracking-wide text-on-sodium">
+              <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground">
                 DISALIN
               </span>
             )}
@@ -115,7 +115,7 @@ export function JobListItem({
         )}
       </button>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-chip">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 text-xs text-muted-foreground">
           <span className="font-semibold text-foreground/80">{summary.runnerLabel}</span>
           {" · "}
@@ -156,13 +156,12 @@ function StatusPill({ status, refused }: { status: JobSummary["status"]; refused
     <span
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide",
-        status === "running" && "bg-sodium/25 text-sodium-text",
-        status === "done" && "bg-chip text-foreground",
+        (status === "running" || status === "done") && "bg-chip text-foreground",
         status === "failed" && "bg-destructive/15 text-destructive",
         status === "cancelled" && "bg-chip text-muted-foreground",
       )}
     >
-      {status === "running" && <span className="size-1.5 rounded-full bg-sodium animate-pulse" aria-hidden />}
+      {status === "running" && <span className="size-1.5 animate-pulse rounded-full bg-foreground" aria-hidden />}
       {statusLabel(status, refused)}
     </span>
   );

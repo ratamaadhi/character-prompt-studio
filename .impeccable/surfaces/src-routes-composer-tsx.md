@@ -26,3 +26,14 @@ FIRST VIEWPORT: Top bar: product name, menus Karakter / Composer / Motion / Riwa
 FORM: Storyboard Sheet, position 7 of my ordered list (assigned by the roll); seed:38c3c7793e5eb0f1. Composition from .impeccable/mocks/decision/assigned.html; skin and palette replaced by the owner's goo + Grafit & sodium choice.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+
+## Finish review, December 8, 2026
+
+- At the owner's request, long prompt captions collapse at about 14 lines with a fade and a "Tampilkan semua / Ringkas" toggle across Composer, Karakter, Motion and Riwayat.
+- Each workspace keeps its own style select in the control rail. The top bar holds the shared runner and model.
+- The Identitas row can use a Karakter Tersimpan, as required by the PRD.
+- The Flow strip follows the panels. Any "Perlu dicek" warnings follow the strip. In a panel's action group, "Salin prompt" comes first and takes the available width on narrow screens.
+- In-page surfaces use tonal separation. The selected Riwayat card uses a neutral inset ring so the scrolling list preserves the full outline. Floating select lists and dropdown menus use a soft shadow to distinguish them from the card underneath.
+- The local decision payload names Storyboard Sheet as the assigned concept. The recorded seed reference resolves in the Impeccable CLI. The original ordered candidate list was unavailable for replay.
+
+The finish review uses saved jobs to check the five menus in light and dark at 1440px and 390px. The project design system records the resulting tokens, controls and motion. Reference photos and videos come from local job attachments.

@@ -254,7 +254,7 @@ function ComposerPage() {
                     onRemove={() => setUploads((prev) => prev.map((x, k) => (k === i ? undefined : x)))}
                   />
                   {plate && (
-                    <span className="pointer-events-none absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-sodium px-1.5 py-0.5 text-[10px] font-bold text-on-sodium group-hover/tile:opacity-0">
+                    <span className="pointer-events-none absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-foreground px-1.5 py-0.5 text-[11px] font-bold text-background group-hover/tile:opacity-0">
                       {plate}
                     </span>
                   )}
@@ -267,14 +267,14 @@ function ComposerPage() {
 
         <section aria-label="Pemetaan slot">
           <h2 className="mb-1 text-xs font-bold text-muted-foreground">Pemetaan slot</h2>
-          <div className="divide-y divide-chip">
+          <div className="flex flex-col gap-0.5">
             {SLOTS.map((s) => {
               const value = mapping[s.key] ?? mapping.identity;
               const isIdentity = s.key === "identity";
               const locked = isIdentity || value === mapping.identity;
               return (
                 <div key={s.key} className="flex items-center gap-2 py-1.5">
-                  <span className="w-28 shrink-0 text-sm text-muted-foreground">{s.label}</span>
+                  <span className="w-20 shrink-0 text-sm text-muted-foreground sm:w-28">{s.label}</span>
                   <Select
                     value={isIdentity && savedCharacterId ? `${SAVED_PREFIX}${savedCharacterId}` : value}
                     onValueChange={(v) => {
@@ -291,7 +291,7 @@ function ComposerPage() {
                     <SelectTrigger
                       size="sm"
                       aria-label={s.label}
-                      className="h-8 min-w-[6.75rem] flex-1 rounded-full border-0 bg-chip shadow-none"
+                      className="h-8 min-w-0 flex-1 rounded-full border-0 bg-chip shadow-none sm:min-w-[6.75rem]"
                       onMouseEnter={() => setLit(value)}
                       onMouseLeave={() => setLit(null)}
                     >
@@ -311,7 +311,7 @@ function ComposerPage() {
                     title={isIdentity ? savedCharacter?.name : undefined}
                     className={cn(
                       "rounded-full py-0.5 text-center text-[11px] font-bold tracking-wide",
-                      isIdentity && savedCharacter ? "min-w-0 truncate px-2" : "w-14 shrink-0",
+                      isIdentity && savedCharacter ? "min-w-14 truncate px-2" : "w-14 shrink-0",
                       locked ? "bg-sodium text-on-sodium" : "bg-chip text-foreground",
                     )}
                   >
@@ -442,8 +442,8 @@ function ComposerPage() {
                     );
                   })}
                 </div>
-                <Warnings items={[...(result.warnings ?? []), ...(result.policySwaps?.length ? [`Kata diganti agar lolos filter Flow: ${result.policySwaps.join("; ")}`] : [])]} />
                 <FlowStrip attachments={attachments} {...(result.attachmentGuide ? { guide: result.attachmentGuide } : {})} pulse={pulse} />
+                <Warnings items={[...(result.warnings ?? []), ...(result.policySwaps?.length ? [`Kata diganti agar lolos filter Flow: ${result.policySwaps.join("; ")}`] : [])]} />
               </>
             )}
           </>

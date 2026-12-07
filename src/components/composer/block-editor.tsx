@@ -32,6 +32,7 @@ export function ComposerBlockEditor({
 }) {
   // Assembly uses the saved identity verbatim, so edits to the analysed one would be ignored.
   const frozen = job.input.menu === "composer" && !!job.input.savedCharacterId;
+  const frozenText = (job.input.menu === "composer" ? job.input.savedIdentity : undefined) ?? frozenIdentity?.identity;
   const [draft, setDraft] = useState<Analysis>(() => structuredClone(analysis));
   const [busySlot, setBusySlot] = useState<Slot | null>(null);
   const [saving, setSaving] = useState(false);
@@ -88,18 +89,26 @@ export function ComposerBlockEditor({
         </SheetHeader>
 
         <div className="flex flex-col gap-3 px-4 pb-4">
-          <Block title="Identitas" slot="identity" busy={busySlot} onRegenerate={regenerate} text={frozen ? (frozenIdentity?.identity ?? "") : draft.identity.identityString}>
+          <Block
+            title="Identitas"
+            slot="identity"
+            busy={busySlot}
+            {...(frozen ? {} : { onRegenerate: regenerate })}
+            text={frozen ? (frozenText ?? "") : draft.identity.identityString}
+          >
             {frozen ? (
               <div>
                 <span className="mb-1 block text-xs font-semibold text-muted-foreground">
                   Identitas beku dari {frozenIdentity?.name ?? "Karakter Tersimpan"} · tidak bisa diubah di sini
                 </span>
-                {frozenIdentity && <p className="rounded-[12px] bg-chip px-3 py-2 text-sm text-muted-foreground">{frozenIdentity.identity}</p>}
+                {frozenText && <p className="rounded-[12px] bg-chip px-3 py-2 text-sm text-muted-foreground">{frozenText}</p>}
               </div>
             ) : (
-              <Field label="Identitas beku" value={draft.identity.identityString} onChange={(s) => patch((a) => void (a.identity.identityString = s))} />
+              <>
+                <Field label="Identitas beku" value={draft.identity.identityString} onChange={(s) => patch((a) => void (a.identity.identityString = s))} />
+                <Field label="Ciri tambahan" value={draft.identity.traitString} onChange={(s) => patch((a) => void (a.identity.traitString = s))} rows={2} />
+              </>
             )}
-            <Field label="Ciri tambahan" value={draft.identity.traitString} onChange={(s) => patch((a) => void (a.identity.traitString = s))} rows={2} />
           </Block>
           {v && (
             <Block title="Pose & kamera" slot="variants" busy={busySlot} onRegenerate={regenerate} text={`${v.poseLead} ${v.poseDetail}`}>
@@ -148,7 +157,7 @@ function Block({
   slot: Slot;
   text: string;
   busy: Slot | null;
-  onRegenerate: (slot: Slot) => void;
+  onRegenerate?: (slot: Slot) => void;
   children: React.ReactNode;
 }) {
   const words = wordCount(text);
@@ -159,9 +168,11 @@ function Block({
         <span className={cn("text-xs tabular-nums", words > BLOCK_WORD_LIMIT ? "font-bold text-destructive" : "text-muted-foreground")}>
           {words}/{BLOCK_WORD_LIMIT} kata
         </span>
-        <Button variant="ghost" size="sm" className="ml-auto" disabled={busy !== null} onClick={() => onRegenerate(slot)}>
-          {busy === slot ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />} Ulang
-        </Button>
+        {onRegenerate && (
+          <Button variant="ghost" size="sm" className="ml-auto" disabled={busy !== null} onClick={() => onRegenerate(slot)}>
+            {busy === slot ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />} Ulang
+          </Button>
+        )}
       </div>
       <div className="flex flex-col gap-2.5">{children}</div>
     </section>

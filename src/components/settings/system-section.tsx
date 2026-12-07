@@ -18,7 +18,6 @@ export function SystemSection({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-baseline gap-2.5">
-            <span className="font-numeral text-base text-muted-foreground">03</span>
             <h2 id="system-heading" className="text-base font-bold">
               Sistem
             </h2>
@@ -46,7 +45,7 @@ export function SystemSection({
               <span
                 className={
                   status.available
-                    ? "rounded-full bg-sodium px-2.5 py-0.5 text-[11px] font-bold text-on-sodium"
+                    ? "rounded-full bg-chip px-2.5 py-0.5 text-[11px] font-bold text-foreground"
                     : "rounded-full bg-destructive/15 px-2.5 py-0.5 text-[11px] font-bold text-destructive"
                 }
               >
@@ -131,7 +130,7 @@ function BinaryInfo({
   return (
     <div className="rounded-[14px] bg-frame p-3.5">
       <div className="flex items-center gap-1.5 text-xs font-bold">
-        <CheckCircle2Icon className="size-3.5 text-sodium-text" />
+        <CheckCircle2Icon className="size-3.5 text-foreground" />
         <span>{name}</span>
         {version && <span className="font-normal text-muted-foreground">· {version}</span>}
       </div>

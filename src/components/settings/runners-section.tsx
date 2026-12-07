@@ -73,7 +73,6 @@ export function RunnersSection({
     <section aria-labelledby="runners-heading" className="flex flex-col gap-3">
       <div>
         <div className="flex items-baseline gap-2.5">
-          <span className="font-numeral text-base text-muted-foreground">02</span>
           <h2 id="runners-heading" className="text-base font-bold">
             Runner &amp; tes vision
           </h2>
@@ -138,7 +137,7 @@ export function RunnersSection({
                       className={cn(
                         "shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold",
                         choice.installed
-                          ? "bg-sodium text-on-sodium"
+                          ? "bg-chip text-foreground"
                           : "bg-chip text-muted-foreground",
                       )}
                     >
@@ -218,7 +217,7 @@ function VisionResultBox({
     return (
       <div className="flex items-start gap-2 rounded-[12px] bg-destructive/10 px-3 py-2 text-xs text-destructive">
         <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
-        <p className="font-medium">{error}</p>
+        <p className="font-semibold">{error}</p>
       </div>
     );
   }
@@ -234,7 +233,7 @@ function VisionResultBox({
   if (vision.passed) {
     return (
       <div className="flex items-start gap-2 rounded-[12px] bg-frame px-3 py-2 text-xs">
-        <CheckCircle2Icon className="mt-0.5 size-3.5 shrink-0 text-sodium-text" />
+        <CheckCircle2Icon className="mt-0.5 size-3.5 shrink-0 text-foreground" />
         <div className="min-w-0">
           <p className="font-semibold text-foreground">Lolos tes vision</p>
           <p className="text-muted-foreground">Diuji {formatTestedAt(vision.testedAt)}</p>

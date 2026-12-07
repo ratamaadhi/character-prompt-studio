@@ -251,7 +251,7 @@ function HistoryPage() {
   }
 
   return (
-    <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[400px_1fr] lg:px-6">
+    <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[380px_1fr] lg:px-6">
       {overlay}
       <aside
         aria-label="Daftar riwayat job"

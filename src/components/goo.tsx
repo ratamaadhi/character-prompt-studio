@@ -141,8 +141,9 @@ export function useCopyDrip(onLand?: () => void) {
     [onLand],
   );
 
+  // The first copy interaction mounts the portal after hydration.
   const overlay =
-    typeof document === "undefined"
+    drips.length === 0
       ? null
       : createPortal(
           <div aria-hidden className="pointer-events-none fixed inset-0 z-50" style={{ filter: "url(#goo)" }}>

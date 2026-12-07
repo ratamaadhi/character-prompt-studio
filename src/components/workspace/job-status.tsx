@@ -5,7 +5,6 @@ import { GooLoader } from "@/components/goo";
 import { Button } from "@/components/ui/button";
 import { formatDuration, formatTokens, jobNumber } from "@/lib/use-job";
 
-/** One line above the panels: job number, state, time and token use. */
 /**
  * Run meta line. Menu pages already show the job number in their control column, so
  * the number appears here only where nothing else carries it (Riwayat's detail).
@@ -76,7 +75,7 @@ export function JobProblem({ job, onRetry }: { job: Job; onRetry: () => void }) 
   return (
     <div className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-6">
       <p className="flex items-center gap-2 font-bold">
-        <TriangleAlertIcon className="size-4 text-sodium-text" /> {title}
+        <TriangleAlertIcon className="size-4 text-muted-foreground" /> {title}
       </p>
       <p className="max-w-prose text-[15px] text-pretty">{body}</p>
       {job.error?.detail && <pre className="max-w-full overflow-x-auto rounded-[12px] bg-frame p-3 text-xs whitespace-pre-wrap text-muted-foreground">{job.error.detail}</pre>}

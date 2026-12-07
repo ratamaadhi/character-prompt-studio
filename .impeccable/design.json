@@ -1,0 +1,588 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T17:19:43.172Z",
+  "title": "Design System: Prompt Studio",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Ground",
+        "canonical": "#ededed",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(36% 0 0)",
+          "oklch(48% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Card White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(36% 0 0)",
+          "oklch(48% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Grafit Ink",
+        "canonical": "#121212",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(36% 0 0)",
+          "oklch(48% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "muted-ink": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "#5f5f5f",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(36% 0 0)",
+          "oklch(48% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "chip": {
+        "role": "neutral",
+        "displayName": "Chip Grey",
+        "canonical": "#e6e6e6",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(36% 0 0)",
+          "oklch(48% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "frame": {
+        "role": "neutral",
+        "displayName": "Lightbox Frame",
+        "canonical": "#f3f3f3",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(36% 0 0)",
+          "oklch(48% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "liquid": {
+        "role": "primary",
+        "displayName": "Liquid Grafit",
+        "canonical": "#121212",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(36% 0 0)",
+          "oklch(48% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "on-liquid": {
+        "role": "primary",
+        "displayName": "On Liquid",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(36% 0 0)",
+          "oklch(48% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "sodium": {
+        "role": "secondary",
+        "displayName": "Sodium Amber",
+        "canonical": "#ffb000",
+        "tonalRamp": [
+          "oklch(15% 0.043 76.4)",
+          "oklch(25% 0.071 76.4)",
+          "oklch(36% 0.102 76.4)",
+          "oklch(48% 0.136 76.4)",
+          "oklch(60% 0.170 76.4)",
+          "oklch(72% 0.136 76.4)",
+          "oklch(84% 0.102 76.4)",
+          "oklch(95% 0.071 76.4)"
+        ]
+      },
+      "on-sodium": {
+        "role": "secondary",
+        "displayName": "On Sodium",
+        "canonical": "#121212",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(36% 0 0)",
+          "oklch(48% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "sodium-text": {
+        "role": "secondary",
+        "displayName": "Sodium Text",
+        "canonical": "#9a5b00",
+        "tonalRamp": [
+          "oklch(15% 0.030 65.1)",
+          "oklch(25% 0.050 65.1)",
+          "oklch(36% 0.071 65.1)",
+          "oklch(48% 0.095 65.1)",
+          "oklch(60% 0.119 65.1)",
+          "oklch(72% 0.095 65.1)",
+          "oklch(84% 0.071 65.1)",
+          "oklch(95% 0.050 65.1)"
+        ]
+      },
+      "destructive": {
+        "role": "tertiary",
+        "displayName": "Brick",
+        "canonical": "#c5321d",
+        "tonalRamp": [
+          "oklch(15% 0.047 31.3)",
+          "oklch(25% 0.078 31.3)",
+          "oklch(36% 0.112 31.3)",
+          "oklch(48% 0.149 31.3)",
+          "oklch(60% 0.187 31.3)",
+          "oklch(72% 0.149 31.3)",
+          "oklch(84% 0.112 31.3)",
+          "oklch(95% 0.078 31.3)"
+        ]
+      },
+      "ground-dark": {
+        "role": "neutral",
+        "displayName": "Ground (dark)",
+        "canonical": "#101010",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(36% 0 0)",
+          "oklch(48% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "card-dark": {
+        "role": "neutral",
+        "displayName": "Card Charcoal",
+        "canonical": "#1a1a1a",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(36% 0 0)",
+          "oklch(48% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Ink (dark)",
+        "canonical": "#ededed",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(36% 0 0)",
+          "oklch(48% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "muted-ink-dark": {
+        "role": "neutral",
+        "displayName": "Muted Ink (dark)",
+        "canonical": "#9a9a9a",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(36% 0 0)",
+          "oklch(48% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "chip-dark": {
+        "role": "neutral",
+        "displayName": "Chip (dark)",
+        "canonical": "#262626",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(36% 0 0)",
+          "oklch(48% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "frame-dark": {
+        "role": "neutral",
+        "displayName": "Umber Lightbox",
+        "canonical": "#241d0e",
+        "tonalRamp": [
+          "oklch(15% 0.007 85.3)",
+          "oklch(25% 0.012 85.3)",
+          "oklch(36% 0.017 85.3)",
+          "oklch(48% 0.022 85.3)",
+          "oklch(60% 0.028 85.3)",
+          "oklch(72% 0.022 85.3)",
+          "oklch(84% 0.017 85.3)",
+          "oklch(95% 0.012 85.3)"
+        ]
+      },
+      "liquid-dark": {
+        "role": "primary",
+        "displayName": "Liquid Sodium",
+        "canonical": "#ffb000",
+        "tonalRamp": [
+          "oklch(15% 0.043 76.4)",
+          "oklch(25% 0.071 76.4)",
+          "oklch(36% 0.102 76.4)",
+          "oklch(48% 0.136 76.4)",
+          "oklch(60% 0.170 76.4)",
+          "oklch(72% 0.136 76.4)",
+          "oklch(84% 0.102 76.4)",
+          "oklch(95% 0.071 76.4)"
+        ]
+      },
+      "on-liquid-dark": {
+        "role": "primary",
+        "displayName": "On Liquid (dark)",
+        "canonical": "#101010",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(25% 0 0)",
+          "oklch(36% 0 0)",
+          "oklch(48% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "sodium-text-dark": {
+        "role": "secondary",
+        "displayName": "Sodium Text (dark)",
+        "canonical": "#ffc23d",
+        "tonalRamp": [
+          "oklch(15% 0.043 76.4)",
+          "oklch(25% 0.071 76.4)",
+          "oklch(36% 0.102 76.4)",
+          "oklch(48% 0.136 76.4)",
+          "oklch(60% 0.170 76.4)",
+          "oklch(72% 0.136 76.4)",
+          "oklch(84% 0.102 76.4)",
+          "oklch(95% 0.071 76.4)"
+        ]
+      },
+      "destructive-dark": {
+        "role": "tertiary",
+        "displayName": "Brick (dark)",
+        "canonical": "#ff6a52",
+        "tonalRamp": [
+          "oklch(15% 0.047 31.3)",
+          "oklch(25% 0.078 31.3)",
+          "oklch(36% 0.112 31.3)",
+          "oklch(48% 0.149 31.3)",
+          "oklch(60% 0.187 31.3)",
+          "oklch(72% 0.149 31.3)",
+          "oklch(84% 0.112 31.3)",
+          "oklch(95% 0.078 31.3)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Panel Numeral",
+        "purpose": "Panel and step numbers (01, 02) only; Archivo wdth 125, weight 800."
+      },
+      "headline": {
+        "displayName": "Job Numeral",
+        "purpose": "JOB 0042 job numbers in rail headers and the status line."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card headings and the wordmark."
+      },
+      "prompt": {
+        "displayName": "Prompt Caption",
+        "purpose": "The copyable prompt in every storyboard panel and the raw-text editor; the most readable text on screen."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Controls, buttons (600), status lines, help copy."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Field hints, meter labels, timestamps, camera notes."
+      },
+      "label": {
+        "displayName": "Mark Label",
+        "purpose": "Uppercase status marks: KUNCI, SALIN, DISALIN, status pills, panel kinds."
+      }
+    },
+    "shadows": [
+      {
+        "name": "overlay-menu",
+        "value": "0 12px 32px -8px rgb(0 0 0 / 0.28)",
+        "purpose": "Separates floating select and dropdown menus from the card underneath."
+      },
+      {
+        "name": "lit-ring",
+        "value": "0 0 0 3px color-mix(in oklab, var(--foreground) 60%, transparent)",
+        "purpose": "Highlights a source thumbnail or drag target."
+      },
+      {
+        "name": "selected-job-ring",
+        "value": "inset 0 0 0 2px var(--muted-foreground)",
+        "purpose": "Keeps the selected Riwayat card outlined inside the scrolling list."
+      }
+    ],
+    "motion": [
+      {
+        "name": "tab-pill",
+        "value": "left,width 300ms cubic-bezier(.6,0,.2,1)",
+        "purpose": "Active nav pill sliding under the goo filter."
+      },
+      {
+        "name": "tab-trail",
+        "value": "left,width 500ms cubic-bezier(.5,0,.2,1), 140ms delay",
+        "purpose": "Trailing 24px drop that follows the pill and merges with it."
+      },
+      {
+        "name": "goo-loader",
+        "value": "goo-drop 2.4s ease-in-out infinite, -0.8s stagger",
+        "purpose": "Three merging drops in the first running panel."
+      },
+      {
+        "name": "copy-drip",
+        "value": "900ms cubic-bezier(.5,0,.4,1)",
+        "purpose": "Drop from Salin prompt to the Flow attachment strip."
+      },
+      {
+        "name": "strip-pulse",
+        "value": "background-color 300ms",
+        "purpose": "Flow strip briefly switches to a 15% ink tint when the drip lands."
+      },
+      {
+        "name": "goo-filter",
+        "value": "feGaussianBlur stdDeviation 7 + feColorMatrix alpha 24 -10",
+        "purpose": "Liquid merge on small shapes only; never on text."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation/transition 0.01ms, trail snaps, drip skipped, instant caption scroll",
+        "purpose": "prefers-reduced-motion: reduce."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action per area: Salin prompt, Simpan teks; liquid fill, flips to sodium in dark.",
+      "html": "<button class=\"ds-btn-primary\">Salin prompt</button>",
+      "css": ".ds-btn-primary{font-family:'Host Grotesk Variable',ui-sans-serif,system-ui,sans-serif;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 16px;border:0;border-radius:9999px;background:var(--liquid,#121212);color:var(--on-liquid,#fff);font-size:14px;font-weight:600;cursor:pointer;transition:background .15s,transform .1s}.ds-btn-primary:hover{background:color-mix(in srgb,var(--liquid,#121212) 80%,transparent)}.ds-btn-primary:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ring,#121212) 50%,transparent)}.ds-btn-primary:active{transform:translateY(1px)}"
+    },
+    {
+      "name": "Analisis Button (large)",
+      "kind": "button",
+      "refersTo": "button-primary-lg",
+      "description": "Run action at the foot of the control rail; 44px, bold.",
+      "html": "<button class=\"ds-btn-primary-lg\">Analisis</button>",
+      "css": ".ds-btn-primary-lg{font-family:'Host Grotesk Variable',ui-sans-serif,system-ui,sans-serif;height:44px;width:100%;padding:0 20px;border:0;border-radius:9999px;background:var(--liquid,#121212);color:var(--on-liquid,#fff);font-size:15px;font-weight:700;cursor:pointer;transition:background .15s,transform .1s}.ds-btn-primary-lg:hover{background:color-mix(in srgb,var(--liquid,#121212) 80%,transparent)}.ds-btn-primary-lg:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ring,#121212) 50%,transparent)}.ds-btn-primary-lg:active{transform:translateY(1px)}.ds-btn-primary-lg:disabled{opacity:.5;pointer-events:none}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Chip-filled pill for Edit blok, Batal, Jalankan lagi.",
+      "html": "<button class=\"ds-btn-secondary\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><line x1=\"21\" x2=\"14\" y1=\"4\" y2=\"4\"/><line x1=\"10\" x2=\"3\" y1=\"4\" y2=\"4\"/><line x1=\"21\" x2=\"12\" y1=\"12\" y2=\"12\"/><line x1=\"8\" x2=\"3\" y1=\"12\" y2=\"12\"/><line x1=\"21\" x2=\"16\" y1=\"20\" y2=\"20\"/><line x1=\"12\" x2=\"3\" y1=\"20\" y2=\"20\"/><line x1=\"14\" x2=\"14\" y1=\"2\" y2=\"6\"/><line x1=\"8\" x2=\"8\" y1=\"10\" y2=\"14\"/><line x1=\"16\" x2=\"16\" y1=\"18\" y2=\"22\"/></svg>Edit blok</button>",
+      "css": ".ds-btn-secondary{font-family:'Host Grotesk Variable',ui-sans-serif,system-ui,sans-serif;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 16px;border:0;border-radius:9999px;background:var(--secondary,#e6e6e6);color:var(--secondary-foreground,#121212);font-size:14px;font-weight:600;cursor:pointer;transition:background .15s}.ds-btn-secondary:hover{background:color-mix(in oklch,var(--secondary,#e6e6e6),var(--foreground,#121212) 5%)}.ds-btn-secondary:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ring,#121212) 50%,transparent)}.ds-btn-secondary:active{transform:translateY(1px)}"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Borderless chip field with 12px corners and a neutral focus ring.",
+      "html": "<input class=\"ds-field\" placeholder=\"Nama koneksi\" />",
+      "css": ".ds-field{font-family:'Host Grotesk Variable',ui-sans-serif,system-ui,sans-serif;height:40px;width:260px;padding:0 12px;border:0;border-radius:12px;background:var(--chip,#e6e6e6);color:var(--foreground,#121212);font-size:14px;outline:none;transition:box-shadow .15s}.ds-field::placeholder{color:var(--muted-foreground,#5f5f5f)}.ds-field:focus-visible{box-shadow:0 0 0 3px color-mix(in srgb,var(--ring,#121212) 50%,transparent)}"
+    },
+    {
+      "name": "Goo Nav Tabs",
+      "kind": "nav",
+      "refersTo": "nav-tab-active",
+      "description": "Pill tabs; the active one sits on a sodium pill that melts between items under the goo filter (static snapshot here).",
+      "html": "<svg width=\"0\" height=\"0\" style=\"position:absolute\"><filter id=\"ds-goo\"><feGaussianBlur in=\"SourceGraphic\" stdDeviation=\"7\" result=\"b\"/><feColorMatrix in=\"b\" values=\"1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -10\"/></filter></svg><nav class=\"ds-tabs\"><div class=\"ds-tabs-goo\"><span class=\"ds-tabs-pill\"></span><span class=\"ds-tabs-trail\"></span></div><a class=\"ds-tab\">Karakter</a><a class=\"ds-tab ds-tab-active\">Composer</a><a class=\"ds-tab\">Motion</a><a class=\"ds-tab\">Riwayat</a></nav>",
+      "css": ".ds-tabs{font-family:'Host Grotesk Variable',ui-sans-serif,system-ui,sans-serif;position:relative;display:flex;align-items:center}.ds-tabs-goo{position:absolute;inset:0 -16px;filter:url(#ds-goo);pointer-events:none}.ds-tabs-pill{position:absolute;top:50%;left:105px;width:108px;height:36px;transform:translateY(-50%);border-radius:9999px;background:var(--sodium,#ffb000)}.ds-tabs-trail{position:absolute;top:50%;left:147px;width:24px;height:24px;transform:translateY(-50%);border-radius:9999px;background:var(--sodium,#ffb000)}.ds-tab{position:relative;z-index:1;display:inline-flex;align-items:center;height:36px;padding:0 16px;border-radius:9999px;font-size:14px;font-weight:600;color:var(--muted-foreground,#5f5f5f);cursor:pointer;transition:color .15s;text-decoration:none}.ds-tab:hover{color:var(--foreground,#121212)}.ds-tab:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ring,#121212)}.ds-tab-active,.ds-tab-active:hover{color:var(--on-sodium,#121212)}"
+    },
+    {
+      "name": "KUNCI / SALIN Marks",
+      "kind": "chip",
+      "refersTo": "mark-kunci",
+      "description": "KUNCI uses sodium. SALIN and the timestamped DISALIN mark use chip fill.",
+      "html": "<div class=\"ds-marks\"><span class=\"ds-mark ds-mark-kunci\">KUNCI</span><span class=\"ds-mark ds-mark-salin\">SALIN</span><span class=\"ds-mark ds-mark-salin\">DISALIN 22:41</span></div>",
+      "css": ".ds-marks{font-family:'Host Grotesk Variable',ui-sans-serif,system-ui,sans-serif;display:flex;gap:8px}.ds-mark{display:inline-block;min-width:56px;text-align:center;padding:2px 8px;border-radius:9999px;font-size:11px;font-weight:700;letter-spacing:.025em}.ds-mark-kunci{background:var(--sodium,#ffb000);color:var(--on-sodium,#121212)}.ds-mark-salin{background:var(--chip,#e6e6e6);color:var(--foreground,#121212)}"
+    },
+    {
+      "name": "Storyboard Panel",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Signature unit: tinted frame with ordered attachments and a wide numeral, the 15px prompt caption, then meters and Salin prompt.",
+      "html": "<article class=\"ds-panel\"><div class=\"ds-panel-frame\"><ol class=\"ds-panel-atts\"><li><div class=\"ds-panel-thumb\"></div><span>1 · @image_1</span></li><li><div class=\"ds-panel-thumb\"></div><span>2 · @image_2</span></li></ol><span class=\"ds-panel-num\">01</span></div><p class=\"ds-panel-caption\">Full-body shot of the woman <b class=\"ds-lock\">locked from @image_1</b>, wearing the linen dress <span class=\"ds-copy\">copied from @image_2</span>, standing in soft window light.</p><footer class=\"ds-panel-foot\"><span class=\"ds-meter\">Identitas 42/80 <span class=\"ds-meter-track\"><span style=\"width:52%\"></span></span></span><button class=\"ds-panel-copy\">Salin prompt</button></footer></article>",
+      "css": ".ds-panel{font-family:'Host Grotesk Variable',ui-sans-serif,system-ui,sans-serif;width:420px;display:flex;flex-direction:column;overflow:hidden;border-radius:18px;background:var(--card,#fff);color:var(--foreground,#121212)}.ds-panel-frame{position:relative;margin:8px 8px 0;min-height:144px;padding:12px;border-radius:14px;background:var(--frame,#f3f3f3)}.ds-panel-atts{display:flex;gap:8px;margin:0;padding:0;list-style:none}.ds-panel-atts li{width:72px;overflow:hidden;border-radius:10px;background:var(--card,#fff);font-size:11px;font-weight:600}.ds-panel-atts span{display:block;padding:4px 6px}.ds-panel-thumb{aspect-ratio:3/4;background:var(--chip,#e6e6e6)}.ds-panel-num{position:absolute;top:10px;right:12px;font-family:'Archivo Variable',ui-sans-serif,sans-serif;font-weight:800;font-stretch:125%;font-size:44px;line-height:1;font-variant-numeric:tabular-nums}.ds-panel-caption{margin:0;padding:16px 20px 12px;font-size:15px;line-height:1.6;text-wrap:pretty}.ds-lock{color:var(--sodium-text,#9a5b00);font-weight:700}.ds-copy{font-weight:600}.ds-panel-foot{display:flex;align-items:center;gap:12px;padding:0 20px 16px}.ds-meter{margin-right:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted-foreground,#5f5f5f);font-variant-numeric:tabular-nums}.ds-meter-track{width:32px;height:4px;overflow:hidden;border-radius:9999px;background:var(--chip,#e6e6e6)}.ds-meter-track span{display:block;height:100%;border-radius:9999px;background:color-mix(in srgb,var(--foreground,#121212) 50%,transparent)}.ds-panel-copy{height:36px;padding:0 16px;border:0;border-radius:9999px;background:var(--liquid,#121212);color:var(--on-liquid,#fff);font:inherit;font-size:14px;font-weight:600;cursor:pointer}.ds-panel-copy:hover{background:color-mix(in srgb,var(--liquid,#121212) 80%,transparent)}.ds-panel-copy:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ring,#121212) 50%,transparent)}"
+    },
+    {
+      "name": "Flow Attachment Strip",
+      "kind": "custom",
+      "refersTo": "flow-strip",
+      "description": "Shows the Flow attachment order directly below the panels and briefly tints with ink after a copy.",
+      "html": "<section class=\"ds-flow\"><span class=\"ds-flow-head\">Lampirkan di Flow dengan urutan</span><span class=\"ds-flow-item\"><span class=\"ds-flow-thumb\"></span>1. @image_1</span><span class=\"ds-flow-item\"><span class=\"ds-flow-thumb\"></span>2. @image_2</span></section>",
+      "css": ".ds-flow{font-family:'Host Grotesk Variable',ui-sans-serif,system-ui,sans-serif;display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:16px 20px;border-radius:18px;background:var(--chip,#e6e6e6);transition:background-color .3s}.ds-flow[data-pulse]{background:color-mix(in oklab,var(--foreground,#121212) 15%,transparent)}.ds-flow-head{font-size:14px;font-weight:600;color:var(--muted-foreground,#5f5f5f)}.ds-flow-item{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}.ds-flow-thumb{width:36px;height:36px;border-radius:8px;background:var(--card,#fff)}"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "chip",
+      "refersTo": "segmented",
+      "description": "Chip track of pill options; the selected option is card-filled. Composer presets, intensity, history filters.",
+      "html": "<div class=\"ds-seg\" role=\"radiogroup\"><button class=\"ds-seg-opt ds-seg-on\">Matching</button><button class=\"ds-seg-opt\">Ganti Outfit</button></div>",
+      "css": ".ds-seg{font-family:'Host Grotesk Variable',ui-sans-serif,system-ui,sans-serif;display:grid;grid-template-columns:1fr 1fr;gap:4px;width:300px;padding:4px;border-radius:16px;background:var(--chip,#e6e6e6)}.ds-seg-opt{padding:6px 12px;border:0;border-radius:9999px;background:transparent;font:inherit;font-size:13px;font-weight:600;color:var(--muted-foreground,#5f5f5f);cursor:pointer;transition:color .15s,background .15s}.ds-seg-opt:hover{color:var(--foreground,#121212)}.ds-seg-opt:focus-visible{outline:none;box-shadow:0 0 0 2px var(--ring,#121212)}.ds-seg-on{background:var(--card,#fff);color:var(--foreground,#121212)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Storyboard Sheet",
+    "overview": "Every prompt is a numbered storyboard panel. A tinted frame at the top holds what gets attached (in Flow order), a hand-drawn camera arc and a wide extra-bold panel number; under it sits the caption, which is the prompt the user copies. The whole app is laid out like a sheet of these panels pinned beside a single control rail, so the prompt is never buried and the source of every block stays visible.\n\nThe Grafit & sodium palette uses grey ground, white cards and near-black ink. Sodium amber marks locked sources and the active tab. In-page surfaces separate by tone, with a neutral inset ring on the selected history card. Buttons and select triggers are pills. An SVG blur and alpha threshold merge the small shapes in the active tab, the three-drop loader and the copy drip that lands in the Flow strip. The workspace uses 14px body type, 15px prompt text and 16px gaps.\n\nDark mode uses neutral charcoal so reference photos keep their own colour. The liquid role turns sodium for primary controls and goo motion. Interface copy is Indonesian. Generated prompts and their inline source marks stay English.",
+    "keyCharacteristics": [
+      "Numbered storyboard panels: tinted frame + wide numeral + readable 15px caption.",
+      "Tonal layering on the page, with one soft shadow for floating menus.",
+      "Pill buttons and selects, 18px cards, 14px frames and 12px form fields.",
+      "Sodium amber for KUNCI and the active tab, plus the liquid role in dark mode.",
+      "Goo filter on small liquid shapes only, never on text.",
+      "Indonesian UI copy; English prompt text."
+    ],
+    "rules": [
+      {
+        "name": "Accent",
+        "body": "Reserve sodium for locked sources and the active tab. Primary controls and goo motion use the liquid role, which becomes sodium in dark mode. Copy feedback, focus and other routine status cues use neutrals.",
+        "section": "colors"
+      },
+      {
+        "name": "Liquid",
+        "body": "Use the `liquid` role for the primary action and goo shapes so the theme sets their color.",
+        "section": "colors"
+      },
+      {
+        "name": "The Photo-First Dark Rule",
+        "body": "Dark neutrals stay chroma-free (only the frame carries a trace of warmth) so reference photos are judged in their true colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Numerals-Only Rule",
+        "body": "Archivo appears only on panel, step and job numbers. Never set words, headings or buttons in it.",
+        "section": "typography"
+      },
+      {
+        "name": "The Prompt Is Biggest Rule",
+        "body": "No running text on a working screen outranks the 15px prompt caption; page titles stay at 14px so the panels carry the hierarchy.",
+        "section": "typography"
+      },
+      {
+        "name": "The Indonesian Copy Rule",
+        "body": "Every label, button, warning, empty state and refusal reason is written in Indonesian (\"Salin prompt\", \"Analisis\", \"Perlu dicek\"). English appears only inside generated prompt text and its inline source marks (\"locked from @image_1\").",
+        "section": "typography"
+      },
+      {
+        "name": "Surface separation",
+        "body": "Use ground, card, frame and chip for in-page surfaces. Reserve elevation for floating menus.",
+        "section": "elevation"
+      },
+      {
+        "name": "Interaction states",
+        "body": "Use a neutral ring or a tone shift for focus, selection and linked sources.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do present every generated prompt as a numbered storyboard panel: frame with attachments and a 44px Archivo numeral, then the 15px/1.6 caption, then meters and \"Salin prompt\".",
+      "Do separate surfaces by tone (ground #ededed → card #ffffff → frame #f3f3f3 / chip #e6e6e6) and keep in-page borders and shadows off.",
+      "Do make every button, tab, mark and chip a full pill, and step radii down when nesting (18 → 14 → 10).",
+      "Do use the `liquid` role for the primary action and goo shapes so dark mode flips it to sodium.",
+      "Do keep goo on small shapes on their own layer, with text above the filtered layer.",
+      "Do honour `prefers-reduced-motion` for every new animation, as the loader, tab pill and drip already do.",
+      "Do write all interface copy in Indonesian; keep prompt text and its source marks in English.",
+      "Do highlight the matching thumbnail and source mark together, using a 3px neutral ring on the thumbnail."
+    ],
+    "donts": [
+      "Don't apply the goo filter to any element that contains text, or behind or across text.",
+      "Don't give routine copy, status or focus feedback the sodium accent.",
+      "Don't set words or headings in Archivo; it is for numbers only.",
+      "Don't let page titles or chrome outrank the 15px prompt caption.",
+      "Don't add borders or resting shadows to in-page cards, fields or select triggers; strip the shadcn defaults as the existing fields do.",
+      "Don't tint the dark neutrals; reference photos must keep their own colour.",
+      "Don't fall back to an upload card beside a result card, a SaaS dashboard, or a chat transcript; the storyboard sheet is the layout."
+    ]
+  }
+}

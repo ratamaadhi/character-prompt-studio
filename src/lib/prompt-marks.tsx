@@ -33,7 +33,7 @@ export function PromptText({
           kind === "lock" && "font-bold text-sodium-text",
           kind === "copy" && "font-semibold",
           kind === "ref" && "font-semibold",
-          litLabel === label && "bg-sodium/25",
+          litLabel === label && "bg-chip",
         )}
       >
         {m[0]}

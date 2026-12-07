@@ -52,8 +52,7 @@ export function MediaTile({
     <div
       className={cn(
         "group relative overflow-hidden rounded-[14px] bg-chip transition-[box-shadow,transform] duration-200",
-        lit && "ring-3 ring-sodium",
-        over && "ring-3 ring-sodium/60",
+        (lit || over) && "ring-3 ring-foreground/60",
         className,
       )}
       onMouseEnter={() => onHover?.(true)}
@@ -81,7 +80,7 @@ export function MediaTile({
               type="button"
               onClick={onRemove}
               aria-label={`Hapus ${label ?? upload.name}`}
-              className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-liquid text-on-liquid opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-foreground text-background opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
             >
               <XIcon className="size-3.5" />
             </button>

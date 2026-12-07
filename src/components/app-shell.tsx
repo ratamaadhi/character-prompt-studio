@@ -59,7 +59,7 @@ function RunnerPicker() {
   if (choices === null) return <span className="text-sm text-muted-foreground">Memeriksa runner…</span>;
   if (!choice)
     return (
-      <Link to="/settings" className="text-sm font-semibold text-sodium-text underline-offset-4 hover:underline">
+      <Link to="/settings" className="text-sm font-semibold underline underline-offset-4">
         Belum ada runner, buka Pengaturan
       </Link>
     );

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon, ArrowUpRightIcon, CopyIcon, FilmIcon, Loader2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
+import { attachmentGuideFor } from "@/core/prompt/motion";
 import type { Job } from "@/server/contract";
 import { Button } from "@/components/ui/button";
 import { JobProblem, JobStatusLine, RunningPanel, Warnings } from "@/components/workspace/job-status";
@@ -43,6 +44,12 @@ export function JobDetail({
 }: JobDetailProps) {
   const [lit, setLit] = useState<string | null>(null);
   const attachments = useMemo(() => jobAttachments(job), [job]);
+  const motionGuide = useMemo(() => {
+    if (job.input.menu !== "motion") return undefined;
+    const { photoUploadId, videoUploadId } = job.input;
+    const name = (id: string) => job.uploads.find((u) => u.id === id)?.name;
+    return attachmentGuideFor({ photoName: name(photoUploadId) }, name(videoUploadId));
+  }, [job]);
   const chips = useMemo(() => jobInputChips(job), [job]);
   const notes =
     job.input.menu === "composer"
@@ -71,7 +78,7 @@ export function JobDetail({
       <section aria-label="Ringkasan job" className="flex flex-col gap-4 rounded-[18px] bg-card p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
-            <JobStatusLine job={job} onCancel={() => void onCancel()} />
+            <JobStatusLine job={job} showNumber onCancel={() => void onCancel()} />
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               <span className="rounded-full bg-chip px-2.5 py-0.5 font-semibold whitespace-nowrap text-foreground">
                 {MENU_LABELS[job.menu]} · {jobMenuSubtitle(job)}
@@ -130,6 +137,12 @@ export function JobDetail({
             })}
           </div>
 
+          <FlowStrip
+            attachments={attachments}
+            {...(motionGuide ? { guide: motionGuide } : result?.attachmentGuide ? { guide: result.attachmentGuide } : {})}
+            pulse={pulse}
+          />
+
           <Warnings
             items={[
               ...(result?.warnings ?? []),
@@ -137,12 +150,6 @@ export function JobDetail({
                 ? [`Kata diganti agar lolos filter Flow: ${result.policySwaps.join("; ")}`]
                 : []),
             ]}
-          />
-
-          <FlowStrip
-            attachments={attachments}
-            {...(result?.attachmentGuide ? { guide: result.attachmentGuide } : {})}
-            pulse={pulse}
           />
         </>
       )}
@@ -192,7 +199,7 @@ function JobInputSummary({
                 onMouseLeave={() => onHover(null)}
                 className={cn(
                   "relative flex w-[72px] flex-col overflow-hidden rounded-[10px] bg-card transition-shadow",
-                  lit === m.label && "ring-3 ring-sodium",
+                  lit === m.label && "ring-3 ring-foreground/60",
                 )}
               >
                 <div className="relative aspect-[3/4] bg-chip">
@@ -229,7 +236,7 @@ function JobInputSummary({
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap gap-1.5">
             {chips.map((c) => (
-              <span key={c} className="rounded-full bg-card px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+              <span key={c} className="rounded-full bg-card px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
                 {c}
               </span>
             ))}

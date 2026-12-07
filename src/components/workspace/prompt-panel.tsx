@@ -1,5 +1,6 @@
 import { CheckIcon, ChevronDownIcon, PencilLineIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
+import { prefersReducedMotion } from "@/components/goo";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { BLOCK_WORD_LIMIT, PromptText, blockWords } from "@/lib/prompt-marks";
@@ -71,7 +72,6 @@ export function PromptPanel({
   const [raw, setRaw] = useState<string | null>(null);
   const copyBtn = useRef<HTMLButtonElement>(null);
   const counted = blocks.map((b) => ({ ...b, ...blockWords(b.name, b.text, warnings) }));
-  const article = useRef<HTMLElement>(null);
   const caption = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [long, setLong] = useState(false);
@@ -90,7 +90,7 @@ export function PromptPanel({
   const clamped = long && !expanded;
 
   return (
-    <article ref={article} className="flex flex-col overflow-hidden rounded-[18px] bg-card">
+    <article className="flex flex-col overflow-hidden rounded-[18px] bg-card">
       <div className="relative m-2 mb-0 flex min-h-36 gap-2 rounded-[14px] bg-frame p-3">
         <ol className="flex gap-2" aria-label="Lampiran">
           {attachments.map((a) => (
@@ -100,7 +100,7 @@ export function PromptPanel({
               onMouseLeave={() => onHoverLabel?.(null)}
               className={cn(
                 "flex w-[72px] flex-col overflow-hidden rounded-[10px] bg-card transition-shadow",
-                litLabel === a.label && "ring-3 ring-sodium",
+                litLabel === a.label && "ring-3 ring-foreground/60",
               )}
             >
               <div className="aspect-[3/4] bg-chip"><AttachmentThumb attachment={a} alt={a.name ?? a.label} /></div>
@@ -116,7 +116,7 @@ export function PromptPanel({
               <path d="M4 38 C 30 6, 80 2, 110 18" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
               <path d="M101 10 L112 19 L99 24" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-            <p className="line-clamp-2 text-xs font-medium text-muted-foreground">kamera: {camera}</p>
+            <p className="line-clamp-2 text-xs text-muted-foreground">kamera: {camera}</p>
           </div>
         )}
         <div className="absolute top-2.5 right-3 flex flex-col items-end">
@@ -141,11 +141,17 @@ export function PromptPanel({
                 type="button"
                 aria-expanded={expanded}
                 aria-controls={`panel-${index}-caption`}
-                onClick={() => {
-                  if (expanded) article.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+                onClick={(event) => {
+                  if (expanded) {
+                    const toggle = event.currentTarget;
+                    // Measure the toggle after the caption shrinks.
+                    requestAnimationFrame(() => {
+                      toggle.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+                    });
+                  }
                   setExpanded(!expanded);
                 }}
-                className="mt-2 inline-flex items-center gap-1 rounded-full text-sm font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="mt-2 inline-flex scroll-mt-36 items-center gap-1 rounded-full text-sm font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring lg:scroll-mt-20"
               >
                 {expanded ? "Ringkas" : "Tampilkan semua"}
                 <ChevronDownIcon className={cn("size-4 transition-transform", expanded && "rotate-180")} />
@@ -180,39 +186,41 @@ export function PromptPanel({
           ))}
         </div>
         {copiedAt && raw === null && (
-          <span className="rounded-full bg-sodium px-2 py-0.5 text-[11px] font-bold tracking-wide text-on-sodium">DISALIN {clockTime(copiedAt)}</span>
+          <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground">DISALIN {clockTime(copiedAt)}</span>
         )}
-        {raw === null ? (
-          <>
-            {onEditBlocks && (
-              <Button variant="secondary" onClick={onEditBlocks}>
-                <SlidersHorizontalIcon /> Edit blok
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {raw === null ? (
+            <>
+              <Button ref={copyBtn} className="flex-1 sm:flex-none" onClick={() => copyBtn.current && onCopy(copyBtn.current)}>
+                Salin prompt
               </Button>
-            )}
-            {onSaveText && (
-              <Button variant="secondary" onClick={() => setRaw(text)} aria-label="Edit teks mentah">
-                <PencilLineIcon />
+              {onEditBlocks && (
+                <Button variant="secondary" onClick={onEditBlocks}>
+                  <SlidersHorizontalIcon /> Edit blok
+                </Button>
+              )}
+              {onSaveText && (
+                <Button variant="secondary" onClick={() => setRaw(text)} aria-label="Edit teks mentah">
+                  <PencilLineIcon />
+                </Button>
+              )}
+            </>
+          ) : (
+            <>
+              <Button variant="secondary" onClick={() => setRaw(null)}>
+                Batal
               </Button>
-            )}
-            <Button ref={copyBtn} onClick={() => copyBtn.current && onCopy(copyBtn.current)}>
-              Salin prompt
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button variant="secondary" onClick={() => setRaw(null)}>
-              Batal
-            </Button>
-            <Button
-              onClick={async () => {
-                await onSaveText?.(raw);
-                setRaw(null);
-              }}
-            >
-              <CheckIcon /> Simpan teks
-            </Button>
-          </>
-        )}
+              <Button
+                onClick={async () => {
+                  await onSaveText?.(raw);
+                  setRaw(null);
+                }}
+              >
+                <CheckIcon /> Simpan teks
+              </Button>
+            </>
+          )}
+        </div>
       </footer>
     </article>
   );
@@ -224,7 +232,7 @@ export function FlowStrip({ attachments, guide, pulse }: { attachments: PanelAtt
     <section
       data-drip-target
       aria-label="Urutan lampiran di Flow"
-      className={cn("rounded-[18px] bg-chip px-5 py-4 transition-colors duration-300", pulse && "bg-sodium/30")}
+      className={cn("rounded-[18px] bg-chip px-5 py-4 transition-colors duration-300", pulse && "bg-foreground/15")}
     >
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <span className="text-sm font-semibold text-muted-foreground">Lampirkan di Flow dengan urutan</span>
