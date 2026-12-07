@@ -257,8 +257,8 @@ describe("motion prompt module (v2.0.0)", () => {
     expect(res.attachments[0]?.label).toBe("@image_1");
     expect(res.attachments[0]?.image.path).toBe("/tmp/character.jpg");
     expect(res.attachmentGuide).toEqual([
-      "@image_1: Attach the character photo (character.jpg) first in Google Flow as the locked anchor.",
-      "@video_1: Attach the original reference video (wave-clip.mp4) second in Google Flow as the motion reference (do not attach the 3x3 analysis frame grid).",
+      "@image_1: Lampirkan foto karakter (character.jpg) pertama di Google Flow sebagai anchor yang dikunci.",
+      "@video_1: Lampirkan video referensi asli (wave-clip.mp4) kedua di Google Flow sebagai referensi gerak (jangan lampirkan grid frame 3x3 hasil analisis).",
     ]);
     const prompt = res.prompts[0] ?? "";
     expect(prompt).toContain("Additional direction: keep focus on the silver bracelet from @image_1.");

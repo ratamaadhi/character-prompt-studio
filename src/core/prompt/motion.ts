@@ -347,23 +347,33 @@ function formatRealismTail(style: MotionStyle): string {
   return `${SLOT_6_PREFIX}, ${STYLE_AESTHETICS[style]}, ${SLOT_6_SUFFIX}`;
 }
 
+// Shown in the UI, so written in Indonesian (AGENTS.md); the prompt itself stays English.
 function buildAttachmentGuide(input: Input): string[] {
+  return attachmentGuideFor(input.photo ? { photoName: input.photo.name } : null, input.videoName);
+}
+
+/**
+ * Flow attachment guide from file names alone, so the UI can show it for any job
+ * (older jobs stored an English guide). `photo` is null in anchor-missing mode.
+ */
+export function attachmentGuideFor(photo: { photoName?: string | undefined } | null, videoName?: string): string[] {
+  const input = { photo: photo && { name: photo.photoName }, videoName };
   const videoLabel = input.videoName?.trim()
-    ? `the original reference video (${input.videoName.trim()})`
-    : "the original reference video";
+    ? `video referensi asli (${input.videoName.trim()})`
+    : "video referensi asli";
   if (!input.photo) {
     return [
-      "@image_1: Attach your character anchor photo first in Google Flow " +
-        "(a turnaround sheet anchors identity better than a single still).",
-      `@video_1: Attach ${videoLabel} second in Google Flow as the motion reference ` +
-        "(do not attach the 3x3 analysis frame grid).",
+      "@image_1: Lampirkan foto anchor karakter pertama di Google Flow " +
+        "(sheet turnaround mengunci identitas lebih baik daripada satu foto).",
+      `@video_1: Lampirkan ${videoLabel} kedua di Google Flow sebagai referensi gerak ` +
+        "(jangan lampirkan grid frame 3x3 hasil analisis).",
     ];
   }
   const photoName = input.photo.name?.trim() ? ` (${input.photo.name.trim()})` : "";
   return [
-    `@image_1: Attach the character photo${photoName} first in Google Flow as the locked anchor.`,
-    `@video_1: Attach ${videoLabel} second in Google Flow as the motion reference ` +
-      "(do not attach the 3x3 analysis frame grid).",
+    `@image_1: Lampirkan foto karakter${photoName} pertama di Google Flow sebagai anchor yang dikunci.`,
+    `@video_1: Lampirkan ${videoLabel} kedua di Google Flow sebagai referensi gerak ` +
+      "(jangan lampirkan grid frame 3x3 hasil analisis).",
   ];
 }
 

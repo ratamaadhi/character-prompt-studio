@@ -287,8 +287,8 @@ function CharacterPage() {
                     />
                   ))}
                 </div>
-                <Warnings items={[...(result.warnings ?? []), ...(result.policySwaps?.length ? [`Kata diganti agar lolos filter Flow: ${result.policySwaps.join("; ")}`] : [])]} />
                 <FlowStrip attachments={attachments} {...(result.attachmentGuide ? { guide: result.attachmentGuide } : {})} pulse={pulse} />
+                <Warnings items={[...(result.warnings ?? []), ...(result.policySwaps?.length ? [`Kata diganti agar lolos filter Flow: ${result.policySwaps.join("; ")}`] : [])]} />
                 <SaveBar key={job.id} jobId={job.id} onSaved={(c) => setSaved((list) => [c, ...(list ?? [])])} />
               </>
             )}

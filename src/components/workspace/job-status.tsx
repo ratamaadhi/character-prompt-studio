@@ -6,7 +6,11 @@ import { Button } from "@/components/ui/button";
 import { formatDuration, formatTokens, jobNumber } from "@/lib/use-job";
 
 /** One line above the panels: job number, state, time and token use. */
-export function JobStatusLine({ job, onCancel }: { job: Job; onCancel: () => void }) {
+/**
+ * Run meta line. Menu pages already show the job number in their control column, so
+ * the number appears here only where nothing else carries it (Riwayat's detail).
+ */
+export function JobStatusLine({ job, onCancel, showNumber = false }: { job: Job; onCancel: () => void; showNumber?: boolean }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (job.status !== "running") return;
@@ -22,7 +26,7 @@ export function JobStatusLine({ job, onCancel }: { job: Job; onCancel: () => voi
 
   return (
     <div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1">
-      <span className="font-numeral text-lg">JOB {jobNumber(job.number)}</span>
+      {showNumber && <span className="font-numeral text-lg">JOB {jobNumber(job.number)}</span>}
       {job.status === "running" ? (
         <>
           <span className="text-sm font-semibold">Menganalisis · {formatDuration(now - Date.parse(job.createdAt))}</span>

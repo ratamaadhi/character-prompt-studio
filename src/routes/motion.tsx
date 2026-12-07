@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import type { Analysis, MotionSpeed, MotionStyle, SceneOverride } from "@/core/prompt/motion";
+import { attachmentGuideFor, type Analysis, type MotionSpeed, type MotionStyle, type SceneOverride } from "@/core/prompt/motion";
 import type { VariantCount } from "@/core/prompt/shared";
 import type { MotionJobInput, Upload } from "@/server/contract";
 import { cancelJob, checkMotionAvailability, markCopied, setPanelText, startJob } from "@/server/api";
@@ -133,8 +133,8 @@ function MotionPage() {
           {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} />}
           {result && !result.refusal && <>
             <div className="grid gap-4 xl:grid-cols-2">{job.panels.map((p) => <PromptPanel warnings={result?.warnings} key={p.index} index={p.index} title={`MOTION ${p.index + 1}`} text={p.text} edited={p.edited} {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})} attachments={attachments} {...(analysis?.camera ? { camera: analysis.camera } : {})} blocks={[{ name: "Identitas", text: analysis?.identity }, { name: "Gerak", text: analysis?.motion }, { name: "Outfit", text: analysis?.outfit }]} litLabel={lit} onHoverLabel={setLit} onCopy={(button) => void copy(p.index, p.text, button)} onSaveText={async (text) => setJob(await setPanelText({ data: { jobId: job.id, index: p.index, text } }))} />)}</div>
+            <FlowStrip attachments={attachments} guide={attachmentGuideFor({ photoName: jobPhoto?.name }, jobVideo?.name)} pulse={pulse} />
             <Warnings items={result.warnings} />
-            <FlowStrip attachments={attachments} guide={["Lampirkan video asli sebagai referensi gerak; grid frame hanya digunakan untuk analisis."]} pulse={pulse} />
           </>}
         </>}
       </main>
