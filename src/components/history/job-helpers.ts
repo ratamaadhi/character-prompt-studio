@@ -1,0 +1,252 @@
+import type * as character from "@/core/prompt/character";
+import type * as composer from "@/core/prompt/composer";
+import type * as motion from "@/core/prompt/motion";
+import type { Style } from "@/core/prompt/shared";
+import type { PanelAttachment, PanelBlock } from "@/components/workspace/prompt-panel";
+import type { Job, JobStatus, Menu } from "@/server/contract";
+import { clockTime } from "@/lib/use-job";
+
+export const MENU_LABELS: Record<Menu, string> = {
+  character: "Karakter",
+  composer: "Composer",
+  motion: "Motion",
+};
+
+export const PRESET_LABELS: Record<composer.Preset, string> = {
+  matching: "Matching",
+  outfit: "Ganti Outfit",
+  background: "Ganti Background",
+  pose: "Ganti Pose",
+};
+
+export const STYLE_LABELS: Record<Style, string> = {
+  "raw-mobile": "Raw mobile",
+  "studio-clean": "Studio bersih",
+  cinematic: "Sinematik",
+  editorial: "Editorial",
+};
+
+export const SHEET_LABELS: Record<character.SheetVariant, string> = {
+  "4-panel": "4 panel",
+  "3-panel": "3 panel",
+  "2-panel": "2 panel",
+  "photo-style": "Gaya foto",
+};
+
+export const MOTION_SPEED_LABELS: Record<motion.MotionSpeed, string> = {
+  normal: "Normal",
+  "slow-motion": "Slow motion",
+  "fast-paced": "Cepat",
+};
+
+export const COMPOSER_SLOT_LABELS: { key: keyof composer.Mapping; label: string }[] = [
+  { key: "identity", label: "Identitas" },
+  { key: "outfit", label: "Outfit" },
+  { key: "pose", label: "Pose" },
+  { key: "background", label: "Background" },
+  { key: "light", label: "Cahaya & grade" },
+];
+
+export function statusLabel(status: JobStatus, refused?: boolean): string {
+  if (status === "running") return "Berjalan";
+  if (status === "done") return "Selesai";
+  if (status === "cancelled") return "Dibatalkan";
+  return refused ? "Ditolak" : "Gagal";
+}
+
+export function jobMenuSubtitle(job: Job): string {
+  if (job.input.menu === "composer") return PRESET_LABELS[job.input.preset];
+  if (job.input.menu === "character") return SHEET_LABELS[job.input.options.sheetVariant ?? "4-panel"];
+  return MOTION_SPEED_LABELS[job.input.options.motionSpeed ?? "normal"];
+}
+
+export function formatJobTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const dayDiff = Math.round((startOfToday - startOfDate) / 86_400_000);
+  const time = clockTime(iso);
+
+  if (dayDiff === 0) return `Hari ini, ${time}`;
+  if (dayDiff === 1) return `Kemarin, ${time}`;
+  const dayMonth = date.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    ...(date.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
+  });
+  return `${dayMonth}, ${time}`;
+}
+
+export function jobAttachments(job: Job): PanelAttachment[] {
+  const uploadById = new Map(job.uploads.map((u) => [u.id, u]));
+  const resultAttachments = job.result?.attachments ?? [];
+
+  if (resultAttachments.length > 0) {
+    return resultAttachments.map((a) => {
+      let upload = undefined;
+      if (job.input.menu === "composer") {
+        const id = job.input.images.find((i) => i.label === a.label)?.uploadId;
+        if (id) upload = uploadById.get(id);
+      } else if (job.input.menu === "character") {
+        upload = uploadById.get(job.input.uploadId);
+      } else {
+        upload = uploadById.get(job.input.photoUploadId);
+      }
+      const name = a.name ?? upload?.name;
+      return {
+        order: a.order,
+        label: a.label,
+        ...(upload?.url ? { url: upload.url } : {}),
+        ...(name ? { name } : {}),
+      };
+    });
+  }
+
+  if (job.input.menu === "composer") {
+    return job.input.images.map((img, i) => {
+      const upload = uploadById.get(img.uploadId);
+      return {
+        order: i + 1,
+        label: img.label,
+        ...(upload?.url ? { url: upload.url } : {}),
+        ...(upload?.name ? { name: upload.name } : {}),
+      };
+    });
+  }
+
+  if (job.input.menu === "character") {
+    const upload = uploadById.get(job.input.uploadId);
+    return upload
+      ? [{ order: 1, label: "@image_1", url: upload.url, name: upload.name }]
+      : [];
+  }
+
+  const photo = uploadById.get(job.input.photoUploadId);
+  return photo
+    ? [{ order: 1, label: "@image_1", url: photo.url, name: photo.name }]
+    : [];
+}
+
+export function jobPanelMeta(
+  job: Job,
+  panelIndex: number,
+): { title?: string; camera?: string; blocks: PanelBlock[] } {
+  if (job.input.menu === "composer") {
+    const analysis = job.analysis as composer.Analysis | undefined;
+    const variant = analysis?.variants?.[panelIndex];
+    return {
+      ...(variant?.camera ? { camera: variant.camera } : {}),
+      blocks: [
+        { name: "Identitas", text: analysis?.identity?.identityString },
+        { name: "Pose", text: variant ? `${variant.poseLead} ${variant.poseDetail}` : undefined },
+        { name: "Outfit", text: analysis?.outfit?.join(", ") },
+      ],
+    };
+  }
+
+  if (job.input.menu === "character") {
+    const analysis = job.analysis as character.Analysis | undefined;
+    const subjectText =
+      analysis?.species === "human" && analysis.human
+        ? [
+            analysis.human.age,
+            analysis.human.ethnicityLook,
+            analysis.human.descriptor,
+            analysis.human.skinTone,
+            analysis.human.build,
+            analysis.human.hair,
+            analysis.human.face,
+            analysis.human.makeup,
+            analysis.human.skinTexture,
+          ]
+            .filter(Boolean)
+            .join(", ")
+        : analysis?.species === "animal" && analysis.animal
+          ? [
+              analysis.animal.breed,
+              analysis.animal.coat,
+              analysis.animal.skull,
+              analysis.animal.ears,
+              analysis.animal.eyes,
+              analysis.animal.build,
+            ]
+              .filter(Boolean)
+              .join(", ")
+          : undefined;
+    const clothingText = analysis ? [analysis.clothing, analysis.wornItems].filter(Boolean).join(", ") : undefined;
+    const isBase = panelIndex === 0;
+    return {
+      title: isBase ? "BASE" : "SHEET",
+      blocks: isBase
+        ? [
+            { name: "Subjek", text: subjectText },
+            { name: "Pose", text: analysis ? [analysis.pose, analysis.heldItem].filter(Boolean).join(", ") : undefined },
+            { name: "Pakaian", text: clothingText },
+            { name: "Latar", text: analysis?.environment },
+          ]
+        : [
+            { name: "Subjek", text: subjectText },
+            { name: "Pakaian", text: clothingText },
+          ],
+    };
+  }
+
+  const analysis = job.analysis as motion.Analysis | undefined;
+  return {
+    title: job.panels.length > 1 ? `MOTION ${panelIndex + 1}` : "MOTION",
+    ...(analysis?.camera ? { camera: analysis.camera } : {}),
+    blocks: [
+      {
+        name: "Subjek",
+        text: analysis ? [analysis.identity, analysis.skinTone, analysis.bodyProportions].filter(Boolean).join(", ") : undefined,
+      },
+      {
+        name: "Gerak",
+        text: analysis ? [analysis.motion, analysis.expression].filter(Boolean).join(", ") : undefined,
+      },
+      {
+        name: "Outfit",
+        text: analysis ? [analysis.outfit, analysis.clothDynamics].filter(Boolean).join(", ") : undefined,
+      },
+      {
+        name: "Latar",
+        text: analysis ? [analysis.environment, analysis.lighting].filter(Boolean).join(", ") : undefined,
+      },
+    ],
+  };
+}
+
+export function jobInputChips(job: Job): string[] {
+  if (job.input.menu === "composer") {
+    const chips = [
+      `Preset: ${PRESET_LABELS[job.input.preset]}`,
+      `${job.input.variants ?? 1} varian`,
+      `Gaya: ${STYLE_LABELS[job.input.style ?? "raw-mobile"]}`,
+    ];
+    if (job.input.savedCharacterId) chips.push("Identitas: Karakter tersimpan");
+    return chips;
+  }
+
+  if (job.input.menu === "character") {
+    const opts = job.input.options;
+    const chips = [
+      `Sheet: ${SHEET_LABELS[opts.sheetVariant ?? "4-panel"]}`,
+      `Gaya: ${STYLE_LABELS[opts.style ?? "raw-mobile"]}`,
+      `Intensitas: ${opts.intensity ?? 2}`,
+    ];
+    if (opts.sheetAsIdentityAnchor) chips.push("Anchor identitas (outfit netral)");
+    if (opts.applyFilterSwaps) chips.push("Filter kata Flow");
+    return chips;
+  }
+
+  const opts = job.input.options;
+  const chips = [
+    `Kecepatan: ${MOTION_SPEED_LABELS[opts.motionSpeed ?? "normal"]}`,
+    `Gaya: ${STYLE_LABELS[opts.style ?? "raw-mobile"]}`,
+    `${opts.variants ?? 1} varian`,
+  ];
+  if (opts.scene?.mode === "new-scene") chips.push(`Latar baru: ${opts.scene.description}`);
+  return chips;
+}
