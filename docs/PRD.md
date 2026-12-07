@@ -1,0 +1,105 @@
+# Prompt Studio — PRD
+
+Status: disepakati 2026-12-07 (sesi grilling). Alasan di balik tiap pilihan ada di [DECISIONS.md](DECISIONS.md).
+
+## Masalah & tujuan
+
+Membuat prompt gambar/video yang konsisten untuk Google Flow dari foto referensi itu manual dan berulang. Prompt Studio menganalisis foto (dan video) referensi lewat agent AI milik user, lalu menghasilkan **prompt terstruktur yang bisa diedit dan disalin**. Generasi gambar/video tetap dilakukan user di Google Flow; app tidak terhubung ke Flow.
+
+## Pengguna
+
+v1: pemilik proyek, dijalankan di komputer sendiri. Nanti: banyak orang, masing-masing menjalankan app di komputernya sendiri (local-first) memakai agent atau API key miliknya.
+
+## Platform
+
+- Web app lokal (`localhost`), **TanStack Start** (React + Vite) + shadcn/ui, pnpm.
+- Logika inti di `src/core` — TypeScript murni, tanpa import framework.
+- UI berbahasa Indonesia; prompt yang dihasilkan berbahasa Inggris.
+- Penyimpanan lokal: SQLite + folder data app. Tanpa akun, tanpa cloud.
+
+## Runner (mesin analisis)
+
+Satu antarmuka, lima adapter. User memilih runner + model per job dari dropdown.
+
+| Runner | Kirim gambar | Output terstruktur | Model |
+|---|---|---|---|
+| Claude Code | `claude -p --input-format stream-json` (blok gambar base64) | `--json-schema` | `--model` |
+| Codex | `codex exec -i <file>` | `--output-schema <file>` | `-m` |
+| OpenCode | `opencode run -f <file>` | `--format json` + validasi app, 1× retry | `-m provider/model` |
+| Antigravity | `agy -p --input-format stream-json` (**dukungan gambar belum terbukti**) | `--json-schema` | `--model` |
+| API kompatibel OpenAI | `POST {baseURL}/chat/completions`, `image_url` data URL base64 | `json_schema` → `json_object` → instruksi prompt; selalu divalidasi app, 1× retry | field `model` |
+
+Persyaratan runner:
+
+- Deteksi CLI terpasang saat startup (`which` + versi). Runner yang tidak ada disembunyikan.
+- **Tes vision** per pasangan runner+model: kirim satu gambar uji, cek deskripsinya; hasil disimpan. Pasangan tanpa vision tidak bisa dipilih untuk menu.
+- CLI dijalankan tanpa tool (tanpa shell, tanpa edit file), sandbox read-only, di folder sementara per job yang dihapus setelah selesai.
+- **Koneksi API** bisa lebih dari satu (nama, base URL, key, model default). Key disimpan di file konfigurasi `0600` atau diambil dari env; UI hanya menampilkan versi tersamar (`sk-…abcd`); key tidak pernah ke browser, log, atau riwayat job. Kemampuan output terstruktur yang terdeteksi disimpan per koneksi.
+- Pemakaian token (`usage`) ditampilkan per job bila tersedia. Tanpa estimasi biaya.
+- Timeout 180 detik per job; job bisa dibatalkan dari UI.
+- Gambar diperkecil ke sisi terpanjang 2048 px sebelum dikirim; file asli tetap disimpan.
+
+## Menu v1
+
+### 1. Karakter
+
+- Input: 1 foto (manusia dewasa atau hewan).
+- Output: prompt **Base** (hero shot) + **Sheet** (turnaround 4 panel A–D).
+- Kontrak konsistensi: `[Subject]` dan `[Clothing]` Sheet identik karakter-per-karakter dengan Base.
+- Toggle **"Sheet sebagai anchor identitas (outfit netral)"**, default mati.
+- Hasil disimpan ke **Karakter Tersimpan** (string identitas beku, foto sumber, kedua prompt).
+
+### 2. Composer (preset: Matching, Ganti Outfit, Ganti Background, Ganti Pose)
+
+- Galeri maksimal 4 gambar, otomatis berlabel `@image_1…@image_4`.
+- Slot: **Identitas** (wajib; bisa dari Karakter Tersimpan), **Outfit**, **Pose**, **Background**, **Cahaya & grade**. Tiap slot menunjuk satu gambar; slot kosong ikut gambar Identitas.
+- Preset hanya mengisi pemetaan awal; user bebas menukarnya (satu gambar boleh mengisi beberapa slot).
+
+  | Preset | Identitas | Outfit | Pose | Background | Cahaya |
+  |---|---|---|---|---|---|
+  | Matching | @image_1 (sheet) | @image_2 | @image_2 | @image_2 | @image_2 |
+  | Ganti Outfit | @image_1 | @image_2 | @image_1 | @image_1 | @image_1 |
+  | Ganti Background | @image_1 | @image_1 | @image_1 | @image_2 | @image_2 |
+  | Ganti Pose | @image_1 | @image_1 | @image_2 | @image_1 | @image_1 |
+
+- Catatan bebas mendukung `@mention` (mis. "tas dari @image_3").
+- Varian 1–4 (default 1): identitas dibekukan sekali, pose/kamera divariasikan.
+- Prompt dibangun dari arsitektur 7 slot hasil generalisasi `matching`: Frame, Identitas, Pose, Outfit, Scene, Cahaya & grade, Realism tail. Tiap slot dinyatakan *locked from @image_k* atau *copied from @image_k*.
+
+### 3. Motion
+
+- Input: 1 foto karakter + 1 video referensi (mp4/mov) **maks 15 detik**; video lebih panjang ditolak dengan pesan untuk memotongnya.
+- ffmpeg sistem mengambil 9 frame merata → satu grid 3×3 untuk runner. ffmpeg tidak ada → menu Motion menampilkan petunjuk instalasi.
+- Terkunci dari foto: identitas, tubuh, outfit, background, cahaya. Ditransfer dari video: gerak tubuh, gestur, ekspresi, gerak kamera. Pakaian dan aksesori kepala bergerak alami mengikuti gerakan.
+- Output default 1 prompt `MOTION`.
+
+Di luar v1: Cinematic Narrative (input naskah, bukan foto).
+
+## Output & editing
+
+- Runner mengembalikan **JSON per slot**; app merakit prompt final.
+- **Edit per blok**: tiap slot bisa diedit, preview prompt final langsung, tombol regenerate per slot.
+- **Edit mentah**: seluruh prompt sebagai teks; sinkronisasi per slot dilepas.
+- Dropdown **Gaya** per menu memuat override bawaan skill (mis. `raw-mobile`).
+- Panduan **urutan lampiran di Flow** dengan thumbnail ("Lampirkan di Flow dengan urutan: 1. …, 2. …"). Tombol salin hanya menyalin prompt.
+- Riwayat job: input, pemetaan slot, runner+model, output asli, hasil editan; bisa dibuka lagi dan diduplikasi.
+
+## Aturan prompt
+
+- Modul prompt adalah fork dari skill sumber di [`reference/source-skills/`](reference/source-skills/), disimpan berversi di repo, bebas dari aturan khusus Hermes.
+- Aturan konteks-spesifik dihapus dari semua modul: Hijab Harmony, "pinned hijab", "She/Woman" hardcoded. Kata ganti subjek berasal dari analisis gambar.
+- Aturan keamanan tetap dan tidak bisa diubah dari UI: subjek manusia dewasa; tidak menyebut/menebak identitas orang nyata; berpakaian lengkap; hewan dalam kondisi aman. Penolakan dari runner ditampilkan beserta alasannya.
+
+## Urutan pengerjaan
+
+1. Repo + `docs/PRD.md` + `docs/DECISIONS.md` + `AGENTS.md`. ✅
+2. **Spike runner** — kelima runner menerima 1 gambar dan mengembalikan JSON valid sesuai skema; termasuk membuktikan Antigravity menerima gambar.
+3. `src/core` — adapter runner, modul prompt, skema JSON, ekstraksi frame.
+4. UI — diawali sesi `impeccable` (`init` + `concept-seed`, patokan: workspace kerja), lalu build.
+5. Pengujian — fake CLI + unit test; golden set manual 2–3 foto per menu sebelum rilis.
+
+## Selesai v1 bila
+
+- Kelima runner lolos tes vision (atau Antigravity ditandai tidak mendukung gambar, terbukti di spike).
+- Ketiga menu menghasilkan prompt yang lolos validasi skema untuk tiap golden set, dan hasilnya setara atau lebih baik dari output skill sumber.
+- Seluruh unit test, typecheck, dan lint hijau.

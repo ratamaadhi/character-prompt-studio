@@ -1,0 +1,42 @@
+# Keputusan
+
+Keputusan yang sudah final. Mengubah salah satunya butuh persetujuan pemilik proyek; tambahkan entri baru yang menggantikan entri lama, bukan menyunting diam-diam.
+
+## D1 — Local-first
+App berjalan di komputer user (`localhost`). Agent CLI hanya ada di mesin user, jadi server yang menjalankannya harus lokal. Ditolak: web di-host + bridge lokal (rumit: pairing, CORS, keamanan); server menjalankan CLI dengan akun pemilik untuk semua user (langganan agent bersifat personal, biaya ditanggung pemilik).
+
+## D2 — TanStack Start + `src/core` bebas framework
+App interaktif di localhost: tanpa SEO, tanpa RSC, state client berat. TanStack Start (Vite) memberi routing/server function yang type-safe dan lebih dekat ke SPA bila nanti dibungkus desktop. Logika inti di `src/core` tanpa import framework supaya kulit bisa diganti. Ditolak: Next.js (keunggulannya — RSC, konten — tak terpakai); Tauri/Rust, Electron, Rune, React Native untuk v1 (Rust belum terpasang; masalah `PATH` app GUI macOS; codesign; mobile tetap tak bisa menjalankan CLI). Kulit desktop dievaluasi setelah v1.
+
+## D3 — Runner = agent CLI milik user atau API kompatibel OpenAI
+Analisis dijalankan lewat salah satu dari lima adapter: Claude Code, Codex, OpenCode, Antigravity, atau endpoint Chat Completions kompatibel OpenAI dengan key milik user. Tidak ada SDK provider spesifik (mis. Anthropic SDK) di app — provider lain masuk lewat koneksi API kompatibel OpenAI. Chat Completions dipilih ketimbang Responses API karena paling luas didukung pihak ketiga.
+
+## D4 — CLI dijalankan dalam mode cetak, terkunci
+Tiap agent punya adapter mode cetak sendiri. CLI dipanggil tanpa tool, sandbox read-only, di folder sementara per job. ACP (Agent Client Protocol) dievaluasi nanti.
+
+## D5 — Output terstruktur, prompt dirakit app
+Runner mengembalikan JSON per slot sesuai skema; app merakit prompt final. Ini yang memungkinkan edit per blok, regenerate per slot, dan validasi yang sama di semua runner.
+
+## D6 — Skill di-fork ke repo
+Skill sumber disalin apa adanya ke `docs/reference/source-skills/` sebagai acuan; modul prompt app adalah fork yang diadaptasi dan berversi. App tidak membaca skill dari luar repo saat runtime.
+
+## D7 — Composer menyatukan Matching, Outfit, Background, Pose
+Keempatnya adalah pemetaan slot → gambar yang berbeda; menu tampil sebagai preset satu Composer. Karakter dan Motion tetap menu sendiri karena bentuk input/output-nya berbeda.
+
+## D8 — Aturan konteks-spesifik dihapus
+Hijab Harmony, "pinned hijab", dan kata ganti "She/Woman" hardcoded dihapus dari semua modul. Yang dipertahankan hanya aturan generik (Lock/Copy per slot, kontrak konsistensi Base↔Sheet, kain bergerak mengikuti gerak) dan aturan keamanan.
+
+## D9 — Video lewat grid frame
+Tidak ada runner yang andal menerima video. ffmpeg mengambil 9 frame → grid 3×3. Video maks 15 detik; lebih panjang ditolak, tidak dipotong otomatis. v1 memakai ffmpeg sistem; bundling sidecar ditunda sampai distribusi.
+
+## D10 — Penyimpanan lokal
+SQLite + folder data app. API key di file `0600` atau env, tidak pernah ke browser, log, atau riwayat. macOS Keychain ditunda.
+
+## D11 — Tanpa integrasi Google Flow
+App berhenti di prompt yang bisa disalin plus panduan urutan lampiran. Tidak memakai `flowkit` atau API Flow.
+
+## D12 — Arah mode hosted (belum dibangun)
+Bila nanti di-host: hanya runner API yang aktif, runner CLI disembunyikan, key disimpan di browser user, bukan di server.
+
+## D13 — Dokumentasi keputusan
+Satu file ini, bukan folder ADR per keputusan.
