@@ -1,0 +1,156 @@
+import { constants as fsConstants } from "node:fs";
+import { access, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { delimiter, resolve } from "node:path";
+import { runProcess } from "./process.ts";
+import type { RunnerId } from "./types.ts";
+
+const DEFAULT_VERSION_TIMEOUT_MS = 3_000;
+
+interface CliRunnerSpec {
+  id: Exclude<RunnerId, "openai-compatible">;
+  command: string;
+  versionArgs: string[];
+}
+
+const CLI_RUNNERS: readonly CliRunnerSpec[] = [
+  { id: "claude-code", command: "claude", versionArgs: ["--version"] },
+  { id: "codex", command: "codex", versionArgs: ["--version"] },
+  { id: "opencode", command: "opencode", versionArgs: ["--version"] },
+  { id: "antigravity", command: "agy", versionArgs: ["--version"] },
+];
+
+export interface DetectedRunner {
+  id: RunnerId;
+  /** CLI command name; undefined for "openai-compatible". */
+  command?: string;
+  /** True when the CLI is on PATH, or always true for "openai-compatible". */
+  installed: boolean;
+  /** Resolved absolute path to the CLI binary when installed. */
+  path?: string;
+  /** Version string reported by the CLI, when available. */
+  version?: string;
+  /** Diagnostic message when `--version` failed or timed out. */
+  error?: string;
+}
+
+export interface DetectOptions {
+  env?: NodeJS.ProcessEnv;
+  timeoutMs?: number;
+}
+
+/**
+ * Detect all five supported runners in parallel:
+ * resolves `claude`, `codex`, `opencode`, and `agy` on PATH and queries their version flags
+ * with a short timeout, while always reporting `openai-compatible` as installed.
+ */
+export async function detectRunners(options?: DetectOptions): Promise<DetectedRunner[]> {
+  const cliResults = await Promise.all(CLI_RUNNERS.map((spec) => detectCliRunner(spec, options)));
+  return [...cliResults, { id: "openai-compatible", installed: true }];
+}
+
+/** Detect a single runner by id. */
+export async function detectRunner(id: RunnerId, options?: DetectOptions): Promise<DetectedRunner> {
+  if (id === "openai-compatible") {
+    return { id: "openai-compatible", installed: true };
+  }
+  const spec = CLI_RUNNERS.find((entry) => entry.id === id);
+  if (!spec) {
+    throw new Error(`Unknown runner id: ${id}`);
+  }
+  return detectCliRunner(spec, options);
+}
+
+async function detectCliRunner(spec: CliRunnerSpec, options?: DetectOptions): Promise<DetectedRunner> {
+  const env = options?.env ?? process.env;
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_VERSION_TIMEOUT_MS;
+  const binPath = await resolveExecutable(spec.command, env.PATH);
+
+  if (!binPath) {
+    return {
+      id: spec.id,
+      command: spec.command,
+      installed: false,
+    };
+  }
+
+  const signal = AbortSignal.timeout(timeoutMs);
+  try {
+    const res = await runProcess({
+      command: binPath,
+      args: spec.versionArgs,
+      cwd: tmpdir(),
+      env: toStringRecord(env),
+      signal,
+    });
+
+    if (res.exitCode !== 0) {
+      const detail = (res.stderr || res.stdout).trim();
+      return {
+        id: spec.id,
+        command: spec.command,
+        installed: true,
+        path: binPath,
+        error: `${spec.command} ${spec.versionArgs.join(" ")} exited with code ${res.exitCode}${detail ? `: ${detail}` : ""}`,
+      };
+    }
+
+    const firstLine = firstNonEmptyLine(res.stdout) ?? firstNonEmptyLine(res.stderr);
+    return {
+      id: spec.id,
+      command: spec.command,
+      installed: true,
+      path: binPath,
+      ...(firstLine ? { version: firstLine } : {}),
+    };
+  } catch (err) {
+    const message = signal.aborted
+      ? `${spec.command} ${spec.versionArgs.join(" ")} timed out after ${timeoutMs}ms`
+      : err instanceof Error
+        ? err.message
+        : String(err);
+
+    return {
+      id: spec.id,
+      command: spec.command,
+      installed: true,
+      path: binPath,
+      error: message,
+    };
+  }
+}
+
+/** Resolve an executable binary on PATH to an absolute file path. */
+export async function resolveExecutable(command: string, pathEnv = process.env.PATH): Promise<string | undefined> {
+  if (!pathEnv) return undefined;
+
+  for (const dir of pathEnv.split(delimiter)) {
+    if (!dir) continue;
+    const candidate = resolve(dir, command);
+    try {
+      const info = await stat(candidate);
+      if (!info.isFile()) continue;
+      await access(candidate, fsConstants.X_OK);
+      return candidate;
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
+}
+
+function firstNonEmptyLine(text: string): string | undefined {
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed) return trimmed;
+  }
+  return undefined;
+}
+
+function toStringRecord(env: NodeJS.ProcessEnv): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(env)) {
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}

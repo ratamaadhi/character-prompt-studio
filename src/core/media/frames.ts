@@ -1,0 +1,307 @@
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { constants as fsConstants } from "node:fs";
+import { access, mkdir, stat } from "node:fs/promises";
+import { basename, delimiter, extname, resolve } from "node:path";
+import { promisify } from "node:util";
+import sharp, { type Metadata } from "sharp";
+import type { ImageInput } from "../runner/types.ts";
+import { MediaError } from "./errors.ts";
+
+const execFileAsync = promisify(execFile);
+
+export const MAX_VIDEO_DURATION_SECONDS = 15;
+export const GRID_COLUMNS = 3;
+export const GRID_ROWS = 3;
+export const GRID_FRAME_COUNT = GRID_COLUMNS * GRID_ROWS;
+export const MAX_GRID_SIDE = 2048;
+
+const DEFAULT_TIMEOUT_MS = 5_000;
+const EXTRACT_TIMEOUT_MS = 60_000;
+
+export interface FfmpegOptions {
+  env?: NodeJS.ProcessEnv;
+  timeoutMs?: number;
+}
+
+export interface FfmpegStatus {
+  available: boolean;
+  ffmpegVersion?: string;
+  ffprobeVersion?: string;
+  ffmpegPath?: string;
+  ffprobePath?: string;
+  error?: string;
+}
+
+export interface VideoProbe {
+  duration: number;
+  width: number;
+  height: number;
+}
+
+export interface ExtractedFrameGrid extends ImageInput {
+  width: number;
+  height: number;
+  duration: number;
+  frameCount: number;
+}
+
+/** Check whether both `ffmpeg` and `ffprobe` are installed on PATH and report their versions. */
+export async function checkFfmpeg(options?: FfmpegOptions): Promise<FfmpegStatus> {
+  const env = options?.env ?? process.env;
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+  const [ffmpeg, ffprobe] = await Promise.all([
+    probeTool("ffmpeg", env, timeoutMs),
+    probeTool("ffprobe", env, timeoutMs),
+  ]);
+
+  const errors = [ffmpeg.error, ffprobe.error].filter((e): e is string => Boolean(e));
+
+  return {
+    available: Boolean(ffmpeg.path && ffmpeg.version && ffprobe.path && ffprobe.version),
+    ...(ffmpeg.version ? { ffmpegVersion: ffmpeg.version } : {}),
+    ...(ffprobe.version ? { ffprobeVersion: ffprobe.version } : {}),
+    ...(ffmpeg.path ? { ffmpegPath: ffmpeg.path } : {}),
+    ...(ffprobe.path ? { ffprobePath: ffprobe.path } : {}),
+    ...(errors.length ? { error: errors.join("; ") } : {}),
+  };
+}
+
+/** Probe a video file's duration (seconds) and display dimensions via ffprobe JSON output. */
+export async function probeVideo(videoPath: string, options?: FfmpegOptions): Promise<VideoProbe> {
+  await assertReadableVideoFile(videoPath);
+
+  const env = options?.env ?? process.env;
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const ffprobePath = await resolveBinary("ffprobe", env);
+  if (!ffprobePath) {
+    throw new MediaError("ffmpeg-missing", "ffprobe is not installed or not found on PATH.");
+  }
+
+  let stdout: string;
+  try {
+    const res = await execFileAsync(
+      ffprobePath,
+      ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", videoPath],
+      { env, timeout: timeoutMs },
+    );
+    stdout = res.stdout;
+  } catch (err) {
+    const execErr = err as NodeJS.ErrnoException & { stderr?: string };
+    if (execErr.code === "ENOENT") {
+      throw new MediaError("ffmpeg-missing", "ffprobe is not installed or not found on PATH.", { cause: err });
+    }
+    const detail = execErr.stderr?.trim();
+    throw new MediaError("invalid-video", `Failed to probe video "${videoPath}".`, {
+      ...(detail ? { detail } : {}),
+      cause: err,
+    });
+  }
+
+  let parsed: FfprobeOutput;
+  try {
+    parsed = JSON.parse(stdout) as FfprobeOutput;
+  } catch (err) {
+    throw new MediaError("invalid-video", `ffprobe returned invalid JSON for "${videoPath}".`, { cause: err });
+  }
+
+  const videoStream = parsed.streams?.find((s) => s.codec_type === "video");
+  if (!videoStream) {
+    throw new MediaError("invalid-video", `No video stream found in "${videoPath}".`);
+  }
+
+  let width = videoStream.width;
+  let height = videoStream.height;
+  if (typeof width !== "number" || typeof height !== "number" || width <= 0 || height <= 0) {
+    throw new MediaError("invalid-video", `Video "${videoPath}" has invalid dimensions.`);
+  }
+
+  const rotation = extractRotation(videoStream.side_data_list);
+  if (rotation !== undefined && (Math.abs(rotation) === 90 || Math.abs(rotation) === 270)) {
+    [width, height] = [height, width];
+  }
+
+  const duration = parsePositiveNumber(videoStream.duration) ?? parsePositiveNumber(parsed.format?.duration);
+  if (duration === undefined) {
+    throw new MediaError("invalid-video", `Video "${videoPath}" has no valid duration.`);
+  }
+
+  return { duration, width, height };
+}
+
+/**
+ * Extract 9 evenly spaced frames from a video (<= 15 s) and compose them into one
+ * 3x3 JPEG grid in reading order with longest side <= 2048 px.
+ */
+export async function extractFrameGrid(
+  videoPath: string,
+  outDir: string,
+  options?: FfmpegOptions,
+): Promise<ExtractedFrameGrid> {
+  const env = options?.env ?? process.env;
+  const ffmpegPath = await resolveBinary("ffmpeg", env);
+  if (!ffmpegPath) {
+    throw new MediaError("ffmpeg-missing", "ffmpeg is not installed or not found on PATH.");
+  }
+
+  const probe = await probeVideo(videoPath, options);
+  if (probe.duration > MAX_VIDEO_DURATION_SECONDS) {
+    throw new MediaError(
+      "video-too-long",
+      `Video duration (${probe.duration.toFixed(2)}s) exceeds the ${MAX_VIDEO_DURATION_SECONDS}s limit.`,
+    );
+  }
+
+  await mkdir(outDir, { recursive: true });
+
+  const rawStem = basename(videoPath, extname(videoPath));
+  const safeStem = rawStem.replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || "video";
+  const outPath = resolve(outDir, `${safeStem}-${randomUUID().slice(0, 8)}-grid.jpg`);
+
+  const maxTileSide = Math.floor(MAX_GRID_SIDE / GRID_COLUMNS);
+  const fpsExpr = `${GRID_FRAME_COUNT}/${probe.duration}`;
+  const filter =
+    `fps=${fpsExpr},` +
+    `scale='min(iw,${maxTileSide})':'min(ih,${maxTileSide})':force_original_aspect_ratio=decrease,` +
+    `tile=${GRID_COLUMNS}x${GRID_ROWS}`;
+
+  try {
+    await execFileAsync(
+      ffmpegPath,
+      [
+        "-y",
+        "-v",
+        "error",
+        "-i",
+        videoPath,
+        "-vf",
+        filter,
+        "-update",
+        "1",
+        "-frames:v",
+        "1",
+        "-q:v",
+        "2",
+        outPath,
+      ],
+      { env, timeout: options?.timeoutMs ?? EXTRACT_TIMEOUT_MS },
+    );
+  } catch (err) {
+    const execErr = err as NodeJS.ErrnoException & { stderr?: string };
+    if (execErr.code === "ENOENT") {
+      throw new MediaError("ffmpeg-missing", "ffmpeg is not installed or not found on PATH.", { cause: err });
+    }
+    const detail = execErr.stderr?.trim();
+    throw new MediaError("ffmpeg-failed", `ffmpeg failed to extract frame grid from "${videoPath}".`, {
+      ...(detail ? { detail } : {}),
+      cause: err,
+    });
+  }
+
+  let meta: Metadata;
+  try {
+    meta = await sharp(outPath).metadata();
+  } catch (err) {
+    throw new MediaError("ffmpeg-failed", `Generated frame grid "${outPath}" is unreadable.`, { cause: err });
+  }
+
+  if (!meta.width || !meta.height) {
+    throw new MediaError("ffmpeg-failed", `Generated frame grid "${outPath}" has invalid dimensions.`);
+  }
+
+  return {
+    path: outPath,
+    mimeType: "image/jpeg",
+    width: meta.width,
+    height: meta.height,
+    duration: probe.duration,
+    frameCount: GRID_FRAME_COUNT,
+  };
+}
+
+interface FfprobeOutput {
+  streams?: Array<{
+    codec_type?: string;
+    width?: number;
+    height?: number;
+    duration?: string;
+    side_data_list?: Array<{ rotation?: number }>;
+  }>;
+  format?: {
+    duration?: string;
+  };
+}
+
+async function probeTool(
+  command: "ffmpeg" | "ffprobe",
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number,
+): Promise<{ path?: string; version?: string; error?: string }> {
+  const binPath = await resolveBinary(command, env);
+  if (!binPath) {
+    return { error: `${command} not found on PATH` };
+  }
+  try {
+    const { stdout, stderr } = await execFileAsync(binPath, ["-version"], { env, timeout: timeoutMs });
+    const firstLine = (stdout.trim() || stderr.trim()).split(/\r?\n/)[0]?.trim() ?? "";
+    const match = firstLine.match(/version\s+([^\s,]+)/i);
+    const version = match?.[1] ?? firstLine;
+    return { path: binPath, ...(version ? { version } : {}) };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { path: binPath, error: `${command} -version failed: ${msg}` };
+  }
+}
+
+async function resolveBinary(command: string, env: NodeJS.ProcessEnv): Promise<string | undefined> {
+  const pathValue = env.PATH ?? "";
+  for (const dir of pathValue.split(delimiter)) {
+    if (!dir) continue;
+    const candidate = resolve(dir, command);
+    try {
+      const info = await stat(candidate);
+      if (!info.isFile()) continue;
+      await access(candidate, fsConstants.X_OK);
+      return candidate;
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
+}
+
+async function assertReadableVideoFile(filePath: string): Promise<void> {
+  let info;
+  try {
+    info = await stat(filePath);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    if (code === "ENOENT") {
+      throw new MediaError("not-found", `Video file not found: ${filePath}`, { cause: err });
+    }
+    throw new MediaError("invalid-video", `Cannot access video file: ${filePath}`, { cause: err });
+  }
+  if (!info.isFile()) {
+    throw new MediaError("invalid-video", `Path is not a regular file: ${filePath}`);
+  }
+}
+
+function parsePositiveNumber(value: unknown): number | undefined {
+  if (typeof value === "number") return Number.isFinite(value) && value > 0 ? value : undefined;
+  if (typeof value === "string") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+  }
+  return undefined;
+}
+
+function extractRotation(sideDataList: Array<{ rotation?: number }> | undefined): number | undefined {
+  if (!Array.isArray(sideDataList)) return undefined;
+  for (const item of sideDataList) {
+    if (typeof item.rotation === "number" && Number.isFinite(item.rotation)) {
+      return item.rotation;
+    }
+  }
+  return undefined;
+}
