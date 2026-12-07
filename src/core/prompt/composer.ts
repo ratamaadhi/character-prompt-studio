@@ -1,6 +1,6 @@
 import * as z from "zod";
 import {
-  attachments, count, notesInstruction, refused, refusalField, safety, styles,
+  attachments, capitalize, count, inline, notesInstruction, refused, refusalField, safety, styles,
   validateImages, validateNotes,
   type ImageLabel, type LabeledImage, type PromptResult, type Style, type VariantCount,
 } from "./shared.ts";
@@ -166,12 +166,14 @@ const outfitCameras: Record<Style, CameraPreset> = {
   },
 };
 
-const swaps: [RegExp, string, string][] = [
+const swaps: [RegExp, string | ((match: string, ...groups: string[]) => string), string][] = [
   [/\bvery large bust\b/gi, "natural proportions", "very large bust → natural proportions"],
   [/\blarge bust\b/gi, "natural proportions", "large bust → natural proportions"],
   [/\bvoluptuous\b/gi, "elegant", "voluptuous → elegant"],
   [/\bnarrow waist\b/gi, "slender waist", "narrow waist → slender waist"],
   [/\bwide hips\b/gi, "modest silhouette", "wide hips → modest silhouette"],
+  // Keep verb agreement when the plural noun becomes singular ("hips are" → "silhouette is").
+  [/\bhips (are|were)\b/gi, (_m: string, verb: string) => `silhouette ${verb.toLowerCase() === "are" ? "is" : "was"}`, "hips → silhouette"],
   [/\bhips\b/gi, "silhouette", "hips → silhouette"],
   [/\btight leggings\b/gi, "training tights", "tight leggings → training tights"],
   [/\bcompression top\b/gi, "sports training shirt", "compression top → sports training shirt"],
@@ -184,7 +186,10 @@ const swaps: [RegExp, string, string][] = [
 ];
 function safeText(text: string, applied: Set<string>): string {
   for (const [pattern, replacement, description] of swaps) {
-    text = text.replace(pattern, () => { applied.add(description); return replacement; });
+    text = text.replace(pattern, (match: string, ...groups: string[]) => {
+      applied.add(description);
+      return typeof replacement === "string" ? replacement : replacement(match, ...groups);
+    });
   }
   return text;
 }
@@ -232,10 +237,10 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
     const parts = [
       `${safe(camera.frame)} Framing ${pose}${variant.camera ? `: ${clean(safe(variant.camera))}` : ""}.`,
       `The subject is ${identity} from ${identityReference} ${mapping.identity}, locked from ${mapping.identity}${traits ? ` with ${traits}` : ""}.`,
-      `${ident.descriptor} is ${safe(variant.poseLead)} in the exact pose ${pose}: ${clean(safe(variant.poseDetail))}.`,
-      `${ident.descriptor} wears the exact clothing and accessories ${outfit}: ${clean(safe(list(analysis.outfit)))}.`,
+      `${capitalize(ident.descriptor)} is ${inline(safe(variant.poseLead))} in the exact pose ${pose}: ${clean(safe(variant.poseDetail))}.`,
+      `${capitalize(ident.descriptor)} wears the exact clothing and accessories ${outfit}: ${clean(safe(list(analysis.outfit)))}.`,
       `The background, ${scene}, ${analysis.scene.verb} ${clean(safe(list(analysis.scene.objects)))}.`,
-      `${clean(safe(analysis.light.description))}, matching the ${safe(analysis.light.grade)} ${light}.`,
+      `${capitalize(clean(safe(analysis.light.description)))}, matching the ${inline(clean(safe(analysis.light.grade)), { dropArticle: true })} ${light}.`,
       `Garments naturally drape with realistic contact shadows and perspective matching the environment.`,
       ...(analysis.direction.trim() ? [`${clean(safe(analysis.direction))}.`] : []),
       `Realism ${light}. ${safe(camera.tail)}`,

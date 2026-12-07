@@ -5,6 +5,7 @@ import {
   notesInstruction,
   refusalField,
   refused,
+  inline,
   safety,
   validateImages,
   validateNotes,
@@ -265,9 +266,9 @@ function formatSubjectSlot(analysis: Analysis, hasPhoto: boolean): string {
     );
   }
   const p = PRONOUN_FORMS[analysis.pronoun];
-  const identity = normalizeClause(analysis.identity);
-  const skinTone = normalizeClause(analysis.skinTone);
-  const proportions = normalizeClause(analysis.bodyProportions);
+  const identity = inline(normalizeClause(analysis.identity), { dropArticle: true });
+  const skinTone = inline(normalizeClause(analysis.skinTone));
+  const proportions = inline(normalizeClause(analysis.bodyProportions));
   return (
     `The subject is the exact ${identity} from @image_1, maintaining ${p.possessive} ` +
     `identical facial features, ${skinTone}, and ${proportions} across all frames.`
@@ -277,7 +278,7 @@ function formatSubjectSlot(analysis: Analysis, hasPhoto: boolean): string {
 function formatMotionSlot(analysis: Analysis, speed: MotionSpeed, hasPhoto: boolean): string {
   const p = hasPhoto ? PRONOUN_FORMS[analysis.pronoun] : PRONOUN_FORMS.they;
   const motion = normalizeClause(analysis.motion);
-  const expression = normalizeClause(analysis.expression);
+  const expression = inline(normalizeClause(analysis.expression));
   const details = expression ? `${motion}, ${expression}` : motion;
   const speedClause = SPEED_CLAUSES[speed];
   return (
@@ -295,8 +296,8 @@ function formatOutfitSlot(analysis: Analysis, hasPhoto: boolean): string {
     );
   }
   const p = PRONOUN_FORMS[analysis.pronoun];
-  const outfit = stripTrailingSourceRef(normalizeClause(analysis.outfit), "@image_1");
-  const dynamics = normalizeClause(analysis.clothDynamics) || "the fabric";
+  const outfit = inline(stripTrailingSourceRef(normalizeClause(analysis.outfit), "@image_1"), { dropArticle: true });
+  const dynamics = inline(normalizeClause(analysis.clothDynamics)) || "the fabric";
 
   if (analysis.pronoun === "it") {
     return (
@@ -318,18 +319,18 @@ function formatSceneCameraSlot(
   scene: SceneOverride,
   hasPhoto: boolean,
 ): string {
-  const camera = stripTrailingSourceRef(normalizeClause(analysis.camera), "@video_1");
-  const lighting = normalizeClause(analysis.lighting);
+  const camera = inline(stripTrailingSourceRef(normalizeClause(analysis.camera), "@video_1"), { dropArticle: true });
+  const lighting = inline(normalizeClause(analysis.lighting));
 
   let locationPhrase: string;
   if (scene.mode === "new-scene") {
-    const targetScene = normalizeClause(scene.description);
+    const targetScene = inline(normalizeClause(scene.description));
     locationPhrase = lighting ? `${targetScene} under ${lighting}` : targetScene;
   } else if (!hasPhoto) {
     locationPhrase =
       "the exact environment from @image_1 with its original background, ambient lighting, and framing";
   } else {
-    const env = stripTrailingSourceRef(normalizeClause(analysis.environment), "@image_1");
+    const env = inline(stripTrailingSourceRef(normalizeClause(analysis.environment), "@image_1"), { dropArticle: true });
     const combined = lighting ? `${env} under ${lighting}` : env;
     locationPhrase = `the exact ${combined} from @image_1`;
   }

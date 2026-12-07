@@ -124,6 +124,29 @@ describe("motion prompt module (v2.0.0)", () => {
     expect(result.warnings).toBeUndefined();
   });
 
+  it("splices capitalised model fragments into template sentences without broken casing", () => {
+    const capitalised: motion.Analysis = {
+      ...baseAnalysis,
+      identity: "The adult woman with slicked-back dark hair",
+      pronoun: "she",
+      skinTone: "Light-to-medium skin with a warm undertone",
+      expression: "A direct, steady gaze into the lens",
+      outfit: "The dark navy crew-neck sweatshirt",
+      clothDynamics: "The sweatshirt creases",
+      environment: "The plain lavender studio backdrop",
+      lighting: "LED panel light from the left",
+      camera: "Vertical 9:16 low angle with a slow push-in",
+    };
+    const p = motion.assemble(capitalised, { photo, frameGrid }).prompts[0] ?? "";
+    expect(p).toContain("the exact adult woman with slicked-back dark hair from @image_1");
+    expect(p).toContain("identical facial features, light-to-medium skin with a warm undertone,");
+    expect(p).toContain(", a direct, steady gaze into the lens.");
+    expect(p).toContain("her exact dark navy crew-neck sweatshirt from @image_1");
+    expect(p).toContain("with the sweatshirt creases naturally flowing");
+    expect(p).toContain("the exact plain lavender studio backdrop under LED panel light from the left from @image_1");
+    expect(p).toContain("the camera matches the vertical 9:16 low angle with a slow push-in from @video_1");
+  });
+
   it("uses dynamic pronouns and non-hijab cloth dynamics per D8", () => {
     const maleResult = motion.assemble(baseAnalysis, { photo, frameGrid });
     expect(maleResult.refusal).toBeNull();

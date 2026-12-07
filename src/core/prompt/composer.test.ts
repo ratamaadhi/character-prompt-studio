@@ -122,6 +122,28 @@ describe("composer", () => {
       );
     },
   );
+  it("capitalises the descriptor at sentence start and lowercases mid-sentence fragments", () => {
+    const loose: Analysis = {
+      ...sample,
+      identity: { ...sample.identity, descriptor: "adult person" },
+      variants: [{ poseLead: "Standing", poseDetail: "arms relaxed at the sides", camera: "" }],
+      light: { description: "hard, direct sunlight from the upper left", grade: "The bright, warm and highly saturated grade" },
+    };
+    const prompt = assemble(loose, { ...input, policySafe: false }).prompts[0];
+    expect(prompt).toContain("Adult person is standing in the exact pose");
+    expect(prompt).toContain("Adult person wears the exact clothing");
+    expect(prompt).toContain("Hard, direct sunlight from the upper left, matching the bright, warm and highly saturated grade copied");
+  });
+  it("keeps verb agreement and sentence punctuation around safe swaps and the grade", () => {
+    const hips: Analysis = {
+      ...sample,
+      variants: [{ poseLead: "standing", poseDetail: "the hips are cocked slightly to the right", camera: "" }],
+      light: { ...sample.light, grade: "warm, saturated grade." },
+    };
+    const prompt = assemble(hips, input).prompts[0];
+    expect(prompt).toContain("the silhouette is cocked slightly to the right");
+    expect(prompt).toContain("matching the warm, saturated grade copied from @image_2.");
+  });
   it("returns refusal and no prompts", () => {
     const result = assemble({ ...sample, refusal: "Cannot safely describe the image" }, input);
     expect(result.refusal).toBe("Cannot safely describe the image");
