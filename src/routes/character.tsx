@@ -270,7 +270,7 @@ function CharacterPage() {
               <>
                 <div className="grid items-start gap-4 xl:grid-cols-2">
                   {job.panels.map((p) => (
-                    <PromptPanel
+                    <PromptPanel warnings={result?.warnings}
                       key={`${job.id}-${p.index}`}
                       index={p.index}
                       {...(PANELS[p.index] ? { title: PANELS[p.index]!.title } : {})}

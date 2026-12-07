@@ -112,7 +112,7 @@ export function JobDetail({
             {job.panels.map((p) => {
               const meta = jobPanelMeta(job, p.index);
               return (
-                <PromptPanel
+                <PromptPanel warnings={result?.warnings}
                   key={p.index}
                   index={p.index}
                   {...(meta.title ? { title: meta.title } : {})}

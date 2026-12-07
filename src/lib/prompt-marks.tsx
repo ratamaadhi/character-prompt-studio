@@ -52,16 +52,20 @@ export function wordCount(text: string | undefined | null) {
 export const BLOCK_WORD_LIMIT = 80;
 
 /**
- * Words a block contributes to the assembled prompt. Since 2026-12-07 the core trims
- * over-long blocks while assembling (see docs/DECISIONS.md), so the meter counts the
- * trimmed fragment. Jobs assembled before that still contain the raw fragment verbatim;
- * for those the raw count is the truth.
+ * Words a block contributes to the assembled prompt, and whether it was trimmed. The
+ * core trims over-long blocks while assembling (docs/DECISIONS.md D16) and records
+ * "Blok <names> dipotong …" in the job's warnings; a block named there is counted as
+ * trimmed. Jobs assembled before D16 have no such warning and keep their raw count.
  */
-export function blockWords(fragment: string | undefined, prompt: string): { words: number; trimmed: boolean } {
+export function blockWords(name: string, fragment: string | undefined, warnings: string[] | undefined): { words: number; trimmed: boolean } {
   const raw = wordCount(fragment);
-  if (!fragment || raw <= BLOCK_WORD_LIMIT || prompt.includes(fragment.trim())) return { words: raw, trimmed: false };
+  const trimmed = !!fragment && raw > BLOCK_WORD_LIMIT && (warnings ?? []).some((w) => {
+    const m = /^Blok (.+?) dipotong\b/.exec(w);
+    return !!m && m[1]!.split(/,\s*/).includes(name);
+  });
+  if (!trimmed) return { words: raw, trimmed: false };
   try {
-    return { words: wordCount(limitFragments([fragment], "", []).join(" ")), trimmed: true };
+    return { words: wordCount(limitFragments([fragment], name, []).join(" ")), trimmed: true };
   } catch {
     return { words: raw, trimmed: false };
   }

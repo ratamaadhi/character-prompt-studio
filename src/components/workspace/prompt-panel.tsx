@@ -39,6 +39,7 @@ export function PromptPanel({
   index,
   title,
   text,
+  warnings,
   edited,
   copiedAt,
   attachments,
@@ -51,6 +52,8 @@ export function PromptPanel({
   onSaveText,
 }: {
   index: number;
+  /** The job's warnings; "Blok … dipotong" entries mark trimmed blocks on the meter. */
+  warnings?: string[] | undefined;
   /** Optional panel kind, e.g. "BASE", "SHEET", "MOTION". */
   title?: string;
   text: string;
@@ -67,7 +70,7 @@ export function PromptPanel({
 }) {
   const [raw, setRaw] = useState<string | null>(null);
   const copyBtn = useRef<HTMLButtonElement>(null);
-  const counted = blocks.map((b) => ({ ...b, ...blockWords(b.text, text) }));
+  const counted = blocks.map((b) => ({ ...b, ...blockWords(b.name, b.text, warnings) }));
   const article = useRef<HTMLElement>(null);
   const caption = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);

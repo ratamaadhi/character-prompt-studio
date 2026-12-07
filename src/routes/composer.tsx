@@ -420,7 +420,7 @@ function ComposerPage() {
                   {job.panels.map((p) => {
                     const variant = analysis?.variants[p.index];
                     return (
-                      <PromptPanel
+                      <PromptPanel warnings={result?.warnings}
                         key={p.index}
                         index={p.index}
                         text={p.text}
