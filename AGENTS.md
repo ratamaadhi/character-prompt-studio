@@ -13,4 +13,4 @@ Baca [docs/DECISIONS.md](docs/DECISIONS.md) sebelum menyentuh runner, stack, pen
 
 ## Bahasa
 
-Teks UI dalam bahasa Indonesia. Prompt yang dihasilkan, kode, dan nama identifier dalam bahasa Inggris.
+Teks UI dalam bahasa Indonesia, termasuk peringatan dan alasan penolakan yang dikembalikan `src/core` (yang ditulis model pun diminta berbahasa Indonesia). Prompt yang dihasilkan, kode, dan nama identifier dalam bahasa Inggris.

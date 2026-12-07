@@ -264,7 +264,7 @@ describe("motion prompt module (v2.0.0)", () => {
     const res = motion.assemble(objectBoundAnalysis, { photo, frameGrid });
     expect(res.prompts[0]).toContain("light relaxed grip that never rotates");
     expect(res.prompts[0]).not.toContain("steering wheel");
-    expect(res.warnings?.some((w) => w.includes("object-bound motion"))).toBe(true);
+    expect(res.warnings?.some((w) => w.includes("bergantung pada objek"))).toBe(true);
   });
 
   it("handles anchor-missing mode safely without inventing identity or scene", () => {
@@ -289,7 +289,7 @@ describe("motion prompt module (v2.0.0)", () => {
     expect(res.prompts[0]).toContain(
       "The scene is set in the exact environment from @image_1 with its original background, ambient lighting, and framing",
     );
-    expect(res.warnings?.some((w) => w.includes("turnaround sheet"))).toBe(true);
+    expect(res.warnings?.some((w) => w.includes("Sheet turnaround"))).toBe(true);
   });
 
   it("returns empty prompts and keeps Flow attachments/guide on safety refusal", () => {

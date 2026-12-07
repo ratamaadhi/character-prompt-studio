@@ -6,7 +6,7 @@ export interface LabeledImage { label: ImageLabel; image: ImageInput; name?: str
 export interface Attachment { order: number; label: string; image: ImageInput; name?: string }
 export type PromptResult = ({ prompts: string[]; attachments: Attachment[]; refusal: null } | { prompts: []; attachments: Attachment[]; refusal: string }) & { warnings?: string[]; policySwaps?: string[]; attachmentGuide?: string[] };
 export type VariantCount = 1 | 2 | 3 | 4;
-export const safety = "Only adult human subjects; never name or guess the identity of a real person. Human subjects must be fully clothed. Animals must be safe and non-distressed. If these rules cannot be met, provide a refusal reason; otherwise set refusal to null. Describe visible evidence only, avoid invented details, and write in English.";
+export const safety = "Only adult human subjects; never name or guess the identity of a real person. Human subjects must be fully clothed. Animals must be safe and non-distressed. If these rules cannot be met, provide a refusal reason written in Indonesian (Bahasa Indonesia), because it is shown to the user; otherwise set refusal to null. Describe visible evidence only, avoid invented details, and write in English.";
 export const refusalField = z.string().nullable();
 export const styles = ["raw-mobile", "studio-clean", "cinematic", "editorial"] as const;
 export type Style = typeof styles[number];

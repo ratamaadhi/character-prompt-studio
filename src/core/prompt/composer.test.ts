@@ -86,7 +86,7 @@ describe("composer", () => {
     expect(result.prompts[0]).toContain("accessories copied from @image_2: an oversized cream trench coat, a mocha ribbed knit sweater, wide-leg khaki trousers, and white chunky sneakers");
     expect(result.prompts[0]).toContain("background, locked from @image_1, features");
     expect(result.prompts[0]).toContain("High-detail fabric texture with visible weave");
-    expect(result.warnings).toContain("Identity anchoring may be weaker without a labeled turnaround sheet.");
+    expect(result.warnings).toContain("Penguncian identitas bisa lebih lemah tanpa sheet turnaround berlabel.");
   });
   it("freezes saved identity verbatim across variants and varies pose and camera", () => {
     const result = assemble(sample, { ...input, variants: 2, savedCharacter: { identity: "  EXACT very large bust identity  " } });
@@ -94,7 +94,7 @@ describe("composer", () => {
     for (const prompt of result.prompts) expect(prompt).toContain("  EXACT very large bust identity  ");
     expect(result.prompts[0]).toContain("seated");
     expect(result.prompts[1]).toContain("a wider angle");
-    expect(result.warnings?.join(" ")).toContain("preserved verbatim");
+    expect(result.warnings?.join(" ")).toContain("tetap dipakai apa adanya");
     expect(() => assemble(sample, { ...input, variants: 3 })).toThrow("Expected 3");
   });
   it("resolves notes and preserves attachment order", () => {

@@ -370,15 +370,15 @@ export function auditPrompt(prompt: string, analysis: Analysis, input: Input): s
 
   if (!input.photo) {
     warnings.push(
-      "No anchor photo was attached; outfit and scene will follow whichever photo you attach " +
-        "as @image_1 in Flow. A turnaround sheet anchors identity better than a single still.",
+      "Tidak ada foto anchor; outfit dan latar akan mengikuti foto apa pun yang kamu lampirkan " +
+        "sebagai @image_1 di Flow. Sheet turnaround mengunci identitas lebih baik daripada satu foto.",
     );
   }
 
   if (analysis.objectBoundMotion) {
     warnings.push(
-      "Reference video uses object-bound motion; objects were dropped in favor of body " +
-        "mechanics. Request a set-piece variant only if the anchor photo shares that scene.",
+      "Gerakan di video referensi bergantung pada objek; objeknya dibuang dan hanya gerak tubuh " +
+        "yang dipakai. Minta varian dengan properti itu hanya bila foto anchor punya adegan yang sama.",
     );
   }
 
@@ -386,14 +386,14 @@ export function auditPrompt(prompt: string, analysis: Analysis, input: Input): s
   const hasNegatives = /\bno\s+(zoom|pan|tilt|drift|camera movement)\b/i.test(analysis.camera);
   if (staticCam && !hasNegatives) {
     warnings.push(
-      "Static camera description should explicitly state negatives (e.g. 'no zoom, no pan').",
+      "Deskripsi kamera statis sebaiknya menyebut larangan secara eksplisit (mis. 'no zoom, no pan').",
     );
   }
 
   const headwear = /\b(hijab|headscarf|scarf|veil|turban|hood|hat|cap|beanie|bandana)s?\b/gi;
   for (const [word] of analysis.clothDynamics.matchAll(headwear)) {
     if (!new RegExp(`\\b${word}`, "i").test(analysis.outfit)) {
-      warnings.push(`clothDynamics mentions '${word}' but the outfit does not describe it.`);
+      warnings.push(`Gerak kain menyebut '${word}', tetapi outfit tidak mendeskripsikannya.`);
       break;
     }
   }
@@ -403,13 +403,13 @@ export function auditPrompt(prompt: string, analysis: Analysis, input: Input): s
     if (cleanItem.length >= 3) {
       const escaped = cleanItem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       if (new RegExp(`\\b${escaped}\\b`, "i").test(prompt)) {
-        warnings.push(`Stripped reference item "${cleanItem}" appeared in assembled prompt.`);
+        warnings.push(`Objek referensi yang seharusnya dibuang, "${cleanItem}", masih muncul di prompt.`);
       }
     }
   }
 
   if (/<[A-Z][A-Z0-9_ ]*>/.test(prompt)) {
-    warnings.push("Unresolved template placeholder detected in assembled prompt.");
+    warnings.push("Masih ada placeholder template yang belum terisi di prompt.");
   }
 
   return warnings;

@@ -97,7 +97,7 @@ mapped light image. Examples: soft window daylight and moody desaturated grade; 
 neutral grade; overhead fluorescent store light and warm grade; overcast daylight and cool low-contrast grade.
 A genuine labeled turnaround is a turnaround; ordinary photos and unlabeled collages are not. Warn that anchoring
 is weaker for a photo or collage. If a face-covering prop must be lowered for visibility, report the adjustment.
-Report uncertainty and deviations in warnings. Resolve user notes and image tokens against their actual attachments.`;
+Report uncertainty and deviations in warnings, written in Indonesian (Bahasa Indonesia) because they are shown to the user. Resolve user notes and image tokens against their actual attachments.`;
 
 export function buildAnalysisRequest(input: Input) {
   const mapping = resolveMapping(input);
@@ -217,10 +217,10 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
   if (input.savedCharacter && input.policySafe !== false) {
     const frozenSwaps = new Set<string>();
     safeText(input.savedCharacter.identity, frozenSwaps);
-    if (frozenSwaps.size) warnings.push("Saved identity contains policy-sensitive wording and was preserved verbatim.");
+    if (frozenSwaps.size) warnings.push("Identitas tersimpan memuat kata yang bisa memicu filter Flow dan tetap dipakai apa adanya.");
   }
   if (ident.referenceType !== "turnaround") {
-    warnings.push("Identity anchoring may be weaker without a labeled turnaround sheet.");
+    warnings.push("Penguncian identitas bisa lebih lemah tanpa sheet turnaround berlabel.");
   }
   validateNotes(analysis.direction, input.images);
   const prompts = analysis.variants.slice(0, n).map((variant) => {
