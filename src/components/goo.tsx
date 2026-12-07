@@ -54,8 +54,9 @@ export function GooTabs({ items, activeKey }: { items: GooTabItem[]; activeKey: 
   // The trailing drop follows the pill a beat later; under the goo filter the two
   // read as one body of liquid stretching across and snapping back.
   useEffect(() => {
-    if (!box) return;
-    if (prefersReducedMotion()) return setTrail(box);
+    // No active tab (e.g. on Pengaturan): drop the trailing blob with the pill, or it
+    // lingers on its own as a stray dot.
+    if (!box || prefersReducedMotion()) return setTrail(box);
     const t = setTimeout(() => setTrail(box), 140);
     return () => clearTimeout(t);
   }, [box]);
