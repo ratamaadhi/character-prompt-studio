@@ -37,18 +37,18 @@ export async function prepareImage(srcPath: string, outDir: string): Promise<Pre
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const kind = /unsupported/i.test(msg) ? "unsupported-format" : "invalid-image";
-    throw new MediaError(kind, `Unable to read image "${srcPath}": ${msg}`, { cause: err });
+    throw new MediaError(kind, kind === "unsupported-format" ? "Format gambar tidak didukung. Pakai PNG, JPEG, atau WebP." : "Gambar tidak bisa dibaca. Coba file PNG, JPEG, atau WebP lain.", { detail: msg, cause: err });
   }
 
   if (!meta.format || !SUPPORTED_INPUT_FORMATS.has(meta.format)) {
     throw new MediaError(
       "unsupported-format",
-      `Unsupported image format "${meta.format ?? "unknown"}" for "${srcPath}".`,
+      "Format gambar tidak didukung. Pakai PNG, JPEG, atau WebP.",
     );
   }
 
   if (!meta.width || !meta.height) {
-    throw new MediaError("invalid-image", `Image "${srcPath}" has invalid dimensions.`);
+    throw new MediaError("invalid-image", "Gambar tidak bisa dibaca. Coba file PNG, JPEG, atau WebP lain.");
   }
 
   let hasTransparency = false;
@@ -57,7 +57,7 @@ export async function prepareImage(srcPath: string, outDir: string): Promise<Pre
       const stats = await sharp(srcPath).stats();
       hasTransparency = !stats.isOpaque;
     } catch (err) {
-      throw new MediaError("invalid-image", `Failed to inspect alpha channel of "${srcPath}".`, { cause: err });
+      throw new MediaError("invalid-image", "Gambar tidak bisa dibaca. Coba file PNG, JPEG, atau WebP lain.", { cause: err });
     }
   }
 
@@ -80,7 +80,10 @@ export async function prepareImage(srcPath: string, outDir: string): Promise<Pre
 
   const formatted = hasTransparency ? pipeline.png() : pipeline.jpeg({ quality: 90 });
 
-  const info = await formatted.toFile(outPath);
+  // A file can have a readable header and still fail while its pixels are decoded.
+  const info = await formatted.toFile(outPath).catch((err: unknown) => {
+    throw new MediaError("invalid-image", "Gambar tidak bisa dibaca. Coba file PNG, JPEG, atau WebP lain.", { cause: err });
+  });
 
   return {
     path: outPath,
@@ -97,11 +100,11 @@ async function assertReadableFile(filePath: string): Promise<void> {
   } catch (err) {
     const code = (err as NodeJS.ErrnoException | undefined)?.code;
     if (code === "ENOENT") {
-      throw new MediaError("not-found", `Image file not found: ${filePath}`, { cause: err });
+      throw new MediaError("not-found", "Berkas gambar tidak ditemukan.", { cause: err });
     }
-    throw new MediaError("invalid-image", `Cannot access image file: ${filePath}`, { cause: err });
+    throw new MediaError("invalid-image", "Berkas gambar tidak bisa diakses.", { cause: err });
   }
   if (!info.isFile()) {
-    throw new MediaError("invalid-image", `Path is not a regular file: ${filePath}`);
+    throw new MediaError("invalid-image", "Berkas gambar tidak valid.");
   }
 }

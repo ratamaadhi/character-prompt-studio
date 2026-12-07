@@ -9,15 +9,10 @@ import { cn } from "@/lib/utils";
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const VIDEO_TYPES = ["video/mp4", "video/quicktime"];
 
-/** Decoder failures come back from the server in English with a file path; say it in Indonesian. */
-function uploadError(e: unknown, kind: "image" | "video") {
-  const message = e instanceof Error ? e.message : "";
-  if (!message) return "Gagal mengunggah berkas.";
-  if (/ffmpeg|ffprobe/i.test(message) && /not installed/i.test(message)) return "ffmpeg belum tersedia, jadi video tidak bisa dibaca.";
-  if (/^(Failed|Unable|Cannot|No video|ffprobe|ffmpeg|Path|Generated|Unsupported)|^(Video|Image) (file|")/.test(message)) {
-    return kind === "video" ? "Video tidak bisa dibaca. Coba file MP4 atau MOV lain." : "Gambar tidak bisa dibaca. Coba file PNG, JPEG, atau WebP lain.";
-  }
-  return message;
+function uploadError(e: unknown) {
+  // fetch() rejects with a TypeError when the local server is gone.
+  if (e instanceof TypeError) return "Server tidak menjawab. Coba unggah lagi.";
+  return e instanceof Error && e.message ? e.message : "Gagal mengunggah berkas.";
 }
 
 function clipboardImage(data: DataTransfer | null) {
@@ -94,7 +89,7 @@ export function MediaTile({
       fd.set("file", file);
       onUploaded(await uploadMedia({ data: fd }));
     } catch (e) {
-      reject(uploadError(e, kind));
+      reject(uploadError(e));
     } finally {
       uploading.current = false;
       setBusy(false);

@@ -31,7 +31,7 @@ export function JobListItem({
   onDuplicate,
 }: JobListItemProps) {
   const status = detail?.status ?? summary.status;
-  const refused = !!detail?.result?.refusal || detail?.error?.kind === "refused";
+  const refused = !!summary.refused || !!detail?.result?.refusal || detail?.error?.kind === "refused";
   const refusalText = detail?.result?.refusal ?? (detail?.error?.kind === "refused" ? detail.error.message : undefined);
   const subtitle = detail ? jobMenuSubtitle(detail) : undefined;
   const copiedPanels = detail?.panels.filter((p) => p.copiedAt) ?? [];

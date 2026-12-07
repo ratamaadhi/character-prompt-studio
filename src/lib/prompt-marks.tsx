@@ -51,18 +51,24 @@ export function wordCount(text: string | undefined | null) {
 
 export const BLOCK_WORD_LIMIT = 80;
 
+/** Names that Karakter jobs assembled before their warnings were translated still carry. */
+const OLD_BLOCK_NAMES: Record<string, string> = { Subjek: "Subject", Pakaian: "Clothing", Latar: "Environment" };
+
 /**
  * Words a block contributes to the assembled prompt, and whether it was trimmed. The
  * core trims over-long blocks while assembling (docs/DECISIONS.md D16) and records
  * "Blok <names> dipotong …" in the job's warnings; a block named there is counted as
  * trimmed. Jobs assembled before D16 have no such warning and keep their raw count.
+ * `assembled` marks a fragment read back from the finished prompt, which is already short.
  */
-export function blockWords(name: string, fragment: string | undefined, warnings: string[] | undefined): { words: number; trimmed: boolean } {
+export function blockWords(name: string, fragment: string | undefined, warnings: string[] | undefined, assembled = false): { words: number; trimmed: boolean } {
   const raw = wordCount(fragment);
-  const trimmed = !!fragment && raw > BLOCK_WORD_LIMIT && (warnings ?? []).some((w) => {
+  const trimmed = !!fragment && (assembled || raw > BLOCK_WORD_LIMIT) && (warnings ?? []).some((w) => {
     const m = /^Blok (.+?) dipotong\b/.exec(w);
-    return !!m && m[1]!.split(/,\s*/).includes(name);
+    const named = m?.[1]!.split(/,\s*/) ?? [];
+    return named.includes(name) || named.includes(OLD_BLOCK_NAMES[name] ?? name);
   });
+  if (trimmed && assembled) return { words: raw, trimmed };
   if (!trimmed) return { words: raw, trimmed: false };
   try {
     return { words: wordCount(limitFragments([fragment], name, []).join(" ")), trimmed: true };

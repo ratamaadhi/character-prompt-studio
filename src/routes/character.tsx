@@ -13,9 +13,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { GooSegments, useCopyDrip } from "@/components/goo";
 import { MediaTile } from "@/components/workspace/media-tile";
 import { GettingStarted } from "@/components/workspace/getting-started";
-import { FlowStrip, PromptPanel, type PanelAttachment, type PanelBlock } from "@/components/workspace/prompt-panel";
+import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
-import { CharacterBlockEditor } from "@/components/character/block-editor";
+import { characterPanelMeta } from "@/components/history/job-helpers"; import { CharacterBlockEditor } from "@/components/character/block-editor";
 import { CharacterRoster } from "@/components/character/roster";
 import { SaveBar } from "@/components/character/save-bar";
 import { useRunner } from "@/lib/runner-context";
@@ -46,18 +46,6 @@ const LEVELS: Intensity[] = [0, 1, 2, 3];
 const DEFAULT_LEVEL: Intensity = 2;
 
 /** Panel index → name and the prompt blocks whose word count is shown. */
-const PANELS = [
-  { title: "BASE", blocks: [["Subjek", "Subject"], ["Pose", "Pose"], ["Pakaian", "Clothing"], ["Latar", "Environment"]] },
-  { title: "SHEET", blocks: [["Layout", "Layout"], ["Subjek", "Subject"], ["Pakaian", "Clothing"]] },
-] as const;
-
-function blocksOf(text: string, index: number): PanelBlock[] {
-  return (PANELS[index]?.blocks ?? []).map(([name, field]) => ({
-    name,
-    text: text.match(new RegExp(`^\\[${field}: (.*)\\]$`, "m"))?.[1],
-  }));
-}
-
 function CharacterPage() {
   const { job: jobId } = Route.useSearch();
   const navigate = useNavigate({ from: "/character" });
@@ -317,12 +305,11 @@ function CharacterPage() {
                       warnings={result?.warnings}
                       key={`${job.id}-${p.index}`}
                       index={p.index}
-                      {...(PANELS[p.index] ? { title: PANELS[p.index]!.title } : {})}
+                      {...characterPanelMeta(job, p.index)}
                       text={p.text}
                       edited={p.edited}
                       {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})}
                       attachments={attachments}
-                      blocks={blocksOf(p.text, p.index)}
                       litLabel={lit}
                       onHoverLabel={setLit}
                       onCopy={(btn) => void copy(p.index, p.text, btn)}

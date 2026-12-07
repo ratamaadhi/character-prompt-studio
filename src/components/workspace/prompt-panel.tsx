@@ -32,6 +32,8 @@ const COLLAPSED_PX = 336;
 export interface PanelBlock {
   name: string;
   text: string | undefined;
+  /** The text is read back from the finished prompt, so any trimming already happened. */
+  assembled?: boolean;
 }
 
 /**
@@ -104,7 +106,7 @@ export function PromptPanel({
     }
   }
   const copyBtn = useRef<HTMLButtonElement>(null);
-  const counted = blocks.map((b) => ({ ...b, ...blockWords(b.name, b.text, warnings) }));
+  const counted = blocks.map((b) => ({ ...b, ...blockWords(b.name, b.text, warnings, b.assembled) }));
   const caption = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [long, setLong] = useState(false);

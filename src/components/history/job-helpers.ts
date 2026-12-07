@@ -143,6 +143,28 @@ function baseAttachments(job: Job): PanelAttachment[] {
   ];
 }
 
+const CHARACTER_PANELS = [
+  { title: "BASE", blocks: [["Subjek", "Subject"], ["Pose", "Pose"], ["Pakaian", "Clothing"], ["Latar", "Environment"]] },
+  { title: "SHEET", blocks: [["Layout", "Layout"], ["Subjek", "Subject"], ["Pakaian", "Clothing"]] },
+] as const;
+
+/** Base and Sheet blocks, read from the `[Field: …]` lines of the panel text. */
+export function characterPanelMeta(job: Job, panelIndex: number): { title?: string; blocks: PanelBlock[] } {
+  const layout = CHARACTER_PANELS[panelIndex];
+  const panel = job.panels[panelIndex];
+  if (!layout || !panel) return { blocks: [] };
+  const neutralSheet = panelIndex === 1 && job.input.menu === "character" && !!job.input.options.sheetAsIdentityAnchor;
+  return {
+    title: layout.title,
+    blocks: layout.blocks.map(([name, field]) => ({
+      name,
+      text: panel.text.match(new RegExp(`^\\[${field}: (.*)\\]$`, "m"))?.[1],
+      // The neutral anchor outfit is fixed text, and a hand edit is not the trimmed line.
+      assembled: !panel.edited && !(neutralSheet && field === "Clothing"),
+    })),
+  };
+}
+
 export function jobPanelMeta(
   job: Job,
   panelIndex: number,
@@ -160,65 +182,7 @@ export function jobPanelMeta(
     };
   }
 
-  if (job.input.menu === "character") {
-    const analysis = job.analysis as character.Analysis | undefined;
-    const panelText = job.panels[panelIndex]?.text ?? "";
-    const extractBracket = (field: string) =>
-      panelText.match(new RegExp(`^\\[${field}: ([^\\n]*)\\]`, "m"))?.[1];
-
-    const fallbackSubject =
-      analysis?.species === "human" && analysis.human
-        ? [
-            analysis.human.age,
-            analysis.human.ethnicityLook,
-            analysis.human.descriptor,
-            analysis.human.skinTone,
-            analysis.human.build,
-            analysis.human.hair,
-            analysis.human.face,
-            analysis.human.makeup,
-            analysis.human.skinTexture,
-          ]
-            .filter(Boolean)
-            .join(", ")
-        : analysis?.species === "animal" && analysis.animal
-          ? [
-              analysis.animal.breed,
-              analysis.animal.coat,
-              analysis.animal.skull,
-              analysis.animal.ears,
-              analysis.animal.eyes,
-              analysis.animal.build,
-            ]
-              .filter(Boolean)
-              .join(", ")
-          : undefined;
-    const fallbackClothing = analysis ? [analysis.clothing, analysis.wornItems].filter(Boolean).join(", ") : undefined;
-    const fallbackPose = analysis ? [analysis.pose, analysis.heldItem].filter(Boolean).join(", ") : undefined;
-
-    const subjectText = extractBracket("Subject") ?? fallbackSubject;
-    const clothingText = extractBracket("Clothing") ?? fallbackClothing;
-    const poseText = extractBracket("Pose") ?? fallbackPose;
-    const environmentText = extractBracket("Environment") ?? analysis?.environment;
-    const layoutText = extractBracket("Layout");
-
-    const isBase = panelIndex === 0;
-    return {
-      title: isBase ? "BASE" : "SHEET",
-      blocks: isBase
-        ? [
-            { name: "Subjek", text: subjectText },
-            { name: "Pose", text: poseText },
-            { name: "Pakaian", text: clothingText },
-            { name: "Latar", text: environmentText },
-          ]
-        : [
-            ...(layoutText ? [{ name: "Layout", text: layoutText }] : []),
-            { name: "Subjek", text: subjectText },
-            { name: "Pakaian", text: clothingText },
-          ],
-    };
-  }
+  if (job.input.menu === "character") return characterPanelMeta(job, panelIndex);
 
   const analysis = job.analysis as motion.Analysis | undefined;
   return {

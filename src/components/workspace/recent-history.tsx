@@ -71,12 +71,12 @@ export function RecentHistory({ menu, fallback }: {
               <span
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide",
-                  job.status === "failed" ? "bg-destructive/15 text-destructive" : "bg-chip",
+                  job.status === "failed" || job.refused ? "bg-destructive/15 text-destructive" : "bg-chip",
                   job.status === "cancelled" && "text-muted-foreground",
                 )}
               >
                 {job.status === "running" && <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-foreground" />}
-                {statusLabel(job.status)}
+                {statusLabel(job.status, job.refused)}
               </span>
             </div>
             <div className="flex min-w-0 flex-wrap gap-3">

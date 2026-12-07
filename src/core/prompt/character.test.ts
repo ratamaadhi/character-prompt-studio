@@ -472,7 +472,7 @@ describe("word limit", () => {
     expect(block(base, "Subject")).not.toContain("texture extra detail");
     expect(block(base, "Clothing")).toContain("tight top clinging to the frame");
     expect(block(base, "Clothing")).not.toContain("accessory");
-    expect(warnings).toContain("Blok Subject, Clothing, Pose, Environment dipotong");
+    expect(warnings).toContain("Blok Subjek, Pakaian, Pose, Latar dipotong");
   });
 
   it("never drops the quadruped anatomy clause", () => {

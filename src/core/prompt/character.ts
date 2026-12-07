@@ -305,6 +305,9 @@ type Swap = readonly [from: string, to: string];
 const describeSwap = ([from, to]: Swap) => `"${from}" → "${to}"`;
 const listSwaps = (swaps: readonly Swap[]) => swaps.map(describeSwap).join(", ");
 
+/** Prompt field → the block name the UI shows. */
+const BLOCK_NAMES: Record<string, string> = { Subject: "Subjek", Clothing: "Pakaian", Environment: "Latar" };
+
 const notices = {
   identityAnchor:
     "Sheet memakai outfit netral sebagai anchor identitas. Pasangan Base–Sheet ini tidak lagi " +
@@ -316,7 +319,7 @@ const notices = {
   intensityUnused: "Intensitas hanya berlaku untuk subjek manusia perempuan; diabaikan.",
   revealingRemoved: "Kata bernuansa transparan atau kulit terbuka dihapus dari prompt.",
   truncated: (blocks: string[]) =>
-    `Blok ${blocks.join(", ")} dipotong ke maksimal 80 kata; detail sekunder dibuang.`,
+    `Blok ${blocks.map((block) => BLOCK_NAMES[block] ?? block).join(", ")} dipotong ke maksimal 80 kata; detail sekunder dibuang.`,
   suggestedSwaps: (swaps: readonly Swap[]) =>
     `Filter Google Flow bisa menolak prompt ini. Ganti: ${listSwaps(swaps)}.`,
   appliedSwaps: (swaps: readonly Swap[]) =>

@@ -185,6 +185,8 @@ export interface JobSummary {
   thumbnailUrls: string[];
   firstPromptExcerpt?: string;
   copied: boolean;
+  /** The model or runner declined the request. */
+  refused?: boolean;
 }
 
 // ---------- Saved characters ----------

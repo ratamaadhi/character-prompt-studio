@@ -76,7 +76,7 @@ export async function probeVideo(videoPath: string, options?: FfmpegOptions): Pr
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const ffprobePath = await resolveBinary("ffprobe", env);
   if (!ffprobePath) {
-    throw new MediaError("ffmpeg-missing", "ffprobe is not installed or not found on PATH.");
+    throw new MediaError("ffmpeg-missing", "ffprobe belum terpasang atau tidak ada di PATH.");
   }
 
   let stdout: string;
@@ -90,10 +90,10 @@ export async function probeVideo(videoPath: string, options?: FfmpegOptions): Pr
   } catch (err) {
     const execErr = err as NodeJS.ErrnoException & { stderr?: string };
     if (execErr.code === "ENOENT") {
-      throw new MediaError("ffmpeg-missing", "ffprobe is not installed or not found on PATH.", { cause: err });
+      throw new MediaError("ffmpeg-missing", "ffprobe belum terpasang atau tidak ada di PATH.", { cause: err });
     }
     const detail = execErr.stderr?.trim();
-    throw new MediaError("invalid-video", `Failed to probe video "${videoPath}".`, {
+    throw new MediaError("invalid-video", "Video tidak bisa dibaca. Coba file MP4 atau MOV lain.", {
       ...(detail ? { detail } : {}),
       cause: err,
     });
@@ -103,18 +103,18 @@ export async function probeVideo(videoPath: string, options?: FfmpegOptions): Pr
   try {
     parsed = JSON.parse(stdout) as FfprobeOutput;
   } catch (err) {
-    throw new MediaError("invalid-video", `ffprobe returned invalid JSON for "${videoPath}".`, { cause: err });
+    throw new MediaError("invalid-video", "Video tidak bisa dibaca. Coba file MP4 atau MOV lain.", { detail: "ffprobe returned invalid JSON.", cause: err });
   }
 
   const videoStream = parsed.streams?.find((s) => s.codec_type === "video");
   if (!videoStream) {
-    throw new MediaError("invalid-video", `No video stream found in "${videoPath}".`);
+    throw new MediaError("invalid-video", "Berkas ini tidak berisi gambar video.");
   }
 
   let width = videoStream.width;
   let height = videoStream.height;
   if (typeof width !== "number" || typeof height !== "number" || width <= 0 || height <= 0) {
-    throw new MediaError("invalid-video", `Video "${videoPath}" has invalid dimensions.`);
+    throw new MediaError("invalid-video", "Video tidak bisa dibaca. Coba file MP4 atau MOV lain.");
   }
 
   const rotation = extractRotation(videoStream.side_data_list);
@@ -124,7 +124,7 @@ export async function probeVideo(videoPath: string, options?: FfmpegOptions): Pr
 
   const duration = parsePositiveNumber(videoStream.duration) ?? parsePositiveNumber(parsed.format?.duration);
   if (duration === undefined) {
-    throw new MediaError("invalid-video", `Video "${videoPath}" has no valid duration.`);
+    throw new MediaError("invalid-video", "Durasi video tidak bisa dibaca. Coba file MP4 atau MOV lain.");
   }
 
   return { duration, width, height };
@@ -142,14 +142,14 @@ export async function extractFrameGrid(
   const env = options?.env ?? process.env;
   const ffmpegPath = await resolveBinary("ffmpeg", env);
   if (!ffmpegPath) {
-    throw new MediaError("ffmpeg-missing", "ffmpeg is not installed or not found on PATH.");
+    throw new MediaError("ffmpeg-missing", "ffmpeg belum terpasang atau tidak ada di PATH.");
   }
 
   const probe = await probeVideo(videoPath, options);
   if (probe.duration > MAX_VIDEO_DURATION_SECONDS) {
     throw new MediaError(
       "video-too-long",
-      `Video duration (${probe.duration.toFixed(2)}s) exceeds the ${MAX_VIDEO_DURATION_SECONDS}s limit.`,
+      `Video berdurasi ${probe.duration.toFixed(1).replace(".", ",")} detik, melebihi batas ${MAX_VIDEO_DURATION_SECONDS} detik. Potong video terlebih dahulu.`,
     );
   }
 
@@ -190,10 +190,10 @@ export async function extractFrameGrid(
   } catch (err) {
     const execErr = err as NodeJS.ErrnoException & { stderr?: string };
     if (execErr.code === "ENOENT") {
-      throw new MediaError("ffmpeg-missing", "ffmpeg is not installed or not found on PATH.", { cause: err });
+      throw new MediaError("ffmpeg-missing", "ffmpeg belum terpasang atau tidak ada di PATH.", { cause: err });
     }
     const detail = execErr.stderr?.trim();
-    throw new MediaError("ffmpeg-failed", `ffmpeg failed to extract frame grid from "${videoPath}".`, {
+    throw new MediaError("ffmpeg-failed", "ffmpeg gagal membuat grid frame dari video.", {
       ...(detail ? { detail } : {}),
       cause: err,
     });
@@ -203,11 +203,11 @@ export async function extractFrameGrid(
   try {
     meta = await sharp(outPath).metadata();
   } catch (err) {
-    throw new MediaError("ffmpeg-failed", `Generated frame grid "${outPath}" is unreadable.`, { cause: err });
+    throw new MediaError("ffmpeg-failed", "Grid frame hasil ffmpeg tidak bisa dibaca.", { cause: err });
   }
 
   if (!meta.width || !meta.height) {
-    throw new MediaError("ffmpeg-failed", `Generated frame grid "${outPath}" has invalid dimensions.`);
+    throw new MediaError("ffmpeg-failed", "Grid frame hasil ffmpeg berukuran tidak valid.");
   }
 
   return {
@@ -240,7 +240,7 @@ async function probeTool(
 ): Promise<{ path?: string; version?: string; error?: string }> {
   const binPath = await resolveBinary(command, env);
   if (!binPath) {
-    return { error: `${command} not found on PATH` };
+    return { error: `${command} tidak ada di PATH` };
   }
   try {
     const { stdout, stderr } = await execFileAsync(binPath, ["-version"], { env, timeout: timeoutMs });
@@ -250,7 +250,7 @@ async function probeTool(
     return { path: binPath, ...(version ? { version } : {}) };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    return { path: binPath, error: `${command} -version failed: ${msg}` };
+    return { path: binPath, error: `${command} -version gagal: ${msg}` };
   }
 }
 
@@ -278,12 +278,12 @@ async function assertReadableVideoFile(filePath: string): Promise<void> {
   } catch (err) {
     const code = (err as NodeJS.ErrnoException | undefined)?.code;
     if (code === "ENOENT") {
-      throw new MediaError("not-found", `Video file not found: ${filePath}`, { cause: err });
+      throw new MediaError("not-found", "Berkas video tidak ditemukan.", { cause: err });
     }
-    throw new MediaError("invalid-video", `Cannot access video file: ${filePath}`, { cause: err });
+    throw new MediaError("invalid-video", "Berkas video tidak bisa diakses.", { cause: err });
   }
   if (!info.isFile()) {
-    throw new MediaError("invalid-video", `Path is not a regular file: ${filePath}`);
+    throw new MediaError("invalid-video", "Berkas video tidak valid.");
   }
 }
 
