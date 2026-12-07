@@ -15,10 +15,10 @@ export function GettingStarted({ children, menu, hasSaved = false }: { children:
     return () => { active = false; };
   }, [menu]);
 
-  if (hasHistory === null) return null;
+  if (hasHistory === null) return <div aria-hidden className="h-11 rounded-[18px] bg-card motion-safe:animate-pulse" />;
   return (
     <details className="group flex flex-col" open={!hasHistory && !hasSaved}>
-      <summary className="mb-4 flex cursor-pointer list-none items-center justify-between rounded-[18px] bg-card px-5 py-3 text-sm font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+      <summary className="flex group-open:mb-4 cursor-pointer list-none items-center justify-between rounded-[18px] bg-card px-5 py-3 text-sm font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         Petunjuk awal
         <ChevronDownIcon className="size-4 transition-transform group-open:rotate-180" aria-hidden />
       </summary>

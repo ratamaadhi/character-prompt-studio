@@ -16,7 +16,7 @@ import { MediaTile } from "@/components/workspace/media-tile";
 import { RecentHistory } from "@/components/workspace/recent-history";
 import { GettingStarted } from "@/components/workspace/getting-started";
 import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
-import { JobProblem, JobStatusLine, RunningPanel, Warnings } from "@/components/workspace/job-status";
+import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { ComposerBlockEditor } from "@/components/composer/block-editor";
 import { SAVED_PREFIX, SavedCharacterOptions } from "@/components/composer/saved-character";
 import { useRunner } from "@/lib/runner-context";
@@ -58,7 +58,8 @@ function ComposerPage() {
   const { job: jobId, character: characterParam } = Route.useSearch();
   const navigate = useNavigate({ from: "/composer" });
   const { selection, choice } = useRunner();
-  const { job, setJob, reload } = useJob(jobId);
+  const { job: loaded, setJob, reload, loadFailed } = useJob(jobId);
+  const job = loaded?.menu === "composer" ? loaded : null;
 
   const [uploads, setUploads] = useState<(Upload | undefined)[]>([undefined, undefined, undefined, undefined]);
   const [preset, setPreset] = useState<Preset>("matching");
@@ -69,6 +70,7 @@ function ComposerPage() {
   const [style, setStyle] = useState<Style>("raw-mobile");
   // undefined while loading, so a restored choice is not reported as deleted too early.
   const [saved, setSaved] = useState<SavedCharacter[]>();
+  const [savedError, setSavedError] = useState(false);
   const linkedCharacter = useRef<string>(undefined);
   const identityTrigger = useRef<HTMLButtonElement>(null);
   const pendingPreview = useRef<SavedCharacter>(undefined);
@@ -80,11 +82,17 @@ function ComposerPage() {
   const [pulse, setPulse] = useState(false);
   const [seededFrom, setSeededFrom] = useState<string>();
 
-  useEffect(() => {
-    listSavedCharacters().then(setSaved, () => {
-      toast.error("Karakter Tersimpan tidak bisa dimuat.");
-    });
+  const loadSaved = useCallback(async () => {
+    setSavedError(false);
+    setSaved(undefined);
+    try {
+      setSaved(await listSavedCharacters());
+    } catch {
+      setSavedError(true);
+    }
   }, []);
+
+  useEffect(() => { void loadSaved(); }, [loadSaved]);
 
   // Reopening a job from Riwayat restores its inputs so it can be re-run or tweaked.
   useEffect(() => {
@@ -162,7 +170,7 @@ function ComposerPage() {
   // The server only accepts @image_1..n without holes.
   const gap = present.some((l, i) => l !== LABELS[i]);
   const canRun =
-    !!selection && present.length > 0 && missing.length === 0 && !gap && !characterGone && !starting && job?.status !== "running";
+    !!selection && present.length > 0 && missing.length === 0 && !gap && !characterGone && (!savedCharacterId || !!saved) && !starting && job?.status !== "running";
 
   function choosePreset(p: Preset) {
     setPreset(p);
@@ -174,7 +182,10 @@ function ComposerPage() {
   }
 
   async function run() {
-    if (!selection) return;
+    if (!canRun || !selection) {
+      toast.error("Periksa runner, gambar, dan pemetaan slot sebelum menjalankan analisis.");
+      return;
+    }
     const input: ComposerJobInput = {
       menu: "composer",
       images: LABELS.flatMap((label, i) => (uploads[i] ? [{ label, uploadId: uploads[i].id }] : [])),
@@ -211,7 +222,13 @@ function ComposerPage() {
       return;
     }
     drip(button);
-    if (job) setJob(await markCopied({ data: { jobId: job.id, index } }));
+    if (job) {
+      try {
+        setJob(await markCopied({ data: { jobId: job.id, index } }));
+      } catch {
+        toast.error("Prompt tersalin, tetapi tanda DISALIN gagal disimpan.");
+      }
+    }
   }
 
   const result = job?.status === "done" ? job.result : undefined;
@@ -233,9 +250,9 @@ function ComposerPage() {
   );
 
   return (
-    <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[380px_1fr] lg:px-6">
+    <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[380px_minmax(0,1fr)] lg:px-6 lg:pt-4">
       {overlay}
-      <aside className="flex flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky lg:top-20">
+      <aside className="flex min-w-0 flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:scroll-pb-28">
         <div className="flex items-baseline justify-between gap-3">
           <h1 className="text-sm font-bold">Composer</h1>
           <span className="font-numeral text-lg">JOB {jobNumber(job?.number)}</span>
@@ -316,7 +333,7 @@ function ComposerPage() {
                     <SelectTrigger
                       ref={isIdentity ? identityTrigger : undefined}
                       size="sm"
-                      aria-label={s.label}
+                      aria-label={isIdentity && savedCharacter ? `${s.label}, ${savedCharacter.name}, ${value}` : s.label}
                       className="h-8 min-w-0 flex-1 rounded-full border-0 bg-chip shadow-none sm:min-w-[6.75rem]"
                       onMouseEnter={() => setLit(value)}
                       onMouseLeave={() => setLit(null)}
@@ -337,7 +354,7 @@ function ComposerPage() {
                     title={isIdentity ? savedCharacter?.name : undefined}
                     className={cn(
                       "rounded-full py-0.5 text-center text-[11px] font-bold tracking-wide",
-                      isIdentity && savedCharacter ? "min-w-14 truncate px-2" : "w-14 shrink-0",
+                      isIdentity && savedCharacter ? "min-w-14 max-w-28 shrink truncate px-2" : "w-14 shrink-0",
                       locked ? "bg-sodium text-on-sodium" : "bg-chip text-foreground",
                     )}
                   >
@@ -353,6 +370,12 @@ function ComposerPage() {
               Teks identitas <span className="font-semibold text-foreground">{savedCharacter.name}</span> dipakai apa adanya, dan gambar di{" "}
               {mapping.identity} ikut dilampirkan. Punya sheet-nya? Ganti gambar di kotak itu.
             </p>
+          )}
+          {savedError && (
+            <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs text-destructive">
+              <span>Karakter Tersimpan tidak bisa dimuat.</span>
+              <Button variant="secondary" size="sm" onClick={() => void loadSaved()}>Coba lagi</Button>
+            </div>
           )}
           {characterGone && (
             <p className="mt-2 text-xs font-semibold text-destructive">Karakter tersimpan ini sudah dihapus. Pilih identitas lain.</p>
@@ -420,15 +443,20 @@ function ComposerPage() {
             </SelectContent>
           </Select>
         </div>
-        <Button size="lg" disabled={!canRun} onClick={run}>
-          {starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}
-        </Button>
-        {!selection && choice === undefined && <p className="-mt-3 text-xs text-muted-foreground">Pilih runner di bar atas dulu.</p>}
+        {/* Stays at the foot of the rail when the controls are taller than the window. */}
+        <div className="flex shrink-0 flex-col gap-2 bg-card lg:sticky lg:-bottom-5 lg:-mx-5 lg:-mt-2 lg:-mb-5 lg:px-5 lg:pt-2 lg:pb-5">
+          <Button size="lg" disabled={!canRun} onClick={run}>
+            {starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}
+          </Button>
+          {!selection && choice === undefined && <p className="text-center text-xs text-muted-foreground">Pilih runner di bar atas dulu.</p>}
+        </div>
       </aside>
 
       <main className="flex min-w-0 flex-col gap-4">
-        {!job ? (
-          <><GettingStarted menu="composer"><EmptyState /></GettingStarted>{!jobId && <RecentHistory menu="composer" fallback={null} />}</>
+        {!jobId ? (
+          <><GettingStarted menu="composer"><EmptyState /></GettingStarted><RecentHistory menu="composer" fallback={null} /></>
+        ) : !job ? (
+          <JobUnavailable jobId={jobId} other={loaded} failed={loadFailed} onRetry={reload} />
         ) : (
           <>
             <JobStatusLine
@@ -439,7 +467,7 @@ function ComposerPage() {
               }}
             />
             {job.status === "running" && <RunningPanel variants={job.input.menu === "composer" ? (job.input.variants ?? 1) : 1} />}
-            {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} />}
+            {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint="Periksa runner, gambar, dan pemetaan slot." />}
             {result && !result.refusal && (
               <>
                 <div className="grid gap-4 xl:grid-cols-2">

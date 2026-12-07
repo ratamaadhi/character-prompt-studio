@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowLeftIcon, ArrowUpRightIcon, CopyIcon, FilmIcon, Loader2Icon } from "lucide-react";
+import { ArrowUpRightIcon, CopyIcon, FilmIcon, ImageIcon, Loader2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { attachmentGuideFor } from "@/core/prompt/motion";
 import type { Job } from "@/server/contract";
+import { prefersReducedMotion } from "@/components/goo";
 import { Button } from "@/components/ui/button";
 import { ImagePreview } from "@/components/workspace/image-preview";
 import { JobProblem, JobStatusLine, RunningPanel, Warnings } from "@/components/workspace/job-status";
@@ -28,7 +29,6 @@ interface JobDetailProps {
   job: Job;
   duplicating: boolean;
   pulse: boolean;
-  onBack?: () => void;
   onCancel: () => Promise<void>;
   onDuplicate: () => Promise<void>;
   onCopy: (index: number, text: string, button: HTMLElement) => Promise<void>;
@@ -38,7 +38,6 @@ export function JobDetail({
   job,
   duplicating,
   pulse,
-  onBack,
   onCancel,
   onDuplicate,
   onCopy,
@@ -68,14 +67,6 @@ export function JobDetail({
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      {onBack && (
-        <div className="lg:hidden">
-          <Button variant="secondary" size="sm" onClick={onBack}>
-            <ArrowLeftIcon /> Semua riwayat
-          </Button>
-        </div>
-      )}
-
       <section aria-label="Ringkasan job" className="flex flex-col gap-4 rounded-[18px] bg-card p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
@@ -85,16 +76,14 @@ export function JobDetail({
                 {MENU_LABELS[job.menu]} · {jobMenuSubtitle(job)}
               </span>
               {job.runner.model && <span>Model: {job.runner.model}</span>}
-              <span>
-                ·{" "}
-                <time dateTime={job.createdAt} title={new Date(job.createdAt).toLocaleString("id-ID")}>
-                  {formatJobTime(job.createdAt)}
-                </time>
-              </span>
+              {job.runner.model && <span aria-hidden>·</span>}
+              <time dateTime={job.createdAt} title={new Date(job.createdAt).toLocaleString("id-ID")}>
+                {formatJobTime(job.createdAt)}
+              </time>
             </div>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 sm:min-h-10">
             <Button variant="secondary" size="sm" disabled={duplicating} onClick={() => void onDuplicate()}>
               {duplicating ? <Loader2Icon className="animate-spin" /> : <CopyIcon />}
               {duplicating ? "Menduplikasi…" : "Duplikat"}
@@ -121,7 +110,7 @@ export function JobDetail({
               const meta = jobPanelMeta(job, p.index);
               return (
                 <PromptPanel warnings={result?.warnings}
-                  key={p.index}
+                  key={`${job.id}-${p.index}`}
                   index={p.index}
                   {...(meta.title ? { title: meta.title } : {})}
                   text={p.text}
@@ -196,14 +185,14 @@ function JobInputSummary({
             {mediaItems.map((m) => (
               <div
                 key={m.label}
-                onMouseEnter={() => onHover(m.upload?.kind === "video" ? null : m.label)}
+                onMouseEnter={() => onHover(m.label)}
                 onMouseLeave={() => onHover(null)}
                 className={cn(
                   "relative flex w-[72px] flex-col overflow-hidden rounded-[10px] bg-card transition-shadow",
                   lit === m.label && "ring-3 ring-foreground/60",
                 )}
               >
-                <div className="relative aspect-[3/4] bg-chip">
+                <div className="relative aspect-[3/4] overflow-hidden bg-chip">
                   {m.upload?.kind === "video" ? (
                     <>
                       <video
@@ -213,7 +202,9 @@ function JobInputSummary({
                         playsInline
                         loop
                         className="size-full object-cover"
-                        onMouseEnter={(e) => void e.currentTarget.play()}
+                        onMouseEnter={(e) => {
+                          if (!prefersReducedMotion()) void e.currentTarget.play().catch(() => undefined);
+                        }}
                         onMouseLeave={(e) => e.currentTarget.pause()}
                       />
                       <span className="pointer-events-none absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-full bg-card/90 text-foreground">
@@ -224,7 +215,7 @@ function JobInputSummary({
                     <ImagePreview src={m.upload.url} name={m.upload.name} label={m.label} />
                   ) : (
                     <div className="flex size-full items-center justify-center text-muted-foreground">
-                      <FilmIcon className="size-4" />
+                      {m.label === "@video_1" ? <FilmIcon className="size-4" /> : <ImageIcon className="size-4" />}
                     </div>
                   )}
                 </div>
@@ -237,7 +228,7 @@ function JobInputSummary({
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap gap-1.5">
             {chips.map((c) => (
-              <span key={c} className="rounded-full bg-card px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
+              <span key={c} className="max-w-full rounded-full bg-card px-2.5 py-0.5 text-xs font-semibold break-words text-muted-foreground">
                 {c}
               </span>
             ))}
@@ -273,7 +264,7 @@ function JobInputSummary({
           )}
 
           {notes && (
-            <p className="rounded-[10px] bg-card px-3 py-1.5 text-xs text-pretty text-muted-foreground">
+            <p className="rounded-[10px] bg-card px-3 py-1.5 text-xs break-words text-pretty text-muted-foreground">
               <span className="font-semibold text-foreground">Catatan:</span> {notes}
             </p>
           )}

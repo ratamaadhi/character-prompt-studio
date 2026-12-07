@@ -63,7 +63,9 @@ export function ComposerBlockEditor({
   async function save() {
     setSaving(true);
     try {
-      onSaved(await updateAnalysis({ data: { jobId: job.id, analysis: draft } }));
+      const cleanLines = (items: string[]) => items.map((item) => item.trim()).filter(Boolean);
+      const cleaned = { ...draft, outfit: cleanLines(draft.outfit), scene: { ...draft.scene, objects: cleanLines(draft.scene.objects) } };
+      onSaved(await updateAnalysis({ data: { jobId: job.id, analysis: cleaned } }));
       onClose();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Blok tidak bisa disimpan.");
@@ -73,10 +75,10 @@ export function ComposerBlockEditor({
   }
 
   const lines = (xs: string[]) => xs.join("\n");
-  const unlines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
+  const unlines = (s: string) => s.split("\n");
 
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()}>
+    <Sheet open onOpenChange={(o) => { if (!o && !saving) onClose(); }}>
       <SheetContent className="w-full gap-0 overflow-y-auto border-0 bg-background sm:max-w-xl">
         <SheetHeader className="pb-2">
           <SheetTitle className="flex items-baseline gap-3">
@@ -84,11 +86,12 @@ export function ComposerBlockEditor({
           </SheetTitle>
           <SheetDescription>
             Identitas, outfit, latar dan cahaya dipakai semua panel. Pose dan kamera hanya untuk panel ini.
+            {" Membuat ulang pose akan mengganti pose dan kamera di semua panel."}
             {job.rawEdited ? " Teks yang diedit manual akan diganti hasil rakitan blok." : ""}
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex flex-col gap-3 px-4 pb-4">
+        <fieldset disabled={saving || busySlot !== null} className="flex flex-col gap-3 px-4 pb-4">
           <Block
             title="Identitas"
             slot="identity"
@@ -130,13 +133,13 @@ export function ComposerBlockEditor({
           <Block title="Arahan" slot="direction" busy={busySlot} onRegenerate={regenerate} text={draft.direction}>
             <Field label="Arahan tambahan" value={draft.direction} onChange={(s) => patch((a) => void (a.direction = s))} rows={2} />
           </Block>
-        </div>
+        </fieldset>
 
         <SheetFooter className="sticky bottom-0 flex-row justify-end bg-background/95 backdrop-blur">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>
             Batal
           </Button>
-          <Button onClick={save} disabled={saving}>
+          <Button onClick={save} disabled={saving || busySlot !== null}>
             {saving ? "Menyimpan…" : "Simpan & rakit ulang"}
           </Button>
         </SheetFooter>

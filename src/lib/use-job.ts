@@ -7,13 +7,20 @@ import { getJob } from "@/server/api";
 
 export function useJob(jobId: string | undefined) {
   const [job, setJob] = useState<Job | null>(null);
+  const [failedId, setFailedId] = useState<string>();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const load = useCallback(async () => {
     if (!jobId) return null;
-    const j = await getJob({ data: { id: jobId } });
-    setJob(j);
-    return j;
+    setFailedId(undefined);
+    try {
+      const j = await getJob({ data: { id: jobId } });
+      setJob(j);
+      return j;
+    } catch (e) {
+      setFailedId(jobId);
+      throw e;
+    }
   }, [jobId]);
 
   useEffect(() => {
@@ -22,9 +29,12 @@ export function useJob(jobId: string | undefined) {
       return;
     }
     let alive = true;
+    let running = false;
     const tick = async () => {
       const j = await load().catch(() => null);
-      if (alive && j?.status === "running") timer.current = setTimeout(tick, 900);
+      if (j) running = j.status === "running";
+      // One failed fetch must not end polling of a running job; back off and ask again.
+      if (alive && running) timer.current = setTimeout(tick, j ? 900 : 3000);
     };
     void tick();
     return () => {
@@ -33,7 +43,9 @@ export function useJob(jobId: string | undefined) {
     };
   }, [jobId, load]);
 
-  return { job, setJob, reload: load };
+  // The previous job stays in state while the next one loads; never show it under a new address.
+  const current = job && job.id === jobId ? job : null;
+  return { job: current, setJob, reload: load, loadFailed: !current && !!jobId && failedId === jobId };
 }
 
 /** "41 dtk", "1 mnt 05 dtk" */

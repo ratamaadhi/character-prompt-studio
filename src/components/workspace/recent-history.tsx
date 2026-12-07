@@ -30,13 +30,26 @@ export function RecentHistory({ menu, fallback }: {
 
   if (failed) {
     return (
-      <div className="flex flex-wrap items-center gap-3 rounded-[18px] bg-card p-5 text-sm">
+      <div role="alert" className="flex flex-wrap items-center gap-3 rounded-[18px] bg-card p-5 text-sm">
         <p>Riwayat gagal dimuat.</p>
         <Button size="sm" variant="secondary" onClick={() => setAttempt((value) => value + 1)}>Coba lagi</Button>
       </div>
     );
   }
-  if (!jobs) return <p role="status" className="p-5 text-sm text-muted-foreground">Memuat riwayat…</p>;
+  if (!jobs) {
+    return (
+      <div role="status" className="grid gap-4 xl:grid-cols-2">
+        <span className="sr-only">Memuat riwayat…</span>
+        {[0, 1].map((i) => (
+          <div key={i} aria-hidden className="flex flex-col gap-3 rounded-[18px] bg-card p-5 motion-safe:animate-pulse">
+            <div className="h-5 w-24 rounded-full bg-chip" />
+            <div className="flex gap-1.5"><div className="h-20 w-14 rounded-[10px] bg-chip" /><div className="h-20 w-14 rounded-[10px] bg-chip" /></div>
+            <div className="h-3 w-40 rounded-full bg-chip" />
+          </div>
+        ))}
+      </div>
+    );
+  }
   if (jobs.length === 0) return fallback;
 
   const title = menu === "composer" ? "Composer" : "Motion";
@@ -55,7 +68,16 @@ export function RecentHistory({ menu, fallback }: {
               <Link to={menu === "composer" ? "/composer" : "/motion"} search={{ job: job.id }} className="font-numeral text-lg outline-none after:absolute after:inset-0 after:rounded-[18px] focus-visible:after:ring-2 focus-visible:after:ring-ring">
                 JOB {jobNumber(job.number)}
               </Link>
-              <span className="rounded-full bg-chip px-2.5 py-1 text-xs font-semibold">{statusLabel(job.status)}</span>
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide",
+                  job.status === "failed" ? "bg-destructive/15 text-destructive" : "bg-chip",
+                  job.status === "cancelled" && "text-muted-foreground",
+                )}
+              >
+                {job.status === "running" && <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-foreground" />}
+                {statusLabel(job.status)}
+              </span>
             </div>
             <div className="flex min-w-0 flex-wrap gap-3">
               {job.thumbnailUrls.length > 0 && (
@@ -74,13 +96,13 @@ export function RecentHistory({ menu, fallback }: {
                   ))}
                 </div>
               )}
-              <p className="line-clamp-3 min-w-[min(100%,12rem)] flex-1 text-sm text-pretty text-muted-foreground">
+              <p className="line-clamp-3 min-w-[min(100%,12rem)] flex-1 text-sm break-words text-pretty text-muted-foreground">
                 {job.firstPromptExcerpt || (job.status === "running" ? "Sedang menganalisis gambar…" : "Belum ada panel prompt.")}
               </p>
             </div>
             <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>{job.runnerLabel} · {formatJobTime(job.createdAt)}</span>
-              {job.copied && <span className="rounded-full bg-chip px-2 py-1 font-semibold text-foreground">DISALIN</span>}
+              {job.copied && <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground">DISALIN</span>}
             </div>
           </article>
         ))}

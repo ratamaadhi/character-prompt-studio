@@ -49,9 +49,10 @@ export const COMPOSER_SLOT_LABELS: { key: keyof composer.Mapping; label: string 
 
 export function statusLabel(status: JobStatus, refused?: boolean): string {
   if (status === "running") return "Berjalan";
-  if (status === "done") return "Selesai";
   if (status === "cancelled") return "Dibatalkan";
-  return refused ? "Ditolak" : "Gagal";
+  if (refused) return "Ditolak";
+  if (status === "done") return "Selesai";
+  return "Gagal";
 }
 
 export function jobMenuSubtitle(job: Job): string {
@@ -161,7 +162,11 @@ export function jobPanelMeta(
 
   if (job.input.menu === "character") {
     const analysis = job.analysis as character.Analysis | undefined;
-    const subjectText =
+    const panelText = job.panels[panelIndex]?.text ?? "";
+    const extractBracket = (field: string) =>
+      panelText.match(new RegExp(`^\\[${field}: ([^\\n]*)\\]`, "m"))?.[1];
+
+    const fallbackSubject =
       analysis?.species === "human" && analysis.human
         ? [
             analysis.human.age,
@@ -188,18 +193,27 @@ export function jobPanelMeta(
               .filter(Boolean)
               .join(", ")
           : undefined;
-    const clothingText = analysis ? [analysis.clothing, analysis.wornItems].filter(Boolean).join(", ") : undefined;
+    const fallbackClothing = analysis ? [analysis.clothing, analysis.wornItems].filter(Boolean).join(", ") : undefined;
+    const fallbackPose = analysis ? [analysis.pose, analysis.heldItem].filter(Boolean).join(", ") : undefined;
+
+    const subjectText = extractBracket("Subject") ?? fallbackSubject;
+    const clothingText = extractBracket("Clothing") ?? fallbackClothing;
+    const poseText = extractBracket("Pose") ?? fallbackPose;
+    const environmentText = extractBracket("Environment") ?? analysis?.environment;
+    const layoutText = extractBracket("Layout");
+
     const isBase = panelIndex === 0;
     return {
       title: isBase ? "BASE" : "SHEET",
       blocks: isBase
         ? [
             { name: "Subjek", text: subjectText },
-            { name: "Pose", text: analysis ? [analysis.pose, analysis.heldItem].filter(Boolean).join(", ") : undefined },
+            { name: "Pose", text: poseText },
             { name: "Pakaian", text: clothingText },
-            { name: "Latar", text: analysis?.environment },
+            { name: "Latar", text: environmentText },
           ]
         : [
+            ...(layoutText ? [{ name: "Layout", text: layoutText }] : []),
             { name: "Subjek", text: subjectText },
             { name: "Pakaian", text: clothingText },
           ],
@@ -211,22 +225,9 @@ export function jobPanelMeta(
     title: job.panels.length > 1 ? `MOTION ${panelIndex + 1}` : "MOTION",
     ...(analysis?.camera ? { camera: analysis.camera } : {}),
     blocks: [
-      {
-        name: "Subjek",
-        text: analysis ? [analysis.identity, analysis.skinTone, analysis.bodyProportions].filter(Boolean).join(", ") : undefined,
-      },
-      {
-        name: "Gerak",
-        text: analysis ? [analysis.motion, analysis.expression].filter(Boolean).join(", ") : undefined,
-      },
-      {
-        name: "Outfit",
-        text: analysis ? [analysis.outfit, analysis.clothDynamics].filter(Boolean).join(", ") : undefined,
-      },
-      {
-        name: "Latar",
-        text: analysis ? [analysis.environment, analysis.lighting].filter(Boolean).join(", ") : undefined,
-      },
+      { name: "Identitas", text: analysis?.identity },
+      { name: "Gerak", text: analysis?.motion },
+      { name: "Outfit", text: analysis?.outfit },
     ],
   };
 }

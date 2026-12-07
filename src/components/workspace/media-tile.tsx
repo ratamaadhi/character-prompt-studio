@@ -1,4 +1,4 @@
-import { ImagePlusIcon, Loader2Icon, XIcon } from "lucide-react";
+import { FilmIcon, ImagePlusIcon, Loader2Icon, PauseIcon, PlayIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ImagePreview } from "@/components/workspace/image-preview";
@@ -7,7 +7,18 @@ import { uploadMedia } from "@/server/api";
 import { cn } from "@/lib/utils";
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
-const VIDEO_ACCEPT = "video/mp4,video/quicktime";
+const VIDEO_TYPES = ["video/mp4", "video/quicktime"];
+
+/** Decoder failures come back from the server in English with a file path; say it in Indonesian. */
+function uploadError(e: unknown, kind: "image" | "video") {
+  const message = e instanceof Error ? e.message : "";
+  if (!message) return "Gagal mengunggah berkas.";
+  if (/ffmpeg|ffprobe/i.test(message) && /not installed/i.test(message)) return "ffmpeg belum tersedia, jadi video tidak bisa dibaca.";
+  if (/^(Failed|Unable|Cannot|No video|ffprobe|ffmpeg|Path|Generated|Unsupported)|^(Video|Image) (file|")/.test(message)) {
+    return kind === "video" ? "Video tidak bisa dibaca. Coba file MP4 atau MOV lain." : "Gambar tidak bisa dibaca. Coba file PNG, JPEG, atau WebP lain.";
+  }
+  return message;
+}
 
 function clipboardImage(data: DataTransfer | null) {
   if (!data) return;
@@ -31,6 +42,7 @@ export function MediaTile({
   className,
   emptyText = "Tambah",
   pasteFallback = false,
+  onError,
 }: {
   upload: Upload | undefined;
   label?: string;
@@ -43,14 +55,38 @@ export function MediaTile({
   emptyText?: string;
   /** Receives a page-level image paste when no tile or text field has focus. */
   pasteFallback?: boolean;
+  /** Receives rejection messages for inline display; without it they appear as toasts. */
+  onError?: (message: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const uploading = useRef(false);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const tile = useRef<HTMLDivElement>(null);
+  const restoreFocus = useRef(false);
+
+  // Uploading and removing swap out the focused control; keep keyboard focus in the tile.
+  useEffect(() => {
+    if (busy || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    if (document.activeElement === document.body) tile.current?.querySelector<HTMLButtonElement>("button")?.focus();
+  }, [busy, upload]);
+  useEffect(() => setPlaying(false), [upload?.id]);
+
+  const reject = useCallback((message: string) => {
+    if (onError) onError(message);
+    else toast.error(message);
+  }, [onError]);
 
   const send = useCallback(async (file: File | undefined) => {
     if (!file || uploading.current) return;
+    // Refuse the wrong kind before spending time on the upload.
+    if (!(kind === "video" ? VIDEO_TYPES : IMAGE_TYPES).includes(file.type)) {
+      reject(kind === "video" ? "Pilih video MP4 atau MOV." : "Pilih foto PNG, JPEG, atau WebP.");
+      return;
+    }
+    restoreFocus.current ||= !!tile.current?.contains(document.activeElement);
     uploading.current = true;
     setBusy(true);
     try {
@@ -58,12 +94,12 @@ export function MediaTile({
       fd.set("file", file);
       onUploaded(await uploadMedia({ data: fd }));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal mengunggah berkas.");
+      reject(uploadError(e, kind));
     } finally {
       uploading.current = false;
       setBusy(false);
     }
-  }, [onUploaded]);
+  }, [kind, onUploaded, reject]);
 
   const pasteImage = useCallback((event: Pick<ClipboardEvent, "clipboardData" | "defaultPrevented" | "preventDefault">, fallback = false) => {
     if (kind !== "image" || event.defaultPrevented) return;
@@ -96,6 +132,7 @@ export function MediaTile({
 
   return (
     <div
+      ref={tile}
       data-media-tile
       aria-busy={busy}
       className={cn(
@@ -110,7 +147,10 @@ export function MediaTile({
         e.preventDefault();
         setOver(true);
       }}
-      onDragLeave={() => setOver(false)}
+      onDragLeave={(e) => {
+        // Moving across the tile's own children is not leaving it.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+      }}
       onDrop={(e) => {
         e.preventDefault();
         setOver(false);
@@ -120,17 +160,46 @@ export function MediaTile({
       {upload ? (
         <>
           {upload.kind === "video" ? (
-            <video src={upload.url} muted playsInline loop className="size-full object-cover" onMouseEnter={(e) => void e.currentTarget.play()} onMouseLeave={(e) => e.currentTarget.pause()} />
+            <button
+              type="button"
+              aria-label={`${playing ? "Jeda" : "Putar"} pratinjau ${label ?? upload.name}`}
+              onClick={(e) => {
+                const video = e.currentTarget.querySelector("video");
+                if (video?.paused) void video.play().catch(() => {});
+                else video?.pause();
+              }}
+              className="group/video relative block size-full outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            >
+              <video
+                src={`${upload.url}#t=0.1`}
+                muted
+                playsInline
+                loop
+                preload="metadata"
+                className="size-full object-cover"
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                onMouseEnter={(e) => void e.currentTarget.play().catch(() => {})}
+                onMouseLeave={(e) => e.currentTarget.pause()}
+              />
+              <span aria-hidden className="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded-full bg-card/90 px-2 py-0.5 text-[11px] font-semibold tabular-nums">
+                {playing ? <PauseIcon className="size-3" /> : <PlayIcon className="size-3" />}
+                {upload.durationSeconds !== undefined && `${Math.round(upload.durationSeconds)} dtk`}
+              </span>
+            </button>
           ) : (
             <ImagePreview src={upload.url} name={upload.name} label={label} replaceable busy={busy} />
           )}
           {onRemove && (
             <button
               type="button"
-              onClick={onRemove}
+              onClick={() => {
+                restoreFocus.current = true;
+                onRemove();
+              }}
               aria-label={`Hapus ${label ?? upload.name}`}
               disabled={busy}
-              className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-foreground text-background opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-foreground text-background opacity-0 outline-none transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 [@media(hover:none)]:opacity-100"
             >
               <XIcon className="size-3.5" />
             </button>
@@ -147,9 +216,9 @@ export function MediaTile({
           onClick={() => input.current?.click()}
           disabled={busy}
           aria-label={label ? `${busy ? "Mengunggah…" : emptyText} ${label}` : undefined}
-          className="flex size-full flex-col items-center justify-center gap-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
+          className="flex size-full flex-col items-center justify-center gap-1.5 rounded-[inherit] text-xs font-semibold text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
-          {busy ? <Loader2Icon className="size-5 animate-spin" /> : <ImagePlusIcon className="size-5" />}
+          {busy ? <Loader2Icon className="size-5 animate-spin" /> : kind === "video" ? <FilmIcon className="size-5" /> : <ImagePlusIcon className="size-5" />}
           {busy ? "Mengunggah…" : emptyText}
         </button>
       )}
@@ -162,7 +231,7 @@ export function MediaTile({
         ref={input}
         type="file"
         hidden
-        accept={kind === "image" ? IMAGE_TYPES.join(",") : VIDEO_ACCEPT}
+        accept={(kind === "image" ? IMAGE_TYPES : VIDEO_TYPES).join(",")}
         onChange={(e) => {
           void send(e.target.files?.[0]);
           e.target.value = "";

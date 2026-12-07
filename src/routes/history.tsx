@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { HistoryIcon, Loader2Icon, RefreshCwIcon } from "lucide-react";
+import { ArrowLeftIcon, HistoryIcon, Loader2Icon, RefreshCwIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -28,21 +28,32 @@ const FILTERS: { id: MenuFilter; label: string }[] = [
   { id: "motion", label: "Motion" },
 ];
 
+const FILTER_ROUTES: Record<Menu, "/character" | "/composer" | "/motion"> = {
+  character: "/character",
+  composer: "/composer",
+  motion: "/motion",
+};
+
 function HistoryPage() {
   const { job: searchJobId } = Route.useSearch();
   const navigate = useNavigate({ from: "/history" });
 
   const [summaries, setSummaries] = useState<JobSummary[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryingList, setRetryingList] = useState(false);
   const [details, setDetails] = useState<Record<string, Job>>({});
   const [filter, setFilter] = useState<MenuFilter>("all");
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [retryingDetail, setRetryingDetail] = useState(false);
   const [pulse, setPulse] = useState(false);
 
   const inFlight = useRef(new Set<string>());
   const listRef = useRef<HTMLDivElement>(null);
+  const backButtonRef = useRef<HTMLButtonElement>(null);
+  const lastViewedIdRef = useRef<string | undefined>(undefined);
+  const prevMobileShowingDetailRef = useRef(false);
 
   const refreshList = useCallback(async () => {
     try {
@@ -57,6 +68,15 @@ function HistoryPage() {
     }
   }, []);
 
+  const retryLoadList = useCallback(async () => {
+    setRetryingList(true);
+    try {
+      await refreshList();
+    } finally {
+      setRetryingList(false);
+    }
+  }, [refreshList]);
+
   const fetchJobDetail = useCallback(async (id: string, force = false) => {
     if (!force && inFlight.current.has(id)) return null;
     inFlight.current.add(id);
@@ -68,6 +88,18 @@ function HistoryPage() {
       inFlight.current.delete(id);
     }
   }, []);
+
+  const retryLoadDetail = useCallback(async (id: string) => {
+    setDetailError(null);
+    setRetryingDetail(true);
+    try {
+      await fetchJobDetail(id, true);
+    } catch (e) {
+      setDetailError(e instanceof Error ? e.message : "Detail job gagal dimuat.");
+    } finally {
+      setRetryingDetail(false);
+    }
+  }, [fetchJobDetail]);
 
   useEffect(() => {
     void refreshList();
@@ -89,11 +121,29 @@ function HistoryPage() {
     [ordered, filter],
   );
 
+  const missingRequestedJob = useMemo(
+    () => summaries !== null && !!searchJobId && !ordered.some((j) => j.id === searchJobId),
+    [summaries, searchJobId, ordered],
+  );
+
   const displayedId = useMemo(() => {
+    if (missingRequestedJob) return undefined;
     if (searchJobId && filtered.some((j) => j.id === searchJobId)) return searchJobId;
     if (searchJobId && ordered.some((j) => j.id === searchJobId)) return searchJobId;
     return filtered[0]?.id;
-  }, [searchJobId, filtered, ordered]);
+  }, [missingRequestedJob, searchJobId, filtered, ordered]);
+
+  const [isDesktop, setIsDesktop] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setIsDesktop(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  const hasDisplayedDetail = !!(displayedId && details[displayedId]);
 
   // Load the opened job's full record immediately when selected.
   useEffect(() => {
@@ -101,8 +151,11 @@ function HistoryPage() {
       setDetailError(null);
       return;
     }
+    if (hasDisplayedDetail) {
+      setDetailError(null);
+      return;
+    }
     setDetailError(null);
-    if (details[displayedId]) return;
     let alive = true;
     fetchJobDetail(displayedId, true).catch((e) => {
       if (alive) setDetailError(e instanceof Error ? e.message : "Detail job gagal dimuat.");
@@ -110,7 +163,7 @@ function HistoryPage() {
     return () => {
       alive = false;
     };
-  }, [displayedId, details, fetchJobDetail]);
+  }, [displayedId, hasDisplayedDetail, fetchJobDetail]);
 
   // Hydrate visible jobs so preset labels and per-panel DISALIN marks appear in the list.
   useEffect(() => {
@@ -201,6 +254,7 @@ function HistoryPage() {
   const { drip, overlay } = useCopyDrip(onLand);
 
   async function handleCancel(id: string) {
+    if (cancellingId === id) return;
     setCancellingId(id);
     try {
       const updated = await cancelJob({ data: { id } });
@@ -215,6 +269,7 @@ function HistoryPage() {
   }
 
   async function handleDuplicate(id: string) {
+    if (duplicatingId) return;
     setDuplicatingId(id);
     try {
       const { jobId } = await duplicateJob({ data: { id } });
@@ -250,34 +305,50 @@ function HistoryPage() {
     setFilter(next);
     if (searchJobId) {
       const selected = ordered.find((j) => j.id === searchJobId);
-      if (selected && next !== "all" && selected.menu !== next) {
+      if (!selected || (next !== "all" && selected.menu !== next)) {
         void navigate({ search: {} });
       }
     }
   }
 
   const displayedDetail = displayedId ? details[displayedId] : undefined;
-  const mobileShowingDetail = !!searchJobId;
+  const mobileShowingDetail = !!searchJobId && (summaries === null || missingRequestedJob || !!displayedId);
+
+  useEffect(() => {
+    if (searchJobId) lastViewedIdRef.current = searchJobId;
+  }, [searchJobId]);
+
+  useEffect(() => {
+    const prev = prevMobileShowingDetailRef.current;
+    prevMobileShowingDetailRef.current = mobileShowingDetail;
+    if (typeof window === "undefined" || window.matchMedia("(min-width: 1024px)").matches) return;
+    if (!prev && mobileShowingDetail) {
+      window.scrollTo({ top: 0 });
+      requestAnimationFrame(() => backButtonRef.current?.focus());
+    } else if (prev && !mobileShowingDetail) {
+      const id = lastViewedIdRef.current;
+      requestAnimationFrame(() => {
+        if (!id) return;
+        const btn = listRef.current?.querySelector<HTMLButtonElement>(`[data-history-job-id="${CSS.escape(id)}"] [data-history-select]`);
+        btn?.scrollIntoView({ block: "nearest" });
+        btn?.focus();
+      });
+    }
+  }, [mobileShowingDetail]);
 
   if (summaries === null && !loadError) {
-    return (
-      <main className="flex min-h-[calc(100dvh-4rem)] items-center justify-center px-4 pb-6 lg:px-6">
-        <div className="flex items-center gap-2 rounded-full bg-card px-4 py-2 text-sm text-muted-foreground">
-          <Loader2Icon className="size-4 animate-spin" />
-          Memuat riwayat…
-        </div>
-      </main>
-    );
+    return <HistorySkeleton />;
   }
 
   if (loadError && ordered.length === 0) {
     return (
       <main className="px-4 pb-6 lg:px-6">
-        <div className="mx-auto mt-6 flex max-w-md flex-col items-start gap-3 rounded-[18px] bg-card p-6">
+        <div role="alert" className="mx-auto mt-6 flex max-w-md flex-col items-start gap-3 rounded-[18px] bg-card p-6">
           <p className="font-bold">Riwayat tidak bisa dimuat</p>
           <p className="text-sm text-muted-foreground">{loadError}</p>
-          <Button variant="secondary" onClick={() => void refreshList()}>
-            <RefreshCwIcon /> Coba lagi
+          <Button variant="secondary" disabled={retryingList} onClick={() => void retryLoadList()}>
+            {retryingList ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
+            {retryingList ? "Memuat ulang…" : "Coba lagi"}
           </Button>
         </div>
       </main>
@@ -293,7 +364,7 @@ function HistoryPage() {
   }
 
   return (
-    <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[380px_1fr] lg:px-6">
+    <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[380px_minmax(0,1fr)] lg:px-6 lg:pt-4">
       {overlay}
       <aside
         aria-label="Daftar riwayat job"
@@ -324,13 +395,16 @@ function HistoryPage() {
                   tabIndex={active ? 0 : -1}
                   onClick={() => changeFilter(item.id)}
                   className={cn(
-                    "rounded-full px-2 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "rounded-full px-1.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-2",
                     active ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {item.label}
                   {counts[item.id] > 0 && (
-                    <span className="ml-1 text-[11px] text-muted-foreground tabular-nums">{counts[item.id]}</span>
+                    <>
+                      {" "}
+                      <span className="text-[11px] text-muted-foreground tabular-nums">{counts[item.id]}</span>
+                    </>
                   )}
                 </button>
               );
@@ -354,6 +428,7 @@ function HistoryPage() {
                 summary={summary}
                 {...(details[summary.id] ? { detail: details[summary.id] } : {})}
                 selected={displayedId === summary.id}
+                mobileSelected={(!!searchJobId || isDesktop) && displayedId === summary.id}
                 cancelling={cancellingId === summary.id}
                 duplicating={duplicatingId === summary.id}
                 onSelect={() => void navigate({ search: { job: summary.id } })}
@@ -372,38 +447,74 @@ function HistoryPage() {
           mobileShowingDetail ? "flex" : "hidden lg:flex",
         )}
       >
-        {!displayedId ? (
-          <div className="flex flex-col items-start gap-2 rounded-[18px] bg-card p-6">
-            <p className="font-bold">Tidak ada job terpilih</p>
-            <p className="text-sm text-muted-foreground">Pilih salah satu job dari daftar untuk melihat panel prompt-nya.</p>
+        {mobileShowingDetail && (
+          <div className="lg:hidden">
+            <Button ref={backButtonRef} variant="secondary" size="sm" onClick={() => void navigate({ search: {} })}>
+              <ArrowLeftIcon /> Semua riwayat
+            </Button>
           </div>
+        )}
+
+        {missingRequestedJob ? (
+          <div className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-6">
+            <p className="font-bold">Job tidak ditemukan</p>
+            <p className="text-sm text-muted-foreground">
+              Riwayat yang diminta tidak tersedia atau sudah dihapus.
+            </p>
+            {filtered[0] && (
+              <Button variant="secondary" size="sm" onClick={() => void navigate({ search: { job: filtered[0]!.id } })}>
+                Buka job terbaru
+              </Button>
+            )}
+          </div>
+        ) : !displayedId ? (
+          filtered.length === 0 && filter !== "all" ? (
+            <div className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-6">
+              <p className="font-bold">Belum ada riwayat untuk menu {MENU_LABELS[filter]}</p>
+              <p className="text-sm text-muted-foreground">
+                Pilih filter Semua untuk melihat seluruh riwayat, atau buat analisis baru di menu {MENU_LABELS[filter]}.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button asChild size="sm">
+                  <Link to={FILTER_ROUTES[filter]}>Buka {MENU_LABELS[filter]}</Link>
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => changeFilter("all")}>
+                  Tampilkan semua
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col items-start gap-2 rounded-[18px] bg-card p-6">
+              <p className="font-bold">Tidak ada job terpilih</p>
+              <p className="text-sm text-muted-foreground">Pilih salah satu job dari daftar untuk melihat panel prompt-nya.</p>
+            </div>
+          )
         ) : displayedDetail ? (
           <JobDetail
+            key={displayedDetail.id}
             job={displayedDetail}
             duplicating={duplicatingId === displayedDetail.id}
             pulse={pulse}
-            onBack={() => void navigate({ search: {} })}
             onCancel={() => handleCancel(displayedDetail.id)}
             onDuplicate={() => handleDuplicate(displayedDetail.id)}
             onCopy={(index, text, btn) => handleCopy(displayedDetail.id, index, text, btn)}
           />
         ) : detailError ? (
-          <div className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-6">
+          <div role="alert" className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-6">
             <p className="font-bold">Detail job gagal dimuat</p>
             <p className="text-sm text-muted-foreground">{detailError}</p>
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => void fetchJobDetail(displayedId, true).catch(() => null)}
+              disabled={retryingDetail}
+              onClick={() => void retryLoadDetail(displayedId)}
             >
-              <RefreshCwIcon /> Coba lagi
+              {retryingDetail ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
+              {retryingDetail ? "Memuat ulang…" : "Coba lagi"}
             </Button>
           </div>
         ) : (
-          <div className="flex min-h-64 items-center justify-center rounded-[18px] bg-card p-6 text-sm text-muted-foreground">
-            <Loader2Icon className="mr-2 size-4 animate-spin" />
-            Memuat detail job…
-          </div>
+          <DetailSkeleton />
         )}
       </main>
     </div>
@@ -437,19 +548,19 @@ function EmptyHistory() {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-3">
         {[
           ["Buka lagi", "Periksa input, pemetaan slot, dan semua panel prompt dalam mode baca saja."],
           ["Tanda disalin", "Setiap panel yang sudah disalin menyimpan cap waktu DISALIN agar tidak tertukar."],
           ["Duplikat cepat", "Jalankan ulang job lama dengan satu klik untuk membuat analisis baru."],
         ].map(([title, desc], i) => (
-          <div key={title} className="flex min-h-44 flex-col rounded-[18px] bg-card p-2">
-            <div className="flex h-20 items-start justify-end rounded-[14px] bg-frame p-3">
-              <span className="font-numeral text-[36px] leading-none text-muted-foreground">
+          <div key={title} className="flex min-h-56 flex-col rounded-[18px] bg-card p-2">
+            <div className="flex h-24 items-start justify-end rounded-[14px] bg-frame p-3">
+              <span className="font-numeral text-[44px] leading-none text-muted-foreground">
                 {String(i + 1).padStart(2, "0")}
               </span>
             </div>
-            <div className="px-3 pt-3 pb-2">
+            <div className="px-3 pt-4 pb-2">
               <p className="font-bold">{title}</p>
               <p className="mt-1 text-sm text-pretty text-muted-foreground">{desc}</p>
             </div>
@@ -457,5 +568,94 @@ function EmptyHistory() {
         ))}
       </div>
     </div>
+  );
+}
+
+function HistorySkeleton() {
+  return (
+    <div role="status" className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[380px_minmax(0,1fr)] lg:px-6 lg:pt-4">
+      <span className="sr-only">Memuat riwayat…</span>
+      <aside aria-hidden className="flex flex-col gap-3 self-start">
+        <div className="flex animate-pulse flex-col gap-3 rounded-[18px] bg-card p-4">
+          <div className="flex items-center justify-between">
+            <div className="h-4 w-16 rounded-full bg-chip" />
+            <div className="h-3 w-12 rounded-full bg-chip" />
+          </div>
+          <div className="h-9 rounded-[16px] bg-chip" />
+        </div>
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="flex animate-pulse flex-col gap-3 rounded-[18px] bg-card p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="h-5 w-36 rounded-full bg-chip" />
+              <div className="h-5 w-16 rounded-full bg-chip" />
+            </div>
+            <div className="flex items-start gap-2.5">
+              <div className="h-12 w-9 shrink-0 rounded-[8px] bg-frame" />
+              <div className="flex-1 space-y-2 pt-0.5">
+                <div className="h-3 w-11/12 rounded-full bg-chip" />
+                <div className="h-3 w-3/4 rounded-full bg-chip" />
+              </div>
+            </div>
+            <div className="flex items-center justify-between pt-1">
+              <div className="h-3 w-28 rounded-full bg-chip" />
+              <div className="h-7 w-20 rounded-full bg-chip" />
+            </div>
+          </div>
+        ))}
+      </aside>
+      <div aria-hidden className="hidden flex-col gap-4 lg:flex">
+        <DetailSkeletonBody />
+      </div>
+    </div>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <div role="status" className="flex flex-col gap-4">
+      <span className="sr-only">Memuat detail job…</span>
+      <div aria-hidden className="flex flex-col gap-4">
+        <DetailSkeletonBody />
+      </div>
+    </div>
+  );
+}
+
+function DetailSkeletonBody() {
+  return (
+    <>
+      <div className="flex animate-pulse flex-col gap-4 rounded-[18px] bg-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-2">
+            <div className="h-6 w-56 rounded-full bg-chip" />
+            <div className="h-4 w-40 rounded-full bg-chip" />
+          </div>
+          <div className="flex gap-2">
+            <div className="h-7 w-24 rounded-full bg-chip" />
+            <div className="h-7 w-32 rounded-full bg-chip" />
+          </div>
+        </div>
+        <div className="flex items-start gap-3 rounded-[14px] bg-frame p-3.5">
+          <div className="aspect-[3/4] w-[72px] shrink-0 rounded-[10px] bg-chip" />
+          <div className="flex-1 space-y-2">
+            <div className="h-5 w-48 rounded-full bg-chip" />
+            <div className="h-5 w-64 rounded-full bg-chip" />
+          </div>
+        </div>
+      </div>
+      <div className="grid gap-4 xl:grid-cols-2">
+        {[0, 1].map((i) => (
+          <div key={i} className="flex min-h-72 animate-pulse flex-col overflow-hidden rounded-[18px] bg-card">
+            <div className="m-2 mb-0 h-36 rounded-[14px] bg-frame" />
+            <div className="space-y-2.5 p-5">
+              <div className="h-3 w-11/12 rounded-full bg-chip" />
+              <div className="h-3 w-full rounded-full bg-chip" />
+              <div className="h-3 w-4/5 rounded-full bg-chip" />
+              <div className="h-3 w-2/3 rounded-full bg-chip" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }

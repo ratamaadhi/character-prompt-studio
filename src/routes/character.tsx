@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -14,7 +14,7 @@ import { GooSegments, useCopyDrip } from "@/components/goo";
 import { MediaTile } from "@/components/workspace/media-tile";
 import { GettingStarted } from "@/components/workspace/getting-started";
 import { FlowStrip, PromptPanel, type PanelAttachment, type PanelBlock } from "@/components/workspace/prompt-panel";
-import { JobProblem, JobStatusLine, RunningPanel, Warnings } from "@/components/workspace/job-status";
+import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { CharacterBlockEditor } from "@/components/character/block-editor";
 import { CharacterRoster } from "@/components/character/roster";
 import { SaveBar } from "@/components/character/save-bar";
@@ -61,8 +61,8 @@ function blocksOf(text: string, index: number): PanelBlock[] {
 function CharacterPage() {
   const { job: jobId } = Route.useSearch();
   const navigate = useNavigate({ from: "/character" });
-  const { selection, choice } = useRunner();
-  const { job: loaded, setJob, reload } = useJob(jobId);
+  const { selection, choices } = useRunner();
+  const { job: loaded, setJob, reload, loadFailed } = useJob(jobId);
   const job = loaded?.input.menu === "character" ? loaded : null;
 
   const [upload, setUpload] = useState<Upload>();
@@ -74,18 +74,29 @@ function CharacterPage() {
   const [tailoring, setTailoring] = useState(false);
   const [notes, setNotes] = useState("");
   const [saved, setSaved] = useState<SavedCharacter[] | null>(null);
+  const [savedError, setSavedError] = useState<string | null>(null);
   const [lit, setLit] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [starting, setStarting] = useState(false);
   const [pulse, setPulse] = useState(false);
   const [seededFrom, setSeededFrom] = useState<string>();
 
-  useEffect(() => {
-    listSavedCharacters().then(setSaved, () => {
-      setSaved([]);
-      toast.error("Karakter Tersimpan tidak bisa dimuat.");
-    });
+  const loadSaved = useCallback(async () => {
+    setSavedError(null);
+    try {
+      setSaved(await listSavedCharacters());
+    } catch (e) {
+      setSavedError(e instanceof Error ? e.message : "Karakter Tersimpan tidak bisa dimuat.");
+    }
   }, []);
+
+  useEffect(() => {
+    void loadSaved();
+  }, [loadSaved]);
+
+  useEffect(() => {
+    setEditing(false);
+  }, [jobId]);
 
   // Reopening a job from Riwayat restores its inputs so it can be re-run or tweaked.
   useEffect(() => {
@@ -105,7 +116,15 @@ function CharacterPage() {
   const canRun = !!selection && !!upload && !starting && job?.status !== "running";
 
   async function run() {
-    if (!selection || !upload) return;
+    if (!selection) {
+      toast.error("Pilih atau siapkan runner di Pengaturan terlebih dulu.");
+      return;
+    }
+    if (!upload) {
+      toast.error("Unggah foto karakter terlebih dulu.");
+      return;
+    }
+    if (starting || job?.status === "running") return;
     const input: CharacterJobInput = {
       menu: "character",
       uploadId: upload.id,
@@ -146,18 +165,25 @@ function CharacterPage() {
       return;
     }
     drip(button);
-    if (job) setJob(await markCopied({ data: { jobId: job.id, index } }));
+    if (job) {
+      try {
+        setJob(await markCopied({ data: { jobId: job.id, index } }));
+      } catch {
+        toast.error("Prompt tersalin, tetapi tanda DISALIN gagal disimpan.");
+      }
+    }
   }
 
   const result = job?.status === "done" ? job.result : undefined;
   const analysis = job?.analysis as Analysis | undefined;
   const attachments: PanelAttachment[] = (result?.attachments ?? []).map((a) => {
     const url = job?.uploads[0]?.url;
-    return { order: a.order, label: a.label, ...(url ? { url } : {}), ...(a.name ? { name: a.name } : {}) };
+    const name = a.name ?? job?.uploads[0]?.name;
+    return { order: a.order, label: a.label, ...(url ? { url } : {}), ...(name ? { name } : {}) };
   });
 
   return (
-    <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[380px_minmax(0,1fr)] lg:px-6">
+    <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[380px_minmax(0,1fr)] lg:px-6 lg:pt-4">
       {overlay}
       <aside className="flex min-w-0 flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
         <div className="flex items-baseline justify-between gap-3">
@@ -183,7 +209,7 @@ function CharacterPage() {
         <section aria-label="Pengaturan prompt" className="flex flex-col gap-3">
           <Row label="Gaya Base">
             <Select value={style} onValueChange={(v) => setStyle(v as Style)}>
-              <SelectTrigger size="sm" aria-label="Gaya Base" className="h-8 w-full min-w-0 rounded-full border-0 bg-chip shadow-none">
+              <SelectTrigger size="sm" aria-label="Gaya Base" className="h-8 w-full min-w-0 rounded-full border-0 bg-chip shadow-none hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] dark:bg-chip dark:hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -197,7 +223,7 @@ function CharacterPage() {
           </Row>
           <Row label="Layout Sheet">
             <Select value={sheetVariant} onValueChange={(v) => setSheetVariant(v as SheetVariant)}>
-              <SelectTrigger size="sm" aria-label="Layout Sheet" className="h-8 w-full min-w-0 rounded-full border-0 bg-chip shadow-none">
+              <SelectTrigger size="sm" aria-label="Layout Sheet" className="h-8 w-full min-w-0 rounded-full border-0 bg-chip shadow-none hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] dark:bg-chip dark:hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -252,12 +278,26 @@ function CharacterPage() {
         <Button size="lg" className="shrink-0" disabled={!canRun} onClick={run}>
           {starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}
         </Button>
-        {!selection && choice === undefined && <p className="-mt-3 text-xs text-muted-foreground">Pilih runner di bar atas dulu.</p>}
+        {choices !== null && !selection && (
+          <p className="-mt-3 text-xs text-pretty text-muted-foreground">
+            Belum ada runner aktif.{" "}
+            <Link to="/settings" className="font-semibold text-foreground underline underline-offset-2">
+              Buka Pengaturan
+            </Link>
+            .
+          </p>
+        )}
       </aside>
 
       <main className="flex min-w-0 flex-col gap-4">
-        {!job ? (
-          saved !== null ? <GettingStarted menu="character" hasSaved={saved.length > 0}><EmptyState /></GettingStarted> : null
+        {!jobId ? (
+          saved !== null || savedError !== null ? (
+            <GettingStarted menu="character" hasSaved={(saved?.length ?? 0) > 0}>
+              <EmptyState />
+            </GettingStarted>
+          ) : null
+        ) : !job ? (
+          <JobUnavailable jobId={jobId} other={loaded} failed={loadFailed} onRetry={reload} />
         ) : (
           <>
             <JobStatusLine
@@ -268,12 +308,13 @@ function CharacterPage() {
               }}
             />
             {job.status === "running" && <RunningPanel variants={2} />}
-            {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} />}
+            {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint="Periksa runner dan foto karakter." />}
             {result && !result.refusal && (
               <>
                 <div className="grid items-start gap-4 xl:grid-cols-2">
                   {job.panels.map((p) => (
-                    <PromptPanel warnings={result?.warnings}
+                    <PromptPanel
+                      warnings={result?.warnings}
                       key={`${job.id}-${p.index}`}
                       index={p.index}
                       {...(PANELS[p.index] ? { title: PANELS[p.index]!.title } : {})}
@@ -300,6 +341,8 @@ function CharacterPage() {
 
         <CharacterRoster
           characters={saved}
+          error={savedError}
+          onRetry={() => void loadSaved()}
           onRenamed={(c) => setSaved((list) => list?.map((x) => (x.id === c.id ? c : x)) ?? null)}
           onDeleted={(id) => setSaved((list) => list?.filter((x) => x.id !== id) ?? null)}
         />
@@ -335,7 +378,7 @@ function EmptyState() {
     ["Simpan", "Salin kedua prompt ke Flow, beri nama karakternya, dan pakai lagi di Composer."],
   ];
   return (
-    <div className="grid gap-4 xl:grid-cols-3">
+    <div className="grid gap-4 lg:grid-cols-3">
       {steps.map(([t, d], i) => (
         <div key={t} className="flex flex-col rounded-[18px] bg-card p-2">
           <div className="flex h-24 items-start justify-end rounded-[14px] bg-frame p-3">

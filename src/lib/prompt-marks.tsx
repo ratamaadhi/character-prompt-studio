@@ -5,7 +5,7 @@ import { limitFragments } from "@/core/prompt/shared";
 import { Fragment } from "react";
 import { cn } from "@/lib/utils";
 
-const MARK = /(locked|copied) from (@image_\d+)|(@image_\d+)/g;
+const MARK = /(locked|copied) from (@(?:image|video)_\d+)|(@(?:image|video)_\d+)/g;
 
 export function PromptText({
   text,

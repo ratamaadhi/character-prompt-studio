@@ -1,5 +1,6 @@
 import { CheckIcon, ChevronDownIcon, PencilLineIcon, SlidersHorizontalIcon } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { prefersReducedMotion } from "@/components/goo";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -70,7 +71,38 @@ export function PromptPanel({
   onEditBlocks?: () => void;
   onSaveText?: (text: string) => Promise<void>;
 }) {
-  const [raw, setRaw] = useState<string | null>(null);
+  // The draft remembers the text it started from, so it is dropped (not saved into
+  // the wrong job) when the panel starts showing another prompt.
+  const [draft, setDraft] = useState<{ base: string; value: string } | null>(null);
+  const raw = draft && draft.base === text ? draft.value : null;
+  const setRaw = (value: string | null) => setDraft(value === null ? null : { base: text, value });
+  const [saving, setSaving] = useState(false);
+  const editBtn = useRef<HTMLButtonElement>(null);
+  const refocusEdit = useRef(false);
+  const empty = raw !== null && !raw.trim();
+  useEffect(() => {
+    if (raw !== null || !refocusEdit.current) return;
+    refocusEdit.current = false;
+    editBtn.current?.focus();
+  }, [raw]);
+  function closeEditor() {
+    refocusEdit.current = true;
+    setDraft(null);
+  }
+  async function save() {
+    if (raw === null || empty || saving) return;
+    // Saving unchanged text would needlessly detach the panel from its blocks.
+    if (raw === text) return closeEditor();
+    setSaving(true);
+    try {
+      await onSaveText?.(raw);
+      closeEditor();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Teks tidak bisa disimpan.");
+    } finally {
+      setSaving(false);
+    }
+  }
   const copyBtn = useRef<HTMLButtonElement>(null);
   const counted = blocks.map((b) => ({ ...b, ...blockWords(b.name, b.text, warnings) }));
   const caption = useRef<HTMLParagraphElement>(null);
@@ -93,7 +125,7 @@ export function PromptPanel({
   return (
     <article className="flex flex-col overflow-hidden rounded-[18px] bg-card">
       <div className="relative m-2 mb-0 flex min-h-36 gap-2 rounded-[14px] bg-frame p-3">
-        <ol className="flex gap-2" aria-label="Lampiran">
+        <ol className={cn("flex flex-wrap content-start gap-2", attachments.length > 2 && "mr-16 gap-1.5")} aria-label="Lampiran">
           {attachments.map((a) => (
             <li
               key={`${a.order}-${a.label}`}
@@ -104,8 +136,8 @@ export function PromptPanel({
                 litLabel === a.label && "ring-3 ring-foreground/60",
               )}
             >
-              <div className="aspect-[3/4] bg-chip"><AttachmentThumb attachment={a} /></div>
-              <span className="px-1.5 py-1 text-[11px] font-semibold tabular-nums">
+              <div className="aspect-[3/4] overflow-hidden bg-chip"><AttachmentThumb attachment={a} /></div>
+              <span className="px-0.5 py-1 text-center text-[11px] font-semibold tracking-tight whitespace-nowrap tabular-nums">
                 {a.order} · {a.label}
               </span>
             </li>
@@ -117,7 +149,7 @@ export function PromptPanel({
               <path d="M4 38 C 30 6, 80 2, 110 18" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
               <path d="M101 10 L112 19 L99 24" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-            <p className="line-clamp-2 text-xs text-muted-foreground">kamera: {camera}</p>
+            <p title={camera} className="line-clamp-2 text-xs break-words text-muted-foreground">kamera: {camera}</p>
           </div>
         )}
         <div className="absolute top-2.5 right-3 flex flex-col items-end">
@@ -160,13 +192,30 @@ export function PromptPanel({
             )}
           </>
         ) : (
-          <Textarea
-            autoFocus
-            value={raw}
-            onChange={(e) => setRaw(e.target.value)}
-            className="min-h-48 rounded-[12px] border-0 bg-frame text-[15px] leading-[1.6] shadow-none"
-            aria-label="Teks prompt"
-          />
+          <>
+            <Textarea
+              autoFocus
+              value={raw}
+              onChange={(e) => setRaw(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  void save();
+                } else if (e.key === "Escape" && raw === text) {
+                  // Escape never throws away typed changes; "Batal" does that.
+                  e.preventDefault();
+                  closeEditor();
+                }
+              }}
+              aria-invalid={empty || undefined}
+              aria-describedby={`panel-${index}-editor-hint`}
+              className="max-h-[60dvh] min-h-48 rounded-[12px] border-0 bg-frame text-[15px] leading-[1.6] shadow-none"
+              aria-label="Teks prompt"
+            />
+            <p id={`panel-${index}-editor-hint`} className={cn("mt-1.5 text-xs", empty ? "font-semibold text-destructive" : "text-muted-foreground")}>
+              {empty ? "Teks prompt tidak boleh kosong." : "⌘+Enter atau Ctrl+Enter untuk menyimpan."}
+            </p>
+          </>
         )}
         {edited && raw === null && <p className="mt-2 text-xs font-semibold text-muted-foreground">Diedit manual · sinkron blok dilepas</p>}
       </div>
@@ -186,9 +235,11 @@ export function PromptPanel({
             </span>
           ))}
         </div>
-        {copiedAt && raw === null && (
-          <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground">DISALIN {clockTime(copiedAt)}</span>
-        )}
+        <span role="status" className="contents">
+          {copiedAt && raw === null && (
+            <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground tabular-nums">DISALIN {clockTime(copiedAt)}</span>
+          )}
+        </span>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {raw === null ? (
             <>
@@ -201,23 +252,18 @@ export function PromptPanel({
                 </Button>
               )}
               {onSaveText && (
-                <Button variant="secondary" onClick={() => setRaw(text)} aria-label="Edit teks mentah">
+                <Button ref={editBtn} variant="secondary" size="icon-lg" onClick={() => setRaw(text)} aria-label="Edit teks mentah" title="Edit teks mentah">
                   <PencilLineIcon />
                 </Button>
               )}
             </>
           ) : (
             <>
-              <Button variant="secondary" onClick={() => setRaw(null)}>
+              <Button variant="secondary" onClick={closeEditor} disabled={saving}>
                 Batal
               </Button>
-              <Button
-                onClick={async () => {
-                  await onSaveText?.(raw);
-                  setRaw(null);
-                }}
-              >
-                <CheckIcon /> Simpan teks
+              <Button onClick={() => void save()} disabled={saving || empty}>
+                <CheckIcon /> {saving ? "Menyimpan…" : "Simpan teks"}
               </Button>
             </>
           )}
@@ -238,9 +284,9 @@ export function FlowStrip({ attachments, guide, pulse }: { attachments: PanelAtt
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <span className="text-sm font-semibold text-muted-foreground">Lampirkan di Flow dengan urutan</span>
         {attachments.map((a) => (
-          <span key={`${a.order}-${a.label}`} className="flex items-center gap-2 text-sm font-semibold">
+          <span key={`${a.order}-${a.label}`} className="flex max-w-full min-w-0 items-center gap-2 text-sm font-semibold">
             <span className="size-9 shrink-0 overflow-hidden rounded-[8px] bg-card"><AttachmentThumb attachment={a} /></span>
-            <span className="tabular-nums">
+            <span className="min-w-0 break-words tabular-nums">
               {a.order}. {a.label}
               {a.name ? <span className="font-normal text-muted-foreground"> {a.name}</span> : null}
             </span>
