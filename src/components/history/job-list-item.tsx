@@ -2,7 +2,7 @@ import { CopyIcon, Loader2Icon, XIcon } from "lucide-react";
 import type { Job, JobSummary } from "@/server/contract";
 import { Button } from "@/components/ui/button";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
-import { clockTime, formatDuration, jobNumber } from "@/lib/use-job";
+import { formatDuration, jobNumber } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 import type { useJobSelection } from "@/lib/use-job-selection";
 import { CardMenu } from "./card-menu";
@@ -42,7 +42,6 @@ export function JobListItem({
   const refused = !!summary.refused || !!detail?.result?.refusal || detail?.error?.kind === "refused";
   const refusalText = detail?.result?.refusal ?? (detail?.error?.kind === "refused" ? detail.error.message : undefined);
   const subtitle = detail ? jobMenuSubtitle(detail) : undefined;
-  const copiedPanels = detail?.panels.filter((p) => p.copiedAt) ?? [];
   const excerpt = detail?.panels[0]?.text ?? summary.firstPromptExcerpt;
   const duration = detail?.durationMs ? formatDuration(detail.durationMs) : undefined;
   const number = jobNumber(summary.number);
@@ -126,25 +125,6 @@ export function JobListItem({
               <p className="text-[13px] text-muted-foreground">Belum ada panel prompt.</p>
             )}
           </div>
-        </div>
-      )}
-
-      {(copiedPanels.length > 0 || (copiedPanels.length === 0 && summary.copied)) && (
-        <div className="flex flex-wrap gap-1.5" aria-label="Status salin panel">
-          {copiedPanels.length > 0 ? (
-            copiedPanels.map((p) => (
-              <span
-                key={p.index}
-                className={cn("rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground tabular-nums", badgeOnChipClass)}
-              >
-                {String(p.index + 1).padStart(2, "0")} DISALIN {clockTime(p.copiedAt!)}
-              </span>
-            ))
-          ) : (
-            <span className={cn("rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground", badgeOnChipClass)}>
-              DISALIN
-            </span>
-          )}
         </div>
       )}
 

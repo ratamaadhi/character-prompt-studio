@@ -184,7 +184,6 @@ export interface JobSummary {
   runnerLabel: string;
   thumbnailUrls: string[];
   firstPromptExcerpt?: string;
-  copied: boolean;
   /** The model or runner declined the request. */
   refused?: boolean;
   /** Hidden from Riwayat and the menu grids; listed under Arsip. */

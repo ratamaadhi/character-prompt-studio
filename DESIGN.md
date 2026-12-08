@@ -276,7 +276,7 @@ Pill-shaped, solid, and quiet except for the one primary action per area.
 
 ### Chips and Marks
 - **KUNCI / SALIN slot marks:** 11px bold pills, 56px wide in the slot mapping table. KUNCI is sodium with ink text; SALIN is chip with ink text.
-- **DISALIN chip.** A neutral chip with the copy time in the panel footer. History cards show the number of copied panels.
+- **DISALIN chip.** A neutral chip with the copy time in the panel footer. History cards carry no copy mark.
 - **Status pills.** Running and done use chip fill, with a pulsing 6px ink dot for running. Failed uses a 15% brick tint. Cancelled uses chip fill with muted ink.
 - **Inline source marks.** "locked from @image_k" is bold sodium text. "copied from @image_k" and bare "@image_k" use semibold ink. Hovering a mark highlights its source thumbnail, and hovering the thumbnail highlights the mark with chip fill.
 

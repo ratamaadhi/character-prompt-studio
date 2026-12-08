@@ -192,7 +192,7 @@ export function JobLibrary({ archived, search, setSearch }: {
     };
   }, [displayedId, hasDisplayedDetail, fetchJobDetail]);
 
-  // Hydrate visible jobs so preset labels and per-panel DISALIN marks appear in the list.
+  // Hydrate visible jobs so preset labels and durations appear in the list.
   useEffect(() => {
     const missing = (searchArchive ? archivedJobs : filtered)
       .slice(0, 30)
@@ -323,7 +323,6 @@ export function JobLibrary({ archived, search, setSearch }: {
     try {
       const updated = await markCopied({ data: { jobId, index } });
       setDetails((prev) => ({ ...prev, [jobId]: updated }));
-      setSummaries((prev) => prev?.map((s) => (s.id === jobId ? { ...s, copied: true } : s)) ?? prev);
     } catch {
       /* clipboard copy already succeeded; keep the UI quiet */
     }

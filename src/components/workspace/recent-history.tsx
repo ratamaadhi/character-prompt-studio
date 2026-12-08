@@ -134,7 +134,6 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
                 </p>
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                   <span className="min-w-0 truncate">{formatJobTime(job.createdAt)}</span>
-                  {job.copied && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground", current ? "bg-card" : "bg-chip")}>DISALIN</span>}
                 </div>
               </div>
             </li>
