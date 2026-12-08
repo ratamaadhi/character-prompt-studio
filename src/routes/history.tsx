@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeftIcon, HistoryIcon, Loader2Icon, RefreshCwIcon } from "lucide-react";
+import { ArrowLeftIcon, HistoryIcon, Loader2Icon, RefreshCwIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { handleSelectionKeys } from "@/lib/selection-keyboard";
 
 export const Route = createFileRoute("/history")({
-  validateSearch: z.object({ job: z.string().optional() }),
+  validateSearch: z.object({ job: z.string().optional(), q: z.string().optional() }),
   head: () => ({ meta: [{ title: "Riwayat · Prompt Studio" }] }),
   component: HistoryPage,
 });
@@ -35,7 +35,8 @@ const FILTER_ROUTES: Record<Menu, "/character" | "/composer" | "/motion"> = {
 };
 
 function HistoryPage() {
-  const { job: searchJobId } = Route.useSearch();
+  const { job: searchJobId, q } = Route.useSearch();
+  const query = q?.trim().toLowerCase() ?? "";
   const navigate = useNavigate({ from: "/history" });
 
   const [summaries, setSummaries] = useState<JobSummary[] | null>(null);
@@ -116,10 +117,16 @@ function HistoryPage() {
     return map;
   }, [ordered]);
 
-  const filtered = useMemo(
-    () => (filter === "all" ? ordered : ordered.filter((j) => j.menu === filter)),
-    [ordered, filter],
-  );
+  // The header search matches the job number, runner and prompt text. Until a job's
+  // full record loads, only the excerpt in its summary is searched.
+  const filtered = useMemo(() => {
+    const byMenu = filter === "all" ? ordered : ordered.filter((j) => j.menu === filter);
+    if (!query) return byMenu;
+    return byMenu.filter((j) => {
+      const text = details[j.id]?.panels.map((p) => p.text).join(" ") ?? j.firstPromptExcerpt ?? "";
+      return `job ${String(j.number).padStart(3, "0")} ${j.number} ${j.runnerLabel} ${text}`.toLowerCase().includes(query);
+    });
+  }, [ordered, filter, query, details]);
 
   const missingRequestedJob = useMemo(
     () => summaries !== null && !!searchJobId && !ordered.some((j) => j.id === searchJobId),
@@ -275,7 +282,7 @@ function HistoryPage() {
       const { jobId } = await duplicateJob({ data: { id } });
       await refreshList();
       await fetchJobDetail(jobId, true).catch(() => null);
-      await navigate({ search: { job: jobId } });
+      await navigate({ search: (prev) => ({ ...prev, job: jobId }) });
       toast.success("Job diduplikasi dan mulai dianalisis.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Job gagal diduplikasi.");
@@ -306,7 +313,7 @@ function HistoryPage() {
     if (searchJobId) {
       const selected = ordered.find((j) => j.id === searchJobId);
       if (!selected || (next !== "all" && selected.menu !== next)) {
-        void navigate({ search: {} });
+        void navigate({ search: (prev) => ({ ...prev, job: undefined }) });
       }
     }
   }
@@ -364,24 +371,15 @@ function HistoryPage() {
   }
 
   return (
-    <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[380px_minmax(0,1fr)] lg:px-6 lg:pt-4">
+    <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:pt-4 lg:pr-6 lg:pl-0">
       {overlay}
-      <aside
+      <section
         aria-label="Daftar riwayat job"
-        className={cn(
-          "flex-col gap-3 self-start lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100dvh-6rem)]",
-          mobileShowingDetail ? "hidden" : "flex",
-        )}
+        className={cn("min-w-0 flex-col gap-4 lg:flex", mobileShowingDetail ? "hidden" : "flex")}
       >
-        <div className="flex flex-col gap-3 rounded-[18px] bg-card p-4">
-          <div className="flex items-baseline justify-between gap-3">
-            <h1 className="text-sm font-bold">Riwayat</h1>
-            <span className="text-xs font-semibold text-muted-foreground tabular-nums">
-              {filtered.length} {filter === "all" ? "job" : `job ${MENU_LABELS[filter]}`}
-            </span>
-          </div>
-
-          <div role="tablist" aria-label="Filter menu" onKeyDown={(event) => handleSelectionKeys(event, "tab")} className="grid grid-cols-4 gap-1 rounded-[16px] bg-chip p-1">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <h1 className="text-sm font-bold">Riwayat</h1>
+          <div role="tablist" aria-label="Filter menu" onKeyDown={(event) => handleSelectionKeys(event, "tab")} className="inline-grid grid-cols-4 gap-1 rounded-[16px] bg-chip p-1">
             {FILTERS.map((item) => {
               const active = filter === item.id;
               return (
@@ -395,7 +393,7 @@ function HistoryPage() {
                   tabIndex={active ? 0 : -1}
                   onClick={() => changeFilter(item.id)}
                   className={cn(
-                    "rounded-full px-1.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-2",
+                    "rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     active ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -410,17 +408,43 @@ function HistoryPage() {
               );
             })}
           </div>
+          {q && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-card py-1 pr-1 pl-3 text-xs font-semibold">
+              Cari: “{q}”
+              <button
+                type="button"
+                aria-label="Hapus pencarian"
+                onClick={() => void navigate({ search: (prev) => ({ ...prev, q: undefined }) })}
+                className="grid size-6 place-items-center rounded-full text-muted-foreground outline-none hover:bg-chip hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <XIcon className="size-3.5" />
+              </button>
+            </span>
+          )}
+          <span className="ml-auto text-xs font-semibold text-muted-foreground tabular-nums">
+            {filtered.length} {filter === "all" ? "job" : `job ${MENU_LABELS[filter]}`}
+          </span>
         </div>
 
-        <div ref={listRef} id="history-filtered-list" role="tabpanel" aria-labelledby={`history-filter-${filter}`} className="flex flex-col gap-3 overflow-y-auto pr-0.5 lg:pb-2">
+        <div ref={listRef} id="history-filtered-list" role="tabpanel" aria-labelledby={`history-filter-${filter}`} className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] content-start gap-3">
           {filtered.length === 0 ? (
-            <div className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-5">
-              <p className="text-sm font-semibold">Belum ada riwayat untuk menu {MENU_LABELS[filter as Menu]}.</p>
-              <p className="text-xs text-muted-foreground">Coba pilih filter lain atau buat analisis baru di menu {MENU_LABELS[filter as Menu]}.</p>
-              <Button variant="secondary" size="sm" onClick={() => changeFilter("all")}>
-                Tampilkan semua
-              </Button>
-            </div>
+            query ? (
+              <div className="col-span-full flex flex-col items-start gap-3 rounded-[18px] bg-card p-5">
+                <p className="text-sm font-semibold">Tidak ada job yang cocok dengan “{q}”.</p>
+                <p className="text-xs text-muted-foreground">Pencarian membaca nomor job, runner, dan teks prompt.</p>
+                <Button variant="secondary" size="sm" onClick={() => void navigate({ search: (prev) => ({ ...prev, q: undefined }) })}>
+                  Hapus pencarian
+                </Button>
+              </div>
+            ) : (
+              <div className="col-span-full flex flex-col items-start gap-3 rounded-[18px] bg-card p-5">
+                <p className="text-sm font-semibold">Belum ada riwayat untuk menu {MENU_LABELS[filter as Menu]}.</p>
+                <p className="text-xs text-muted-foreground">Coba pilih filter lain atau buat analisis baru di menu {MENU_LABELS[filter as Menu]}.</p>
+                <Button variant="secondary" size="sm" onClick={() => changeFilter("all")}>
+                  Tampilkan semua
+                </Button>
+              </div>
+            )
           ) : (
             filtered.map((summary) => (
               <JobListItem
@@ -431,25 +455,25 @@ function HistoryPage() {
                 mobileSelected={(!!searchJobId || isDesktop) && displayedId === summary.id}
                 cancelling={cancellingId === summary.id}
                 duplicating={duplicatingId === summary.id}
-                onSelect={() => void navigate({ search: { job: summary.id } })}
+                onSelect={() => void navigate({ search: (prev) => ({ ...prev, job: summary.id }) })}
                 onCancel={() => void handleCancel(summary.id)}
                 onDuplicate={() => void handleDuplicate(summary.id)}
               />
             ))
           )}
         </div>
-      </aside>
+      </section>
 
       <main
         aria-label="Detail job"
         className={cn(
-          "min-w-0 flex-col gap-4",
+          "@container min-w-0 flex-col gap-4 self-start lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:rounded-[18px]",
           mobileShowingDetail ? "flex" : "hidden lg:flex",
         )}
       >
         {mobileShowingDetail && (
           <div className="lg:hidden">
-            <Button ref={backButtonRef} variant="secondary" size="sm" onClick={() => void navigate({ search: {} })}>
+            <Button ref={backButtonRef} variant="secondary" size="sm" onClick={() => void navigate({ search: (prev) => ({ ...prev, job: undefined }) })}>
               <ArrowLeftIcon /> Semua riwayat
             </Button>
           </div>
@@ -462,7 +486,7 @@ function HistoryPage() {
               Riwayat yang diminta tidak tersedia atau sudah dihapus.
             </p>
             {filtered[0] && (
-              <Button variant="secondary" size="sm" onClick={() => void navigate({ search: { job: filtered[0]!.id } })}>
+              <Button variant="secondary" size="sm" onClick={() => void navigate({ search: (prev) => ({ ...prev, job: filtered[0]!.id }) })}>
                 Buka job terbaru
               </Button>
             )}
@@ -573,9 +597,9 @@ function EmptyHistory() {
 
 function HistorySkeleton() {
   return (
-    <div role="status" className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[380px_minmax(0,1fr)] lg:px-6 lg:pt-4">
+    <div role="status" className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:pt-4 lg:pr-6 lg:pl-0">
       <span className="sr-only">Memuat riwayat…</span>
-      <aside aria-hidden className="flex flex-col gap-3 self-start">
+      <div aria-hidden className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] content-start gap-3">
         <div className="flex animate-pulse flex-col gap-3 rounded-[18px] bg-card p-4">
           <div className="flex items-center justify-between">
             <div className="h-4 w-16 rounded-full bg-chip" />
@@ -602,7 +626,7 @@ function HistorySkeleton() {
             </div>
           </div>
         ))}
-      </aside>
+      </div>
       <div aria-hidden className="hidden flex-col gap-4 lg:flex">
         <DetailSkeletonBody />
       </div>
@@ -643,7 +667,7 @@ function DetailSkeletonBody() {
           </div>
         </div>
       </div>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-4 @3xl:grid-cols-2">
         {[0, 1].map((i) => (
           <div key={i} className="flex min-h-72 animate-pulse flex-col overflow-hidden rounded-[18px] bg-card">
             <div className="m-2 mb-0 h-36 rounded-[14px] bg-frame" />

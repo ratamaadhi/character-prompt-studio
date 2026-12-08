@@ -68,7 +68,7 @@ export function JobDetail({
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <section aria-label="Ringkasan job" className="flex flex-col gap-4 rounded-[18px] bg-card p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-3 @xl:flex-row @xl:items-start @xl:justify-between">
           <div className="min-w-0 flex-1">
             <JobStatusLine job={job} showNumber onCancel={() => void onCancel()} />
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -83,7 +83,7 @@ export function JobDetail({
             </div>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2 sm:min-h-10">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 @xl:min-h-10">
             <Button variant="secondary" size="sm" disabled={duplicating} onClick={() => void onDuplicate()}>
               {duplicating ? <Loader2Icon className="animate-spin" /> : <CopyIcon />}
               {duplicating ? "Menduplikasi…" : "Duplikat"}
@@ -96,7 +96,7 @@ export function JobDetail({
           </div>
         </div>
 
-        <JobInputSummary job={job} chips={chips} notes={notes} lit={lit} onHover={setLit} />
+        <JobInputSummary job={job} chips={chips} notes={notes} lit={lit} onHover={setLit} showMedia={!(job.status === "done" && !job.result?.refusal && job.panels.length > 0)} />
       </section>
 
       {job.status === "running" && <RunningPanel variants={variantsCount} />}
@@ -105,7 +105,7 @@ export function JobDetail({
 
       {job.status === "done" && !job.result?.refusal && job.panels.length > 0 && (
         <>
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid gap-4 @3xl:grid-cols-2">
             {job.panels.map((p) => {
               const meta = jobPanelMeta(job, p.index);
               return (
@@ -153,7 +153,10 @@ function JobInputSummary({
   notes,
   lit,
   onHover,
+  showMedia,
 }: {
+  /** False once the panels show the same attachments in their frames. */
+  showMedia: boolean;
   job: Job;
   chips: string[];
   notes: string | undefined;
@@ -179,8 +182,8 @@ function JobInputSummary({
 
   return (
     <div className="flex flex-col gap-3 rounded-[14px] bg-frame p-3.5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-        {mediaItems.length > 0 && (
+      <div className="flex flex-col gap-3 @lg:flex-row @lg:items-start">
+        {showMedia && mediaItems.length > 0 && (
           <div className="flex shrink-0 flex-wrap gap-2">
             {mediaItems.map((m) => (
               <div

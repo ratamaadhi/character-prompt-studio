@@ -17,6 +17,7 @@ import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/works
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { useRunner } from "@/lib/runner-context";
 import { jobNumber, useJob } from "@/lib/use-job";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/motion")({
   validateSearch: z.object({ job: z.string().optional() }),
@@ -123,7 +124,7 @@ function MotionPage() {
   ];
 
   return (
-    <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[380px_minmax(0,1fr)] lg:px-6 lg:pt-4">
+    <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:pr-6 lg:pl-0 lg:pt-4">
       {overlay}
       <aside className="flex min-w-0 flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:scroll-pb-28 lg:[@media(max-height:880px)]:gap-3.5">
         <div className="flex items-baseline justify-between gap-3"><h1 className="text-sm font-bold">Motion</h1><span className="font-numeral text-lg">JOB {jobNumber(job?.number)}</span></div>
@@ -151,8 +152,8 @@ function MotionPage() {
           {blocker && <p className="text-center text-xs text-muted-foreground">{blocker}</p>}
         </div>
       </aside>
-      <main className="flex min-w-0 flex-col gap-4">
-        {!jobId ? <><GettingStarted menu="motion"><EmptyState /></GettingStarted><RecentHistory menu="motion" fallback={null} /></>
+      <main className="@container flex min-w-0 flex-col gap-4">
+        {!jobId ? <GettingStarted menu="motion"><EmptyState /></GettingStarted>
         : !job ? (
           <JobUnavailable jobId={jobId} other={loaded} failed={loadFailed} onRetry={reload} />
         ) : <>
@@ -160,11 +161,12 @@ function MotionPage() {
           {job.status === "running" && <RunningPanel variants={motionInput?.options.variants ?? 1} />}
           {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint={blocker} />}
           {result && !result.refusal && <>
-            <div className="grid gap-4 xl:grid-cols-2">{job.panels.map((p) => <PromptPanel warnings={result.warnings} key={`${job.id}-${p.index}`} index={p.index} title={`MOTION ${p.index + 1}`} text={p.text} edited={p.edited} {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})} attachments={attachments} {...(analysis?.camera ? { camera: analysis.camera } : {})} blocks={[{ name: "Identitas", text: analysis?.identity }, { name: "Gerak", text: analysis?.motion }, { name: "Outfit", text: analysis?.outfit }]} litLabel={lit} onHoverLabel={setLit} onCopy={(button) => void copy(p.index, p.text, button)} onSaveText={async (text) => setJob(await setPanelText({ data: { jobId: job.id, index: p.index, text } }))} />)}</div>
+            <div className={cn("grid gap-4", job.panels.length > 1 && "@3xl:grid-cols-2")}>{job.panels.map((p) => <PromptPanel warnings={result.warnings} key={`${job.id}-${p.index}`} index={p.index} wide={job.panels.length === 1} title={`MOTION ${p.index + 1}`} text={p.text} edited={p.edited} {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})} attachments={attachments} {...(analysis?.camera ? { camera: analysis.camera } : {})} blocks={[{ name: "Identitas", text: analysis?.identity }, { name: "Gerak", text: analysis?.motion }, { name: "Outfit", text: analysis?.outfit }]} litLabel={lit} onHoverLabel={setLit} onCopy={(button) => void copy(p.index, p.text, button)} onSaveText={async (text) => setJob(await setPanelText({ data: { jobId: job.id, index: p.index, text } }))} />)}</div>
             <FlowStrip attachments={attachments} guide={attachmentGuideFor({ photoName: jobPhoto?.name }, jobVideo?.name)} pulse={pulse} />
             <Warnings items={result.warnings} />
           </>}
         </>}
+        <RecentHistory menu="motion" fallback={null} currentId={job?.id} refreshKey={`${jobId}:${job?.status}`} />
       </main>
     </div>
   );

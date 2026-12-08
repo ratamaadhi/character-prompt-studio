@@ -55,8 +55,11 @@ export function PromptPanel({
   onCopy,
   onEditBlocks,
   onSaveText,
+  wide = false,
 }: {
   index: number;
+  /** A lone panel: frame on the left, caption on the right once its container is wide enough. */
+  wide?: boolean;
   /** The job's warnings; "Blok … dipotong" entries mark trimmed blocks on the meter. */
   warnings?: string[] | undefined;
   /** Optional panel kind, e.g. "BASE", "SHEET", "MOTION". */
@@ -125,8 +128,8 @@ export function PromptPanel({
   const clamped = long && !expanded;
 
   return (
-    <article className="flex flex-col overflow-hidden rounded-[18px] bg-card">
-      <div className="relative m-2 mb-0 flex min-h-36 gap-2 rounded-[14px] bg-frame p-3">
+    <article className={cn("flex flex-col overflow-hidden rounded-[18px] bg-card", wide && "@3xl:grid @3xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)] @3xl:grid-rows-[1fr_auto]")}>
+      <div className={cn("relative m-2 mb-0 flex min-h-36 gap-2 rounded-[14px] bg-frame p-3", wide && "@3xl:row-span-2 @3xl:mb-2 @3xl:flex-col")}>
         <ol className={cn("flex flex-wrap content-start gap-2", attachments.length > 2 && "mr-16 gap-1.5")} aria-label="Lampiran">
           {attachments.map((a) => (
             <li

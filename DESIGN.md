@@ -78,7 +78,9 @@ spacing:
   gutter: "16px"
   card-pad: "20px"
   gutter-lg: "24px"
-  rail: "380px"
+  rail: "340px"
+  sidebar: "72px"
+  sidebar-open: "212px"
 components:
   button-primary:
     backgroundColor: "{colors.liquid}"
@@ -236,9 +238,11 @@ A near-achromatic grafit scale carrying one saturated sodium-amber signal, with 
 
 ## Layout
 
-Composer, Karakter and Motion pin a 380px control rail (top offset 80px) to the left of a fluid main column. Riwayat uses a 380px list rail. Below 1024px the workspaces stack, and Riwayat shows the list or the selected job's detail. Pengaturan uses a single centred column capped at 64rem.
+From 1024px a sticky sidebar sits left of every page, borrowed from Google Flow's library layout: the four menus, then Karakter Tersimpan (each opens Composer with that character as the identity), then a collapse toggle. On Karakter, Composer and Motion it shows icons only (72px) so the 340px control rail and two panels fit at 1280px; on Riwayat it opens to 212px. A toggle holds until the next menu. Below 1024px the sidebar becomes the horizontal tab strip under the header.
 
-Page gutters are 16px, 24px from `lg`. Between cards and panels the gap is a constant 16px; inside the rail sections sit 20px apart. Storyboard panels tile two-up from `xl` (1280px), single-column below; empty-state steps tile three-up from `lg`. The header is 64px tall from `lg`, sticky, with the nav scrolling horizontally on narrow widths.
+Composer, Karakter and Motion pin the 340px control rail (top offset 80px) beside a fluid main column that is a size container. Under the panels, the Flow strip and warnings, a grid of the menu's recent jobs (cards at least 12.5rem wide, newest eight, the open job ringed and marked "Dibuka") reopens a job in the panels with one click. Riwayat is a card grid (cards at least 16rem) beside a sticky 30rem detail column that scrolls on its own; the detail hides the input thumbnails once the panels show them. Pengaturan uses a single centred column capped at 64rem.
+
+Page gutters are 16px, 24px from `lg`. Between cards and panels the gap is a constant 16px; inside the rail sections sit 20px apart. Storyboard panels tile two-up when their container reaches 48rem, single-column below; a lone panel goes wide, with the frame in a 320px left column and the caption beside it; empty-state steps tile three-up from `lg`. The header is 64px tall from `lg`, sticky, with the nav scrolling horizontally on narrow widths.
 
 The result starts with the status line and panel grid. The Flow attachment strip sits directly below the panels, followed by any "Perlu dicek" warnings.
 
@@ -289,8 +293,8 @@ Pill-shaped, solid, and quiet except for the one primary action per area.
 - **Error / Disabled:** brick ring on invalid; inline error lines in 12px semibold brick under the field. Disabled at 50% opacity.
 
 ### Navigation
-- **Style:** sticky header on ground at 90% with blur: wordmark (15px bold), four menu tabs (Karakter, Composer, Motion, Riwayat), then the runner + model capsule, theme toggle and settings icon on the right.
-- **Tabs:** 36px pills, 14px semibold; inactive muted ink, hover ink. The active tab is a sodium pill that slides under the label (300ms, cubic-bezier(.6,0,.2,1)) followed 140ms later by a smaller 24px trailing drop (500ms); under the goo filter the two stretch and snap like one body of liquid. Labels sit on a separate layer above the filtered shapes.
+- **Style:** sticky header on ground at 90% with blur: wordmark (15px bold), a 36px chip search pill (searches job numbers, runners and prompt text, results open in Riwayat, "/" focuses it), then the runner + model capsule, theme toggle and settings icon on the right. The menus live in the sidebar.
+- **Tabs:** 40px sidebar items (icon + 14px semibold label, icon only when collapsed with a tooltip); inactive muted ink, hover ink. The active item is a sodium pill that slides to it (300ms, cubic-bezier(.6,0,.2,1)) followed 140ms later by a smaller 24px trailing drop (500ms); under the goo filter the two stretch and snap like one body of liquid. Labels sit on a separate layer above the filtered shapes.
 - **Runner capsule:** a chip pill track holding a card-filled runner select and a transparent model select, both 32px pills.
 
 ### Segmented Control

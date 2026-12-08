@@ -36,24 +36,41 @@ export interface GooTabItem {
   render: (props: { className: string; children: ReactNode }) => ReactNode;
 }
 
-export function GooTabs({ items, activeKey }: { items: GooTabItem[]; activeKey: string | undefined }) {
+type Box = { left: number; top: number; width: number; height: number };
+
+/**
+ * Navigation items with a sodium pill that melts between them. Horizontal in the
+ * narrow top strip, vertical in the sidebar; `itemClassName` sizes the items.
+ */
+export function GooTabs({ items, activeKey, vertical = false, itemClassName }: {
+  items: GooTabItem[];
+  activeKey: string | undefined;
+  vertical?: boolean;
+  itemClassName?: string;
+}) {
   const wrap = useRef<HTMLDivElement>(null);
   const refs = useRef(new Map<string, HTMLElement>());
-  const [box, setBox] = useState<{ left: number; width: number } | null>(null);
-  const [trail, setTrail] = useState<{ left: number; width: number } | null>(null);
+  const [box, setBox] = useState<Box | null>(null);
+  const [trail, setTrail] = useState<Box | null>(null);
 
   useLayoutEffect(() => {
+    const parent = wrap.current;
     const measure = () => {
       const el = activeKey ? refs.current.get(activeKey) : undefined;
-      const parent = wrap.current;
       if (!el || !parent) return setBox(null);
       const a = el.getBoundingClientRect();
       const p = parent.getBoundingClientRect();
-      setBox({ left: a.left - p.left, width: a.width });
+      setBox({ left: a.left - p.left, top: a.top - p.top, width: a.width, height: a.height });
     };
     measure();
+    // The sidebar changes width when it opens or closes, which moves and resizes the items.
+    const ro = parent ? new ResizeObserver(measure) : null;
+    if (parent) ro?.observe(parent);
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
   }, [activeKey]);
 
   // The trailing drop follows the pill a beat later; under the goo filter the two
@@ -66,15 +83,19 @@ export function GooTabs({ items, activeKey }: { items: GooTabItem[]; activeKey: 
     return () => clearTimeout(t);
   }, [box]);
 
+  // The filtered layer overhangs the items by 16px so the blur is not clipped.
+  const pad = 16;
   return (
-    <div ref={wrap} className="relative flex items-center">
-      <div aria-hidden className="pointer-events-none absolute inset-y-0 -inset-x-4" style={{ filter: "url(#goo)" }}>
+    <div ref={wrap} className={cn("relative flex", vertical ? "flex-col gap-1" : "items-center")}>
+      <div aria-hidden className="pointer-events-none absolute -inset-4" style={{ filter: "url(#goo)" }}>
         {box && (
           <span
-            className="absolute top-1/2 h-9 -translate-y-1/2 rounded-full bg-sodium transition-[left,width]"
+            className="absolute rounded-full bg-sodium transition-[left,top,width,height]"
             style={{
-              left: box.left + 16,
+              left: box.left + pad,
+              top: box.top + pad,
               width: box.width,
+              height: box.height,
               transitionDuration: `${pillMotion.duration}ms`,
               transitionTimingFunction: pillMotion.easing,
             }}
@@ -82,10 +103,12 @@ export function GooTabs({ items, activeKey }: { items: GooTabItem[]; activeKey: 
         )}
         {trail && (
           <span
-            className="absolute top-1/2 h-6 -translate-y-1/2 rounded-full bg-sodium transition-[left,width]"
+            className="absolute rounded-full bg-sodium transition-[left,top]"
             style={{
-              left: trail.left + 16 + (trail.width - trailSize) / 2,
+              left: trail.left + pad + (trail.width - trailSize) / 2,
+              top: trail.top + pad + (trail.height - trailSize) / 2,
               width: trailSize,
+              height: trailSize,
               transitionDuration: `${trailMotion.duration}ms`,
               transitionTimingFunction: trailMotion.easing,
             }}
@@ -93,11 +116,12 @@ export function GooTabs({ items, activeKey }: { items: GooTabItem[]; activeKey: 
         )}
       </div>
       {items.map((item) => (
-        <span key={item.key} ref={(el) => void (el ? refs.current.set(item.key, el) : refs.current.delete(item.key))} className="relative">
+        <span key={item.key} ref={(el) => void (el ? refs.current.set(item.key, el) : refs.current.delete(item.key))} className={cn("relative", vertical && "flex")}>
           {item.render({
             className: cn(
               "relative z-10 inline-flex h-9 items-center rounded-full px-4 text-sm font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
               item.key === activeKey ? "text-on-sodium" : "text-muted-foreground hover:text-foreground",
+              itemClassName,
             ),
             children: item.label,
           })}

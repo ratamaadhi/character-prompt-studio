@@ -1,23 +1,45 @@
-import { Link, useRouterState } from "@tanstack/react-router";
-import { MoonIcon, SettingsIcon, SunIcon, SunMoonIcon } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import {
+  FilmIcon,
+  HistoryIcon,
+  LayersIcon,
+  MoonIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+  SearchIcon,
+  SettingsIcon,
+  SunIcon,
+  SunMoonIcon,
+  UserRoundIcon,
+} from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { GooDefs, GooTabs, type GooTabItem } from "@/components/goo";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { useRunner } from "@/lib/runner-context";
+import { SAVED_CHARACTERS_EVENT } from "@/lib/saved-characters";
 import { cn } from "@/lib/utils";
+import { listSavedCharacters } from "@/server/api";
+import type { SavedCharacter } from "@/server/contract";
 
 const NAV = [
-  { to: "/character", label: "Karakter" },
-  { to: "/composer", label: "Composer" },
-  { to: "/motion", label: "Motion" },
-  { to: "/history", label: "Riwayat" },
+  { to: "/character", label: "Karakter", icon: UserRoundIcon },
+  { to: "/composer", label: "Composer", icon: LayersIcon },
+  { to: "/motion", label: "Motion", icon: FilmIcon },
+  { to: "/history", label: "Riwayat", icon: HistoryIcon },
 ] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const active = NAV.find((n) => pathname.startsWith(n.to))?.to;
-  const items: GooTabItem[] = NAV.map((n) => ({
+  // Riwayat has room for the full sidebar; the workspaces need the width for the rail
+  // and two panels, so they start with icons only. A toggle lasts until the next menu.
+  const [override, setOverride] = useState<boolean | null>(null);
+  useEffect(() => setOverride(null), [active]);
+  const open = override ?? active === "/history";
+
+  const stripItems: GooTabItem[] = NAV.map((n) => ({
     key: n.to,
     label: n.label,
     render: ({ className, children }) => (
@@ -30,14 +52,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh">
       <GooDefs />
-      <header className="sticky top-0 z-40 flex flex-wrap items-center gap-x-6 gap-y-2 bg-background/90 px-4 py-3 backdrop-blur lg:h-16 lg:flex-nowrap lg:px-6 lg:py-0">
-        <Link to="/composer" className="text-[15px] font-bold tracking-tight">
+      <header className="sticky top-0 z-40 flex flex-wrap items-center gap-x-4 gap-y-2 bg-background/90 px-4 py-3 backdrop-blur lg:h-16 lg:flex-nowrap lg:px-6 lg:py-0">
+        <Link to="/composer" className="shrink-0 text-[15px] font-bold tracking-tight">
           Prompt Studio
         </Link>
-        <nav aria-label="Menu" className="order-last -mx-4 w-[calc(100%+2rem)] overflow-x-auto px-4 lg:order-none lg:mx-0 lg:w-auto lg:overflow-visible lg:px-0">
-          <GooTabs items={items} activeKey={active} />
+        <nav aria-label="Menu" className="order-last -mx-4 w-[calc(100%+2rem)] overflow-x-auto px-4 lg:hidden">
+          <GooTabs items={stripItems} activeKey={active} />
         </nav>
-        <div className="ml-auto flex min-w-0 items-center gap-2">
+        <HeaderSearch />
+        <div className="ml-auto flex min-w-0 items-center gap-2 lg:ml-0">
           <RunnerPicker />
           <ThemeToggle />
           <Button asChild variant="ghost" size="icon" aria-label="Pengaturan">
@@ -47,8 +70,169 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Button>
         </div>
       </header>
-      {children}
+      <div className="lg:flex">
+        <Sidebar open={open} active={active} onToggle={() => setOverride(!open)} />
+        <div className="min-w-0 flex-1">{children}</div>
+      </div>
     </div>
+  );
+}
+
+function Sidebar({ open, active, onToggle }: { open: boolean; active: string | undefined; onToggle: () => void }) {
+  const items: GooTabItem[] = NAV.map((n) => ({
+    key: n.to,
+    label: (
+      <>
+        <n.icon className="size-[18px] shrink-0" aria-hidden />
+        <span className={cn(!open && "sr-only")}>{n.label}</span>
+      </>
+    ),
+    render: ({ className, children }) =>
+      open ? (
+        <Link to={n.to} className={className}>{children}</Link>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Link to={n.to} className={className}>{children}</Link>
+          </TooltipTrigger>
+          <TooltipContent side="right">{n.label}</TooltipContent>
+        </Tooltip>
+      ),
+  }));
+
+  return (
+    <aside
+      aria-label="Navigasi"
+      className={cn(
+        "sticky top-16 hidden h-[calc(100dvh-4rem)] shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto pt-4 pb-4 pl-4 lg:flex",
+        open ? "w-[212px] pr-4" : "w-[72px] pr-4",
+      )}
+    >
+      <nav aria-label="Menu">
+        <GooTabs
+          vertical
+          items={items}
+          activeKey={active}
+          itemClassName={cn("h-10 gap-3", open ? "w-full px-3.5" : "w-10 justify-center px-0")}
+        />
+      </nav>
+      <SavedCharacters open={open} />
+      <Button
+        variant="ghost"
+        size={open ? "default" : "icon"}
+        onClick={onToggle}
+        aria-label={open ? "Ciutkan sidebar" : "Lebarkan sidebar"}
+        aria-expanded={open}
+        className={cn("mt-auto shrink-0 text-muted-foreground", open ? "justify-start px-3.5" : "size-10")}
+      >
+        {open ? <PanelLeftCloseIcon /> : <PanelLeftOpenIcon />}
+        {open && "Ciutkan"}
+      </Button>
+    </aside>
+  );
+}
+
+/** Karakter Tersimpan, one click from any menu: each opens Composer with it as the identity. */
+function SavedCharacters({ open }: { open: boolean }) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const [characters, setCharacters] = useState<SavedCharacter[] | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      void listSavedCharacters().then(
+        (list) => alive && setCharacters(list),
+        () => alive && setCharacters([]),
+      );
+    load();
+    window.addEventListener(SAVED_CHARACTERS_EVENT, load);
+    return () => {
+      alive = false;
+      window.removeEventListener(SAVED_CHARACTERS_EVENT, load);
+    };
+  }, [pathname]);
+
+  if (!characters || characters.length === 0) return null;
+  return (
+    <section aria-labelledby="sidebar-characters" className="flex min-h-0 flex-col gap-1 border-t-0">
+      <div aria-hidden className={cn("mb-2 h-px bg-chip", open ? "mx-1" : "mx-2")} />
+      <h2 id="sidebar-characters" className={cn("mb-1 px-1 text-[11px] font-bold tracking-wide text-muted-foreground", !open && "sr-only")}>
+        KARAKTER TERSIMPAN
+      </h2>
+      <ul className="flex flex-col gap-1">
+        {characters.map((c) => {
+          const link = (
+            <Link
+              to="/composer"
+              search={{ character: c.id }}
+              aria-label={open ? undefined : `${c.name}, pakai di Composer`}
+              className={cn(
+                "flex items-center gap-2.5 rounded-[12px] p-1 text-sm font-semibold outline-none hover:bg-chip focus-visible:ring-2 focus-visible:ring-ring",
+                !open && "w-10 justify-center",
+              )}
+            >
+              <img src={c.sourceUpload.url} alt="" className="h-10 w-[30px] shrink-0 rounded-[8px] bg-chip object-cover" loading="lazy" />
+              {open && <span className="min-w-0 truncate">{c.name}</span>}
+            </Link>
+          );
+          return (
+            <li key={c.id}>
+              <Tooltip>
+                <TooltipTrigger asChild>{link}</TooltipTrigger>
+                <TooltipContent side="right">{open ? "Pakai di Composer" : `${c.name} · pakai di Composer`}</TooltipContent>
+              </Tooltip>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** Searches prompt text and job numbers; results open in Riwayat. Press / to focus. */
+function HeaderSearch() {
+  const navigate = useNavigate();
+  const q = useRouterState({ select: (s) => (s.location.pathname.startsWith("/history") ? (s.location.search as { q?: string }).q : undefined) });
+  const [value, setValue] = useState(q ?? "");
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => setValue(q ?? ""), [q]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      e.preventDefault();
+      input.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <form
+      role="search"
+      className="relative order-last w-full lg:order-none lg:mx-auto lg:w-full lg:max-w-md"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const term = value.trim();
+        void navigate({ to: "/history", search: term ? { q: term } : {} });
+      }}
+    >
+      <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+      <input
+        ref={input}
+        type="search"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        aria-label="Cari di riwayat"
+        placeholder="Cari prompt atau nomor job…"
+        className="h-9 w-full rounded-full bg-chip pr-10 pl-10 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      />
+      <kbd aria-hidden className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-[6px] bg-card px-1.5 text-[11px] font-semibold text-muted-foreground">
+        /
+      </kbd>
+    </form>
   );
 }
 

@@ -9,7 +9,7 @@ related_targets: []
 
 Scope: the Composer route (presets Matching, Ganti Outfit, Ganti Background, Ganti Pose). Visitor mode: Operate. This is the first surface; Karakter, Motion, Riwayat and Pengaturan inherit its world.
 
-Audience and job: a creator preparing Google Flow prompts, sometimes in fast batches, sometimes editing blocks carefully. Task: load up to 4 references, map slots, run the analysis, read/edit/copy the prompt panels, attach in Flow in the listed order. User said a result feels wrong if it looks like a SaaS dashboard, is decorative or busy, buries the prompt, or looks like an AI chat.
+Audience and job: a creator preparing Google Flow prompts, sometimes in fast batches, sometimes editing blocks carefully. Task: load up to 4 references, map slots, run the analysis, read/edit/copy the prompt panels, attach in Flow in the listed order. User said a result feels wrong if it looks like a SaaS dashboard, is decorative or busy, or buries the prompt. Owner correction (2026-12-08): looking like an AI chat is acceptable; a Google Flow-like layout is under consideration.
 
 Unresolved: none.
 
@@ -21,7 +21,7 @@ OWN-WORLD: Storyboard Sheet structure in a minimal "goo" skin, palette Grafit & 
 
 STORY: The user sees which image feeds which slot, runs one analysis, and leaves with a copied prompt and the exact Flow attachment order, trusting every block because its source is visible.
 
-FIRST VIEWPORT: Top bar: product name, menus Karakter / Composer / Motion / Riwayat, runner + model and style selects on the right. Left column 380 px: job number, 4-slot reference gallery (@image_1–4), slot mapping table (Identitas locked, others SALIN with @image selects), notes with @mention, variant count and primary "Analisis" button. Main area: run status line, then a 2-up grid of storyboard panels; each panel = tinted frame holding the ordered attachment thumbnails, a camera/pose arrow annotation and a wide panel number, a large readable caption (the prompt, 15 px) with LOCK/COPY source marks, footer with per-block word counts, "Edit blok" and primary "Salin prompt". Below: the Flow attachment-order strip, where the copy drop lands.
+FIRST VIEWPORT (layout revised 2026-12-08, owner picked the Flow-inspired mix): top bar with product name, search and runner + model; a collapsible sidebar with the menus and Karakter Tersimpan (icons only on the workspaces). Control rail 340 px: job number, 4-slot reference gallery (@image_1–4), slot mapping table (Identitas locked, others SALIN with @image selects), notes with @mention, variant count and primary "Analisis" button. Main area: run status line, then a 2-up grid of storyboard panels; each panel = tinted frame holding the ordered attachment thumbnails, a camera/pose arrow annotation and a wide panel number, a large readable caption (the prompt, 15 px) with LOCK/COPY source marks, footer with per-block word counts, "Edit blok" and primary "Salin prompt". Below: the Flow attachment-order strip, where the copy drop lands, then a grid of the menu's recent jobs.
 
 FORM: Storyboard Sheet, position 7 of my ordered list (assigned by the roll); seed:38c3c7793e5eb0f1. Composition from .impeccable/mocks/decision/assigned.html; skin and palette replaced by the owner's goo + Grafit & sodium choice.
 

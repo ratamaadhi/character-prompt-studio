@@ -94,7 +94,7 @@ export function JobUnavailable({ jobId, other, failed, onRetry }: {
       <div role="status" className="flex flex-col gap-4">
         <span className="sr-only">Memuat job…</span>
         <div aria-hidden className="h-5 w-64 rounded-full bg-card motion-safe:animate-pulse" />
-        <div aria-hidden className="grid gap-4 xl:grid-cols-2"><div className="h-80 rounded-[18px] bg-card motion-safe:animate-pulse" /></div>
+        <div aria-hidden className="grid gap-4 @3xl:grid-cols-2"><div className="h-80 rounded-[18px] bg-card motion-safe:animate-pulse" /></div>
       </div>
     );
   }
@@ -120,7 +120,7 @@ export function JobUnavailable({ jobId, other, failed, onRetry }: {
 
 export function RunningPanel({ variants = 1 }: { variants?: number }) {
   return (
-    <div className="grid gap-4 xl:grid-cols-2" aria-live="polite">
+    <div className="grid gap-4 @3xl:grid-cols-2" aria-live="polite">
       {Array.from({ length: Math.max(1, variants) }, (_, i) => (
         <div key={i} className="flex min-h-80 flex-col overflow-hidden rounded-[18px] bg-card">
           <div className="relative m-2 mb-0 flex h-36 items-center justify-center rounded-[14px] bg-frame">

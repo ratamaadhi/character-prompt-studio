@@ -7,11 +7,21 @@ import { Button } from "@/components/ui/button";
 import { jobNumber } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 import { listJobs } from "@/server/api";
-import type { JobSummary } from "@/server/contract";
+import type { JobSummary, Menu } from "@/server/contract";
 
-export function RecentHistory({ menu, fallback }: {
-  menu: "composer" | "motion";
+const ROUTES = { character: "/character", composer: "/composer", motion: "/motion" } as const;
+const TITLES = { character: "Karakter", composer: "Composer", motion: "Motion" } as const;
+
+/**
+ * The menu's recent jobs as a grid under the panels, like a media library: one click
+ * reopens a job in the panels above. `currentId` marks the job that is open now;
+ * `refreshKey` reloads the list when that job starts or finishes.
+ */
+export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
+  menu: Menu;
   fallback: ReactNode;
+  currentId?: string | undefined;
+  refreshKey?: string | undefined;
 }) {
   const [jobs, setJobs] = useState<JobSummary[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -21,12 +31,12 @@ export function RecentHistory({ menu, fallback }: {
     let alive = true;
     setFailed(false);
     void listJobs().then((rows) => {
-      if (alive) setJobs(rows.filter((job) => job.menu === menu).sort((a, b) => b.number - a.number).slice(0, 6));
+      if (alive) setJobs(rows.filter((job) => job.menu === menu).sort((a, b) => b.number - a.number).slice(0, 8));
     }, () => {
       if (alive) setFailed(true);
     });
     return () => { alive = false; };
-  }, [menu, attempt]);
+  }, [menu, attempt, refreshKey]);
 
   if (failed) {
     return (
@@ -38,13 +48,13 @@ export function RecentHistory({ menu, fallback }: {
   }
   if (!jobs) {
     return (
-      <div role="status" className="grid gap-4 xl:grid-cols-2">
+      <div role="status" className="grid grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))] gap-3">
         <span className="sr-only">Memuat riwayat…</span>
-        {[0, 1].map((i) => (
-          <div key={i} aria-hidden className="flex flex-col gap-3 rounded-[18px] bg-card p-5 motion-safe:animate-pulse">
-            <div className="h-5 w-24 rounded-full bg-chip" />
-            <div className="flex gap-1.5"><div className="h-20 w-14 rounded-[10px] bg-chip" /><div className="h-20 w-14 rounded-[10px] bg-chip" /></div>
-            <div className="h-3 w-40 rounded-full bg-chip" />
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} aria-hidden className="flex h-56 flex-col gap-3 rounded-[18px] bg-card p-1.5 motion-safe:animate-pulse">
+            <div className="h-24 rounded-[14px] bg-frame" />
+            <div className="mx-2 h-4 w-20 rounded-full bg-chip" />
+            <div className="mx-2 h-3 w-4/5 rounded-full bg-chip" />
           </div>
         ))}
       </div>
@@ -52,61 +62,72 @@ export function RecentHistory({ menu, fallback }: {
   }
   if (jobs.length === 0) return fallback;
 
-  const title = menu === "composer" ? "Composer" : "Motion";
   return (
-    <section aria-labelledby="recent-history-heading" className="flex min-w-0 flex-col gap-4">
+    <section aria-labelledby="recent-history-heading" className="mt-2 flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="recent-history-heading" className="text-sm font-bold">Riwayat {title}</h2>
+        <h2 id="recent-history-heading" className="text-sm font-bold">Riwayat {TITLES[menu]}</h2>
         <Link to="/history" search={{}} className="inline-flex items-center gap-1 rounded-full text-sm font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
           Lihat semua <ArrowUpRightIcon className="size-4" />
         </Link>
       </div>
-      <div className="grid gap-4 xl:grid-cols-2">
-        {jobs.map((job) => (
-          <article key={job.id} className="relative flex min-w-0 flex-col gap-3 rounded-[18px] bg-card p-5 transition-colors hover:bg-card/85">
-            <div className="flex items-center justify-between gap-3">
-              <Link to={menu === "composer" ? "/composer" : "/motion"} search={{ job: job.id }} className="font-numeral text-lg outline-none after:absolute after:inset-0 after:rounded-[18px] focus-visible:after:ring-2 focus-visible:after:ring-ring">
-                JOB {jobNumber(job.number)}
-              </Link>
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide",
-                  job.status === "failed" || job.refused ? "bg-destructive/15 text-destructive" : "bg-chip",
-                  job.status === "cancelled" && "text-muted-foreground",
-                )}
-              >
-                {job.status === "running" && <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-foreground" />}
-                {statusLabel(job.status, job.refused)}
-              </span>
-            </div>
-            <div className="flex min-w-0 flex-wrap gap-3">
-              {job.thumbnailUrls.length > 0 && (
-                <div className="flex shrink-0 gap-1.5">
-                  {job.thumbnailUrls.slice(0, 4).map((url, index) => (
-                    <div key={`${url}-${index}`} className={cn("relative h-20 w-14 overflow-hidden rounded-[10px] bg-frame", !(menu === "motion" && index === 1) && "z-10")}>
-                      {menu === "motion" && index === 1 ? (
-                        <>
-                          <video src={`${url}#t=0.1`} muted playsInline preload="metadata" className="size-full object-cover" aria-label="Video referensi" />
-                          <FilmIcon aria-hidden className="absolute right-1 bottom-1 size-3.5 text-white drop-shadow" />
-                        </>
-                      ) : (
-                        <ImagePreview src={url} name={`Gambar ${index + 1}`} label={`JOB ${jobNumber(job.number)} · gambar ${index + 1}`} loading="lazy" />
-                      )}
-                    </div>
-                  ))}
-                </div>
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))] gap-3">
+        {jobs.map((job) => {
+          const current = job.id === currentId;
+          return (
+            <li
+              key={job.id}
+              className={cn(
+                "relative flex min-w-0 flex-col rounded-[18px] p-1.5 transition-colors",
+                current ? "bg-chip ring-2 ring-muted-foreground ring-inset" : "bg-card hover:bg-card/85",
               )}
-              <p className="line-clamp-3 min-w-[min(100%,12rem)] flex-1 text-sm break-words text-pretty text-muted-foreground">
-                {job.firstPromptExcerpt || (job.status === "running" ? "Sedang menganalisis gambar…" : "Belum ada panel prompt.")}
-              </p>
-            </div>
-            <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span>{job.runnerLabel} · {formatJobTime(job.createdAt)}</span>
-              {job.copied && <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground">DISALIN</span>}
-            </div>
-          </article>
-        ))}
-      </div>
+            >
+              <div className={cn("flex h-24 gap-1.5 overflow-hidden rounded-[14px] p-2", current ? "bg-card" : "bg-frame")}>
+                {job.thumbnailUrls.slice(0, 4).map((url, index) => (
+                  <div key={`${url}-${index}`} className={cn("relative aspect-[3/4] h-full shrink-0 overflow-hidden rounded-[8px] bg-chip", !(menu === "motion" && index === 1) && "z-10")}>
+                    {menu === "motion" && index === 1 ? (
+                      <>
+                        <video src={`${url}#t=0.1`} muted playsInline preload="metadata" className="size-full object-cover" aria-label="Video referensi" />
+                        <FilmIcon aria-hidden className="absolute right-1 bottom-1 size-3.5 text-white drop-shadow" />
+                      </>
+                    ) : (
+                      <ImagePreview src={url} name={`Gambar ${index + 1}`} label={`JOB ${jobNumber(job.number)} · gambar ${index + 1}`} loading="lazy" />
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-1 flex-col gap-2 px-2.5 pt-2.5 pb-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Link
+                    to={ROUTES[menu]}
+                    search={{ job: job.id }}
+                    aria-current={current ? "page" : undefined}
+                    className="font-numeral text-[15px] leading-none outline-none after:absolute after:inset-0 after:rounded-[18px] focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                  >
+                    JOB {jobNumber(job.number)}
+                  </Link>
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold tracking-wide",
+                      job.status === "failed" || job.refused ? "bg-destructive/15 text-destructive" : current ? "bg-card" : "bg-chip",
+                      job.status === "cancelled" && "text-muted-foreground",
+                    )}
+                  >
+                    {job.status === "running" && <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-foreground" />}
+                    {current ? "Dibuka" : statusLabel(job.status, job.refused)}
+                  </span>
+                </div>
+                <p className="line-clamp-3 text-[13px] leading-snug break-words text-pretty text-muted-foreground">
+                  {job.firstPromptExcerpt || (job.status === "running" ? "Sedang menganalisis gambar…" : "Belum ada panel prompt.")}
+                </p>
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span className="min-w-0 truncate">{formatJobTime(job.createdAt)}</span>
+                  {job.copied && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground", current ? "bg-card" : "bg-chip")}>DISALIN</span>}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

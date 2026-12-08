@@ -13,6 +13,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { GooSegments, useCopyDrip } from "@/components/goo";
 import { MediaTile } from "@/components/workspace/media-tile";
 import { GettingStarted } from "@/components/workspace/getting-started";
+import { RecentHistory } from "@/components/workspace/recent-history";
+import { notifySavedCharactersChanged } from "@/lib/saved-characters";
 import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { characterPanelMeta } from "@/components/history/job-helpers"; import { CharacterBlockEditor } from "@/components/character/block-editor";
@@ -171,7 +173,7 @@ function CharacterPage() {
   });
 
   return (
-    <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[380px_minmax(0,1fr)] lg:px-6 lg:pt-4">
+    <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:pr-6 lg:pl-0 lg:pt-4">
       {overlay}
       <aside className="flex min-w-0 flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
         <div className="flex items-baseline justify-between gap-3">
@@ -277,7 +279,7 @@ function CharacterPage() {
         )}
       </aside>
 
-      <main className="flex min-w-0 flex-col gap-4">
+      <main className="@container flex min-w-0 flex-col gap-4">
         {!jobId ? (
           saved !== null || savedError !== null ? (
             <GettingStarted menu="character" hasSaved={(saved?.length ?? 0) > 0}>
@@ -299,7 +301,7 @@ function CharacterPage() {
             {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint="Periksa runner dan foto karakter." />}
             {result && !result.refusal && (
               <>
-                <div className="grid items-start gap-4 xl:grid-cols-2">
+                <div className="grid items-start gap-4 @3xl:grid-cols-2">
                   {job.panels.map((p) => (
                     <PromptPanel
                       warnings={result?.warnings}
@@ -320,18 +322,20 @@ function CharacterPage() {
                 </div>
                 <FlowStrip attachments={attachments} {...(result.attachmentGuide ? { guide: result.attachmentGuide } : {})} pulse={pulse} />
                 <Warnings items={[...(result.warnings ?? []), ...(result.policySwaps?.length ? [`Kata diganti agar lolos filter Flow: ${result.policySwaps.join("; ")}`] : [])]} />
-                <SaveBar key={job.id} jobId={job.id} onSaved={(c) => setSaved((list) => [c, ...(list ?? [])])} />
+                <SaveBar key={job.id} jobId={job.id} onSaved={(c) => { setSaved((list) => [c, ...(list ?? [])]); notifySavedCharactersChanged(); }} />
               </>
             )}
           </>
         )}
 
+        <RecentHistory menu="character" fallback={null} currentId={job?.id} refreshKey={`${jobId}:${job?.status}`} />
+
         <CharacterRoster
           characters={saved}
           error={savedError}
           onRetry={() => void loadSaved()}
-          onRenamed={(c) => setSaved((list) => list?.map((x) => (x.id === c.id ? c : x)) ?? null)}
-          onDeleted={(id) => setSaved((list) => list?.filter((x) => x.id !== id) ?? null)}
+          onRenamed={(c) => { setSaved((list) => list?.map((x) => (x.id === c.id ? c : x)) ?? null); notifySavedCharactersChanged(); }}
+          onDeleted={(id) => { setSaved((list) => list?.filter((x) => x.id !== id) ?? null); notifySavedCharactersChanged(); }}
         />
       </main>
 
