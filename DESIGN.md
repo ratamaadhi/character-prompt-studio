@@ -318,7 +318,7 @@ An 18px chip container directly below the panels, headed "Lampirkan di Flow deng
 - **Reduced motion.** With `prefers-reduced-motion`, CSS animation and transition durations collapse to 0.01ms. The trailing drop snaps with the pill, copy feedback switches to the strip tint, and collapsing a caption scrolls without animation.
 
 ### Media Tile
-A 3:4 chip tile with 14px corners. An empty tile is a muted "Tambah" drop target with an image-plus icon. A filled tile shows its reference label in an 11px semibold pill. A 24px remove badge appears on hover or keyboard focus. The saved character nameplate at top left uses foreground and background colors in reverse.
+A 3:4 chip tile with 14px corners. An empty tile is a muted "Tambah" drop target with an image-plus icon. A filled tile shows its reference label in an 11px semibold pill. Images and videos open the same preview modal on click, wherever their thumbnails appear. A video thumbnail shows its first frame with a play pill (plus the duration where known) and never plays on hover; in the modal it loops muted with native controls, and waits for play under reduced motion. A 24px remove badge appears on hover or keyboard focus. The saved character nameplate at top left uses foreground and background colors in reverse.
 
 ## Do's and Don'ts
 

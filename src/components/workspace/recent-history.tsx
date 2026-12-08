@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRightIcon, FilmIcon } from "lucide-react";
+import { ArrowUpRightIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { formatJobTime, statusLabel } from "@/components/history/job-helpers";
-import { ImagePreview } from "@/components/workspace/image-preview";
+import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import { Button } from "@/components/ui/button";
 import { jobNumber } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
@@ -83,12 +83,9 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
             >
               <div className={cn("flex h-24 gap-1.5 overflow-hidden rounded-[14px] p-2", current ? "bg-card" : "bg-frame")}>
                 {job.thumbnailUrls.slice(0, 4).map((url, index) => (
-                  <div key={`${url}-${index}`} className={cn("relative aspect-[3/4] h-full shrink-0 overflow-hidden rounded-[8px] bg-chip", !(menu === "motion" && index === 1) && "z-10")}>
+                  <div key={`${url}-${index}`} className="relative z-10 aspect-[3/4] h-full shrink-0 overflow-hidden rounded-[8px] bg-chip">
                     {menu === "motion" && index === 1 ? (
-                      <>
-                        <video src={`${url}#t=0.1`} muted playsInline preload="metadata" className="size-full object-cover" aria-label="Video referensi" />
-                        <FilmIcon aria-hidden className="absolute right-1 bottom-1 size-3.5 text-white drop-shadow" />
-                      </>
+                      <VideoPreview src={url} name="Video referensi" label={`JOB ${jobNumber(job.number)} · video`} />
                     ) : (
                       <ImagePreview src={url} name={`Gambar ${index + 1}`} label={`JOB ${jobNumber(job.number)} · gambar ${index + 1}`} loading="lazy" />
                     )}

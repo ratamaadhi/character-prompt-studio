@@ -1,7 +1,7 @@
-import { CopyIcon, FilmIcon, Loader2Icon, XIcon } from "lucide-react";
+import { CopyIcon, Loader2Icon, XIcon } from "lucide-react";
 import type { Job, JobSummary } from "@/server/contract";
 import { Button } from "@/components/ui/button";
-import { ImagePreview } from "@/components/workspace/image-preview";
+import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import { clockTime, formatDuration, jobNumber } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 import { formatJobTime, jobMenuSubtitle, MENU_LABELS, statusLabel } from "./job-helpers";
@@ -90,12 +90,9 @@ export function JobListItem({
                 const upload = detail?.uploads.find((media) => media.url === url);
                 const isVideo = upload ? upload.kind === "video" : summary.menu === "motion" && idx === 1;
                 return (
-                  <div key={`${url}-${idx}`} className={cn("relative h-12 w-9 overflow-hidden rounded-[8px] bg-frame", !isVideo && "z-20")}>
+                  <div key={`${url}-${idx}`} className="relative z-20 h-12 w-9 overflow-hidden rounded-[8px] bg-frame">
                     {isVideo ? (
-                      <>
-                        <video src={`${url}#t=0.1`} muted playsInline preload="metadata" className="size-full object-cover" aria-hidden />
-                        <FilmIcon className="absolute right-0.5 bottom-0.5 size-3 text-white drop-shadow" aria-hidden />
-                      </>
+                      <VideoPreview src={url} name={upload?.name ?? "Video referensi"} label={`JOB ${number} · video`} />
                     ) : (
                       <ImagePreview src={url} name={upload?.name ?? `Gambar ${idx + 1}`} label={`JOB ${number} · gambar ${idx + 1}`} loading="lazy" />
                     )}

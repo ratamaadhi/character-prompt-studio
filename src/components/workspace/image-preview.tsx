@@ -1,6 +1,7 @@
-import { ArrowUpRightIcon, XIcon, ZoomInIcon } from "lucide-react";
+import { ArrowUpRightIcon, PlayIcon, XIcon, ZoomInIcon } from "lucide-react";
 import { useState } from "react";
 import { Dialog } from "radix-ui";
+import { prefersReducedMotion } from "@/components/goo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -10,6 +11,31 @@ interface ImagePreviewDetails {
   label?: string | undefined;
   replaceable?: boolean;
   busy?: boolean;
+  /** Defaults to "image". A video gets a player in the preview. */
+  kind?: "image" | "video";
+}
+
+/** The video counterpart of ImagePreview: first frame as the thumbnail, a player in the same modal. */
+export function VideoPreview({ durationSeconds, ...details }: ImagePreviewDetails & { durationSeconds?: number | undefined }) {
+  const { src, name, label } = details;
+  return (
+    <Dialog.Root>
+      <Dialog.Trigger asChild>
+        <button
+          type="button"
+          aria-label={`Pratinjau video ${label ?? name}`}
+          className="group/preview relative block size-full cursor-zoom-in overflow-hidden rounded-[inherit] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          <video src={`${src}#t=0.1`} muted playsInline preload="metadata" tabIndex={-1} aria-hidden className="size-full object-cover" />
+          <span aria-hidden className="pointer-events-none absolute right-1 bottom-1 flex h-5 min-w-5 items-center justify-center gap-1 rounded-full bg-card/90 text-[11px] font-semibold text-foreground tabular-nums">
+            <PlayIcon className={cn("size-3", durationSeconds !== undefined && "ml-1.5")} />
+            {durationSeconds !== undefined && <span className="mr-1.5">{Math.round(durationSeconds)} dtk</span>}
+          </span>
+        </button>
+      </Dialog.Trigger>
+      <ImagePreviewContent {...details} kind="video" />
+    </Dialog.Root>
+  );
 }
 
 export function ImagePreview({ loading, ...details }: ImagePreviewDetails & {
@@ -35,7 +61,7 @@ export function ImagePreview({ loading, ...details }: ImagePreviewDetails & {
   );
 }
 
-export function ImagePreviewContent({ src, name, label, replaceable = false, busy = false, onCloseAutoFocus }: ImagePreviewDetails & {
+export function ImagePreviewContent({ src, name, label, replaceable = false, busy = false, kind = "image", onCloseAutoFocus }: ImagePreviewDetails & {
   onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
@@ -59,7 +85,7 @@ export function ImagePreviewContent({ src, name, label, replaceable = false, bus
         </div>
 
         <div className="grid min-h-0 place-items-center overflow-hidden bg-background px-2 py-2 sm:p-4">
-          <PreviewPhoto key={src} src={src} name={name} />
+          {kind === "video" ? <PreviewVideo key={src} src={src} name={name} /> : <PreviewPhoto key={src} src={src} name={name} />}
         </div>
 
         <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3", replaceable ? "justify-between" : "justify-end")}>
@@ -85,5 +111,31 @@ function PreviewPhoto({ src, name }: { src: string; name: string }) {
     <p role="status" className="text-sm text-muted-foreground">Gambar tidak bisa ditampilkan.</p>
   ) : (
     <img src={src} alt={name} className="block size-full min-h-0 min-w-0 object-contain" onError={() => setFailed(true)} />
+  );
+}
+
+function PreviewVideo({ src, name }: { src: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  // Some MOV codecs load without a picture, or not at all, depending on the browser.
+  return failed ? (
+    <p role="status" className="max-w-prose px-4 text-center text-sm text-pretty text-muted-foreground">
+      Video tidak bisa diputar di browser ini. Coba "Buka ukuran asli".
+    </p>
+  ) : (
+    <video
+      src={src}
+      aria-label={name}
+      controls
+      loop
+      muted
+      playsInline
+      autoPlay={!prefersReducedMotion()}
+      preload="auto"
+      className="block size-full min-h-0 min-w-0 object-contain"
+      onError={() => setFailed(true)}
+      onLoadedMetadata={(e) => {
+        if (!e.currentTarget.videoWidth) setFailed(true);
+      }}
+    />
   );
 }

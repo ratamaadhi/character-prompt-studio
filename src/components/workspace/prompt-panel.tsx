@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { prefersReducedMotion } from "@/components/goo";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ImagePreview } from "@/components/workspace/image-preview";
+import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import { BLOCK_WORD_LIMIT, PromptText, blockWords } from "@/lib/prompt-marks";
 import { clockTime } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
@@ -18,11 +18,11 @@ export interface PanelAttachment {
   kind?: "image" | "video";
 }
 
-/** First frame of a video, or the image itself; empty when there is no file yet. */
+/** A previewable thumbnail of the image or video; empty when there is no file yet. */
 function AttachmentThumb({ attachment: a }: { attachment: PanelAttachment }) {
   if (!a.url) return null;
   if (a.kind === "video")
-    return <video src={`${a.url}#t=0.1`} muted playsInline preload="metadata" aria-label={a.name ?? a.label} className="size-full object-cover" />;
+    return <VideoPreview src={a.url} name={a.name ?? "Video referensi"} label={a.label} />;
   return <ImagePreview src={a.url} name={a.name ?? "Gambar referensi"} label={a.label} />;
 }
 

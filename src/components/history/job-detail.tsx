@@ -3,9 +3,8 @@ import { ArrowUpRightIcon, CopyIcon, FilmIcon, ImageIcon, Loader2Icon } from "lu
 import { useMemo, useState } from "react";
 import { attachmentGuideFor } from "@/core/prompt/motion";
 import type { Job } from "@/server/contract";
-import { prefersReducedMotion } from "@/components/goo";
 import { Button } from "@/components/ui/button";
-import { ImagePreview } from "@/components/workspace/image-preview";
+import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import { JobProblem, JobStatusLine, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { FlowStrip, PromptPanel } from "@/components/workspace/prompt-panel";
 import { cn } from "@/lib/utils";
@@ -197,23 +196,7 @@ function JobInputSummary({
               >
                 <div className="relative aspect-[3/4] overflow-hidden bg-chip">
                   {m.upload?.kind === "video" ? (
-                    <>
-                      <video
-                        src={`${m.upload.url}#t=0.1`}
-                        preload="metadata"
-                        muted
-                        playsInline
-                        loop
-                        className="size-full object-cover"
-                        onMouseEnter={(e) => {
-                          if (!prefersReducedMotion()) void e.currentTarget.play().catch(() => undefined);
-                        }}
-                        onMouseLeave={(e) => e.currentTarget.pause()}
-                      />
-                      <span className="pointer-events-none absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-full bg-card/90 text-foreground">
-                        <FilmIcon className="size-3" />
-                      </span>
-                    </>
+                    <VideoPreview src={m.upload.url} name={m.upload.name} label={m.label} durationSeconds={m.upload.durationSeconds} />
                   ) : m.upload?.url ? (
                     <ImagePreview src={m.upload.url} name={m.upload.name} label={m.label} />
                   ) : (

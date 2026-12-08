@@ -1,7 +1,7 @@
-import { FilmIcon, ImagePlusIcon, Loader2Icon, PauseIcon, PlayIcon, XIcon } from "lucide-react";
+import { FilmIcon, ImagePlusIcon, Loader2Icon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ImagePreview } from "@/components/workspace/image-preview";
+import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import type { Upload } from "@/server/contract";
 import { uploadMedia } from "@/server/api";
 import { cn } from "@/lib/utils";
@@ -57,7 +57,6 @@ export function MediaTile({
   const uploading = useRef(false);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
-  const [playing, setPlaying] = useState(false);
   const tile = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
 
@@ -67,7 +66,6 @@ export function MediaTile({
     restoreFocus.current = false;
     if (document.activeElement === document.body) tile.current?.querySelector<HTMLButtonElement>("button")?.focus();
   }, [busy, upload]);
-  useEffect(() => setPlaying(false), [upload?.id]);
 
   const reject = useCallback((message: string) => {
     if (onError) onError(message);
@@ -155,33 +153,7 @@ export function MediaTile({
       {upload ? (
         <>
           {upload.kind === "video" ? (
-            <button
-              type="button"
-              aria-label={`${playing ? "Jeda" : "Putar"} pratinjau ${label ?? upload.name}`}
-              onClick={(e) => {
-                const video = e.currentTarget.querySelector("video");
-                if (video?.paused) void video.play().catch(() => {});
-                else video?.pause();
-              }}
-              className="group/video relative block size-full outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-            >
-              <video
-                src={`${upload.url}#t=0.1`}
-                muted
-                playsInline
-                loop
-                preload="metadata"
-                className="size-full object-cover"
-                onPlay={() => setPlaying(true)}
-                onPause={() => setPlaying(false)}
-                onMouseEnter={(e) => void e.currentTarget.play().catch(() => {})}
-                onMouseLeave={(e) => e.currentTarget.pause()}
-              />
-              <span aria-hidden className="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded-full bg-card/90 px-2 py-0.5 text-[11px] font-semibold tabular-nums">
-                {playing ? <PauseIcon className="size-3" /> : <PlayIcon className="size-3" />}
-                {upload.durationSeconds !== undefined && `${Math.round(upload.durationSeconds)} dtk`}
-              </span>
-            </button>
+            <VideoPreview src={upload.url} name={upload.name} label={label} durationSeconds={upload.durationSeconds} />
           ) : (
             <ImagePreview src={upload.url} name={upload.name} label={label} replaceable busy={busy} />
           )}
