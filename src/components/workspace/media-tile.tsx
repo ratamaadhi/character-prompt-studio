@@ -129,7 +129,7 @@ export function MediaTile({
       data-media-tile
       aria-busy={busy}
       className={cn(
-        "group relative overflow-hidden rounded-[14px] bg-chip transition-[box-shadow,transform] duration-200",
+        "group @container relative overflow-hidden rounded-[14px] bg-chip transition-[box-shadow,transform] duration-200",
         (lit || over) && "ring-3 ring-foreground/60",
         className,
       )}
@@ -183,14 +183,18 @@ export function MediaTile({
           onClick={() => input.current?.click()}
           disabled={busy}
           aria-label={label ? `${busy ? "Mengunggah…" : emptyText} ${label}` : undefined}
-          className="flex size-full flex-col items-center justify-center gap-1.5 rounded-[inherit] text-xs font-semibold text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          className={cn(
+            "flex size-full flex-col items-center justify-center gap-1 rounded-[inherit] text-xs font-semibold text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            // Keep the centred content clear of the @label pinned to the bottom.
+            label && "pb-6",
+          )}
         >
           {busy ? <Loader2Icon className="size-5 animate-spin" /> : kind === "video" ? <FilmIcon className="size-5" /> : <ImagePlusIcon className="size-5" />}
           {busy ? "Mengunggah…" : emptyText}
         </button>
       )}
       {label && (
-        <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-full bg-card px-2 py-0.5 text-[11px] font-semibold">
+        <span className="pointer-events-none absolute bottom-1 left-0.5 rounded-full bg-card px-1 py-0.5 text-[11px] font-semibold whitespace-nowrap @min-[6rem]:left-1.5 @min-[6rem]:px-2">
           {label}
         </span>
       )}

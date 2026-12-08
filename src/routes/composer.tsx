@@ -278,7 +278,7 @@ function ComposerPage() {
         </GooSegments>
 
         <section aria-label="Gambar referensi">
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-4 gap-2 max-[359px]:grid-cols-2">
             {LABELS.map((label, i) => {
               const plate = label === mapping.identity ? savedCharacter?.name : undefined;
               return (
@@ -288,7 +288,8 @@ function ComposerPage() {
                     upload={uploads[i]}
                     pasteFallback={i === pasteSlot}
                     lit={lit === label}
-                    className="aspect-[3/4]"
+                    // An empty tile also has to clear the character name plate on top.
+                    className={cn("aspect-[3/4]", plate && !uploads[i] && "[&>button]:pt-6 [&>button>svg]:hidden")}
                     {...(plate ? { emptyText: "Foto/sheet" } : {})}
                     onHover={(h) => setLit(h && uploads[i] ? label : null)}
                     onUploaded={(u) => setUploads((prev) => prev.map((x, k) => (k === i ? u : x)))}
@@ -351,15 +352,12 @@ function ComposerPage() {
                     </SelectContent>
                   </Select>
                   <span
-                    title={isIdentity ? savedCharacter?.name : undefined}
                     className={cn(
-                      "rounded-full py-0.5 text-center text-[11px] font-bold tracking-wide",
-                      isIdentity && savedCharacter ? "min-w-14 max-w-28 shrink truncate px-2" : "w-14 shrink-0",
+                      "w-14 shrink-0 rounded-full py-0.5 text-center text-[11px] font-bold tracking-wide",
                       locked ? "bg-sodium text-on-sodium" : "bg-chip text-foreground",
                     )}
                   >
                     {locked ? "KUNCI" : "SALIN"}
-                    {isIdentity && savedCharacter ? ` · ${savedCharacter.name}` : ""}
                   </span>
                 </div>
               );
