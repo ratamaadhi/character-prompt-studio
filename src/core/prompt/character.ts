@@ -283,9 +283,17 @@ const TAILORING_LEVEL_3 = {
   fit: "princess seams tailored to the torso, fabric drawn taut across the front",
 };
 
-const NEUTRAL_OUTFIT =
-  "plain neutral grey long-sleeve crew-neck top, plain neutral grey straight-leg trousers, " +
-  "plain white sneakers";
+const UNISEX_NEUTRAL_OUTFIT =
+  "plain heather grey ribbed tank top, plain heather grey fitted mid-thigh shorts";
+/** Same colour and fabric for everyone; only the cut differs. */
+const NEUTRAL_OUTFIT: Record<Human["pronoun"], string> = {
+  she:
+    "plain heather grey ribbed scoop-neck cropped tank top, " +
+    "plain heather grey high-waisted fitted bike shorts",
+  he: UNISEX_NEUTRAL_OUTFIT,
+  they: UNISEX_NEUTRAL_OUTFIT,
+};
+const NEUTRAL_OUTFIT_EXTRAS = "barefoot, no glasses, no accessories";
 
 const QUADRUPED_ANATOMY = "natural quadruped anatomy on four paws";
 const SPECIES_ANATOMY = "natural species-appropriate anatomy";
@@ -524,7 +532,8 @@ function sheetFrame(subject: Subject, variant: SheetVariant) {
 /** Identity-anchor exception: only the sheet swaps to a neutral outfit. */
 function sheetClothing(subject: Subject, baseClothing: string, input: Input): string {
   if (!input.sheetAsIdentityAnchor) return baseClothing;
-  return sentence(subject.species === "human" ? NEUTRAL_OUTFIT : "None");
+  if (subject.species !== "human") return sentence("None");
+  return sentence(`${NEUTRAL_OUTFIT[subject.human.pronoun]}, ${NEUTRAL_OUTFIT_EXTRAS}`);
 }
 
 function buildPrompts(analysis: Analysis, input: Input, report: Report): string[] {

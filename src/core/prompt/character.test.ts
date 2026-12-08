@@ -321,11 +321,23 @@ describe("identity anchor", () => {
     expect(anchored.base).toBe(normal.base);
     expect(block(anchored.sheet, "Subject")).toBe(block(anchored.base, "Subject"));
     const clothing = block(anchored.sheet, "Clothing");
-    expect(clothing).toContain("plain neutral grey long-sleeve crew-neck top");
+    expect(clothing).toContain("heather grey");
+    expect(clothing).toContain("barefoot, no glasses, no accessories");
     expect(clothing).toMatch(/Consistent across all panels\.\]$/);
-    expect(clothing).not.toContain("bike shorts");
     expect(clothing).not.toContain("watch");
     expect(anchored.warnings).toContain("tidak lagi membuktikan konsistensi outfit");
+  });
+
+  it.each([
+    ["she", "scoop-neck cropped tank top", "bike shorts"],
+    ["he", "ribbed tank top", "mid-thigh shorts"],
+    ["they", "ribbed tank top", "mid-thigh shorts"],
+  ] as const)("cuts the neutral outfit for %s", (pronoun, top, bottom) => {
+    const subject = { ...human, human: { ...human.human!, pronoun } };
+    const clothing = block(run(subject, { sheetAsIdentityAnchor: true }).sheet, "Clothing");
+    expect(clothing).toContain(top);
+    expect(clothing).toContain(bottom);
+    expect(clothing.includes("cropped")).toBe(pronoun === "she");
   });
 
   it("removes accessories from an animal anchor sheet", () => {

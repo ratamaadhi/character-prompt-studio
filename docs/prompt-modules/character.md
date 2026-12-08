@@ -111,7 +111,9 @@ Hijab Harmony, "pinned hijab" and hardcoded She/Woman. The only occurrence in th
 2. **Non-quadruped animals (row 02).** Decided by the owner (2026-12-07): any animal is accepted and
    uses the animal templates; `animal.quadruped` switches the anatomy clause to
    "natural species-appropriate anatomy" so a bird or fish is not given four paws.
-3. **Neutral anchor outfit (row 18).** It is fixed text and drops every accessory, glasses included.
+3. **Neutral anchor outfit (row 18).** Owner chose it (2026-12-08): heather grey ribbed top and fitted
+   shorts only, barefoot, no glasses or accessories. Fixed text; `she` gets a cropped scoop-neck top and
+   bike shorts, `he`/`they` a tank top and mid-thigh shorts.
 4. **Tailoring wording (rows 56, 57).** The skill lists terms but no finished level-3 clause; the app
    composes one from them.
 5. **Extra code guards (rows 12, 13, 44).** Minor-age wording and empty human clothing refuse; banned
