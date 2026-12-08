@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="22 20 211 211" fill-rule="evenodd">
+  <style>
+    .mid { fill: #5f5f5f }
+    .end { fill: #121212 }
+    @media (prefers-color-scheme: dark) {
+      .mid { fill: #9a9a9a }
+      .end { fill: #ededed }
+    }
+  </style>
+  <path fill="#ffb000" d="M43 77H90V212H43Q22 212 22 191V98Q22 77 43 77ZM44 135V153H68V135Z"/>
+  <path class="mid" d="M90 58H159V193H90ZM112 99V117H137V99ZM112 135V153H137V135Z"/>
+  <path class="end" d="M159 39H212Q233 39 233 60V153Q233 174 212 174H159ZM182 61V79H208V61ZM182 97V115H208V97ZM182 133V151H208V133Z"/>
+</svg>

@@ -43,7 +43,7 @@ Local-first and bring-your-own-agent: analysis runs on the agent subscription or
 
 ## Brand Commitments
 
-None. "Prompt Studio" is a working name; there is no logo or brand colour.
+"Prompt Studio" is a working name. The logo is "Pita Urut" (chosen 2026-12-08): three strip segments with one, two and three holes, standing for the attachment order, in the app's Grafit & sodium colours.
 
 ## Evidence on Hand
 

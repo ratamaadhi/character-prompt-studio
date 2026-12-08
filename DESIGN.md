@@ -207,7 +207,7 @@ A near-achromatic grafit scale carrying one saturated sodium-amber signal, with 
 - **Muted Ink** (`muted-ink` / `muted-ink-dark`): secondary text, inactive tabs, field captions, camera notes, meter labels.
 
 ### Named Rules
-**Accent.** Reserve sodium for locked sources and the active tab. Primary controls and goo motion use the liquid role, which becomes sodium in dark mode. Copy feedback, focus and other routine status cues use neutrals.
+**Accent.** Reserve sodium for locked sources, the active tab and the first segment of the logo. Primary controls and goo motion use the liquid role, which becomes sodium in dark mode. Copy feedback, focus and other routine status cues use neutrals.
 
 **Liquid.** Use the `liquid` role for the primary action and goo shapes so the theme sets their color.
 
@@ -261,7 +261,7 @@ Source thumbnails and drag targets use a 3px ring at 60% ink. Keyboard focus use
 
 Soft, rounded, pill-heavy. Cards and panels are 18px; the storyboard frame, media tiles and popovers 14px; fields, code wells and the raw-text editor 12px; attachment thumbnails 10px and Flow-strip thumbnails 8px. Segmented tracks are 16px so their pill options sit concentric inside the 4px padding. Every button, tab, mark, chip, meter and single-line inline field is a full pill. Nested radii step down as they go in (card 18 → frame 14 → thumb 10) to keep corners concentric. Thumbnails are clipped to 3:4 portrait.
 
-The one drawn geometry is the camera annotation: a single 2.5px round-capped arc with an arrowhead, at 70% ink, in the panel frame.
+Two pieces of drawn geometry. The camera annotation is a single 2.5px round-capped arc with an arrowhead, at 70% ink, in the panel frame. The logo, "Pita Urut", is three stepped strip segments holding one, two and three rectangular holes, in sodium, muted ink and ink; only the outer corners of the strip are rounded. It sits 20px tall left of the wordmark in the header (`src/components/logo.tsx`) and is the favicon (`public/favicon.svg`, which follows the OS colour scheme).
 
 ## Components
 

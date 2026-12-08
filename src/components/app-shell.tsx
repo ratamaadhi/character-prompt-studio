@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { GooDefs, GooTabs, type GooTabItem } from "@/components/goo";
+import { Logo } from "@/components/logo";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
@@ -53,7 +54,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-dvh">
       <GooDefs />
       <header className="sticky top-0 z-40 flex flex-wrap items-center gap-x-4 gap-y-2 bg-background/90 px-4 py-3 backdrop-blur lg:h-16 lg:flex-nowrap lg:px-6 lg:py-0">
-        <Link to="/composer" className="shrink-0 text-[15px] font-bold tracking-tight">
+        <Link to="/composer" className="flex shrink-0 items-center gap-2 text-[15px] font-bold tracking-tight">
+          <Logo className="h-5 w-auto" />
           Prompt Studio
         </Link>
         <nav aria-label="Menu" className="order-last -mx-4 w-[calc(100%+2rem)] overflow-x-auto px-4 lg:hidden">
