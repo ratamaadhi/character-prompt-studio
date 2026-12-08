@@ -17,7 +17,7 @@ export class Store {
   constructor(dir = process.env.PROMPT_STUDIO_DATA_DIR || join(homedir(), '.prompt-studio')) {
     this.dir = dir; mkdirSync(dir, { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(join(dir, 'studio.sqlite'));
-    this.db.exec(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS uploads (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS jobs (number INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, data TEXT NOT NULL, raw TEXT); CREATE TABLE IF NOT EXISTS panels (job_id TEXT NOT NULL, idx INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(job_id,idx)); CREATE TABLE IF NOT EXISTS connections (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS vision (selection TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS characters (id TEXT PRIMARY KEY, data TEXT NOT NULL); PRAGMA user_version=1;`);
+    this.db.exec(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS uploads (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS jobs (number INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, data TEXT NOT NULL, raw TEXT); CREATE TABLE IF NOT EXISTS panels (job_id TEXT NOT NULL, idx INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(job_id,idx)); CREATE TABLE IF NOT EXISTS connections (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS vision (selection TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS characters (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS archived (job_id TEXT PRIMARY KEY, archived_at TEXT NOT NULL); PRAGMA user_version=1;`);
   }
   putUpload(v: StoredUpload) { this.db.prepare('INSERT INTO uploads VALUES (?,?)').run(v.view.id, JSON.stringify(v)); }
   upload(id: string): StoredUpload { const row = this.db.prepare('SELECT data FROM uploads WHERE id=?').get(id); if (!row) throw new Error('Media tidak ditemukan.'); return JSON.parse(row.data as string); }
@@ -26,6 +26,9 @@ export class Store {
   saveJob(job: Job, raw?: unknown) { job=this.redact(job) as Job; raw=this.redact(raw); this.db.prepare('UPDATE jobs SET data=?, raw=COALESCE(?,raw) WHERE id=?').run(JSON.stringify(job), raw === undefined ? null : JSON.stringify(raw), job.id); const del = this.db.prepare('DELETE FROM panels WHERE job_id=?'); del.run(job.id); const ins = this.db.prepare('INSERT INTO panels VALUES (?,?,?)'); for (const p of job.panels) ins.run(job.id,p.index,JSON.stringify(p)); }
   job(id: string): Job { const row = this.db.prepare('SELECT data FROM jobs WHERE id=?').get(id); if (!row) throw new Error('Job tidak ditemukan.'); return JSON.parse(row.data as string); }
   jobs(): Job[] { return this.db.prepare('SELECT data FROM jobs ORDER BY number DESC').all().map(r => JSON.parse(r.data as string)); }
+  // Kept apart from the job record, so a save already in flight (panel edit, regenerate) cannot undo an archive.
+  archivedIds(): Set<string> { return new Set(this.db.prepare('SELECT job_id FROM archived').all().map(r => r.job_id as string)); }
+  setArchived(id: string, archived: boolean) { if (archived) this.db.prepare('INSERT OR IGNORE INTO archived VALUES (?,?)').run(id,new Date().toISOString()); else this.db.prepare('DELETE FROM archived WHERE job_id=?').run(id); }
   vision(key: string): VisionStatus | null { const row = this.db.prepare('SELECT data FROM vision WHERE selection=?').get(key); return row ? JSON.parse(row.data as string) : null; }
   setVision(key: string, status: VisionStatus) { this.db.prepare('INSERT OR REPLACE INTO vision VALUES (?,?)').run(key,JSON.stringify(status)); }
   characters(): SavedCharacter[] { return this.db.prepare('SELECT data FROM characters ORDER BY rowid DESC').all().map(r => JSON.parse(r.data as string)); }

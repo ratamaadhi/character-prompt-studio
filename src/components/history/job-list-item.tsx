@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import { clockTime, formatDuration, jobNumber } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
+import type { useJobSelection } from "@/lib/use-job-selection";
+import { CardMenu } from "./card-menu";
 import { formatJobTime, jobMenuSubtitle, MENU_LABELS, statusLabel } from "./job-helpers";
 
 interface JobListItemProps {
@@ -17,6 +19,8 @@ interface JobListItemProps {
   onSelect: () => void;
   onCancel: () => void;
   onDuplicate: () => void;
+  selection: ReturnType<typeof useJobSelection>;
+  onArchive: () => void;
 }
 
 export function JobListItem({
@@ -29,8 +33,12 @@ export function JobListItem({
   onSelect,
   onCancel,
   onDuplicate,
+  selection,
+  onArchive,
 }: JobListItemProps) {
   const status = detail?.status ?? summary.status;
+  const picked = selection.has(summary.id);
+  const current = { ...summary, status };
   const refused = !!summary.refused || !!detail?.result?.refusal || detail?.error?.kind === "refused";
   const refusalText = detail?.result?.refusal ?? (detail?.error?.kind === "refused" ? detail.error.message : undefined);
   const subtitle = detail ? jobMenuSubtitle(detail) : undefined;
@@ -59,18 +67,21 @@ export function JobListItem({
     <article
       data-history-job-id={summary.id}
       data-history-detail-loaded={!!detail}
+      {...selection.cardProps(current)}
       className={cn(
-        "relative flex flex-col gap-2.5 rounded-[18px] p-3.5 transition-colors",
+        "relative flex flex-col gap-2.5 rounded-[18px] p-3.5 transition-[color,background-color,opacity]",
         selectedCardClass,
+        selection.active && (picked ? "ring-2 ring-foreground ring-inset lg:ring-foreground" : "opacity-50"),
       )}
     >
+      <CardMenu job={current} selected={picked} onSelect={() => selection.toggle(summary.id)} onArchive={onArchive} className="top-2.5 right-2.5" />
       <button
         type="button"
         data-history-select
         onClick={onSelect}
         aria-current={mobileSelected ? "true" : undefined}
         aria-describedby={hasSummary ? summaryId : undefined}
-        className="flex w-full flex-wrap items-center justify-between gap-2 text-left outline-none after:absolute after:inset-0 after:z-10 after:rounded-[18px] focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+        className="flex w-full flex-wrap items-center justify-between gap-2 pr-8 text-left outline-none after:absolute after:inset-0 after:z-10 after:rounded-[18px] focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
       >
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-numeral text-base leading-none">JOB {number}</span>
@@ -79,6 +90,7 @@ export function JobListItem({
             {subtitle ? ` · ${subtitle}` : ""}
           </span>
         </div>
+        {picked && <span className="sr-only">Dipilih</span>}
         <StatusPill status={status} refused={refused} {...(badgeOnChipClass ? { onChip: badgeOnChipClass } : {})} />
       </button>
 
@@ -145,7 +157,7 @@ export function JobListItem({
           </time>
           {duration ? ` · ${duration}` : ""}
         </div>
-        <div className="relative z-20 flex items-center gap-1.5">
+        <div data-card-actions className="relative z-20 flex items-center gap-1.5">
           {status === "running" && (
             <Button
               variant="secondary"

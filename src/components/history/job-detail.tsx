@@ -27,6 +27,8 @@ import {
 interface JobDetailProps {
   job: Job;
   duplicating: boolean;
+  /** Opening in a menu means editing a job no list shows, so Arsip hides it. */
+  archived: boolean;
   pulse: boolean;
   onCancel: () => Promise<void>;
   onDuplicate: () => Promise<void>;
@@ -36,6 +38,7 @@ interface JobDetailProps {
 export function JobDetail({
   job,
   duplicating,
+  archived,
   pulse,
   onCancel,
   onDuplicate,
@@ -87,11 +90,13 @@ export function JobDetail({
               {duplicating ? <Loader2Icon className="animate-spin" /> : <CopyIcon />}
               {duplicating ? "Menduplikasi…" : "Duplikat"}
             </Button>
-            <Button asChild size="sm">
-              <Link to={MENU_ROUTE[job.menu].to} search={{ job: job.id }}>
-                Buka di {MENU_ROUTE[job.menu].label} <ArrowUpRightIcon />
-              </Link>
-            </Button>
+            {!archived && (
+              <Button asChild size="sm">
+                <Link to={MENU_ROUTE[job.menu].to} search={{ job: job.id }}>
+                  Buka di {MENU_ROUTE[job.menu].label} <ArrowUpRightIcon />
+                </Link>
+              </Button>
+            )}
           </div>
         </div>
 

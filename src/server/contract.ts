@@ -187,6 +187,8 @@ export interface JobSummary {
   copied: boolean;
   /** The model or runner declined the request. */
   refused?: boolean;
+  /** Hidden from Riwayat and the menu grids; listed under Arsip. */
+  archived?: boolean;
 }
 
 // ---------- Saved characters ----------

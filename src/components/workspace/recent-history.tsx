@@ -1,10 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { CardMenu } from "@/components/history/card-menu";
 import { formatJobTime, statusLabel } from "@/components/history/job-helpers";
+import { SelectionTray } from "@/components/history/selection-tray";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import { Button } from "@/components/ui/button";
+import { archiveJobs, useArchiveChanged } from "@/lib/job-archive";
 import { jobNumber } from "@/lib/use-job";
+import { useJobSelection } from "@/lib/use-job-selection";
 import { cn } from "@/lib/utils";
 import { listJobs } from "@/server/api";
 import type { JobSummary, Menu } from "@/server/contract";
@@ -26,12 +30,19 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
   const [jobs, setJobs] = useState<JobSummary[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  useArchiveChanged(useCallback(() => setAttempt((value) => value + 1), []));
+  const visible = useMemo(() => jobs ?? [], [jobs]);
+  const selection = useJobSelection(visible, menu);
+  const archive = (picked: JobSummary[]) => {
+    selection.clear();
+    void archiveJobs(picked, true);
+  };
 
   useEffect(() => {
     let alive = true;
     setFailed(false);
     void listJobs().then((rows) => {
-      if (alive) setJobs(rows.filter((job) => job.menu === menu).sort((a, b) => b.number - a.number).slice(0, 8));
+      if (alive) setJobs(rows.filter((job) => job.menu === menu && !job.archived).sort((a, b) => b.number - a.number).slice(0, 8));
     }, () => {
       if (alive) setFailed(true);
     });
@@ -73,14 +84,18 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))] gap-3">
         {jobs.map((job) => {
           const current = job.id === currentId;
+          const picked = selection.has(job.id);
           return (
             <li
               key={job.id}
+              {...selection.cardProps(job)}
               className={cn(
-                "relative flex min-w-0 flex-col rounded-[18px] p-1.5 transition-colors",
+                "relative flex min-w-0 flex-col rounded-[18px] p-1.5 transition-[color,background-color,opacity]",
                 current ? "bg-chip ring-2 ring-muted-foreground ring-inset" : "bg-card hover:bg-card/85",
+                selection.active && (picked ? "ring-2 ring-foreground ring-inset" : "opacity-50"),
               )}
             >
+              <CardMenu job={job} selected={picked} onSelect={() => selection.toggle(job.id)} onArchive={() => archive([job])} className="top-3 right-3" />
               <div className={cn("flex h-24 gap-1.5 overflow-hidden rounded-[14px] p-2", current ? "bg-card" : "bg-frame")}>
                 {job.thumbnailUrls.slice(0, 4).map((url, index) => (
                   <div key={`${url}-${index}`} className="relative z-10 aspect-[3/4] h-full shrink-0 overflow-hidden rounded-[8px] bg-chip">
@@ -101,6 +116,7 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
                     className="font-numeral text-[15px] leading-none outline-none after:absolute after:inset-0 after:rounded-[18px] focus-visible:after:ring-2 focus-visible:after:ring-ring"
                   >
                     JOB {jobNumber(job.number)}
+                    {picked && <span className="sr-only">, dipilih</span>}
                   </Link>
                   <span
                     className={cn(
@@ -125,6 +141,7 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
           );
         })}
       </ul>
+      <SelectionTray jobs={selection.selected} archived={false} onRemove={selection.toggle} onClear={selection.clear} onConfirm={() => archive(selection.selected)} />
     </section>
   );
 }

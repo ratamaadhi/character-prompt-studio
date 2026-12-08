@@ -85,6 +85,7 @@ Di luar v1: Cinematic Narrative (input naskah, bukan foto).
 - Dropdown **Gaya** per menu memuat override bawaan skill (mis. `raw-mobile`).
 - Panduan **urutan lampiran di Flow** dengan thumbnail ("Lampirkan di Flow dengan urutan: 1. …, 2. …"). Tombol salin hanya menyalin prompt.
 - Riwayat job: input, pemetaan slot, runner+model, output asli, hasil editan; bisa dibuka lagi dan diduplikasi.
+- Arsip: menyembunyikan job dari Riwayat dan grid tiap menu tanpa menghapus apa pun, lalu bisa dikembalikan dari halaman Arsip (`/archive`). Satu job lewat menu titik tiga di kartunya, atau banyak lewat Cmd/Ctrl+klik dan Shift+klik; tiap aksi bisa diurungkan. Job yang masih berjalan tidak bisa diarsipkan.
 
 ## Aturan prompt
 

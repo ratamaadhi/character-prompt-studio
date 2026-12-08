@@ -1,5 +1,6 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  ArchiveIcon,
   FilmIcon,
   HistoryIcon,
   LayersIcon,
@@ -30,17 +31,20 @@ const NAV = [
   { to: "/motion", label: "Motion", icon: FilmIcon },
   { to: "/history", label: "Riwayat", icon: HistoryIcon },
 ] as const;
+/** Pinned to the bottom of the sidebar, apart from the working menus. */
+const ARCHIVE = { to: "/archive", label: "Arsip", icon: ArchiveIcon } as const;
+const ALL_NAV = [...NAV, ARCHIVE];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const active = NAV.find((n) => pathname.startsWith(n.to))?.to;
-  // Riwayat has room for the full sidebar; the workspaces need the width for the rail
+  const active = ALL_NAV.find((n) => pathname.startsWith(n.to))?.to;
+  // Riwayat and Arsip have room for the full sidebar; the workspaces need the width for the rail
   // and two panels, so they start with icons only. A toggle lasts until the next menu.
   const [override, setOverride] = useState<boolean | null>(null);
   useEffect(() => setOverride(null), [active]);
-  const open = override ?? active === "/history";
+  const open = override ?? (active === "/history" || active === "/archive");
 
-  const stripItems: GooTabItem[] = NAV.map((n) => ({
+  const stripItems: GooTabItem[] = ALL_NAV.map((n) => ({
     key: n.to,
     label: n.label,
     render: ({ className, children }) => (
@@ -81,7 +85,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 function Sidebar({ open, active, onToggle }: { open: boolean; active: string | undefined; onToggle: () => void }) {
-  const items: GooTabItem[] = NAV.map((n) => ({
+  const item = (n: (typeof ALL_NAV)[number]): GooTabItem => ({
     key: n.to,
     label: (
       <>
@@ -100,7 +104,8 @@ function Sidebar({ open, active, onToggle }: { open: boolean; active: string | u
           <TooltipContent side="right">{n.label}</TooltipContent>
         </Tooltip>
       ),
-  }));
+  });
+  const itemClassName = cn("h-10 gap-3", open ? "w-full px-3.5" : "w-10 justify-center px-0");
 
   return (
     <aside
@@ -113,19 +118,22 @@ function Sidebar({ open, active, onToggle }: { open: boolean; active: string | u
       <nav aria-label="Menu">
         <GooTabs
           vertical
-          items={items}
+          items={NAV.map(item)}
           activeKey={active}
-          itemClassName={cn("h-10 gap-3", open ? "w-full px-3.5" : "w-10 justify-center px-0")}
+          itemClassName={itemClassName}
         />
       </nav>
       <SavedCharacters open={open} />
+      <nav aria-label="Arsip" className="mt-auto shrink-0">
+        <GooTabs vertical items={[item(ARCHIVE)]} activeKey={active === ARCHIVE.to ? active : undefined} itemClassName={itemClassName} />
+      </nav>
       <Button
         variant="ghost"
         size={open ? "default" : "icon"}
         onClick={onToggle}
         aria-label={open ? "Ciutkan sidebar" : "Lebarkan sidebar"}
         aria-expanded={open}
-        className={cn("mt-auto shrink-0 text-muted-foreground", open ? "justify-start px-3.5" : "size-10")}
+        className={cn("shrink-0 text-muted-foreground", open ? "justify-start px-3.5" : "size-10")}
       >
         {open ? <PanelLeftCloseIcon /> : <PanelLeftOpenIcon />}
         {open && "Ciutkan"}
@@ -191,10 +199,11 @@ function SavedCharacters({ open }: { open: boolean }) {
   );
 }
 
-/** Searches prompt text and job numbers; results open in Riwayat. Press / to focus. */
+/** Searches prompt text and job numbers; results open in Riwayat, or stay in Arsip when searching there. Press / to focus. */
 function HeaderSearch() {
   const navigate = useNavigate();
-  const q = useRouterState({ select: (s) => (s.location.pathname.startsWith("/history") ? (s.location.search as { q?: string }).q : undefined) });
+  const inArchive = useRouterState({ select: (s) => s.location.pathname.startsWith("/archive") });
+  const q = useRouterState({ select: (s) => (/^\/(history|archive)/.test(s.location.pathname) ? (s.location.search as { q?: string }).q : undefined) });
   const [value, setValue] = useState(q ?? "");
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => setValue(q ?? ""), [q]);
@@ -218,7 +227,7 @@ function HeaderSearch() {
       onSubmit={(e) => {
         e.preventDefault();
         const term = value.trim();
-        void navigate({ to: "/history", search: term ? { q: term } : {} });
+        void navigate({ to: inArchive ? "/archive" : "/history", search: term ? { q: term } : {} });
       }}
     >
       <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -227,7 +236,7 @@ function HeaderSearch() {
         type="search"
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        aria-label="Cari di riwayat"
+        aria-label={inArchive ? "Cari di arsip" : "Cari di riwayat"}
         placeholder="Cari prompt atau nomor job…"
         className="h-9 w-full rounded-full bg-chip pr-10 pl-10 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
       />
