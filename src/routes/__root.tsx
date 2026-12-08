@@ -30,7 +30,7 @@ function RootComponent() {
             <Outlet />
           </AppShell>
         </RunnerProvider>
-        <Toaster position="bottom-center" />
+        <Toaster position="bottom-right" />
       </TooltipProvider>
     </RootDocument>
   );
