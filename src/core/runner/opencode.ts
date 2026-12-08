@@ -12,7 +12,7 @@ const OPENCODE_DENY_CONFIG = JSON.stringify({
   snapshots: false,
 });
 
-const DEFAULT_OPENCODE_ENV: Record<string, string> = {
+export const DEFAULT_OPENCODE_ENV: Record<string, string> = {
   OPENCODE_DISABLE_PROJECT_CONFIG: "1",
   OPENCODE_DISABLE_CLAUDE_CODE: "1",
   OPENCODE_DISABLE_CLAUDE_CODE_PROMPT: "1",

@@ -16,6 +16,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { GooDefs, GooTabs, type GooTabItem } from "@/components/goo";
 import { Logo } from "@/components/logo";
+import { ModelPicker } from "@/components/model-picker";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
@@ -259,7 +260,6 @@ function RunnerPicker() {
       </Link>
     );
 
-  const model = choice.models.find((m) => m.id === (selection?.model ?? ""));
   return (
     <div className="flex items-center gap-1 rounded-full bg-chip p-1">
       <Select value={choice.key} onValueChange={setChoiceKey}>
@@ -278,23 +278,16 @@ function RunnerPicker() {
           </SelectGroup>
         </SelectContent>
       </Select>
-      <Select value={selection?.model || "__default"} onValueChange={(v) => setModel(v === "__default" ? "" : v)}>
-        <SelectTrigger aria-label="Model" className="h-8 rounded-full border-0 bg-transparent px-3 text-sm shadow-none">
-          <SelectValue>{model?.label ?? (selection?.model || "Model default")}</SelectValue>
-        </SelectTrigger>
-        <SelectContent motion="goo" position="popper" align="end" sideOffset={8}>
-          <SelectGroup>
-            <SelectLabel>Model</SelectLabel>
-            {choice.models.map((m) => (
-              <SelectItem key={m.id || "__default"} value={m.id || "__default"} disabled={m.vision?.passed === false}>
-                {m.label}
-                {m.vision?.passed === false ? <span className="text-muted-foreground"> · tanpa vision</span> : null}
-                {m.vision === null ? <span className="text-muted-foreground"> · belum dites</span> : null}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
+      <ModelPicker
+        models={choice.models}
+        value={selection?.model ?? ""}
+        label="Model"
+        className="h-8 max-w-44 bg-transparent sm:max-w-64"
+        align="end"
+        note={(m) => (m.vision === null ? "belum dites" : m.vision.passed ? null : "tanpa vision")}
+        isDisabled={(m) => m.vision?.passed === false}
+        onChange={setModel}
+      />
     </div>
   );
 }

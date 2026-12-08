@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { prepareImage } from '../core/media/resize.ts';
 import { probeVideo, extractFrameGrid, checkFfmpeg } from '../core/media/frames.ts';
 import { detectRunners } from '../core/runner/detect.ts';
+import { listModels, type ListedModel } from '../core/runner/models.ts';
 import { runStructured } from '../core/runner/run-structured.ts';
 import { runVisionTest as testVision } from '../core/runner/vision-test.ts';
 import { RunnerError, type RunnerAdapter } from '../core/runner/types.ts';
@@ -21,7 +22,6 @@ import { Store, store } from './store.server.ts';
 import type { ConnectionInput, Job, JobInput, JobSummary, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, Upload } from './contract.ts';
 
 const labels = {'claude-code':'Claude Code',codex:'Codex',opencode:'OpenCode',antigravity:'Antigravity','openai-compatible':'API kompatibel OpenAI'} as const;
-const known = {'claude-code':['','sonnet','opus','haiku'],codex:['','gpt-5.2-codex'],opencode:[''],antigravity:[''],'openai-compatible':[]} as const;
 const selectionKey = (s: RunnerSelection) => JSON.stringify([s.runnerId,s.connectionId ?? '',s.model ?? '']);
 export type AdapterFactory = (s: RunnerSelection, db: Store) => RunnerAdapter;
 export const defaultAdapter: AdapterFactory = (s, db) => {
@@ -29,10 +29,35 @@ export const defaultAdapter: AdapterFactory = (s, db) => {
 };
 export class Service {
  private running = new Map<string, AbortController>();
- constructor(readonly db: Store, readonly adapter: AdapterFactory = defaultAdapter) {}
+ // Listing spawns CLIs and calls APIs, so keep it until the user asks to detect again. The key
+ // includes the connection's URL and API key, so editing a connection lists it afresh.
+ private modelLists = new Map<string, Promise<ListedModel[]>>();
+ constructor(readonly db: Store, readonly adapter: AdapterFactory = defaultAdapter, readonly models: typeof listModels = listModels) {}
+ private listFor(choice: RunnerChoice): Promise<ListedModel[]> {
+  const c = choice.connectionId ? this.db.connection(choice.connectionId) : undefined;
+  const key = JSON.stringify([choice.key, c?.baseUrl, c?.apiKey]);
+  let list = this.modelLists.get(key);
+  if (!list) this.modelLists.set(key, list = this.models(choice.runnerId, c ? { connection: { baseURL: c.baseUrl, apiKey: c.apiKey } } : {}));
+  return list;
+ }
  async upload(form: FormData): Promise<Upload> { const file=form.get('file'); if (!(file instanceof File)) throw new Error('Pilih file untuk diunggah.'); const allowed: Record<string,string>={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','video/mp4':'mp4','video/quicktime':'mov'}; const ext=allowed[file.type]; if(!ext) throw new Error('Format file harus PNG, JPEG, WebP, MP4, atau MOV.'); const id=randomUUID(), dir=join(this.db.dir,'media',id); await mkdir(dir,{recursive:true,mode:0o700}); const original=join(dir,`original.${ext}`); try { await writeFile(original,Buffer.from(await file.arrayBuffer()),{mode:0o600}); let view: Upload; if(file.type.startsWith('image/')) { const prepared=await prepareImage(original,dir); view={id,kind:'image',name:file.name,url:`/api/media/${id}`,width:prepared.width,height:prepared.height}; this.db.putUpload({view,original,mime:file.type,prepared}); } else { const probe=await probeVideo(original); if(probe.duration>15) throw new Error('Video maksimal 15 detik. Potong video terlebih dahulu.'); view={id,kind:'video',name:file.name,url:`/api/media/${id}`,width:probe.width,height:probe.height,durationSeconds:probe.duration}; this.db.putUpload({view,original,mime:file.type}); } return view; } catch(e) { await rm(dir,{recursive:true,force:true}); throw e; } }
  async media(id:string) { const u=this.db.upload(id); return {bytes:await readFile(u.original),mime:u.mime}; }
- async choices(): Promise<RunnerChoice[]> { const detected=await detectRunners(); const jobs=this.db.jobs(); const choices: RunnerChoice[]=detected.filter(x=>x.id!=='openai-compatible').map(d=>({key:d.id,runnerId:d.id,label:labels[d.id],installed:d.installed,version:d.version,models:[]})); for(const c of this.db.connections()) choices.push({key:`openai-compatible:${c.id}`,runnerId:'openai-compatible',connectionId:c.id,label:c.name,installed:true,models:[]}); for(const choice of choices) { const defaults = choice.runnerId==='openai-compatible' ? ['',this.db.connection(choice.connectionId!).defaultModel] : known[choice.runnerId]; const used=jobs.filter(j=>j.runner.runnerId===choice.runnerId && j.runner.connectionId===choice.connectionId).map(j=>j.runner.model ?? ''); choice.models=[...new Set([...defaults,...used])].map(id=>({id,label:id || 'Default',vision:this.db.vision(selectionKey({runnerId:choice.runnerId,connectionId:choice.connectionId,model:id}))})); } return choices; }
+ async choices(refresh = false): Promise<RunnerChoice[]> {
+  if (refresh) this.modelLists.clear();
+  const detected = await detectRunners();
+  const jobs = this.db.jobs();
+  const choices: RunnerChoice[] = detected.filter(x => x.id !== 'openai-compatible').map(d => ({ key: d.id, runnerId: d.id, label: labels[d.id], installed: d.installed, version: d.version, models: [] }));
+  for (const c of this.db.connections()) choices.push({ key: `openai-compatible:${c.id}`, runnerId: 'openai-compatible', connectionId: c.id, label: c.name, installed: true, models: [] });
+  await Promise.all(choices.map(async choice => {
+   const listed = choice.installed ? await this.listFor(choice) : [];
+   const labelOf = new Map(listed.map(m => [m.id, m.label]));
+   // Keep ids the list may not carry: the connection's default and ones already used by a job.
+   const extra = choice.connectionId ? [this.db.connection(choice.connectionId).defaultModel] : [];
+   const used = jobs.filter(j => j.runner.runnerId === choice.runnerId && j.runner.connectionId === choice.connectionId).map(j => j.runner.model ?? '');
+   choice.models = [...new Set(['', ...extra, ...used, ...labelOf.keys()])].map(id => ({ id, label: labelOf.get(id) ?? (id || 'Default'), vision: this.db.vision(selectionKey({ runnerId: choice.runnerId, connectionId: choice.connectionId, model: id })) }));
+  }));
+  return choices;
+ }
  async vision(s:RunnerSelection) { const adapter=this.adapter(s,this.db); const tracking: RunnerAdapter={id:adapter.id,invoke:async req=>{const result=await adapter.invoke(req); const mode=result.meta?.structuredMode; if(s.connectionId && ['json_schema','json_object','prompt'].includes(String(mode))) this.db.setMode(s.connectionId,mode as StructuredMode); return result;}}; const result=await testVision(tracking,s.model || undefined); const status={passed:result.passed,...(!result.passed ? {reason:'Tes vision gagal. Pastikan model dapat membaca gambar.'} : {}),testedAt:new Date().toISOString()}; this.db.setVision(selectionKey(s),status); return status; }
  private image(id:string,label:`@image_${number}`): LabeledImage { const u=this.db.upload(id); if(!u.prepared) throw new Error('Gambar referensi tidak valid.'); return {label,image:u.prepared,name:u.view.name}; }
  private async input(input:JobInput) { if(input.menu==='character') return {menu:'character' as const, value:{...input.options,image:this.image(input.uploadId,'@image_1')}}; if(input.menu==='composer') { const {savedCharacterId,savedIdentity,menu:_,...rest}=input; const identity=savedIdentity ?? (savedCharacterId ? this.db.character(savedCharacterId).identity : undefined); return {menu:'composer' as const,value:{...rest,images:input.images.map(x=>this.image(x.uploadId,x.label)),...(identity ? {savedCharacter:{identity}} : {})}}; } const video=this.db.upload(input.videoUploadId); if(video.view.kind!=='video') throw new Error('Video referensi tidak valid.'); const grid=await extractFrameGrid(video.original,join(this.db.dir,'media',video.view.id)); return {menu:'motion' as const,value:{...input.options,photo:this.image(input.photoUploadId,'@image_1'),frameGrid:{label:'@image_2' as const,image:grid},videoName:video.view.name}}; }

@@ -39,11 +39,11 @@ function SettingsPage() {
     }
   }, []);
 
-  const loadRunners = useCallback(async () => {
+  const loadRunners = useCallback(async (relist = false) => {
     setLoadingRunners(true);
     setRunnersError(null);
     try {
-      await refreshRunner();
+      await refreshRunner(relist);
     } catch (e) {
       setRunnersError(e instanceof Error ? e.message : "Gagal memeriksa runner.");
     } finally {

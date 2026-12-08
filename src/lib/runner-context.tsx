@@ -11,7 +11,8 @@ interface RunnerState {
   selection: RunnerSelection | undefined;
   setChoiceKey: (key: string) => void;
   setModel: (model: string) => void;
-  refresh: () => Promise<void>;
+  /** `relist` asks every runner for its models again instead of using the server's cached list. */
+  refresh: (relist?: boolean) => Promise<void>;
 }
 
 const Ctx = createContext<RunnerState | null>(null);
@@ -30,8 +31,8 @@ export function RunnerProvider({ children }: { children: ReactNode }) {
   const [key, setKey] = useState<string>();
   const [model, setModelState] = useState<string>("");
 
-  const refresh = useCallback(async () => {
-    const list = await listRunnerChoices();
+  const refresh = useCallback(async (relist = false) => {
+    const list = await listRunnerChoices({ data: { refresh: relist } });
     setChoices(list);
   }, []);
 

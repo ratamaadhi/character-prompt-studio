@@ -15,3 +15,18 @@ it('freezes the saved identity on the job so edits survive deleting the characte
 it('cancels a running job that no process owns, and flags refusals in the list',async()=>{const dir=mkdtempSync(join(tmpdir(),'studio-test-')); try {const db=new Store(dir); db.createJob({id:'orphan',menu:'composer',status:'running',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'composer',images:[],preset:'matching',mapping:{identity:'@image_1'}},uploads:[],panels:[],rawEdited:false}); db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}}); const adapter:RunnerAdapter={id:'codex',invoke:async()=>({output:{...sample,refusal:'Ditolak untuk uji.'}})}; const s=new Service(db,()=>adapter); const cancelled=s.cancel('orphan'); expect(cancelled.status).toBe('cancelled'); expect(cancelled.error?.message).toBe('Job dibatalkan.'); const {jobId}=s.start({runner:{runnerId:'codex'},input:{menu:'composer',images:[{label:'@image_1',uploadId:'image'}],preset:'matching',mapping:{identity:'@image_1'}}}); await viWait(()=>db.job(jobId).status!=='running'); expect(s.list().map(j=>[j.id,!!j.refused])).toEqual([[jobId,true],['orphan',false]]); db.db.close(); } finally {rmSync(dir,{recursive:true,force:true});}});
 it('archives and restores finished jobs, leaves running ones, and survives a later save',()=>{const dir=mkdtempSync(join(tmpdir(),'studio-test-')); try {const db=new Store(dir); const make=(id:string,status:'running'|'done')=>db.createJob({id,menu:'composer',status,createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'composer',images:[],preset:'matching',mapping:{identity:'@image_1'}},uploads:[],panels:[{index:0,text:'p',edited:false}],rawEdited:false}); make('done','done'); make('busy','running'); const s=new Service(db); expect(s.setArchived(['done','busy','done'],true)).toEqual(['done']); expect(s.setArchived(['done'],true)).toEqual([]); s.panel('done',0,'edited after archiving'); expect(s.list().map(j=>[j.id,!!j.archived])).toEqual([['busy',false],['done',true]]); expect(s.setArchived(['done','busy'],false)).toEqual(['done']); expect(s.list().some(j=>j.archived)).toBe(false); db.db.close(); } finally {rmSync(dir,{recursive:true,force:true});}});
 async function viWait(predicate:()=>boolean) { for(let i=0;i<100 && !predicate();i++) await new Promise(r=>setTimeout(r,10)); expect(predicate()).toBe(true); }
+describe('runner model list', () => {
+ it('lists once, keeps used ids, and lists again on refresh', async () => {
+  const dir=mkdtempSync(join(tmpdir(),'studio-test-'));
+  try {
+   const db=new Store(dir); const connection=db.saveConnection({name:'Test',baseUrl:'https://example.test/v1',defaultModel:'chosen',apiKey:'sk-test-1234'});
+   let calls=0;
+   const s=new Service(db,undefined,async (_runner,options)=>{ if(options?.connection?.apiKey==='sk-test-1234') calls++; return [{id:'listed',label:'Listed'}]; });
+   const models=async(refresh?:boolean)=>(await s.choices(refresh)).find(c=>c.connectionId===connection.id)!.models.map(m=>m.id);
+   expect(await models()).toEqual(['','chosen','listed']);
+   await models(); expect(calls).toBe(1);
+   await models(true); expect(calls).toBe(2);
+   db.db.close();
+  } finally {rmSync(dir,{recursive:true,force:true});}
+ });
+});

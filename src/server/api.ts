@@ -5,7 +5,7 @@ type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 const serializableJob = (job: Job) => job as Omit<Job, 'analysis'> & { analysis?: Json };
 
 export const uploadMedia = createServerFn({method:'POST'}).validator((data:FormData)=>data).handler(async ({data})=>(await import('./service.server.ts')).service().upload(data));
-export const listRunnerChoices = createServerFn().handler(async ()=>(await import('./service.server.ts')).service().choices());
+export const listRunnerChoices = createServerFn().validator((data?:{refresh?:boolean})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().choices(data?.refresh));
 export const checkMotionAvailability = createServerFn().handler(async ()=>(await import('./service.server.ts')).checkFfmpeg());
 export const runVisionTest = createServerFn({method:'POST'}).validator((data:RunnerSelection)=>data).handler(async ({data})=>(await import('./service.server.ts')).service().vision(data));
 export const listConnections = createServerFn().handler(async ()=>(await import('./store.server.ts')).store().views());

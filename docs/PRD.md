@@ -34,6 +34,7 @@ Detail invocation, cara mematikan tool per runner, dan jebakan adapter ada di `s
 Persyaratan runner:
 
 - Deteksi CLI terpasang saat startup (`which` + versi). Runner yang tidak ada disembunyikan.
+- **Daftar model** diambil dari runner: `codex debug models` (yang tampil dan menerima gambar), `opencode models`, `agy models`, `GET {baseURL}/models`; Claude Code tidak punya perintah daftar sehingga memakai alias. Hasilnya disimpan di server sampai **Deteksi ulang**; bila gagal, hanya "Default" dan model yang pernah dipakai yang tampil.
 - **Tes vision** per pasangan runner+model: kirim satu gambar uji, cek deskripsinya; hasil disimpan. Pasangan tanpa vision tidak bisa dipilih untuk menu.
 - CLI dijalankan non-interaktif dengan semua tool dimatikan (tanpa shell, tanpa baca/edit file), di folder sementara kosong per job yang dihapus setelah selesai. Sandbox OS dipakai bila runner menyediakannya (lihat D14).
 - **Koneksi API** bisa lebih dari satu (nama, base URL, key, model default). Key disimpan di file konfigurasi `0600` atau diambil dari env; UI hanya menampilkan versi tersamar (`sk-…abcd`); key tidak pernah ke browser, log, atau riwayat job. Kemampuan output terstruktur yang terdeteksi disimpan per koneksi.

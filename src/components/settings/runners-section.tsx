@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import type { RunnerChoice, VisionStatus } from "@/server/contract";
 import { runVisionTest } from "@/server/api";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ModelPicker } from "@/components/model-picker";
 import { CardSkeleton, SectionError, SectionHeader, StatusPill } from "./shared";
 
 function formatTestedAt(iso: string) {
@@ -32,7 +32,7 @@ export function RunnersSection({
   choices: RunnerChoice[] | null;
   loading: boolean;
   error: string | null;
-  onRefresh: () => Promise<void>;
+  onRefresh: (relist?: boolean) => Promise<void>;
 }) {
   const [selectedModels, setSelectedModels] = useState<Record<string, string>>({});
   const [testingKeys, setTestingKeys] = useState<Record<string, boolean>>({});
@@ -76,14 +76,14 @@ export function RunnersSection({
         title="Runner & tes vision"
         description="Tes vision mengirim gambar uji ke model. Pasangan runner dan model yang gagal tidak bisa dipilih di menu."
         action={
-          <Button variant="secondary" onClick={() => void onRefresh()} disabled={loading}>
+          <Button variant="secondary" onClick={() => void onRefresh(true)} disabled={loading}>
             {loading ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
             Deteksi ulang
           </Button>
         }
       />
 
-      {error && <SectionError message={`Gagal memeriksa runner: ${error}`} onRetry={() => void onRefresh()} />}
+      {error && <SectionError message={`Gagal memeriksa runner: ${error}`} onRetry={() => void onRefresh(true)} />}
 
       {loading && !ordered && (
         <div className="grid gap-3 md:grid-cols-2">
@@ -151,32 +151,18 @@ export function RunnersSection({
                   ) : (
                     <>
                       <div className="flex items-center gap-2">
-                        <Select
-                          value={selectedModel || "__default"}
+                        <ModelPicker
+                          models={choice.models}
+                          value={selectedModel}
                           disabled={testing}
-                          onValueChange={(v) => {
-                            setSelectedModels((prev) => ({
-                              ...prev,
-                              [choice.key]: v === "__default" ? "" : v,
-                            }));
+                          label={`Model untuk ${choice.label}`}
+                          className="min-w-0 flex-1 bg-chip"
+                          note={(m) => visionLabel(m.vision)}
+                          onChange={(id) => {
+                            setSelectedModels((prev) => ({ ...prev, [choice.key]: id }));
                             setTestErrors((prev) => ({ ...prev, [choice.key]: null }));
                           }}
-                        >
-                          <SelectTrigger
-                            aria-label={`Model untuk ${choice.label}`}
-                            className="h-9 min-w-0 flex-1 rounded-full border-0 bg-chip px-3 text-sm shadow-none dark:bg-chip"
-                          >
-                            <SelectValue>{modelObj?.label ?? "Default"}</SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            {choice.models.map((m) => (
-                              <SelectItem key={m.id || "__default"} value={m.id || "__default"}>
-                                {m.label}
-                                <span className="text-muted-foreground"> · {visionLabel(m.vision)}</span>
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        />
 
                         <Button
                           variant="secondary"

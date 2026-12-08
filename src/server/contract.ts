@@ -40,7 +40,7 @@ export interface RunnerChoice {
   label: string;
   installed: boolean;
   version?: string;
-  /** Models the user can choose; free-text model ids are also accepted. */
+  /** Default first, then what the runner lists, plus ids already used by a job. */
   models: RunnerModel[];
 }
 
