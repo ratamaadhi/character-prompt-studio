@@ -13,8 +13,8 @@ import { cn } from "@/lib/utils";
 import { listJobs } from "@/server/api";
 import type { JobSummary, Menu } from "@/server/contract";
 
-const ROUTES = { character: "/character", composer: "/composer", motion: "/motion" } as const;
-const TITLES = { character: "Karakter", composer: "Composer", motion: "Motion" } as const;
+const ROUTES = { character: "/character", composer: "/composer", motion: "/motion", reverse: "/reverse" } as const;
+const TITLES = { character: "Karakter", composer: "Composer", motion: "Motion", reverse: "Reverse" } as const;
 
 /**
  * The menu's recent jobs as a grid under the panels, like a media library: one click

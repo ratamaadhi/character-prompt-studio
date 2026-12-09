@@ -22,12 +22,14 @@ const FILTERS: { id: MenuFilter; label: string }[] = [
   { id: "character", label: "Karakter" },
   { id: "composer", label: "Composer" },
   { id: "motion", label: "Motion" },
+  { id: "reverse", label: "Reverse" },
 ];
 
-const FILTER_ROUTES: Record<Menu, "/character" | "/composer" | "/motion"> = {
+const FILTER_ROUTES: Record<Menu, "/character" | "/composer" | "/motion" | "/reverse"> = {
   character: "/character",
   composer: "/composer",
   motion: "/motion",
+  reverse: "/reverse",
 };
 
 /** The header search matches the job number, runner and prompt text. Until a job's
@@ -124,7 +126,7 @@ export function JobLibrary({ archived, search, setSearch }: {
   );
 
   const counts = useMemo(() => {
-    const map: Record<MenuFilter, number> = { all: ordered.length, character: 0, composer: 0, motion: 0 };
+    const map: Record<MenuFilter, number> = { all: ordered.length, character: 0, composer: 0, motion: 0, reverse: 0 };
     for (const j of ordered) map[j.menu] += 1;
     return map;
   }, [ordered]);
@@ -610,7 +612,7 @@ function EmptyHistory({ allArchived }: { allArchived: boolean }) {
           <h1 className="text-base font-bold">{allArchived ? "Semua job sudah diarsipkan" : "Belum ada riwayat analisis"}</h1>
         </div>
         <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-          Semua job yang kamu jalankan di Karakter, Composer, atau Motion akan tersimpan di sini—lengkap dengan
+          Semua job yang kamu jalankan di Karakter, Composer, Motion, atau Reverse akan tersimpan di sini—lengkap dengan
           panel prompt, status salin, runner, dan opsi duplikat.
         </p>
         <div className="flex flex-wrap gap-2 pt-1">

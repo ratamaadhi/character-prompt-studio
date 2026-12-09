@@ -10,6 +10,7 @@ import type { PromptResult, Style, VariantCount, ImageLabel } from "../core/prom
 import type * as composer from "../core/prompt/composer.ts";
 import type * as character from "../core/prompt/character.ts";
 import type * as motion from "../core/prompt/motion.ts";
+import type * as reverse from "../core/prompt/reverse.ts";
 
 // ---------- Media ----------
 
@@ -89,7 +90,7 @@ export interface ConnectionInput {
 
 // ---------- Jobs ----------
 
-export type Menu = "character" | "composer" | "motion";
+export type Menu = "character" | "composer" | "motion" | "reverse";
 
 export interface LabeledUpload {
   label: ImageLabel;
@@ -124,7 +125,17 @@ export interface MotionJobInput {
   options: Omit<motion.Input, "photo" | "frameGrid" | "videoName">;
 }
 
-export type JobInput = ComposerJobInput | CharacterJobInput | MotionJobInput;
+export interface ReverseJobInput {
+  menu: "reverse";
+  uploadId: string;
+  /** Id of a Karakter Tersimpan; its frozen identity fills the template's subject. */
+  savedCharacterId?: string;
+  /** Server-filled at start, as for Composer. */
+  savedIdentity?: string;
+  options: Omit<reverse.Input, "image" | "savedCharacter">;
+}
+
+export type JobInput = ComposerJobInput | CharacterJobInput | MotionJobInput | ReverseJobInput;
 
 export interface StartJobRequest {
   runner: RunnerSelection;

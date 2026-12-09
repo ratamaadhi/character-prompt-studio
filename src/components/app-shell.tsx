@@ -12,6 +12,7 @@ import {
   SunIcon,
   SunMoonIcon,
   UserRoundIcon,
+  WandSparklesIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { GooDefs, GooTabs, type GooTabItem } from "@/components/goo";
@@ -30,6 +31,7 @@ const NAV = [
   { to: "/character", label: "Karakter", icon: UserRoundIcon },
   { to: "/composer", label: "Composer", icon: LayersIcon },
   { to: "/motion", label: "Motion", icon: FilmIcon },
+  { to: "/reverse", label: "Reverse", icon: WandSparklesIcon },
   { to: "/history", label: "Riwayat", icon: HistoryIcon },
 ] as const;
 /** Pinned to the bottom of the sidebar, apart from the working menus. */

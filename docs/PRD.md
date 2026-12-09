@@ -76,6 +76,19 @@ Persyaratan runner:
 - Terkunci dari foto: identitas, tubuh, outfit, background, cahaya. Ditransfer dari video: gerak tubuh, gestur, ekspresi, gerak kamera. Pakaian dan aksesori kepala bergerak alami mengikuti gerakan.
 - Output default 1 prompt `MOTION`.
 
+### 4. Reverse
+
+Ditambahkan 2026-12-09 (D17).
+
+- Input: 1 gambar (foto, poster, atau kolase). Runner mengklasifikasi jenisnya dulu.
+- Analisis memisahkan **gaya** (jangkar visual, komposisi, kamera, cahaya, warna, tekstur, mood, layout, elemen grafis) dari **isi** (subjek, pose, ekspresi, outfit, latar, teks).
+- Output 2 prompt yang berdiri sendiri, tanpa lampiran di Flow:
+  - **Replika**: membuat ulang gambar sesetia mungkin; teks utama ditulis persis dalam tanda kutip.
+  - **Template gaya**: gaya dikunci; subjek selalu jadi `[SUBJECT]` atau diisi dari Karakter Tersimpan. Outfit, latar, dan teks bisa ikut diganti placeholder (`[OUTFIT]`, `[SCENE]`, `[HEADLINE]`, `[BODY TEXT]`, `[BRAND]`); default outfit dan teks.
+- Watermark, handle, dan tanda kreator selalu dibuang. Nama merek menjadi `[BRAND]` kecuali user menandai "Merek di gambar milik saya".
+- Catatan bebas menjadi arahan tambahan untuk Template gaya saja.
+- Storyboard menyusul; character sheet diarahkan ke menu Karakter. Keduanya dikenali dan dijelaskan, tidak diproses.
+
 Di luar v1: Cinematic Narrative (input naskah, bukan foto).
 
 ## Output & editing
@@ -105,5 +118,5 @@ Di luar v1: Cinematic Narrative (input naskah, bukan foto).
 ## Selesai v1 bila
 
 - Kelima runner lolos tes vision.
-- Ketiga menu menghasilkan prompt yang lolos validasi skema untuk tiap golden set, dan hasilnya setara atau lebih baik dari output skill sumber.
+- Keempat menu menghasilkan prompt yang lolos validasi skema untuk tiap golden set, dan hasilnya setara atau lebih baik dari output skill sumber.
 - Seluruh unit test, typecheck, dan lint hijau.

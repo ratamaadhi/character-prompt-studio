@@ -51,3 +51,6 @@ Diputuskan pemilik setelah modul prompt selesai (2026-12-07). Karakter: *intensi
 
 ## D16 — Batas 80 kata per blok Composer dan Motion
 Disetujui pemilik 2026-12-07. Composer dan Motion mengikuti batas 80 kata per blok: instruksi analisis meminta frasa ringkas dengan anggaran kata per field, dan perakitan memangkas detail sekunder secara deterministik serta memberi peringatan dalam bahasa Indonesia bila batas terlampaui. Referensi sumber dan atribusi kunci/salin dipertahankan.
+
+## D17 — Menu Reverse dari dua skill sumber berlisensi MIT
+Disetujui pemilik 2026-12-09. Menu Reverse membalik satu gambar menjadi prompt **Replika** dan **Template gaya**. Modulnya diturunkan dari `image-2-reverse-prompt` (lusouldepth-ai, MIT; pemisahan style DNA dan isi, placeholder, tipografi) dan `image-reverse-prompt` (Toshio0o, MIT; klasifikasi, metadata berlapis, gerbang verifikasi), diarsipkan apa adanya beserta LICENSE-nya. v1 mencakup foto, poster, dan kolase; storyboard menyusul, character sheet ditangani menu Karakter. Batas 80 kata per blok (D16) tidak berlaku untuk Reverse karena prompt poster memerlukan teks persis dan layout. Ditolak: `LunarXuan/image-prompt-reverse` (GPL-3.0; modul turunan bisa ikut terikat GPL bila app dibagikan) dan `sandmrk/aiartgallery-image-reverse-prompt` (terlalu besar dan berfokus pada gaya dinasti Tiongkok).

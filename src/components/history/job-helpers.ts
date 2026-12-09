@@ -1,6 +1,7 @@
 import type * as character from "@/core/prompt/character";
 import type * as composer from "@/core/prompt/composer";
 import type * as motion from "@/core/prompt/motion";
+import type * as reverse from "@/core/prompt/reverse";
 import type { Style } from "@/core/prompt/shared";
 import type { PanelAttachment, PanelBlock } from "@/components/workspace/prompt-panel";
 import type { Job, JobStatus, Menu } from "@/server/contract";
@@ -10,7 +11,27 @@ export const MENU_LABELS: Record<Menu, string> = {
   character: "Karakter",
   composer: "Composer",
   motion: "Motion",
+  reverse: "Reverse",
 };
+
+export const REVERSE_KIND_LABELS: Record<reverse.Kind, string> = {
+  photo: "Foto",
+  poster: "Poster",
+  collage: "Kolase",
+  storyboard: "Storyboard",
+  "character-sheet": "Character sheet",
+};
+
+export const REPLACE_LABELS: Record<reverse.Replaceable, string> = {
+  outfit: "Outfit",
+  scene: "Latar",
+  text: "Teks",
+};
+
+/** Replika, then Template gaya. No word meters: D17 exempts Reverse from the 80-word block limit. */
+export function reversePanelMeta(panelIndex: number): { title: string; blocks: PanelBlock[] } {
+  return { title: panelIndex === 0 ? "REPLIKA" : "TEMPLATE GAYA", blocks: [] };
+}
 
 export const PRESET_LABELS: Record<composer.Preset, string> = {
   matching: "Matching",
@@ -58,6 +79,10 @@ export function statusLabel(status: JobStatus, refused?: boolean): string {
 export function jobMenuSubtitle(job: Job): string {
   if (job.input.menu === "composer") return PRESET_LABELS[job.input.preset];
   if (job.input.menu === "character") return SHEET_LABELS[job.input.options.sheetVariant ?? "4-panel"];
+  if (job.input.menu === "reverse") {
+    const kind = (job.analysis as reverse.Analysis | undefined)?.kind;
+    return kind ? REVERSE_KIND_LABELS[kind] : "Gaya";
+  }
   return MOTION_SPEED_LABELS[job.input.options.motionSpeed ?? "normal"];
 }
 
@@ -92,6 +117,8 @@ export function jobAttachments(job: Job): PanelAttachment[] {
 }
 
 function baseAttachments(job: Job): PanelAttachment[] {
+  // Reverse prompts stand alone: nothing is attached in Flow.
+  if (job.input.menu === "reverse") return [];
   const uploadById = new Map(job.uploads.map((u) => [u.id, u]));
   const resultAttachments = job.result?.attachments ?? [];
 
@@ -103,7 +130,7 @@ function baseAttachments(job: Job): PanelAttachment[] {
         if (id) upload = uploadById.get(id);
       } else if (job.input.menu === "character") {
         upload = uploadById.get(job.input.uploadId);
-      } else {
+      } else if (job.input.menu === "motion") {
         upload = uploadById.get(job.input.photoUploadId);
       }
       const name = a.name ?? upload?.name;
@@ -183,6 +210,7 @@ export function jobPanelMeta(
   }
 
   if (job.input.menu === "character") return characterPanelMeta(job, panelIndex);
+  if (job.input.menu === "reverse") return reversePanelMeta(panelIndex);
 
   const analysis = job.analysis as motion.Analysis | undefined;
   return {
@@ -216,6 +244,15 @@ export function jobInputChips(job: Job): string[] {
     ];
     if (opts.sheetAsIdentityAnchor) chips.push("Anchor identitas (outfit netral)");
     if (opts.applyFilterSwaps) chips.push("Filter kata Flow");
+    return chips;
+  }
+
+  if (job.input.menu === "reverse") {
+    const opts = job.input.options;
+    const replace = opts.replace ?? ["outfit", "text"];
+    const chips = [`Diganti: subjek${replace.map((r) => `, ${REPLACE_LABELS[r].toLowerCase()}`).join("")}`];
+    if (job.input.savedCharacterId) chips.push("Subjek: Karakter tersimpan");
+    if (opts.ownBrand) chips.push("Merek milik saya");
     return chips;
   }
 

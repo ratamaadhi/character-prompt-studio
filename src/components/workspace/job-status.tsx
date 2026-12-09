@@ -79,7 +79,7 @@ export function JobStatusLine({ job, onCancel, showNumber = false }: { job: Job;
   );
 }
 
-const MENU_NAMES: Record<Job["menu"], string> = { character: "Karakter", composer: "Composer", motion: "Motion" };
+const MENU_NAMES: Record<Job["menu"], string> = { character: "Karakter", composer: "Composer", motion: "Motion", reverse: "Reverse" };
 
 /** What a menu page shows for a `?job=` it cannot render: loading, failed, or another menu's job. */
 export function JobUnavailable({ jobId, other, failed, onRetry }: {

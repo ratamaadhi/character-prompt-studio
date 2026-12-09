@@ -6,13 +6,14 @@ import type { Job } from "@/server/contract";
 import { Button } from "@/components/ui/button";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import { JobProblem, JobStatusLine, RunningPanel, Warnings } from "@/components/workspace/job-status";
-import { FlowStrip, PromptPanel } from "@/components/workspace/prompt-panel";
+import { FlowStrip, PromptPanel, ReverseGuide } from "@/components/workspace/prompt-panel";
 import { cn } from "@/lib/utils";
 
 const MENU_ROUTE = {
   composer: { to: "/composer", label: "Composer" },
   character: { to: "/character", label: "Karakter" },
   motion: { to: "/motion", label: "Motion" },
+  reverse: { to: "/reverse", label: "Reverse" },
 } as const satisfies Record<Job["menu"], { to: string; label: string }>;
 import {
   COMPOSER_SLOT_LABELS,
@@ -60,7 +61,7 @@ export function JobDetail({
   const variantsCount =
     job.input.menu === "composer"
       ? (job.input.variants ?? 1)
-      : job.input.menu === "character"
+      : job.input.menu === "character" || job.input.menu === "reverse"
         ? 2
         : (job.input.options.variants ?? 1);
 
@@ -100,7 +101,7 @@ export function JobDetail({
           </div>
         </div>
 
-        <JobInputSummary job={job} chips={chips} notes={notes} lit={lit} onHover={setLit} showMedia={!(job.status === "done" && !job.result?.refusal && job.panels.length > 0)} />
+        <JobInputSummary job={job} chips={chips} notes={notes} lit={lit} onHover={setLit} showMedia={job.menu === "reverse" || !(job.status === "done" && !job.result?.refusal && job.panels.length > 0)} />
       </section>
 
       {job.status === "running" && <RunningPanel variants={variantsCount} />}
@@ -131,11 +132,15 @@ export function JobDetail({
             })}
           </div>
 
-          <FlowStrip
-            attachments={attachments}
-            {...(motionGuide ? { guide: motionGuide } : result?.attachmentGuide ? { guide: result.attachmentGuide } : {})}
-            pulse={pulse}
-          />
+          {job.menu === "reverse" ? (
+            <ReverseGuide items={result?.attachmentGuide} />
+          ) : (
+            <FlowStrip
+              attachments={attachments}
+              {...(motionGuide ? { guide: motionGuide } : result?.attachmentGuide ? { guide: result.attachmentGuide } : {})}
+              pulse={pulse}
+            />
+          )}
 
           <Warnings
             items={[
@@ -175,7 +180,7 @@ function JobInputSummary({
         upload: uploadById.get(item.uploadId),
       }));
     }
-    if (job.input.menu === "character") {
+    if (job.input.menu === "character" || job.input.menu === "reverse") {
       return [{ label: "@image_1", upload: uploadById.get(job.input.uploadId) }];
     }
     return [

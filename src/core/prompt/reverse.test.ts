@@ -1,0 +1,185 @@
+import { describe, expect, it } from "vitest";
+import { toStrictJsonSchema } from "../runner/run-structured.ts";
+import { analysisSchema, assemble, buildAnalysisRequest, buildSlotRequest, type Analysis, type Input } from "./reverse.ts";
+
+const input: Input = { image: { label: "@image_1", image: { path: "/ref.png", mimeType: "image/png" }, name: "ref.png" } };
+
+// Golden set 1: the crosswalk photo whose original prompt is printed on the image.
+const crosswalk: Analysis = {
+  kind: "photo",
+  format: "vertical 2:3",
+  medium: "cinematic urban fashion photograph",
+  anchors: [
+    "the subject stands completely still and sharp while the crowd around them streaks with strong motion blur",
+    "dead-center symmetrical framing down a long street",
+    "muted earthy palette",
+  ],
+  style: {
+    composition: "subject centered in the middle of a busy crosswalk, tall city buildings framing the street symmetrically",
+    camera: "eye level, full-body framing, medium lens, subject in sharp focus",
+    lighting: "overcast daylight, soft and diffused",
+    color: "muted, earthy tones, natural skin tones",
+    texture: "accurate motion blur on moving people, crisp fabric texture",
+    mood: "calm stillness against rush",
+  },
+  subject: { description: "a young adult man with short swept light-brown hair", pose: "standing with hands in pockets, facing the camera", expression: "calm, neutral expression" },
+  outfit: ["an oversized olive-green jacket", "a white shirt", "loose cargo pants", "white sneakers"],
+  scene: "a busy city crosswalk with a crowd of pedestrians rushing past",
+  text: [
+    { content: "PROMPT", role: "headline", placement: "top center", typography: "wide white sans-serif" },
+    { content: "t.me/agency_27", role: "watermark", placement: "top right", typography: "small white" },
+  ],
+  graphics: [],
+  layout: "",
+  avoid: ["added text, logos or elements"],
+  direction: "",
+  warnings: [],
+  refusal: null,
+};
+
+const poster: Analysis = {
+  ...crosswalk,
+  kind: "poster",
+  medium: "black-and-white event poster",
+  text: [
+    { content: "MARIA", role: "headline", placement: "top, behind the subject", typography: "condensed black capitals" },
+    { content: "DRUM & BASS / DUBSTEP", role: "body", placement: "lower center", typography: "bold sans-serif" },
+    { content: "NIKE", role: "brand", placement: "on the sneakers", typography: "white" },
+    { content: "SATURDAY 01", role: "headline", placement: "lower left", typography: "heavy numerals" },
+  ],
+  graphics: ["floating newspaper clippings around the subject"],
+  layout: "giant title behind the seated subject, information grid along the bottom",
+  avoid: [],
+};
+
+describe("reverse", () => {
+  it("provides strict JSON schemas for full and per-slot analyses", () => {
+    expect(() => toStrictJsonSchema(analysisSchema)).not.toThrow();
+    expect(() => toStrictJsonSchema(buildSlotRequest("style", input, crosswalk).schema)).not.toThrow();
+    expect(analysisSchema.safeParse({ ...crosswalk, extra: 1 }).success).toBe(false);
+  });
+
+  it("sends the one reference image and the user's direction", () => {
+    const request = buildAnalysisRequest({ ...input, notes: "subjek wanita berhijab merah" });
+    expect(request.images).toEqual([input.image.image]);
+    expect(request.prompt).toContain("subjek wanita berhijab merah");
+    expect(request.system).toContain("Indonesian");
+  });
+
+  it("rebuilds the crosswalk replica from the printed prompt's ingredients", () => {
+    const [replica] = assemble(crosswalk, input).prompts;
+    expect(replica).toBe(
+      "Create a vertical 2:3 cinematic urban fashion photograph. " +
+      "Key features: the subject stands completely still and sharp while the crowd around them streaks with strong motion blur; dead-center symmetrical framing down a long street; muted earthy palette. " +
+      "Subject: a young adult man with short swept light-brown hair, standing with hands in pockets, facing the camera, calm, neutral expression. " +
+      "Wearing an oversized olive-green jacket, a white shirt, loose cargo pants, and white sneakers. " +
+      "Setting: a busy city crosswalk with a crowd of pedestrians rushing past. " +
+      "Composition: subject centered in the middle of a busy crosswalk, tall city buildings framing the street symmetrically. " +
+      "Camera: eye level, full-body framing, medium lens, subject in sharp focus. " +
+      "Lighting: overcast daylight, soft and diffused. " +
+      "Color: muted, earthy tones, natural skin tones. " +
+      "Texture: accurate motion blur on moving people, crisp fabric texture. " +
+      "Mood: calm stillness against rush. " +
+      'Render the text "PROMPT" in wide white sans-serif, top center. ' +
+      "Avoid: added text, logos or elements.",
+    );
+  });
+
+  it("drops watermarks and says so", () => {
+    const result = assemble(crosswalk, input);
+    expect(result.prompts.join(" ")).not.toContain("agency_27");
+    expect(result.warnings).toContain("Watermark dan handle dibuang dari prompt: t.me/agency_27.");
+    expect(result.attachmentGuide).toHaveLength(2);
+    expect(assemble(crosswalk, { ...input, replace: [], savedCharacter: { identity: "an adult" } }).attachmentGuide).toHaveLength(1);
+  });
+
+  it("keeps the style and swaps subject, outfit and text by default in the template", () => {
+    const [, template] = assemble(crosswalk, input).prompts;
+    expect(template).toContain("Subject: [SUBJECT], standing with hands in pockets");
+    expect(template).toContain("Wearing [OUTFIT].");
+    expect(template).toContain("Setting: a busy city crosswalk");
+    expect(template).toContain('Render the text "[HEADLINE]"');
+    expect(template).toContain("Texture: accurate motion blur on moving people");
+    expect(template).not.toContain("olive-green");
+    expect(template).not.toContain("light-brown hair");
+  });
+
+  it("fills the template subject from a saved character and swaps the scene on request", () => {
+    const [, template] = assemble(crosswalk, { ...input, savedCharacter: { identity: "an adult woman with warm tan skin" }, replace: ["scene"] }).prompts;
+    expect(template).toContain("Subject: an adult woman with warm tan skin, standing with hands in pockets");
+    expect(template).toContain("Setting: [SCENE].");
+    expect(template).toContain("Wearing an oversized olive-green jacket");
+    expect(template).toContain('Render the text "PROMPT"');
+  });
+
+  it("numbers repeated text placeholders and hides brands unless they are the user's own", () => {
+    const result = assemble(poster, input);
+    const [replica, template] = result.prompts;
+    expect(replica).toContain('Render the text "MARIA" in condensed black capitals, top, behind the subject.');
+    expect(replica).toContain('Render the text "[BRAND]"');
+    expect(replica).not.toContain("NIKE");
+    expect(template).toContain('"[HEADLINE]"');
+    expect(template).toContain('"[BODY TEXT]"');
+    expect(template).toContain('"[HEADLINE 2]"');
+    expect(template).toContain("Layout: giant title behind the seated subject");
+    expect(template).toContain("Graphic elements: floating newspaper clippings around the subject.");
+    expect(result.warnings?.some((w) => w.startsWith("Merek diganti [BRAND]: NIKE."))).toBe(true);
+
+    const own = assemble(poster, { ...input, ownBrand: true });
+    expect(own.prompts[0]).toContain('"NIKE"');
+    expect(own.prompts[1]).toContain('"NIKE"');
+    expect(own.warnings?.some((w) => w.startsWith("Merek"))).toBe(false);
+  });
+
+  it("fits sentence-cased fragments mid-sentence but keeps transcribed text exact", () => {
+    const shouty: Analysis = {
+      ...poster,
+      subject: { description: "Young adult man", pose: "Standing upright", expression: "Calm gaze" },
+      outfit: ["Oversized olive jacket", "White sneakers"],
+      text: [{ content: "Hello World.", role: "headline", placement: "Centered", typography: "Bold serif" }],
+    };
+    const [replica] = assemble(shouty, input).prompts;
+    expect(replica).toContain("Subject: young adult man, standing upright, calm gaze.");
+    expect(replica).toContain("Wearing oversized olive jacket and white sneakers.");
+    expect(replica).toContain('Render the text "Hello World." in bold serif, centered.');
+  });
+
+  it("trims overlong fragments by clause and says so, but never the transcribed text", () => {
+    const long = "a".repeat(1) + " word".repeat(20);
+    const wordy: Analysis = {
+      ...poster,
+      style: { ...poster.style, mood: "calm, still, contemplative, cinematic, quietly confident, urban, moody, cool, grey, quiet, slow, hushed, distant" },
+      text: [{ content: long, role: "body", placement: "bottom", typography: "small" }],
+    };
+    const result = assemble(wordy, input);
+    expect(result.prompts[0]).toContain("Mood: calm, still, contemplative, cinematic, quietly confident, urban, moody, cool, grey.");
+    expect(result.prompts[0]).toContain(`"${long}"`);
+    expect(result.warnings).toContain("Beberapa deskripsi melebihi anggaran kata dan dipangkas; detail sekunder dibuang.");
+    expect(assemble(crosswalk, input).warnings?.some((w) => w.includes("dipangkas"))).toBe(false);
+  });
+
+  it("caps long lists the model returns", () => {
+    const busy: Analysis = { ...poster, graphics: Array.from({ length: 9 }, (_, i) => `shape ${i + 1}`), avoid: Array.from({ length: 8 }, (_, i) => `risk ${i + 1}`) };
+    const [replica] = assemble(busy, input).prompts;
+    expect(replica).toContain("and shape 5.");
+    expect(replica).not.toContain("shape 6");
+    expect(replica).not.toContain("risk 5");
+  });
+
+  it("adds the user's direction to the template only", () => {
+    const [replica, template] = assemble({ ...crosswalk, direction: "make the subject wear a red hijab" }, input).prompts;
+    expect(template).toContain("Direction: make the subject wear a red hijab.");
+    expect(replica).not.toContain("Direction");
+  });
+
+  it("explains storyboards and character sheets in Indonesian instead of prompting them", () => {
+    expect(assemble({ ...crosswalk, kind: "storyboard" }, input).refusal).toMatch(/storyboard/);
+    expect(assemble({ ...crosswalk, kind: "character-sheet" }, input).refusal).toMatch(/menu Karakter/);
+    expect(assemble({ ...crosswalk, refusal: "Subjek tampak di bawah umur." }, input)).toEqual({ prompts: [], attachments: [], refusal: "Subjek tampak di bawah umur." });
+  });
+
+  it("rejects a wrong label or unknown replaceable content", () => {
+    expect(() => assemble(crosswalk, { ...input, image: { ...input.image, label: "@image_2" } })).toThrow();
+    expect(() => assemble(crosswalk, { ...input, replace: ["pose" as never] })).toThrow();
+  });
+});

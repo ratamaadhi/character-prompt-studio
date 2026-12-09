@@ -15,6 +15,7 @@ import { Route as CharacterRouteImport } from './routes/character'
 import { Route as ComposerRouteImport } from './routes/composer'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as MotionRouteImport } from './routes/motion'
+import { Route as ReverseRouteImport } from './routes/reverse'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ApiMediaIdRouteImport } from './routes/api/media/$id'
 
@@ -48,6 +49,11 @@ const MotionRoute = MotionRouteImport.update({
   path: '/motion',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReverseRoute = ReverseRouteImport.update({
+  id: '/reverse',
+  path: '/reverse',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -66,6 +72,7 @@ export interface FileRoutesByFullPath {
   '/composer': typeof ComposerRoute
   '/history': typeof HistoryRoute
   '/motion': typeof MotionRoute
+  '/reverse': typeof ReverseRoute
   '/settings': typeof SettingsRoute
   '/api/media/$id': typeof ApiMediaIdRoute
 }
@@ -76,6 +83,7 @@ export interface FileRoutesByTo {
   '/composer': typeof ComposerRoute
   '/history': typeof HistoryRoute
   '/motion': typeof MotionRoute
+  '/reverse': typeof ReverseRoute
   '/settings': typeof SettingsRoute
   '/api/media/$id': typeof ApiMediaIdRoute
 }
@@ -87,6 +95,7 @@ export interface FileRoutesById {
   '/composer': typeof ComposerRoute
   '/history': typeof HistoryRoute
   '/motion': typeof MotionRoute
+  '/reverse': typeof ReverseRoute
   '/settings': typeof SettingsRoute
   '/api/media/$id': typeof ApiMediaIdRoute
 }
@@ -99,6 +108,7 @@ export interface FileRouteTypes {
     | '/composer'
     | '/history'
     | '/motion'
+    | '/reverse'
     | '/settings'
     | '/api/media/$id'
   fileRoutesByTo: FileRoutesByTo
@@ -109,6 +119,7 @@ export interface FileRouteTypes {
     | '/composer'
     | '/history'
     | '/motion'
+    | '/reverse'
     | '/settings'
     | '/api/media/$id'
   id:
@@ -119,6 +130,7 @@ export interface FileRouteTypes {
     | '/composer'
     | '/history'
     | '/motion'
+    | '/reverse'
     | '/settings'
     | '/api/media/$id'
   fileRoutesById: FileRoutesById
@@ -130,6 +142,7 @@ export interface RootRouteChildren {
   ComposerRoute: typeof ComposerRoute
   HistoryRoute: typeof HistoryRoute
   MotionRoute: typeof MotionRoute
+  ReverseRoute: typeof ReverseRoute
   SettingsRoute: typeof SettingsRoute
   ApiMediaIdRoute: typeof ApiMediaIdRoute
 }
@@ -178,6 +191,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MotionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reverse': {
+      id: '/reverse'
+      path: '/reverse'
+      fullPath: '/reverse'
+      preLoaderRoute: typeof ReverseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
@@ -202,6 +222,7 @@ const rootRouteChildren: RootRouteChildren = {
   ComposerRoute: ComposerRoute,
   HistoryRoute: HistoryRoute,
   MotionRoute: MotionRoute,
+  ReverseRoute: ReverseRoute,
   SettingsRoute: SettingsRoute,
   ApiMediaIdRoute: ApiMediaIdRoute,
 }

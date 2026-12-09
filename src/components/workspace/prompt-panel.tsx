@@ -308,3 +308,15 @@ export function FlowStrip({ attachments, guide, pulse }: { attachments: PanelAtt
     </section>
   );
 }
+
+/** Reverse prompts attach nothing in Flow; this takes the Flow strip's place. */
+export function ReverseGuide({ items }: { items?: string[] | undefined }) {
+  if (!items?.length) return null;
+  return (
+    <section data-drip-target aria-label="Panduan Flow" className="rounded-[18px] bg-chip px-5 py-4">
+      <ul className="space-y-1 text-sm text-muted-foreground">
+        {items.map((g) => <li key={g}>{g}</li>)}
+      </ul>
+    </section>
+  );
+}
