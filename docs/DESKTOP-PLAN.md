@@ -59,6 +59,7 @@ Keputusan teknis di dalamnya:
 - Pilih sumber build ffmpeg/ffprobe **LGPL** per platform/arsitektur dan simpan atribusinya.
 - `frames.ts` memakai `PROMPT_STUDIO_FFMPEG_DIR` lebih dulu, lalu fallback ke `PATH` (mode web tetap memakai ffmpeg sistem).
 - Selesai bila: video diproses di mesin tanpa ffmpeg terpasang.
+- **Hasil (2026-12-10):** `pnpm ffmpeg:fetch` + `PROMPT_STUDIO_FFMPEG_DIR` di `frames.ts`. macOS dibangun dari source 8.1.4 dengan konfigurasi LGPL minimal (±20 MB per binary). Windows/Linux sementara memakai build BtbN varian `lgpl` (LGPL v3, banyak library statis) — ±134 MB per binary, terlalu besar. Detail: `desktop/resources/ffmpeg/README.md`.
 
 ### Tahap 3 — Installer macOS tanpa tanda tangan (±½ hari)
 - Konfigurasi electron-builder, ikon, `appId`, `.dmg` arm64 + x64.
@@ -78,6 +79,7 @@ Perubahan di `src/core/runner` dan `src/core/media`, masing-masing dengan tes:
 
 ### Tahap 6 — CI dan rilis (±1 hari)
 - GitHub Actions matrix (macos-arm64, macos-x64, windows, ubuntu): `pnpm test` + build installer di tiap OS, unggah ke GitHub Release draft saat push tag `v*`.
+- Ganti ffmpeg Windows/Linux dengan build LGPL minimal sendiri (konfigurasi sama dengan macOS) di CI, supaya installer tidak membengkak ±270 MB dan daftar lisensi pihak ketiga tetap pendek.
 
 ### Tahap 7 — Tanda tangan dan auto-update (±1 hari setelah akun siap)
 - macOS: sertifikat Developer ID, hardened runtime, notarisasi; binary ffmpeg ikut ditandatangani.
