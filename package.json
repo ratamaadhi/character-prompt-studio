@@ -1,7 +1,9 @@
 {
   "name": "prompt-studio",
+  "productName": "Character Prompt Studio",
   "private": true,
   "type": "module",
+  "main": "dist-desktop/main.mjs",
   "engines": {
     "node": ">=24"
   },
@@ -11,7 +13,10 @@
     "test:watch": "vitest",
     "dev": "vite dev",
     "build": "vite build",
-    "start": "vite preview --host 127.0.0.1 --port 3000"
+    "start": "vite preview --host 127.0.0.1 --port 3000",
+    "desktop:build": "vite build && vite build -c desktop/vite.config.ts",
+    "desktop": "pnpm desktop:build && electron .",
+    "desktop:dev": "vite build -c desktop/vite.config.ts && ELECTRON_DEV_URL=http://127.0.0.1:3000 electron ."
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
@@ -37,6 +42,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "electron": "45.6.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
