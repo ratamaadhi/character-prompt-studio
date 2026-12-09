@@ -61,6 +61,7 @@ Keputusan teknis di dalamnya:
 - `frames.ts` memakai `PROMPT_STUDIO_FFMPEG_DIR` lebih dulu, lalu fallback ke `PATH` (mode web tetap memakai ffmpeg sistem).
 - Selesai bila: video diproses di mesin tanpa ffmpeg terpasang.
 - **Hasil (2026-12-10):** `pnpm ffmpeg:fetch` + `PROMPT_STUDIO_FFMPEG_DIR` di `frames.ts`. macOS dibangun dari source 8.1.4 dengan konfigurasi LGPL minimal (±20 MB per binary). Windows/Linux sementara memakai build BtbN varian `lgpl` (LGPL v3, banyak library statis) — ±134 MB per binary, terlalu besar. Detail: `desktop/resources/ffmpeg/README.md`.
+- **CI hijau (2026-12-10):** build + uji asap di keempat runner. Uji asap (`scripts/smoke-desktop.mjs`) memasang installer seperti user, menaruh CLI palsu di PATH, membuka app lewat DevTools Protocol, lalu memeriksa judul, versi keempat CLI, ffmpeg dari dalam app, serta unggah foto (`sharp`) dan video 2 detik (`ffprobe`). Workflow `test.yml` menjalankan typecheck + tes di Linux, macOS, Windows untuk tiap push/PR.
 
 ### Tahap 3 — Installer macOS tanpa tanda tangan (±½ hari)
 - Konfigurasi electron-builder, ikon, `appId`, `.dmg` arm64 + x64.
@@ -74,15 +75,17 @@ Perubahan di `src/core/runner` dan `src/core/media`, masing-masing dengan tes:
 - `killTree` memakai `process.kill(-pid)` (grup proses POSIX); di Windows diganti `taskkill /T /F`.
 - Cek tiap runner di Windows: Codex `--sandbox read-only`, Antigravity ACP, OpenCode, Claude Code.
 - Selesai bila: keempat runner CLI + runner API jalan di Windows dan installer `.exe` terpasang.
+- **Hasil (2026-12-10, sebagian):** PATHEXT, shim `.cmd` lewat `cross-spawn`, `taskkill /T /F`, tanpa jendela konsol. Seluruh tes lolos di runner `windows-2025` (CRLF dikunci lewat `.gitattributes`). Dua bug runtime ketemu dan diperbaiki: pembatalan job tidak menunggu proses anak keluar sehingga folder job terkunci, dan prompt multi-baris OpenCode ditolak `cmd.exe` (kini lewat stdin di semua OS). Uji asap CI memasang `.exe` dan mendeteksi CLI palsu `.cmd`. **Belum:** job sungguhan dengan CLI asli yang sudah login di Windows (butuh mesin/VM Windows).
 
 ### Tahap 5 — Linux (±1 hari)
 - `.AppImage` + `.deb`, cek `PATH` dari login shell dan sandbox Chromium.
 - Selesai bila: jalan di Ubuntu LTS.
+- **Hasil (2026-12-10, sebagian):** uji asap CI di `ubuntu-22.04` menjalankan `.AppImage` dan `.deb`, mendeteksi CLI palsu dan ffmpeg bawaan, dan mengunggah foto + video. Berjalan dengan `--no-sandbox` di CI; sandbox Chromium di distro desktop (mis. Ubuntu 24.04 dengan pembatasan user namespace) belum diuji.
 
 ### Tahap 6 — CI dan rilis (±1 hari)
 - GitHub Actions matrix (macos-arm64, macos-x64, windows, ubuntu): `pnpm test` + build installer di tiap OS, unggah ke GitHub Release draft saat push tag `v*`.
 - Ganti ffmpeg Windows/Linux dengan build LGPL minimal sendiri (konfigurasi sama dengan macOS) di CI, supaya installer tidak membengkak ±270 MB dan daftar lisensi pihak ketiga tetap pendek.
-- **Hasil (2026-12-10):** `.github/workflows/desktop.yml` (tag `v*` → rilis draft; `workflow_dispatch` → artefak saja; matriks macos-15, macos-15-intel, windows-2025, ubuntu-22.04; ffmpeg di-cache per hash skrip). Keempat target kini dibangun dari source 8.1.4 yang sama dengan daftar komponen minimal bersama (`scripts/ffmpeg-build-common.sh`): Linux native, Windows cross-compile mingw-w64 di Linux (artefak diserahkan ke job Windows), macOS ±7 MB per binary. Belum dijalankan di GitHub; penandatanganan tetap tahap 7. Celah yang diketahui: AV1 perangkat lunak (butuh dav1d) belum ada. Detail: `desktop/resources/ffmpeg/README.md`.
+- **Hasil (2026-12-10):** `.github/workflows/desktop.yml` (tag `v*` → rilis draft; `workflow_dispatch` → artefak saja; matriks macos-15, macos-15-intel, windows-2025, ubuntu-22.04; ffmpeg di-cache per hash skrip). Keempat target kini dibangun dari source 8.1.4 yang sama dengan daftar komponen minimal bersama (`scripts/ffmpeg-build-common.sh`): Linux native, Windows cross-compile mingw-w64 di Linux (artefak diserahkan ke job Windows), macOS ±7 MB per binary. Penandatanganan tetap tahap 7. Celah yang diketahui: AV1 perangkat lunak (butuh dav1d) belum ada. Detail: `desktop/resources/ffmpeg/README.md`.
 
 ### Tahap 7 — Tanda tangan dan auto-update (±1 hari setelah akun siap)
 - macOS: sertifikat Developer ID, hardened runtime, notarisasi; binary ffmpeg ikut ditandatangani.
