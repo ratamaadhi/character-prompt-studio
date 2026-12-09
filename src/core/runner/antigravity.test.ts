@@ -119,7 +119,7 @@ describe("createAntigravityAdapter", () => {
     const records = await readRecords(recordFile);
     const startup = records.find((r) => r.type === "startup");
     expect(startup?.argv).toEqual(["acp", "--sandbox", "--include-default-customizations=false"]);
-    expect(startup?.cwd).toBe(await realpath(workDir));
+    expect(await realpath(startup?.cwd as string)).toBe(await realpath(workDir));
 
     const requests = records.filter((r) => r.type === "request");
     expect(requests.map((r) => r.method)).toEqual([
