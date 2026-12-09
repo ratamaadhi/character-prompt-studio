@@ -82,6 +82,7 @@ Perubahan di `src/core/runner` dan `src/core/media`, masing-masing dengan tes:
 ### Tahap 6 — CI dan rilis (±1 hari)
 - GitHub Actions matrix (macos-arm64, macos-x64, windows, ubuntu): `pnpm test` + build installer di tiap OS, unggah ke GitHub Release draft saat push tag `v*`.
 - Ganti ffmpeg Windows/Linux dengan build LGPL minimal sendiri (konfigurasi sama dengan macOS) di CI, supaya installer tidak membengkak ±270 MB dan daftar lisensi pihak ketiga tetap pendek.
+- **Hasil (2026-12-10):** `.github/workflows/desktop.yml` (tag `v*` → rilis draft; `workflow_dispatch` → artefak saja; matriks macos-15, macos-15-intel, windows-2025, ubuntu-22.04; ffmpeg di-cache per hash skrip). Keempat target kini dibangun dari source 8.1.4 yang sama dengan daftar komponen minimal bersama (`scripts/ffmpeg-build-common.sh`): Linux native, Windows cross-compile mingw-w64 di Linux (artefak diserahkan ke job Windows), macOS ±7 MB per binary. Belum dijalankan di GitHub; penandatanganan tetap tahap 7. Celah yang diketahui: AV1 perangkat lunak (butuh dav1d) belum ada. Detail: `desktop/resources/ffmpeg/README.md`.
 
 ### Tahap 7 — Tanda tangan dan auto-update (±1 hari setelah akun siap)
 - macOS: sertifikat Developer ID, hardened runtime, notarisasi; binary ffmpeg ikut ditandatangani.

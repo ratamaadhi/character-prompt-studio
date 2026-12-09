@@ -4,10 +4,9 @@
 # Needs Xcode command line tools and make. nasm is optional (x64 builds are slower without it).
 # Called by scripts/fetch-ffmpeg.mjs; can also be run by hand.
 set -euo pipefail
+# shellcheck disable=SC1091
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/ffmpeg-build-common.sh"
 
-FFMPEG_VERSION="8.1.4"
-FFMPEG_URL="https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz"
-FFMPEG_SHA256="8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac"
 MIN_MACOS="12.0"
 
 arch="${1:?usage: build-ffmpeg-macos.sh <arm64|x64> <output-dir>}"
@@ -23,25 +22,25 @@ esac
 host_arch="$(uname -m)"
 [ "$host_arch" = "x86_64" ] && host_arch="x64" || host_arch="arm64"
 
+# A newer Xcode SDK than the linker in the active toolchain breaks linking; when SDKROOT is not set,
+# prefer the SDK that `xcrun` reports for the active developer dir (this is what Xcode itself uses).
+if [ -z "${SDKROOT:-}" ] && command -v xcrun >/dev/null 2>&1; then
+  SDKROOT="$(xcrun --sdk macosx --show-sdk-path 2>/dev/null || true)"
+  export SDKROOT
+fi
+[ -n "${SDKROOT:-}" ] && echo "Using SDKROOT=${SDKROOT}"
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/ffmpeg-build.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
-echo "Downloading FFmpeg ${FFMPEG_VERSION} source..."
-curl -fsSL "$FFMPEG_URL" -o "$work/ffmpeg.tar.xz"
-actual="$(shasum -a 256 "$work/ffmpeg.tar.xz" | cut -d' ' -f1)"
-if [ "$actual" != "$FFMPEG_SHA256" ]; then
-  echo "SHA-256 mismatch for FFmpeg source: expected $FFMPEG_SHA256, got $actual" >&2
-  exit 1
-fi
-tar -xJf "$work/ffmpeg.tar.xz" -C "$work"
+unpack_ffmpeg "$work"
 cd "$work/ffmpeg-${FFMPEG_VERSION}"
 
 args=(
-  --disable-gpl --disable-nonfree --disable-version3
-  --disable-autodetect
-  --enable-videotoolbox --enable-zlib
-  --disable-doc --disable-debug --disable-ffplay --disable-network
-  --enable-static --disable-shared
+  "${FF_COMMON_ARGS[@]}"
+  "${FF_COMPONENT_ARGS[@]}"
+  --enable-videotoolbox
+  --enable-hwaccel=h264_videotoolbox,hevc_videotoolbox,prores_videotoolbox,vp9_videotoolbox
   --arch="$ff_arch" --target-os=darwin
   --cc="clang -arch $cc_arch"
   --extra-cflags="-mmacosx-version-min=$MIN_MACOS"

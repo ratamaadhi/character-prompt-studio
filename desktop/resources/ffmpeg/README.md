@@ -14,72 +14,90 @@ sets `PROMPT_STUDIO_FFMPEG_DIR` to that folder; web mode (`pnpm dev`) uses ffmpe
 
 ## Sources (pinned)
 
-| Target | Source | Version | Licence of the binary |
+All four targets are built from the same pinned inputs, listed in `scripts/ffmpeg-source.env`
+(version, URL, SHA-256, and `FFMPEG_BUILD_REV`, which is bumped when the configure line changes):
+
+| Target | Built by | Where | Licence of the binary |
 | --- | --- | --- | --- |
-| `win32-x64` | [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) release `autobuild-2026-12-09-12-43`, `ffmpeg-n8.1.4-6-gb017be31ff-win64-lgpl-8.1.zip` | FFmpeg 8.1 branch, `n8.1.4-6-gb017be31ff` | LGPL v3 or later |
-| `linux-x64` | same release, `ffmpeg-n8.1.4-6-gb017be31ff-linux64-lgpl-8.1.tar.xz` | same | LGPL v3 or later |
-| `darwin-arm64` | built from the official source [ffmpeg-8.1.4.tar.xz](https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz) by `scripts/build-ffmpeg-macos.sh` | FFmpeg 8.1.4 | LGPL v2.1 or later |
-| `darwin-x64` | same script, cross-compiled (`-arch x86_64`) | FFmpeg 8.1.4 | LGPL v2.1 or later |
+| `darwin-arm64`, `darwin-x64` | `scripts/build-ffmpeg-macos.sh` | macOS (Xcode command line tools); x64 on an Intel runner | LGPL v2.1 or later |
+| `linux-x64` | `scripts/build-ffmpeg-portable.sh linux-x64` | Linux x64, native (CI: `ubuntu-22.04`, glibc 2.35 baseline) | LGPL v2.1 or later |
+| `win32-x64` | `scripts/build-ffmpeg-portable.sh win32-x64` | cross-compiled with mingw-w64 on Linux | LGPL v2.1 or later |
 
-SHA-256 (verified by the scripts before use):
+- FFmpeg 8.1.4 source: <https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz>, SHA-256
+  `8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac`
+- zlib 1.3.1 (Linux and Windows only, linked statically; macOS uses the SDK's zlib), SHA-256
+  `9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23`
 
-- win64 zip `4969ec834ae09d175e339f8fa08c8a22ef789016a949c05dfaee7182d4d286e7`
-- linux64 tar.xz `334bdbb655b5ecdd85bfeeda8881c279f8f483d897e9d448f102488974ecd52c`
-- FFmpeg 8.1.4 source `8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac`
+The scripts verify both checksums before building. The `.release` marker is
+`ffmpeg-<version>-source-lgpl-minimal-r<build rev>`; a folder with a matching marker is reused as is
+(that is how CI restores a cached or cross-compiled build).
 
-Why macOS is built from source: no prebuilt macOS arm64/x64 FFmpeg from a well-known, versioned,
-reproducible publisher is LGPL-only (evermeet.cx, martin-riedl.de, osxexperts and `ffmpeg-static` are GPL
-builds; the LGPL ones found are small personal repositories). Building the pinned official tarball
-costs about two minutes and needs only Xcode command line tools. A build with a newer Xcode may need
-`SDKROOT` pointed at a matching SDK if the command line tools SDK is newer than the linker.
+Why we build instead of downloading: no prebuilt FFmpeg from a well-known, versioned publisher is both
+LGPL-only and minimal. The BtbN `lgpl` builds we used first are LGPL v3 (`--enable-version3`), statically
+link a dozen libraries (OpenSSL, dav1d, libvpx, libopus, libwebp, FreeType, HarfBuzz, ...) and weigh about
+134 MB per binary. The self-built binaries contain only what the app calls and are a few MB each.
 
-BtbN release tags are retained for a limited time. If the pinned URL 404s, pick a new
-`autobuild-*` tag, update the URL/SHA-256 in `scripts/fetch-ffmpeg.mjs`, and update this file.
-Each tag's `checksums.sha256` file lists the hashes.
+Why Windows is cross-compiled on Linux instead of built on the Windows runner with MSYS2: FFmpeg's
+`configure` and `make` are several times slower under MSYS2, the pacman toolchain moves under us, and the
+mingw-w64 cross toolchain from apt on a pinned `ubuntu-22.04` image is fast and reproducible (it is also
+how BtbN builds). The Windows installer job downloads the artifact from the cross-compile job; the
+`.release` marker travels with it, so `pnpm ffmpeg:fetch` there is a no-op check. A Windows host cannot
+build `win32-x64` itself (the script says so); build it on Linux or macOS (`brew install mingw-w64 nasm`).
+
+Local requirements: macOS needs Xcode command line tools (a newer SDK than the linker may need
+`SDKROOT`; the script defaults it to `xcrun --sdk macosx --show-sdk-path` and honours a value you set).
+Linux and Windows builds need `build-essential nasm make curl xz-utils` (+ `gcc-mingw-w64-x86-64` for Windows).
 
 ## Build configuration
 
-macOS (ours, `scripts/build-ffmpeg-macos.sh`):
+Shared by every target (`scripts/ffmpeg-build-common.sh`):
 
 ```
---disable-gpl --disable-nonfree --disable-version3 --disable-autodetect --enable-videotoolbox
---enable-zlib --disable-doc --disable-debug --disable-ffplay --disable-network --enable-static
---disable-shared --arch=aarch64|x86_64 --target-os=darwin --cc='clang -arch arm64|x86_64'
---extra-cflags=-mmacosx-version-min=12.0 --extra-ldflags=-mmacosx-version-min=12.0
+--disable-gpl --disable-nonfree --disable-version3 --disable-autodetect --disable-doc --disable-debug
+--disable-ffplay --disable-network --enable-static --disable-shared --enable-zlib
+--disable-everything
+--enable-decoder=h264,hevc,prores,vp8,vp9,mpeg4,mpeg2video,mjpeg,png,rawvideo
+--enable-parser=h264,hevc,vp8,vp9,av1,mpeg4video,mpegvideo,mjpeg,png
+--enable-bsf=vp9_superframe_split,av1_frame_split
+--enable-demuxer=mov,matroska,avi,mpegts,image2
+--enable-muxer=image2,null --enable-encoder=mjpeg,png --enable-protocol=file,pipe
+--enable-filter=buffer,buffersink,null,format,fps,scale,tile,select,setpts,crop,pad,trim,transpose,hflip,vflip,rotate,thumbnail
 ```
 
-No external libraries are linked besides system frameworks and zlib. x64 builds add
-`--enable-cross-compile` (and `--disable-x86asm` when `nasm` is missing).
+Per platform, appended to the above:
 
-Windows/Linux (BtbN `lgpl` variant): FFmpeg configured with `--enable-version3` and **without**
-`--enable-gpl`, `--enable-nonfree`, `libx264`, `libx265`, `libxvid`, `libvidstab`, `librubberband`.
-It does link many third-party libraries (OpenSSL, dav1d, libvpx, libopus, libwebp, ...). The exact
-configure line is printed by `ffmpeg -version` and is defined in the BtbN repository at the pinned build.
+- `darwin-*`: `--enable-videotoolbox --enable-hwaccel=h264_videotoolbox,hevc_videotoolbox,prores_videotoolbox,vp9_videotoolbox --arch=aarch64|x86_64 --target-os=darwin --cc='clang -arch arm64|x86_64' --extra-cflags=-mmacosx-version-min=12.0 --extra-ldflags=-mmacosx-version-min=12.0` (x64 on an arm64 host adds `--enable-cross-compile`; `--disable-x86asm` when `nasm` is missing).
+- `linux-x64`: `--arch=x86_64 --target-os=linux --extra-ldflags=-Wl,--gc-sections` plus `-I/-L` of the static zlib. Dynamically links only glibc (`libc`, `libm`, `libpthread`/`libdl` stubs).
+- `win32-x64`: `--arch=x86_64 --target-os=mingw32 --cross-prefix=x86_64-w64-mingw32- --enable-cross-compile --extra-ldflags=-static` plus `-I/-L` of the static zlib. Fully static: no DLLs besides Windows system libraries.
+
+What this covers: H.264, HEVC, ProRes, VP8/VP9, MPEG-4 and MPEG-2 video, Motion JPEG; MP4/MOV, WebM/MKV,
+AVI, MPEG-TS containers; `fps`/`scale`/`tile` plus the rotation and pixel-format filters ffmpeg inserts on
+its own; JPEG and PNG output; `ffprobe` JSON. Audio is not decoded (the app only writes images).
+**Known gap: AV1.** FFmpeg's native `av1` decoder is hardware-only; software AV1 needs libdav1d (BSD-2),
+which is not bundled (this was already true of the previous macOS build). Add dav1d to the build if AV1
+references matter. Anything else the app starts to need must be added to the component list and
+`FFMPEG_BUILD_REV` bumped, otherwise ffmpeg reports "no decoder found".
 
 ## What LGPL redistribution requires
 
 1. **Licence text and notice.** Ship `LICENSE.txt` (copied next to the binaries) and tell users the app
    uses FFmpeg under the LGPL. Do not claim FFmpeg as ours.
 2. **Corresponding source.** Offer the exact source of the shipped binaries:
-   - FFmpeg 8.1.4: <https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz> (macOS builds, unmodified).
-   - BtbN builds (Windows/Linux): commit `b017be31ff` of the `release/8.1` branch of
-     <https://git.ffmpeg.org/ffmpeg.git> (mirror: <https://github.com/FFmpeg/FFmpeg>), plus the BtbN build
-     scripts at <https://github.com/BtbN/FFmpeg-Builds> for the tag above, which pin every dependency.
+   - FFmpeg 8.1.4, unmodified: <https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz>
+   - zlib 1.3.1 (Linux/Windows builds): <https://zlib.net/fossils/zlib-1.3.1.tar.gz>
+   - The build scripts and exact configure line: `scripts/` in this repository at the release tag
+     (`ffmpeg-source.env`, `ffmpeg-build-common.sh`, `build-ffmpeg-*.sh`).
    Keep these URLs valid for as long as the app version is distributed, or host a copy of the sources.
 3. **Replaceability (LGPL).** Users must be able to swap in their own FFmpeg. The binaries are separate
    executables started as child processes, and `PROMPT_STUDIO_FFMPEG_DIR` selects the folder, so
    this holds. Keep them as separate files in the app resources (not embedded in the app binary).
-4. **LGPL v3 extras (Windows/Linux builds).** No tivoization or patent-licence restrictions apply to
-   a desktop app we distribute; do not add terms that forbid reverse engineering for debugging
-   modifications of the library.
+4. **Version.** All builds are LGPL v2.1 or later (no `--enable-version3`, `--enable-gpl`, `--enable-nonfree`).
+   Never add libraries that would raise that (x264, x265, fdk-aac, ...) without a new decision.
 5. **macOS signing.** Signing the binaries with our identity (stage 7) is fine; the unsigned source
    remains available.
 
 ## For the future "About / licences" page
 
 Show: "This app uses FFmpeg (https://ffmpeg.org) licensed under the LGPL." with the FFmpeg version, the
-licence text (`LICENSE.txt` in each platform folder: LGPL v2.1 on macOS, LGPL v3 on Windows/Linux), the
+licence text (`LICENSE.txt` in each platform folder: LGPL v2.1, plus the zlib licence on Windows/Linux), the
 source links above, and a note that you can use your own build via `PROMPT_STUDIO_FFMPEG_DIR`.
-The Windows/Linux builds statically include further libraries (OpenSSL, dav1d, libvpx, libopus,
-libwebp, FreeType, HarfBuzz, ...) with their own notices; list them with the BtbN build's licence
-information or switch those targets to a minimal self-built binary (see risks in the stage 2 hand-off).
