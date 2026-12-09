@@ -283,16 +283,28 @@ jobs:
           $proc = Start-Process -FilePath $installer.FullName -ArgumentList "/S" -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw "NSIS installer exited with code $($proc.ExitCode)" }
 
+          $searchRoots = @(
+            (Join-Path $env:LOCALAPPDATA "Programs"),
+            $env:ProgramFiles,
+            ${env:ProgramFiles(x86)}
+          ) | Where-Object { $_ -and (Test-Path $_) }
+
           $exe = $null
-          for ($i = 0; $i -lt 30; $i++) {
-            $exe = @(
-              (Join-Path $env:LOCALAPPDATA "Programs\Character Prompt Studio\Character Prompt Studio.exe"),
-              (Join-Path $env:ProgramFiles "Character Prompt Studio\Character Prompt Studio.exe")
-            ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          for ($i = 0; $i -lt 45; $i++) {
+            $exe = $searchRoots |
+              ForEach-Object { Get-ChildItem -Path $_ -Filter "Character Prompt Studio.exe" -Recurse -Depth 2 -ErrorAction SilentlyContinue } |
+              Select-Object -First 1 -ExpandProperty FullName
             if ($exe) { break }
             Start-Sleep -Seconds 1
           }
-          if (-not $exe) { throw "Installed Character Prompt Studio.exe not found" }
+          if (-not $exe) {
+            Write-Host "LOCALAPPDATA\Programs contents:"
+            Get-ChildItem (Join-Path $env:LOCALAPPDATA "Programs") -ErrorAction SilentlyContinue | Out-String | Write-Host
+            throw "Installed Character Prompt Studio.exe not found under $($searchRoots -join ', ')"
+          }
+          Write-Host "Found installed exe: $exe"
+          # Ensure no auto-launched instance from NSIS holds the Electron single-instance lock.
+          Get-Process -Name "Character Prompt Studio" -ErrorAction SilentlyContinue | Stop-Process -Force
           $resourcesDir = Join-Path (Split-Path $exe -Parent) "resources"
 
           node scripts/smoke-desktop.mjs `
@@ -321,9 +333,9 @@ jobs:
 
           DEB="$(ls installers/*.deb | head -n 1)"
           sudo dpkg -i "$DEB" || sudo apt-get install -f -y
-          DEB_EXE="/opt/Character Prompt Studio/character-prompt-studio"
+          DEB_EXE="/opt/Character Prompt Studio/prompt-studio"
           if [ ! -x "$DEB_EXE" ]; then
-            DEB_EXE="$(find "/opt/Character Prompt Studio" -maxdepth 1 -type f -executable | head -n 1)"
+            DEB_EXE="$(readlink -f /usr/bin/prompt-studio)"
           fi
           xvfb-run -a node scripts/smoke-desktop.mjs \
             --exe "$DEB_EXE" \
