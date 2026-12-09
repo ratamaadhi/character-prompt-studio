@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/composer")({
   // `character` preselects a Karakter Tersimpan as the identity; `job` wins when both are given.
   validateSearch: z.object({ job: z.string().optional(), character: z.string().optional() }),
-  head: () => ({ meta: [{ title: "Composer · Prompt Studio" }] }),
+  head: () => ({ meta: [{ title: "Composer · Character Prompt Studio" }] }),
   component: ComposerPage,
 });
 

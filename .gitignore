@@ -9,3 +9,4 @@ dist/
 dist-desktop/
 desktop/resources/ffmpeg/*
 !desktop/resources/ffmpeg/README.md
+release/

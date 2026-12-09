@@ -1,6 +1,7 @@
 // Electron main process: serves the built TanStack Start app over the app:// scheme (no port is
 // opened) and shows it in a window. In dev, ELECTRON_DEV_URL points the window at `vite dev`.
 import { app, BrowserWindow, net, protocol, shell } from "electron";
+import { existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join, relative, resolve, isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -37,11 +38,18 @@ if (!app.requestSingleInstanceLock()) {
 
 async function start() {
   loadLoginShellPath();
+  configureBundledFfmpeg();
   if (!devUrl) await registerAppProtocol();
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
+}
+
+function configureBundledFfmpeg() {
+  if (!app.isPackaged) return;
+  const dir = join(process.resourcesPath, "ffmpeg");
+  if (existsSync(dir)) process.env.PROMPT_STUDIO_FFMPEG_DIR = dir;
 }
 
 app.on("window-all-closed", () => {

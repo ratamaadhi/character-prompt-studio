@@ -1,0 +1,41 @@
+appId: dev.tama.characterpromptstudio
+productName: Character Prompt Studio
+directories:
+  buildResources: desktop/build
+  output: release
+files:
+  - dist/**/*
+  - dist-desktop/**/*
+asarUnpack:
+  - node_modules/sharp/**
+  - node_modules/@img/**
+mac:
+  identity: null
+  category: public.app-category.productivity
+  extraResources:
+    - from: desktop/resources/ffmpeg/darwin-${arch}
+      to: ffmpeg
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+win:
+  extraResources:
+    - from: desktop/resources/ffmpeg/win32-${arch}
+      to: ffmpeg
+  target:
+    - target: nsis
+      arch:
+        - x64
+linux:
+  extraResources:
+    - from: desktop/resources/ffmpeg/linux-${arch}
+      to: ffmpeg
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64

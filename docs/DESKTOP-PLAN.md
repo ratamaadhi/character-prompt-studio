@@ -54,6 +54,7 @@ Keputusan teknis di dalamnya:
 - Settings: isian path manual per CLI (disimpan di folder data).
 - Jendela: nama app, ukuran minimum, menu standar, link eksternal dibuka di browser, navigasi di luar `app://` diblok.
 - Selesai bila: semua menu (Composer, Karakter, Motion, Reverse, Riwayat, Arsip, Settings) jalan dari `.app` yang dibuka lewat Finder.
+- **Hasil (2026-12-10):** path manual per CLI di Pengaturan (SQLite, satu sumber resolusi untuk deteksi/job/tes vision/daftar model). `.app` hasil packaging yang dibuka lewat `open` menemukan CLI di `~/.local/bin` lewat PATH login shell. Catatan: app desktop tidak membaca `.env` proyek, jadi koneksi API dari env hanya ada di mode web; di desktop koneksi ditambahkan lewat UI.
 
 ### Tahap 2 — ffmpeg dibundel (±1 hari)
 - Pilih sumber build ffmpeg/ffprobe **LGPL** per platform/arsitektur dan simpan atribusinya.
@@ -64,6 +65,7 @@ Keputusan teknis di dalamnya:
 ### Tahap 3 — Installer macOS tanpa tanda tangan (±½ hari)
 - Konfigurasi electron-builder, ikon, `appId`, `.dmg` arm64 + x64.
 - Selesai bila: `.dmg` terpasang dan jalan di Mac lain (lewat "Open Anyway").
+- **Hasil (2026-12-10):** electron-builder 26.18.1, `.dmg` arm64 ±150 MB (termasuk ffmpeg ±40 MB; `app.asar` 50 MB setelah dependensi khusus build dipindah ke devDependencies). Ikon dari logo yang ada (`scripts/make-icon.mjs`). Belum diuji di Mac lain. `.dmg` x64 harus dibangun di runner x64 (CI) karena `@img/sharp-darwin-x64` tidak terpasang di Mac arm64.
 
 ### Tahap 4 — Port Windows (±2–3 hari, perlu mesin/VM Windows)
 Perubahan di `src/core/runner` dan `src/core/media`, masing-masing dengan tes:

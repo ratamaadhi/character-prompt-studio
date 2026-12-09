@@ -9,7 +9,7 @@ import { SystemSection } from "@/components/settings/system-section";
 import { useRunner } from "@/lib/runner-context";
 
 export const Route = createFileRoute("/settings")({
-  head: () => ({ meta: [{ title: "Pengaturan · Prompt Studio" }] }),
+  head: () => ({ meta: [{ title: "Pengaturan · Character Prompt Studio" }] }),
   component: SettingsPage,
 });
 
