@@ -1,17 +1,37 @@
 // Electron main process: serves the built TanStack Start app over the app:// scheme (no port is
 // opened) and shows it in a window. In dev, ELECTRON_DEV_URL points the window at `vite dev`.
-import { app, BrowserWindow, net, protocol, shell } from "electron";
-import { existsSync } from "node:fs";
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, screen, shell } from "electron";
+import { existsSync, readFileSync } from "node:fs";
 import { stat } from "node:fs/promises";
-import { join, relative, resolve, isAbsolute } from "node:path";
-import { pathToFileURL } from "node:url";
+import { homedir } from "node:os";
+import { delimiter, dirname, join, relative, resolve, isAbsolute } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { IPC, type DesktopInfo } from "./ipc.ts";
+import { createRotatingLog, describeError, type RotatingLog } from "./log.ts";
+import { buildMenuTemplate } from "./menu.ts";
 import { loadLoginShellPath } from "./shell-path.ts";
+import { loadWindowState, resolveWindowBounds, saveWindowState, MIN_SIZE, type WindowState } from "./window-state.ts";
 
 const SCHEME = "app";
 const ORIGIN = `${SCHEME}://local`;
 const devUrl = process.env.ELECTRON_DEV_URL;
 
 app.setName("Character Prompt Studio");
+
+// Same resolution as src/server/store.server.ts.
+const dataDir = process.env.PROMPT_STUDIO_DATA_DIR || join(homedir(), ".prompt-studio");
+const logDir = join(dataDir, "logs");
+const windowStateFile = join(dataDir, "window-state.json");
+// Log lines are redacted (keys, tokens) and the home folder is shortened; see log.ts and D10.
+const log: RotatingLog = createRotatingLog({ dir: logDir, home: homedir() });
+
+process.on("uncaughtException", (err) => {
+  log.error(`uncaughtException: ${describeError(err)}`);
+  if (app.isReady()) {
+    dialog.showErrorBox("Terjadi kesalahan tak terduga", "Detailnya dicatat di log. Buka Bantuan → Buka Folder Log untuk melampirkannya pada laporan bug.");
+  }
+});
+process.on("unhandledRejection", (reason) => log.error(`unhandledRejection: ${describeError(reason)}`));
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -38,8 +58,20 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 async function start() {
-  loadLoginShellPath();
+  const pathSource = loadLoginShellPath();
   configureBundledFfmpeg();
+  await logStartup(pathSource);
+  registerIpc();
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate(
+      buildMenuTemplate({
+        platform: process.platform,
+        appName: app.getName(),
+        packaged: app.isPackaged,
+        actions: { openAbout, openLogFolder: () => void openLogFolder() },
+      }),
+    ),
+  );
   if (!devUrl) await registerAppProtocol();
   createWindow();
   app.on("activate", () => {
@@ -52,6 +84,90 @@ function configureBundledFfmpeg() {
   const dir = join(process.resourcesPath, "ffmpeg");
   if (existsSync(dir)) process.env.PROMPT_STUDIO_FFMPEG_DIR = dir;
 }
+
+const CLI_COMMANDS = ["claude", "codex", "opencode", "agy"] as const;
+
+/** First match for `command` on PATH (with PATHEXT on Windows), or undefined. */
+function findOnPath(command: string): string | undefined {
+  const exts = process.platform === "win32" ? (process.env.PATHEXT || ".EXE;.CMD;.BAT").split(";") : [""];
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    if (!dir) continue;
+    for (const ext of exts) {
+      const candidate = join(dir, command + ext);
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  return undefined;
+}
+
+async function logStartup(pathSource: string) {
+  const ffmpegDir = process.env.PROMPT_STUDIO_FFMPEG_DIR;
+  const clis = CLI_COMMANDS.map((c) => `${c}=${findOnPath(c) ? "found" : "missing"}`).join(" ");
+  log.info(
+    [
+      `start ${app.getName()} ${app.getVersion()} (${app.isPackaged ? "packaged" : "dev"})`,
+      `electron ${process.versions.electron} chromium ${process.versions.chrome} node ${process.versions.node}`,
+      `${process.platform}-${process.arch} ${process.getSystemVersion()}`,
+      `PATH source: ${pathSource}, ${(process.env.PATH ?? "").split(delimiter).filter(Boolean).length} entries`,
+      `ffmpeg dir: ${ffmpegDir ?? "none (PATH)"}`,
+      `CLIs: ${clis}`,
+      `data dir: ${dataDir}`,
+    ].join(" | "),
+  );
+}
+
+function desktopInfo(): DesktopInfo {
+  return {
+    electron: process.versions.electron ?? "",
+    chromium: process.versions.chrome ?? "",
+    node: process.versions.node,
+    platform: process.platform,
+    arch: process.arch,
+    packaged: app.isPackaged,
+    dataDir,
+    logDir,
+    ffmpegDir: process.env.PROMPT_STUDIO_FFMPEG_DIR ?? null,
+  };
+}
+
+async function openLogFolder(): Promise<boolean> {
+  // The folder may not exist yet if nothing was logged; the startup line normally creates it.
+  const error = await shell.openPath(logDir);
+  if (error) log.warn(`openPath failed: ${error}`);
+  return !error;
+}
+
+function openAbout() {
+  const win = BrowserWindow.getAllWindows()[0] ?? createWindow();
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.webContents.send(IPC.navigate, "/about");
+}
+
+function registerIpc() {
+  // Only this app's own pages may call the bridge.
+  const trusted = (event: Electron.IpcMainInvokeEvent) => {
+    try {
+      return new URL(event.senderFrame?.url ?? "").origin === new URL(devUrl ?? `${ORIGIN}/`).origin;
+    } catch {
+      return false;
+    }
+  };
+  ipcMain.handle(IPC.info, (event) => (trusted(event) ? desktopInfo() : null));
+  ipcMain.handle(IPC.openLogFolder, (event) => (trusted(event) ? openLogFolder() : false));
+  ipcMain.handle(IPC.ffmpegLicense, (event) => {
+    const dir = process.env.PROMPT_STUDIO_FFMPEG_DIR;
+    if (!trusted(event) || !dir) return null;
+    try {
+      return readFileSync(join(dir, "LICENSE.txt"), "utf8");
+    } catch {
+      return null;
+    }
+  });
+}
+
+app.on("render-process-gone", (_event, _contents, details) => log.error(`render-process-gone: ${details.reason} (exit ${details.exitCode})`));
+app.on("child-process-gone", (_event, details) => log.error(`child-process-gone: ${details.type} ${details.reason} (exit ${details.exitCode})`));
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
@@ -73,7 +189,16 @@ async function registerAppProtocol() {
       const file = await staticFile(clientDir, url.pathname);
       if (file) return net.fetch(pathToFileURL(file).href);
     }
-    return toAppResponse(await server.fetch(toServerRequest(request)));
+    // Log only method, path (no query) and status: bodies hold prompts, file contents and keys.
+    const what = `${request.method} ${url.pathname}`;
+    try {
+      const response = await server.fetch(toServerRequest(request));
+      if (response.status >= 500) log.error(`server ${what} -> ${response.status}`);
+      return toAppResponse(response);
+    } catch (err) {
+      log.error(`server ${what} threw: ${describeError(err)}`);
+      return new Response("Internal Server Error", { status: 500 });
+    }
   });
 }
 
@@ -134,16 +259,28 @@ async function staticFile(dir: string, pathname: string): Promise<string | undef
   }
 }
 
-function createWindow() {
+function createWindow(): BrowserWindow {
+  const bounds = resolveWindowBounds(
+    loadWindowState(windowStateFile),
+    screen.getAllDisplays().map((d) => d.workArea),
+  );
   const win = new BrowserWindow({
-    width: 1440,
-    height: 920,
-    minWidth: 960,
-    minHeight: 640,
+    ...(bounds.x !== undefined && bounds.y !== undefined ? { x: bounds.x, y: bounds.y } : {}),
+    width: bounds.width,
+    height: bounds.height,
+    minWidth: Math.min(MIN_SIZE.width, bounds.width),
+    minHeight: Math.min(MIN_SIZE.height, bounds.height),
     title: "Character Prompt Studio",
     show: false,
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+    webPreferences: {
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      preload: join(dirname(fileURLToPath(import.meta.url)), "preload.cjs"),
+    },
   });
+  if (bounds.maximized) win.maximize();
+  rememberWindowState(win);
   const home = devUrl ?? `${ORIGIN}/`;
   const allowedOrigin = new URL(home).origin;
 
@@ -158,6 +295,27 @@ function createWindow() {
     openExternal(url);
   });
   void win.loadURL(home);
+  return win;
+}
+
+function rememberWindowState(win: BrowserWindow) {
+  let timer: NodeJS.Timeout | undefined;
+  const save = () => {
+    clearTimeout(timer);
+    if (win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return;
+    const b = win.getNormalBounds();
+    const state: WindowState = { x: b.x, y: b.y, width: b.width, height: b.height, maximized: win.isMaximized() };
+    saveWindowState(windowStateFile, state);
+  };
+  const later = () => {
+    clearTimeout(timer);
+    timer = setTimeout(save, 500);
+  };
+  win.on("resize", later);
+  win.on("move", later);
+  win.on("maximize", later);
+  win.on("unmaximize", later);
+  win.on("close", save);
 }
 
 function openExternal(url: string) {

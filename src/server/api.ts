@@ -27,3 +27,5 @@ export const listSavedCharacters = createServerFn().handler(async ()=>(await imp
 export const saveCharacter = createServerFn({method:'POST'}).validator((data:{jobId:string;name:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().saveCharacter(data.jobId,data.name));
 export const renameCharacter = createServerFn({method:'POST'}).validator((data:{id:string;name:string})=>data).handler(async ({data})=>{const db=(await import('./store.server.ts')).store(); const character=db.character(data.id); character.name=data.name.trim(); if(!character.name) throw new Error('Nama wajib diisi.'); db.saveCharacter(character); return character;});
 export const deleteCharacter = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>(await import('./store.server.ts')).store().deleteCharacter(data.id));
+
+export const getAboutInfo = createServerFn().handler(async ()=>({dataDir:(await import('./store.server.ts')).store().dir, nodeVersion:process.versions.node}));

@@ -15,13 +15,14 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "dev": "vite dev",
-    "build": "vite build",
+    "build": "pnpm licenses:generate && vite build",
     "start": "vite preview --host 127.0.0.1 --port 3000",
     "ffmpeg:fetch": "node scripts/fetch-ffmpeg.mjs",
-    "desktop:build": "vite build && vite build -c desktop/vite.config.ts",
+    "licenses:generate": "node scripts/generate-licenses.ts",
+    "desktop:build": "pnpm licenses:generate && vite build && vite build -c desktop/vite.config.ts && vite build -c desktop/vite.preload.config.ts",
     "desktop:dist": "pnpm desktop:build && electron-builder",
     "desktop": "pnpm desktop:build && electron .",
-    "desktop:dev": "vite build -c desktop/vite.config.ts && ELECTRON_DEV_URL=http://127.0.0.1:3000 electron ."
+    "desktop:dev": "vite build -c desktop/vite.config.ts && vite build -c desktop/vite.preload.config.ts && ELECTRON_DEV_URL=http://127.0.0.1:3000 electron ."
   },
   "dependencies": {
     "@tanstack/react-router": "^1.171.0",

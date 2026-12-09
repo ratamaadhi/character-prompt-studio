@@ -1,0 +1,19 @@
+// Sandboxed preload (bundled to CommonJS by desktop/vite.preload.config.ts). Exposes a minimal,
+// read-only API; never hand the renderer ipcRenderer itself.
+import { contextBridge, ipcRenderer } from "electron";
+import { IPC, type DesktopApi } from "./ipc.ts";
+
+const api: DesktopApi = {
+  getInfo: () => ipcRenderer.invoke(IPC.info),
+  openLogFolder: () => ipcRenderer.invoke(IPC.openLogFolder),
+  getFfmpegLicense: () => ipcRenderer.invoke(IPC.ffmpegLicense),
+  onNavigate(listener) {
+    const handler = (_event: unknown, path: unknown) => {
+      if (typeof path === "string" && path.startsWith("/")) listener(path);
+    };
+    ipcRenderer.on(IPC.navigate, handler);
+    return () => void ipcRenderer.removeListener(IPC.navigate, handler);
+  },
+};
+
+contextBridge.exposeInMainWorld("promptStudioDesktop", api);

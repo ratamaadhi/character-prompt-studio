@@ -4,6 +4,7 @@ import appCss from "../styles/app.css?url";
 import { AppShell, themeBootScript } from "@/components/app-shell";
 import { RunnerProvider } from "@/lib/runner-context";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { DesktopBridge } from "@/components/about/desktop-bridge";
 import { Toaster } from "@/components/ui/sonner";
 
 export const Route = createRootRoute({
@@ -30,6 +31,7 @@ function RootComponent() {
             <Outlet />
           </AppShell>
         </RunnerProvider>
+        <DesktopBridge />
         <Toaster position="bottom-right" />
       </TooltipProvider>
     </RootDocument>
