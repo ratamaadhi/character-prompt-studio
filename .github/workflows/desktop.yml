@@ -1,6 +1,7 @@
 # Builds the Character Prompt Studio desktop installers (desktop stage 6, docs/DESKTOP-PLAN.md).
 #   - push of a tag `v*`   -> build every platform and attach the installers to a DRAFT GitHub Release
 #   - workflow_dispatch    -> build every platform and keep the installers as workflow artifacts only
+#   - pull_request         -> same as workflow_dispatch (no release)
 # Each platform builds on its own runner so native modules (sharp's @img/*) match the runner arch.
 # Signing/notarization is stage 7: the commented `env:` blocks below mark where the secrets go.
 name: desktop
@@ -8,6 +9,7 @@ name: desktop
 on:
   push:
     tags: ["v*"]
+  pull_request:
   workflow_dispatch:
 
 concurrency:
