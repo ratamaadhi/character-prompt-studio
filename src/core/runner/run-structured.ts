@@ -73,7 +73,7 @@ export async function runStructured<S extends z.ZodType>(
     } catch (err) {
       throw normalizeError(adapter, err, req.signal, timeoutSignal);
     } finally {
-      await rm(workDir, { recursive: true, force: true });
+      await rm(workDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
 
     usage = addUsage(usage, result.usage);

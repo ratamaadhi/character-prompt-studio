@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClaudeCodeAdapter } from "./claude-code.ts";
 import type { InvokeRequest, RunnerErrorKind } from "./types.ts";
 
-const FAKE = fileURLToPath(new URL("./__fixtures__/fake-claude.mjs", import.meta.url));
+const FAKE = fileURLToPath(new URL(`./__fixtures__/fake-claude.${process.platform === "win32" ? "cmd" : "mjs"}`, import.meta.url));
 const schema = { type: "object", additionalProperties: false, required: ["color"], properties: { color: { type: "string" } } };
 
 let dir: string;

@@ -48,7 +48,8 @@ describe("resolveBinary", () => {
     expect(await resolveBinary("ffprobe", env, "linux")).toBe(onPath);
   });
 
-  it("skips a bundled file that is not executable", async () => {
+  // Windows does not implement POSIX executable permission bits.
+  it.skipIf(process.platform === "win32")("skips a bundled file that is not executable", async () => {
     await fake(emptyDir, "ffmpeg", 0o644);
     const onPath = await fake(pathDir, "ffmpeg");
     const env = { PATH: pathDir, [FFMPEG_DIR_ENV]: emptyDir };
@@ -71,14 +72,14 @@ describe("resolveBinary", () => {
     await mkdir(dir);
     // Fake executables that print a version line.
     for (const name of ["ffmpeg", "ffprobe"]) {
-      const file = join(dir, name);
-      await writeFile(file, `#!/bin/sh\necho "${name} version 9.9.9-fake"\n`, "utf8");
+      const file = join(dir, name + (process.platform === "win32" ? ".cmd" : ""));
+      await writeFile(file, process.platform === "win32" ? `@echo off\r\necho ${name} version 9.9.9-fake\r\n` : `#!/bin/sh\necho "${name} version 9.9.9-fake"\n`, "utf8");
       await chmod(file, 0o755);
     }
     const status = await checkFfmpeg({ env: { PATH: emptyDir, [FFMPEG_DIR_ENV]: dir } });
     expect(status.available).toBe(true);
-    expect(status.ffmpegPath).toBe(join(dir, "ffmpeg"));
-    expect(status.ffprobePath).toBe(join(dir, "ffprobe"));
+    expect(status.ffmpegPath).toBe(join(dir, `ffmpeg${process.platform === "win32" ? ".cmd" : ""}`));
+    expect(status.ffprobePath).toBe(join(dir, `ffprobe${process.platform === "win32" ? ".cmd" : ""}`));
     expect(status.ffmpegVersion).toBe("9.9.9-fake");
   });
 });

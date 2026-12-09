@@ -139,7 +139,7 @@ export async function runVisionTest(
       durationMs: Date.now() - started,
     };
   } finally {
-    await rm(tempDir, { recursive: true, force: true });
+    await rm(tempDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
 

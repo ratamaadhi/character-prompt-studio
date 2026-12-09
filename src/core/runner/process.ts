@@ -53,7 +53,6 @@ export function runProcess(req: ProcessRequest): Promise<ProcessResult> {
 
     const onAbort = () => {
       killTree(child);
-      finish(() => reject(req.signal.reason));
     };
     req.signal.addEventListener("abort", onAbort, { once: true });
 
@@ -81,8 +80,12 @@ export function runProcess(req: ProcessRequest): Promise<ProcessResult> {
       stderr += chunk;
     });
 
-    child.on("error", (err) => finish(() => reject(err)));
+    child.on("error", (err) => finish(() => reject(req.signal.aborted ? req.signal.reason : err)));
     child.on("close", (exitCode, signal) => {
+      if (req.signal.aborted) {
+        finish(() => reject(req.signal.reason));
+        return;
+      }
       if (req.onStdoutLine && lineBuffer.trim()) req.onStdoutLine(lineBuffer.replace(/\r$/, ""));
       finish(() => resolve({ exitCode, signal, stdout, stderr }));
     });

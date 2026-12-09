@@ -9,7 +9,7 @@ import { runStructured } from "./run-structured.ts";
 import { RunnerError } from "./types.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const fakeCli = join(here, "__fixtures__", "fake-opencode.mjs");
+const fakeCli = join(here, "__fixtures__", `fake-opencode.${process.platform === "win32" ? "cmd" : "mjs"}`);
 const Shape = z.object({ color: z.string(), count: z.number() });
 
 const tempDirs: string[] = [];

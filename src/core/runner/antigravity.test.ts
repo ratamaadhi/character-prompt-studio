@@ -8,7 +8,7 @@ import { createAntigravityAdapter } from "./antigravity.ts";
 import { runStructured } from "./run-structured.ts";
 import { RunnerError, type InvokeRequest } from "./types.ts";
 
-const FAKE_AGY = resolve(fileURLToPath(new URL("./__fixtures__/fake-agy.mjs", import.meta.url)));
+const FAKE_AGY = resolve(fileURLToPath(new URL(`./__fixtures__/fake-agy.${process.platform === "win32" ? "cmd" : "mjs"}`, import.meta.url)));
 
 const tempDirs: string[] = [];
 
