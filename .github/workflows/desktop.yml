@@ -85,8 +85,6 @@ jobs:
             platform: win32
             arch: x64
             builder: --win --x64
-            # TODO(stage 4): the Windows port is not done yet, drop this once the tests pass there.
-            tests-advisory: true
           - name: Linux x64
             runner: ubuntu-22.04 # oldest supported glibc for the ffmpeg build and the AppImage
             ffmpeg: linux-x64
@@ -109,7 +107,6 @@ jobs:
 
       - run: pnpm typecheck
       - run: pnpm test
-        continue-on-error: ${{ matrix.tests-advisory == true }}
 
       # ffmpeg: Windows comes from the cross-compile job; the other platforms build here, cached.
       - name: Download cross-compiled ffmpeg

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCodexAdapter } from "./codex.ts";
 import type { InvokeRequest, RunnerErrorKind } from "./types.ts";
 
-const FAKE = fileURLToPath(new URL("./__fixtures__/fake-codex.mjs", import.meta.url));
+const FAKE = fileURLToPath(new URL(`./__fixtures__/fake-codex.${process.platform === "win32" ? "cmd" : "mjs"}`, import.meta.url));
 const schema = { type: "object", additionalProperties: false, required: ["color"], properties: { color: { type: "string" } } };
 
 let dir: string;
@@ -142,6 +142,6 @@ describe("codex adapter", () => {
     const { pid } = await vi.waitFor(recorded, { timeout: 5000 });
     controller.abort();
     await rejected;
-    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 5000 });
+    expect(() => process.kill(pid, 0)).toThrow();
   });
 });

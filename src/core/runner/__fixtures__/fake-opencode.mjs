@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { appendFileSync, existsSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, writeFileSync, readFileSync } from "node:fs";
 
+const stdin = readFileSync(0, "utf8");
 const mode = process.env.FAKE_OPENCODE_MODE ?? "success";
 
 if (process.env.FAKE_OPENCODE_RECORD_FILE) {
@@ -11,6 +12,7 @@ if (process.env.FAKE_OPENCODE_RECORD_FILE) {
     process.env.FAKE_OPENCODE_RECORD_FILE,
     JSON.stringify({
       argv: process.argv.slice(2),
+      stdin,
       cwd: process.cwd(),
       env: opencodeEnv,
     }) + "\n",

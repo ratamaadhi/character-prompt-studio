@@ -12,8 +12,9 @@ describe("listModels", () => {
     const dir = await mkdtemp(join(tmpdir(), "prompt-studio-models-test-"));
     tempDirs.push(dir);
     await writeFile(join(dir, "out.txt"), stdout);
-    await writeFile(join(dir, name), `#!/bin/sh\ncat '${join(dir, "out.txt")}'\nexit ${exitCode}\n`);
-    await chmod(join(dir, name), 0o755);
+    const file = join(dir, name + (process.platform === "win32" ? ".cmd" : ""));
+    await writeFile(file, process.platform === "win32" ? `@echo off\r\ntype "${join(dir, "out.txt")}"\r\nexit /b ${exitCode}\r\n` : `#!/bin/sh\ncat '${join(dir, "out.txt")}'\nexit ${exitCode}\n`);
+    await chmod(file, 0o755);
     return { PATH: `${dir}${delimiter}/bin${delimiter}/usr/bin` };
   }
 
@@ -50,7 +51,7 @@ describe("listModels", () => {
 
   it("uses the supplied executable path for model listing", async () => {
     const env = await fakeCli("custom-cli", "manual/model\n");
-    const command = join(env.PATH!.split(delimiter)[0]!, "custom-cli");
+    const command = join(env.PATH!.split(delimiter)[0]!, `custom-cli${process.platform === "win32" ? ".cmd" : ""}`);
     expect(await listModels("opencode", { command, env: { PATH: "/bin:/usr/bin" } })).toEqual([{ id: "manual/model", label: "manual/model" }]);
   });
 

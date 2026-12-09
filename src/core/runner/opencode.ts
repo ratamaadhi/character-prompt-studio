@@ -79,7 +79,7 @@ export function createOpenCodeAdapter(opts?: OpenCodeAdapterOptions): RunnerAdap
         args.push("-f", image.path);
       }
       const message = req.system.trim() ? `${req.system.trim()}\n\n${req.prompt}` : req.prompt;
-      args.push("--", message);
+
 
       const textParts: string[] = [];
       const toolCalls: string[] = [];
@@ -95,6 +95,7 @@ export function createOpenCodeAdapter(opts?: OpenCodeAdapterOptions): RunnerAdap
           command,
           args,
           cwd: req.workDir,
+          stdin: message,
           env,
           signal: req.signal,
           onStdoutLine: (line) => {

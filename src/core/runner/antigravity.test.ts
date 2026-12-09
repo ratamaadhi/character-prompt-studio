@@ -8,7 +8,7 @@ import { createAntigravityAdapter } from "./antigravity.ts";
 import { runStructured } from "./run-structured.ts";
 import { RunnerError, type InvokeRequest } from "./types.ts";
 
-const FAKE_AGY = resolve(fileURLToPath(new URL("./__fixtures__/fake-agy.mjs", import.meta.url)));
+const FAKE_AGY = resolve(fileURLToPath(new URL(`./__fixtures__/fake-agy.${process.platform === "win32" ? "cmd" : "mjs"}`, import.meta.url)));
 
 const tempDirs: string[] = [];
 
@@ -119,7 +119,7 @@ describe("createAntigravityAdapter", () => {
     const records = await readRecords(recordFile);
     const startup = records.find((r) => r.type === "startup");
     expect(startup?.argv).toEqual(["acp", "--sandbox", "--include-default-customizations=false"]);
-    expect(startup?.cwd).toBe(await realpath(workDir));
+    expect(await realpath(startup?.cwd as string)).toBe(await realpath(workDir));
 
     const requests = records.filter((r) => r.type === "request");
     expect(requests.map((r) => r.method)).toEqual([
