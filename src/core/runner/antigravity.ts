@@ -1,6 +1,6 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { killTree, tail } from "./process.ts";
+import { killTree, spawnProcess, tail } from "./process.ts";
 import { RunnerError, type InvokeRequest, type InvokeResult, type RunnerAdapter, type Usage } from "./types.ts";
 
 export interface AntigravityAdapterOptions {
@@ -46,11 +46,10 @@ export function createAntigravityAdapter(opts?: AntigravityAdapterOptions): Runn
       const combinedText = [req.system.trim(), req.prompt.trim()].filter(Boolean).join("\n\n");
 
       return new Promise<InvokeResult>((resolve, reject) => {
-        const child = spawn(command, [...ACP_ARGS], {
+        const child = spawnProcess(command, [...ACP_ARGS], {
           cwd: req.workDir,
           env: { ...process.env, ...extraEnv },
           stdio: ["pipe", "pipe", "pipe"],
-          detached: true,
         });
 
         let stdoutBuffer = "";

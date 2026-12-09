@@ -1,4 +1,9 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn as nativeSpawn, type ChildProcess, type SpawnOptionsWithoutStdio } from "node:child_process";
+import spawn from "cross-spawn";
+
+export function spawnProcess(command: string, args: string[], options: SpawnOptionsWithoutStdio, platform: NodeJS.Platform = process.platform) {
+  return spawn(command, args, { ...options, detached: platform !== "win32", windowsHide: true });
+}
 
 export interface ProcessRequest {
   command: string;
@@ -7,7 +12,9 @@ export interface ProcessRequest {
   /** Written to stdin, which is then closed. Omit to give the child an empty, closed stdin. */
   stdin?: string;
   /** Extra environment variables merged over process.env. */
-  env?: Record<string, string>;
+  env?: NodeJS.ProcessEnv;
+  /** Use the supplied environment as-is instead of merging it over process.env. */
+  replaceEnv?: boolean;
   signal: AbortSignal;
   /** Called with each complete stdout line (for NDJSON event streams). */
   onStdoutLine?: (line: string) => void;
@@ -33,11 +40,10 @@ export function runProcess(req: ProcessRequest): Promise<ProcessResult> {
       return;
     }
 
-    const child = spawn(req.command, req.args, {
+    const child = spawnProcess(req.command, req.args, {
       cwd: req.cwd,
-      env: { ...process.env, ...req.env },
+      env: req.replaceEnv ? req.env : { ...process.env, ...req.env },
       stdio: ["pipe", "pipe", "pipe"],
-      detached: true,
     });
 
     let stdout = "";
@@ -89,9 +95,15 @@ export function runProcess(req: ProcessRequest): Promise<ProcessResult> {
 }
 
 /** Kill a detached child and its whole process group: SIGTERM now, SIGKILL after 2 s. */
-export function killTree(child: ChildProcess): void {
+export function killTree(child: ChildProcess, platform: NodeJS.Platform = process.platform): void {
   if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
   const pid = child.pid;
+  if (platform === "win32") {
+    const killer = nativeSpawn("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+    killer.on("error", () => { try { child.kill(); } catch {} });
+    killer.unref();
+    return;
+  }
   const send = (sig: NodeJS.Signals) => {
     try {
       process.kill(-pid, sig);

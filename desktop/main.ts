@@ -30,6 +30,7 @@ if (!app.requestSingleInstanceLock()) {
       win.focus();
     }
   });
+  if (process.platform === "win32") app.setAppUserModelId("dev.tama.characterpromptstudio");
   app.whenReady().then(start).catch((err) => {
     console.error(err);
     app.exit(1);
