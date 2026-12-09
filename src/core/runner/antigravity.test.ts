@@ -334,7 +334,8 @@ describe("createAntigravityAdapter", () => {
         images: [],
         schema: Schema,
         schemaName: "ok_schema",
-        timeoutMs: 120,
+        // Long enough for the fake CLI to start and write its pid on slow CI runners.
+        timeoutMs: 1500,
       }),
     ).rejects.toMatchObject({ kind: "timeout" });
 
