@@ -334,7 +334,7 @@ describe("createAntigravityAdapter", () => {
         images: [],
         schema: Schema,
         schemaName: "ok_schema",
-        timeoutMs: 120,
+        timeoutMs: 1000,
       }),
     ).rejects.toMatchObject({ kind: "timeout" });
 

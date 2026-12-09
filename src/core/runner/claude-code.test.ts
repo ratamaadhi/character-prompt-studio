@@ -114,6 +114,6 @@ describe("claude-code adapter", () => {
     const { pid } = await vi.waitFor(recorded, { timeout: 5000 });
     controller.abort();
     await rejected;
-    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 5000 });
+    expect(() => process.kill(pid, 0)).toThrow();
   });
 });
