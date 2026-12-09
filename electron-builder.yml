@@ -29,6 +29,9 @@ win:
       arch:
         - x64
 linux:
+  # .deb needs a maintainer; set here so no personal email lands in package.json.
+  maintainer: Character Prompt Studio
+  category: Graphics
   extraResources:
     - from: desktop/resources/ffmpeg/linux-${arch}
       to: ffmpeg
