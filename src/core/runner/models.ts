@@ -15,6 +15,7 @@ export interface ListedModel {
 }
 
 export interface ListModelsOptions {
+  command?: string;
   env?: Record<string, string>;
   timeoutMs?: number;
   /** Required for "openai-compatible". */
@@ -39,7 +40,7 @@ export async function listModels(runner: RunnerId, options: ListModelsOptions = 
     if (runner === "openai-compatible") return await listFromApi(options, signal);
     const cli = CLI_LISTS[runner];
     const res = await runProcess({
-      command: cli.command,
+      command: options.command ?? cli.command,
       args: cli.args,
       cwd: tmpdir(),
       env: { ...cli.env, ...options.env },

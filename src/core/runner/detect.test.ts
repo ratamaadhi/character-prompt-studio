@@ -2,7 +2,7 @@ import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { detectRunners } from "./detect.ts";
+import { detectRunner, detectRunners, resolveRunnerCommand } from "./detect.ts";
 
 describe("detectRunners", () => {
   const tempDirs: string[] = [];
@@ -101,5 +101,25 @@ describe("detectRunners", () => {
     expect(byId.antigravity?.installed).toBe(true);
     expect(byId.antigravity?.version).toBeUndefined();
     expect(byId.antigravity?.error).toContain("timed out");
+  });
+
+  it("uses a valid override in preference to PATH for resolution and detection", async () => {
+    const dir = await makeFakeBinDir({ codex: { body: "#!/bin/sh\necho path-version\n" }, custom: { body: "#!/bin/sh\necho manual-version\n" } });
+    const options = { env: { PATH: dir }, overrides: { codex: join(dir, "custom") } };
+    expect(await resolveRunnerCommand("codex", options)).toEqual({ path: join(dir, "custom") });
+    expect(await detectRunner("codex", options)).toMatchObject({ installed: true, path: join(dir, "custom"), version: "manual-version" });
+  });
+
+  it.each(["missing", "not-executable", "directory"])("rejects a %s override without falling back to PATH", async (kind) => {
+    const dir = await makeFakeBinDir({ codex: { body: "#!/bin/sh\necho path-version\n" }, blocked: { body: "#!/bin/sh\n", executable: false } });
+    const path = kind === "missing" ? join(dir, "missing") : kind === "directory" ? dir : join(dir, "blocked");
+    const options = { env: { PATH: dir }, overrides: { codex: path } };
+    expect(await resolveRunnerCommand("codex", options)).toEqual({ error: expect.stringContaining(path) });
+    expect(await detectRunner("codex", options)).toMatchObject({ installed: false, error: expect.stringContaining(path) });
+  });
+
+  it("uses PATH when no override is set", async () => {
+    const dir = await makeFakeBinDir({ codex: { body: "#!/bin/sh\necho path-version\n" } });
+    expect(await resolveRunnerCommand("codex", { env: { PATH: dir } })).toEqual({ path: join(dir, "codex") });
   });
 });

@@ -1,7 +1,7 @@
 import { constants as fsConstants } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, resolve } from "node:path";
+import { delimiter, isAbsolute, resolve } from "node:path";
 import { runProcess } from "./process.ts";
 import type { RunnerId } from "./types.ts";
 
@@ -12,6 +12,8 @@ interface CliRunnerSpec {
   command: string;
   versionArgs: string[];
 }
+export type CliRunnerId = Exclude<RunnerId, "openai-compatible">;
+export type RunnerOverrides = Partial<Record<CliRunnerId, string>>;
 
 const CLI_RUNNERS: readonly CliRunnerSpec[] = [
   { id: "claude-code", command: "claude", versionArgs: ["--version"] },
@@ -37,6 +39,23 @@ export interface DetectedRunner {
 export interface DetectOptions {
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
+  overrides?: RunnerOverrides;
+}
+
+export async function resolveRunnerCommand(id: CliRunnerId, options?: DetectOptions): Promise<{ path?: string; error?: string }> {
+  const spec = CLI_RUNNERS.find((entry) => entry.id === id);
+  if (!spec) throw new Error("Runner tidak valid.");
+  const override = options?.overrides?.[id];
+  if (override !== undefined) {
+    try {
+      if (!isAbsolute(override) || !(await stat(override)).isFile()) throw new Error();
+      await access(override, fsConstants.X_OK);
+      return { path: override };
+    } catch {
+      return { error: `Path manual "${override}" bukan file executable yang tersedia.` };
+    }
+  }
+  return { path: await resolveExecutable(spec.command, (options?.env ?? process.env).PATH) };
 }
 
 /**
@@ -64,13 +83,14 @@ export async function detectRunner(id: RunnerId, options?: DetectOptions): Promi
 async function detectCliRunner(spec: CliRunnerSpec, options?: DetectOptions): Promise<DetectedRunner> {
   const env = options?.env ?? process.env;
   const timeoutMs = options?.timeoutMs ?? DEFAULT_VERSION_TIMEOUT_MS;
-  const binPath = await resolveExecutable(spec.command, env.PATH);
+  const { path: binPath, error } = await resolveRunnerCommand(spec.id, options);
 
   if (!binPath) {
     return {
       id: spec.id,
       command: spec.command,
       installed: false,
+      ...(error ? { error } : {}),
     };
   }
 

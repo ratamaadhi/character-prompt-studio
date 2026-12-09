@@ -48,6 +48,12 @@ describe("listModels", () => {
     expect(await listModels("antigravity", { env })).toEqual([{ id: "gemini-high", label: "Gemini (High)" }]);
   });
 
+  it("uses the supplied executable path for model listing", async () => {
+    const env = await fakeCli("custom-cli", "manual/model\n");
+    const command = join(env.PATH!.split(delimiter)[0]!, "custom-cli");
+    expect(await listModels("opencode", { command, env: { PATH: "/bin:/usr/bin" } })).toEqual([{ id: "manual/model", label: "manual/model" }]);
+  });
+
   it("returns an empty list when the CLI fails or prints garbage", async () => {
     expect(await listModels("opencode", { env: await fakeCli("opencode", "openai/gpt\n", 1) })).toEqual([]);
     expect(await listModels("codex", { env: await fakeCli("codex", "not json") })).toEqual([]);
