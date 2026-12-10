@@ -1,4 +1,5 @@
 import type { SavedCharacter } from "@/server/contract";
+import { thumbnailUrl } from "@/lib/media-url";
 import { SelectGroup, SelectItem, SelectLabel, SelectSeparator } from "@/components/ui/select";
 
 /** Select values for saved characters, kept apart from the `@image_k` ones. */
@@ -29,8 +30,9 @@ export function SavedCharacterOptions({ characters, onPreview }: {
             }}
           >
             <img
-              src={c.sourceUpload.url}
+              src={thumbnailUrl(c.sourceUpload.url)}
               alt=""
+              decoding="async"
               draggable={false}
               title={`Pratinjau ${c.name}`}
               className="h-10 w-8 shrink-0 cursor-zoom-in rounded-[6px] bg-chip object-cover"
