@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type * as z from 'zod';
-import { mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdir, writeFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { prepareImage } from '../core/media/resize.ts';
+import { ensureThumbnail } from '../core/media/thumbnail.ts';
 import { probeVideo, extractFrameGrid, checkFfmpeg } from '../core/media/frames.ts';
 import { detectRunners, resolveRunnerCommand } from '../core/runner/detect.ts';
 import { listModels, type ListedModel } from '../core/runner/models.ts';
@@ -20,6 +21,7 @@ import * as motion from '../core/prompt/motion.ts';
 import * as reverse from '../core/prompt/reverse.ts';
 import type { LabeledImage } from '../core/prompt/shared.ts';
 import { Store, store } from './store.server.ts';
+import type { MediaFile } from './media-response.server.ts';
 import type { ConnectionInput, Job, JobInput, JobSummary, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, Upload } from './contract.ts';
 
 const labels = {'claude-code':'Claude Code',codex:'Codex',opencode:'OpenCode',antigravity:'Antigravity','openai-compatible':'API kompatibel OpenAI'} as const;
@@ -50,7 +52,16 @@ export class Service {
   return list;
  }
  async upload(form: FormData): Promise<Upload> { const file=form.get('file'); if (!(file instanceof File)) throw new Error('Pilih file untuk diunggah.'); const allowed: Record<string,string>={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','video/mp4':'mp4','video/quicktime':'mov'}; const ext=allowed[file.type]; if(!ext) throw new Error('Format file harus PNG, JPEG, WebP, MP4, atau MOV.'); const id=randomUUID(), dir=join(this.db.dir,'media',id); await mkdir(dir,{recursive:true,mode:0o700}); const original=join(dir,`original.${ext}`); try { await writeFile(original,Buffer.from(await file.arrayBuffer()),{mode:0o600}); let view: Upload; if(file.type.startsWith('image/')) { const prepared=await prepareImage(original,dir); view={id,kind:'image',name:file.name,url:`/api/media/${id}`,width:prepared.width,height:prepared.height}; this.db.putUpload({view,original,mime:file.type,prepared}); } else { const probe=await probeVideo(original); if(probe.duration>15) throw new Error('Video maksimal 15 detik. Potong video terlebih dahulu.'); view={id,kind:'video',name:file.name,url:`/api/media/${id}`,width:probe.width,height:probe.height,durationSeconds:probe.duration}; this.db.putUpload({view,original,mime:file.type}); } return view; } catch(e) { await rm(dir,{recursive:true,force:true}); throw e; } }
- async media(id:string) { const u=this.db.upload(id); return {bytes:await readFile(u.original),mime:u.mime}; }
+ /** The file behind /api/media/<id>. `thumbnail` (px) asks for a small WebP copy of an image; videos and
+  * images sharp cannot read are served as the original. */
+ async media(id:string,thumbnail?:number): Promise<MediaFile> {
+  const u=this.db.upload(id);
+  if(thumbnail && u.view.kind==='image') {
+   try { const t=await ensureThumbnail(u.original,join(this.db.dir,'media',id,`thumb-${thumbnail}.webp`),thumbnail); return {path:t.path,mime:t.mimeType,size:t.size}; }
+   catch { /* fall through to the original */ }
+  }
+  return {path:u.original,mime:u.mime,size:(await stat(u.original)).size};
+ }
  async choices(refresh = false): Promise<RunnerChoice[]> {
   if (refresh) this.modelLists.clear();
   const overrides = this.db.runnerPaths();

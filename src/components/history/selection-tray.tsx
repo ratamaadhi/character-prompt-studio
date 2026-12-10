@@ -1,5 +1,6 @@
 import { ArchiveIcon, ArchiveRestoreIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { thumbnailUrl } from "@/lib/media-url";
 import { jobNumber } from "@/lib/use-job";
 import type { JobSummary } from "@/server/contract";
 
@@ -28,7 +29,7 @@ export function SelectionTray({ jobs, archived, onRemove, onClear, onConfirm }: 
             return (
               <li key={job.id} className="relative shrink-0">
                 <div className="relative size-14 overflow-hidden rounded-[12px] bg-frame">
-                  {thumbnail && <img src={thumbnail} alt="" className="size-full object-cover" />}
+                  {thumbnail && <img src={thumbnailUrl(thumbnail)} alt="" className="size-full object-cover" decoding="async" />}
                   <span className="absolute inset-x-0 bottom-0 bg-card/85 text-center text-[11px] font-bold tabular-nums">{number}</span>
                 </div>
                 <button

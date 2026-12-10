@@ -1,20 +1,17 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { THUMBNAIL_SIDE } from '../../../lib/media-url.ts';
 
-// Browsers fetch <video> with Range requests (metadata first, then seeks). Without
-// 206 responses some thumbnails stall at readyState 0, so honour a single range.
+// GET /api/media/<id> serves the original upload; ?thumb=<THUMBNAIL_SIDE> a small WebP copy of an image.
 export const Route = createFileRoute('/api/media/$id')({
   server: { handlers: { GET: async ({params, request}) => {
-    let media: { bytes: Uint8Array | Buffer; mime: string };
-    try { media = await (await import('../../../server/service.server.ts')).service().media(params.id); }
+    const thumb = new URL(request.url).searchParams.get('thumb');
+    // Only the current size: any other value would be cached for good under its own URL.
+    if (thumb !== null && thumb !== String(THUMBNAIL_SIDE)) return new Response('Ukuran thumbnail tidak didukung.', {status: 400});
+    const {service} = await import('../../../server/service.server.ts');
+    const {mediaResponse} = await import('../../../server/media-response.server.ts');
+    let file;
+    try { file = await service().media(params.id, thumb ? THUMBNAIL_SIDE : undefined); }
     catch { return new Response('Media tidak ditemukan.', {status: 404}); }
-    const bytes = new Uint8Array(media.bytes);
-    const headers = {'Content-Type': media.mime, 'X-Content-Type-Options': 'nosniff', 'Accept-Ranges': 'bytes'};
-    const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') ?? '');
-    if (!range || (!range[1] && !range[2])) return new Response(bytes, {headers: {...headers, 'Content-Length': String(bytes.length)}});
-    const size = bytes.length;
-    const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
-    const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
-    if (start >= size || start > end) return new Response(null, {status: 416, headers: {...headers, 'Content-Range': `bytes */${size}`}});
-    return new Response(bytes.subarray(start, end + 1), {status: 206, headers: {...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1)}});
+    return mediaResponse(file, request.headers.get('range'));
   } } },
 });

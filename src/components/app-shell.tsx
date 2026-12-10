@@ -21,6 +21,7 @@ import { ModelPicker } from "@/components/model-picker";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
+import { thumbnailUrl } from "@/lib/media-url";
 import { useRunner } from "@/lib/runner-context";
 import { SAVED_CHARACTERS_EVENT } from "@/lib/saved-characters";
 import { cn } from "@/lib/utils";
@@ -184,7 +185,7 @@ function SavedCharacters({ open }: { open: boolean }) {
                 !open && "w-10 justify-center",
               )}
             >
-              <img src={c.sourceUpload.url} alt="" className="h-10 w-[30px] shrink-0 rounded-[8px] bg-chip object-cover" loading="lazy" />
+              <img src={thumbnailUrl(c.sourceUpload.url)} alt="" className="h-10 w-[30px] shrink-0 rounded-[8px] bg-chip object-cover" loading="lazy" decoding="async" />
               {open && <span className="min-w-0 truncate">{c.name}</span>}
             </Link>
           );
