@@ -51,7 +51,8 @@ describe('media files',()=>{
    expect(thumb).toMatchObject({path:join(dir,'media','photo','thumb-480.webp'),mime:'image/webp'});
    expect(thumb.size).toBeLessThan(statSync(original).size);
    expect(await s.media('broken',480)).toEqual({path:broken,mime:'image/jpeg',size:12});
-   expect(await s.media('clip',480)).toEqual({path:clip,mime:'video/mp4',size:11});
+   await expect(s.media('clip',480)).rejects.toThrow();
+   expect(await s.media('clip')).toEqual({path:clip,mime:'video/mp4',size:11});
    await expect(s.media('missing')).rejects.toThrow();
    db.db.close();
   } finally {rmSync(dir,{recursive:true,force:true});}
