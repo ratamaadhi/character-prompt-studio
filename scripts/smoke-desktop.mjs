@@ -520,9 +520,10 @@ async function main() {
       async () => {
         const state = await cdp.evalExpr(`(() => {
           const alert = document.querySelector('[role="alert"]')?.textContent?.trim();
-          // The video tile is the one with a duration label. Its thumbnail is a poster <img>
+          // The video tile is the one with a duration label ("2 dtk"). No regex here: this code is a
+          // template literal, where "\\b" would turn into a backspace. Its thumbnail is a poster <img>
           // (?thumb=), made by the bundled ffmpeg; a <video> there means the poster failed.
-          const tile = [...document.querySelectorAll('[data-media-tile]')].find((t) => /\bdtk\b/.test(t.textContent ?? ""));
+          const tile = [...document.querySelectorAll('[data-media-tile]')].find((t) => (t.textContent ?? "").includes("dtk"));
           const img = tile?.querySelector('img');
           return {
             alert,
