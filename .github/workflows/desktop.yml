@@ -387,14 +387,31 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/release-notes.md
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: installers-*
           path: installers
           merge-multiple: true
+      # Release notes from the template, with the version filled in; GitHub's change list is appended below.
+      - name: Render release notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          sed -e '/^<!--/,/-->$/d' -e "s/{{VERSION}}/${version}/g" .github/release-notes.md > release-notes.md
+          if grep -q '{{' release-notes.md; then echo "::error::Unfilled placeholder in release notes"; exit 1; fi
+          for f in $(grep -oE 'Character-Prompt-Studio-[^`]+' release-notes.md | sort -u); do
+            [ -f "installers/$f" ] || { echo "::error::Release notes name $f but no such installer was built"; exit 1; }
+          done
       - uses: softprops/action-gh-release@bf086daee56da7ada83549cda7cd1bdfa0780815 # v3.0.5
         with:
           draft: true
+          body_path: release-notes.md
           generate_release_notes: true
           files: installers/*
           fail_on_unmatched_files: true
