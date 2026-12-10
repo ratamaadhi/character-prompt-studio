@@ -1,15 +1,14 @@
 # Rencana auto-update — Character Prompt Studio
 
-Status: arah disetujui pemilik 2026-12-10 (kunci privat hanya di Mac pemilik, unduhan otomatis, prototipe dulu). Dicatat sebagai D18 di [DECISIONS.md](DECISIONS.md) pada tahap 1, setelah prototipe membuktikan asumsinya. Menggeser bagian auto-update dari tahap 7 [DESKTOP-PLAN.md](DESKTOP-PLAN.md): auto-update tidak lagi menunggu tanda tangan Apple.
+Status: disetujui pemilik 2026-12-10, dicatat sebagai **D18** di [DECISIONS.md](DECISIONS.md). Tahap 0 (prototipe) selesai 2026-12-11; hasilnya di bawah. Menggeser bagian auto-update dari tahap 7 [DESKTOP-PLAN.md](DESKTOP-PLAN.md): auto-update tidak lagi menunggu tanda tangan Apple.
 
 ## Tujuan
 
 App desktop memberi tahu ada versi baru, mengunduhnya di latar belakang, lalu memasangnya dengan satu tombol "Mulai ulang & perbarui". Ini berlaku di macOS, Windows, dan Linux AppImage, dan tetap jalan selama installer belum ditandatangani Apple/Microsoft. Pembaruan hanya dipasang kalau manifest rilisnya ditandatangani kunci milik pemilik.
 
-## Usulan D18
+## Keputusan
 
-> **D18 — Auto-update tanpa tanda tangan Apple: updater macOS sendiri, manifest bertanda tangan Ed25519 (mengubah tahap 7 rencana desktop)**
-> App desktop memperbarui diri dari GitHub Releases. Windows (NSIS) dan Linux AppImage memakai `electron-updater`. macOS memakai updater sendiri, karena Squirrel.Mac menolak app tanpa Developer ID: app mengunduh `.zip`, memverifikasi, lalu menukar bundle di tempatnya dan membuka ulang. `.deb` hanya mendapat notifikasi + tautan unduh. Setiap rilis membawa `update-manifest.json` (versi, nama file, ukuran, SHA-512 per platform) yang ditandatangani Ed25519. Kunci privat hanya ada di Mac pemilik (Keychain), tidak di repo atau GitHub Secrets. Kunci publik ditanam di app. Pembaruan yang manifest-nya tidak bertanda tangan sah ditolak di semua platform. Selama versi 0.x, pembaruan pra-rilis diikuti secara default. Ditolak: menunggu Apple Developer ID (biaya tahunan; ditunda, bukan dibatalkan), ad-hoc signing (identitas berubah tiap build sehingga Squirrel.Mac menolak), kunci di GitHub Secrets (siapa pun yang bisa mengubah workflow bisa ikut menandatangani), checksum saja tanpa tanda tangan (akun GitHub yang dibobol cukup untuk menyusupkan pembaruan).
+Teks final ada di **D18** [DECISIONS.md](DECISIONS.md). Usulan awalnya disesuaikan dengan hasil tahap 0: syarat tanda tangan ad-hoc macOS, `codesign --verify` sebagai pengecekan, ingatan versi gagal, dan mode manual untuk pengguna non-admin.
 
 ## Arsitektur
 
@@ -62,9 +61,14 @@ Caranya:
 
 Prototipe ini juga mencatat apakah `electron-builder --publish never` tetap menghasilkan `latest-mac.yml`.
 
-Sebelum mulai, `~/.prompt-studio` dicadangkan dan app di `/Applications` akan diganti. Langkah itu menunggu izin pemilik.
+**Hasil (2026-12-11, macOS 27 arm64, cabang `auto-update-prototype`, tidak di-merge):**
+- **A1 terbukti.** Zip yang diunduh lewat `fetch` di proses utama hanya mendapat `com.apple.provenance`, tanpa `com.apple.quarantine`. App 0.1.0 dipasang dari dmg yang dikarantina (seperti unduhan Safari), dibuka lewat *Open Anyway*, lalu diperbarui ke 0.1.1; versi baru terbuka tanpa dialog Gatekeeper.
+- **A2 terbukti.** Di `/Applications`, dari unduhan sampai 0.1.1 terbuka butuh ±5 detik. Symlink framework utuh setelah `ditto -x -k`, `codesign --verify --deep --strict` lolos sebelum dan sesudah penukaran, dan folder staging terhapus. Rollback diuji dengan zip tanpa executable: bundle lama kembali dan dibuka ulang.
+- **A3 terbukti.** Isi `~/.prompt-studio` (262 file) dan `window-state.json` sama persis sebelum dan sesudah pembaruan.
+- **Temuan: rilis v0.1.0 "damaged" di Apple Silicon.** Dengan `mac.identity: null` hanya binary arm64 yang bertanda tangan linker, dan tanda tangan itu mengklaim resource tersegel. Salinan yang dikarantina ditolak sebagai "damaged and can't be opened" tanpa *Open Anyway*. Perbaikan: tanda tangan ad-hoc utuh (`identity: "-"`, `hardenedRuntime: false`) plus cek `codesign --verify` di CI (PR #10). Setelah itu Gatekeeper menampilkan "Not Opened / could not verify" dengan *Open Anyway*, dan `codesign --verify` bisa dipakai updater sebagai pengecekan.
+- **Temuan lain:** `electron-builder --publish never` tanpa konfigurasi `publish` tidak membuat `latest-mac.yml` (tahap 3 menambahkannya). Setelah rollback, app akan mencoba versi yang sama lagi di start berikutnya, jadi updater harus mengingat versi yang gagal. `/Applications` hanya bisa ditulis akun admin (`root:admin 775`); pengguna non-admin mendapat mode manual.
 
-### Tahap 1 — Keputusan (±0,5 jam)
+### Tahap 1 — Keputusan (±0,5 jam) — selesai 2026-12-11
 - Catat D18 di `DECISIONS.md`. Sesuaikan isinya kalau prototipe mengubah sesuatu.
 - Ubah tahap 7 di `DESKTOP-PLAN.md`: auto-update pindah ke sini, tinggal signing.
 
@@ -88,7 +92,7 @@ Sebelum mulai, `~/.prompt-studio` dicadangkan dan app di `/Applications` akan di
   - parsing dan verifikasi manifest (tanda tangan, versi, aset per platform/arsitektur);
   - deteksi lokasi yang tidak bisa diperbarui: dari dalam `.dmg`, *App Translocation*, atau folder tanpa izin tulis;
   - pembuatan skrip penukaran.
-- **macOS:** unduh, `ditto -x -k`, cek `Info.plist` (bundle ID, versi, arsitektur), hapus karantina, lalu skrip pembantu (tunggu PID, cadangkan, pindahkan, rollback bila gagal, buka ulang, bersihkan).
+- **macOS:** unduh, `ditto -x -k`, cek `Info.plist` (bundle ID, versi, arsitektur) dan `codesign --verify --deep --strict`, hapus karantina, lalu skrip pembantu (tunggu PID, cadangkan, pindahkan, cek ulang, rollback bila gagal, buka ulang, bersihkan). Versi yang gagal dicatat dan dilewati sampai ada versi lebih baru.
 - **Windows/AppImage:** `electron-updater` dengan `autoDownload`. Di `update-downloaded`, SHA-512 berkas dicocokkan dengan manifest bertanda tangan sebelum `quitAndInstall` diizinkan.
 - **`.deb`:** hanya notifikasi + tautan halaman rilis.
 - **Jadwal:** cek 30 detik setelah app dibuka, lalu tiap 24 jam. Kegagalan dicatat di log, tanpa dialog yang mengganggu.
@@ -115,5 +119,4 @@ Perkiraan total: ±4–5 hari kerja. Tahap 0 menentukan apakah rencana macOS ber
 
 ## Pertanyaan terbuka
 
-- Apakah pengguna non-admin di macOS bisa menulis ke `/Applications`? Kalau tidak, updater beralih ke mode manual untuk mereka. Dicek di tahap 0.
 - Kalau nanti Apple Developer ID dibeli, updater macOS bisa diganti `electron-updater` biasa. Manifest bertanda tangan tetap dipakai sebagai lapisan kedua.
