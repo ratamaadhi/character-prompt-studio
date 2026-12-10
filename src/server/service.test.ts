@@ -66,7 +66,7 @@ describe('media files',()=>{
    db.putUpload({view:{id:'video',kind:'video',name:'clip.mp4',url:'/api/media/video'},original:clip,mime:'video/mp4'});
    const s=new Service(db); const [a,b]=await Promise.all([s.media('video',480),s.media('video',480)]);
    expect(a).toEqual(b); expect(a).toMatchObject({path:join(dir,'media','video','thumb-480.webp'),mime:'image/webp'});
-   const {default:sharp}=await import('sharp'); expect(await sharp(a.path).metadata()).toMatchObject({format:'webp',width:640,height:360});
+   const {default:sharp}=await import('sharp'); expect(await sharp(readFileSync(a.path)).metadata()).toMatchObject({format:'webp',width:640,height:360});
    expect(statSync(join(dir,'media','video','poster.jpg')).size).toBeGreaterThan(0);
    expect(await s.media('video')).toMatchObject({path:clip,mime:'video/mp4'});
    expect(await s.media('video',480)).toEqual(a);
