@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Job, JobSummary, Menu } from "@/server/contract";
 import { cancelJob, duplicateJob, getJob, listJobs, markCopied } from "@/server/api";
-import { useCopyDrip } from "@/components/goo";
+import { GooSegments, useCopyDrip } from "@/components/goo";
 import { Button } from "@/components/ui/button";
 import { JobDetail } from "@/components/history/job-detail";
 import { MENU_LABELS } from "@/components/history/job-helpers";
@@ -13,7 +13,6 @@ import { SelectionTray } from "@/components/history/selection-tray";
 import { archiveJobs, useArchiveChanged } from "@/lib/job-archive";
 import { useJobSelection } from "@/lib/use-job-selection";
 import { cn } from "@/lib/utils";
-import { handleSelectionKeys } from "@/lib/selection-keyboard";
 
 type MenuFilter = "all" | Menu;
 
@@ -401,9 +400,15 @@ export function JobLibrary({ archived, search, setSearch }: {
       >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <h1 className="text-sm font-bold">{archived ? "Arsip" : "Riwayat"}</h1>
-          <div role="tablist" aria-label="Filter menu" onKeyDown={(event) => handleSelectionKeys(event, "tab")} className="inline-grid grid-cols-4 gap-1 rounded-[16px] bg-chip p-1">
+          <GooSegments
+            kind="tab"
+            label="Filter menu"
+            value={filter}
+            className="flex max-w-full min-w-0 items-center gap-0.5 overflow-x-auto rounded-full bg-chip p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
             {FILTERS.map((item) => {
               const active = filter === item.id;
+              const count = counts[item.id];
               return (
                 <button
                   key={item.id}
@@ -415,21 +420,24 @@ export function JobLibrary({ archived, search, setSearch }: {
                   tabIndex={active ? 0 : -1}
                   onClick={() => changeFilter(item.id)}
                   className={cn(
-                    "rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    active ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
+                    "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                    active ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:bg-card/50 hover:text-foreground",
                   )}
                 >
                   {item.label}
-                  {counts[item.id] > 0 && (
-                    <>
-                      {" "}
-                      <span className="text-[11px] text-muted-foreground tabular-nums">{counts[item.id]}</span>
-                    </>
-                  )}
+                  <span
+                    className={cn(
+                      "min-w-5 rounded-full px-1.5 py-px text-center text-[10px] leading-4 tabular-nums transition-colors",
+                      active ? "bg-primary text-primary-foreground" : "bg-card/60 text-muted-foreground",
+                      count === 0 && !active && "opacity-50",
+                    )}
+                  >
+                    {count}
+                  </span>
                 </button>
               );
             })}
-          </div>
+          </GooSegments>
           {q && (
             <span className="inline-flex items-center gap-1 rounded-full bg-card py-1 pr-1 pl-3 text-xs font-semibold">
               Cari: “{q}”
