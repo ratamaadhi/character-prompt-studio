@@ -13,10 +13,12 @@ dmg:
   artifactName: Character-Prompt-Studio-${version}-${os}-${arch}.${ext}
 nsis:
   artifactName: Character-Prompt-Studio-${version}-${os}-${arch}-setup.${ext}
+# Linux targets spell ${arch} the Linux way (x86_64 for AppImage, amd64 for deb), so x64 is written out.
+# Only x64 is built for Linux; give these an arch macro again if another Linux arch is added.
 appImage:
-  artifactName: Character-Prompt-Studio-${version}-${os}-${arch}.${ext}
+  artifactName: Character-Prompt-Studio-${version}-linux-x64.${ext}
 deb:
-  artifactName: Character-Prompt-Studio-${version}-${os}-${arch}.${ext}
+  artifactName: Character-Prompt-Studio-${version}-linux-x64.${ext}
 asarUnpack:
   - node_modules/sharp/**
   - node_modules/@img/**
