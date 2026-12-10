@@ -23,7 +23,7 @@ import type { Analysis } from "@/core/prompt/reverse";
 
 export const Route = createFileRoute("/reverse")({
   validateSearch: z.object({ job: z.string().optional() }),
-  head: () => ({ meta: [{ title: "Reverse · Prompt Studio" }] }),
+  head: () => ({ meta: [{ title: "Reverse · Character Prompt Studio" }] }),
   component: ReversePage,
 });
 

@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/motion")({
   validateSearch: z.object({ job: z.string().optional() }),
-  head: () => ({ meta: [{ title: "Motion · Prompt Studio" }] }),
+  head: () => ({ meta: [{ title: "Motion · Character Prompt Studio" }] }),
   component: MotionPage,
 });
 

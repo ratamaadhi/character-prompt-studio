@@ -25,7 +25,8 @@ describe("frames", () => {
   });
 
   it("reports unavailable and throws ffmpeg-missing when PATH has no ffmpeg/ffprobe", async () => {
-    const emptyPathEnv = { ...process.env, PATH: join(workDir, "no-such-bin") };
+    const emptyPathEnv: NodeJS.ProcessEnv = { ...process.env, PATH: join(workDir, "no-such-bin") };
+    delete emptyPathEnv.PROMPT_STUDIO_FFMPEG_DIR;
 
     const status = await checkFfmpeg({ env: emptyPathEnv });
     expect(status.available).toBe(false);

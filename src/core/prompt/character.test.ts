@@ -11,7 +11,7 @@ const skill = readFileSync(
     import.meta.url,
   ),
   "utf8",
-);
+).replace(/\r\n/g, "\n");
 
 function required(match: RegExpMatchArray | null, what: string): string {
   const value = match?.[1];

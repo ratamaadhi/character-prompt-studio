@@ -41,6 +41,9 @@ export interface RunnerChoice {
   label: string;
   installed: boolean;
   version?: string;
+  path?: string;
+  manualPath?: string;
+  error?: string;
   /** Default first, then what the runner lists, plus ids already used by a job. */
   models: RunnerModel[];
 }

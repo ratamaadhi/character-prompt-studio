@@ -1,14 +1,17 @@
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { constants as fsConstants } from "node:fs";
-import { access, mkdir, stat } from "node:fs/promises";
-import { basename, delimiter, extname, resolve } from "node:path";
-import { promisify } from "node:util";
+import { mkdir, stat } from "node:fs/promises";
+import { basename, extname, resolve } from "node:path";
 import sharp, { type Metadata } from "sharp";
+import { findExecutable, pathDirectories } from "../executable.ts";
+import { runProcess } from "../runner/process.ts";
 import type { ImageInput } from "../runner/types.ts";
 import { MediaError } from "./errors.ts";
 
-const execFileAsync = promisify(execFile);
+async function execFileAsync(command: string, args: string[], options: { env: NodeJS.ProcessEnv; timeout: number }) {
+  const result = await runProcess({ command, args, cwd: process.cwd(), env: options.env, replaceEnv: true, signal: AbortSignal.timeout(options.timeout) });
+  if (result.exitCode !== 0) throw Object.assign(new Error(`Process exited with code ${result.exitCode}`), { stderr: result.stderr });
+  return result;
+}
 
 export const MAX_VIDEO_DURATION_SECONDS = 15;
 export const GRID_COLUMNS = 3;
@@ -46,7 +49,7 @@ export interface ExtractedFrameGrid extends ImageInput {
   frameCount: number;
 }
 
-/** Check whether both `ffmpeg` and `ffprobe` are installed on PATH and report their versions. */
+/** Check whether both `ffmpeg` and `ffprobe` are available (bundled dir, then PATH) and report their versions. */
 export async function checkFfmpeg(options?: FfmpegOptions): Promise<FfmpegStatus> {
   const env = options?.env ?? process.env;
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -76,7 +79,7 @@ export async function probeVideo(videoPath: string, options?: FfmpegOptions): Pr
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const ffprobePath = await resolveBinary("ffprobe", env);
   if (!ffprobePath) {
-    throw new MediaError("ffmpeg-missing", "ffprobe belum terpasang atau tidak ada di PATH.");
+    throw new MediaError("ffmpeg-missing", "ffprobe belum terpasang atau tidak ditemukan.");
   }
 
   let stdout: string;
@@ -90,7 +93,7 @@ export async function probeVideo(videoPath: string, options?: FfmpegOptions): Pr
   } catch (err) {
     const execErr = err as NodeJS.ErrnoException & { stderr?: string };
     if (execErr.code === "ENOENT") {
-      throw new MediaError("ffmpeg-missing", "ffprobe belum terpasang atau tidak ada di PATH.", { cause: err });
+      throw new MediaError("ffmpeg-missing", "ffprobe belum terpasang atau tidak ditemukan.", { cause: err });
     }
     const detail = execErr.stderr?.trim();
     throw new MediaError("invalid-video", "Video tidak bisa dibaca. Coba file MP4 atau MOV lain.", {
@@ -142,7 +145,7 @@ export async function extractFrameGrid(
   const env = options?.env ?? process.env;
   const ffmpegPath = await resolveBinary("ffmpeg", env);
   if (!ffmpegPath) {
-    throw new MediaError("ffmpeg-missing", "ffmpeg belum terpasang atau tidak ada di PATH.");
+    throw new MediaError("ffmpeg-missing", "ffmpeg belum terpasang atau tidak ditemukan.");
   }
 
   const probe = await probeVideo(videoPath, options);
@@ -190,7 +193,7 @@ export async function extractFrameGrid(
   } catch (err) {
     const execErr = err as NodeJS.ErrnoException & { stderr?: string };
     if (execErr.code === "ENOENT") {
-      throw new MediaError("ffmpeg-missing", "ffmpeg belum terpasang atau tidak ada di PATH.", { cause: err });
+      throw new MediaError("ffmpeg-missing", "ffmpeg belum terpasang atau tidak ditemukan.", { cause: err });
     }
     const detail = execErr.stderr?.trim();
     throw new MediaError("ffmpeg-failed", "ffmpeg gagal membuat grid frame dari video.", {
@@ -240,7 +243,7 @@ async function probeTool(
 ): Promise<{ path?: string; version?: string; error?: string }> {
   const binPath = await resolveBinary(command, env);
   if (!binPath) {
-    return { error: `${command} tidak ada di PATH` };
+    return { error: `${command} tidak ditemukan` };
   }
   try {
     const { stdout, stderr } = await execFileAsync(binPath, ["-version"], { env, timeout: timeoutMs });
@@ -254,21 +257,20 @@ async function probeTool(
   }
 }
 
-async function resolveBinary(command: string, env: NodeJS.ProcessEnv): Promise<string | undefined> {
-  const pathValue = env.PATH ?? "";
-  for (const dir of pathValue.split(delimiter)) {
-    if (!dir) continue;
-    const candidate = resolve(dir, command);
-    try {
-      const info = await stat(candidate);
-      if (!info.isFile()) continue;
-      await access(candidate, fsConstants.X_OK);
-      return candidate;
-    } catch {
-      continue;
-    }
-  }
-  return undefined;
+/** Env var pointing at a directory that holds the bundled `ffmpeg` and `ffprobe` (desktop app). */
+export const FFMPEG_DIR_ENV = "PROMPT_STUDIO_FFMPEG_DIR";
+
+/**
+ * Resolve a binary: the directory in PROMPT_STUDIO_FFMPEG_DIR wins (with `.exe` on Windows),
+ * then each PATH entry in order. Returns undefined when neither has an executable file.
+ */
+export async function resolveBinary(
+  command: string,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform,
+): Promise<string | undefined> {
+  const bundledDir = env[FFMPEG_DIR_ENV]?.trim();
+  return findExecutable(command, [...(bundledDir ? [bundledDir] : []), ...pathDirectories(env, platform)], env, platform);
 }
 
 async function assertReadableVideoFile(filePath: string): Promise<void> {

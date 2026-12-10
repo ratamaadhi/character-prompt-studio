@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/character")({
   validateSearch: z.object({ job: z.string().optional() }),
-  head: () => ({ meta: [{ title: "Karakter · Prompt Studio" }] }),
+  head: () => ({ meta: [{ title: "Karakter · Character Prompt Studio" }] }),
   component: CharacterPage,
 });
 

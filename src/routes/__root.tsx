@@ -4,6 +4,7 @@ import appCss from "../styles/app.css?url";
 import { AppShell, themeBootScript } from "@/components/app-shell";
 import { RunnerProvider } from "@/lib/runner-context";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { DesktopBridge } from "@/components/about/desktop-bridge";
 import { Toaster } from "@/components/ui/sonner";
 
 export const Route = createRootRoute({
@@ -11,7 +12,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Prompt Studio" },
+      { title: "Character Prompt Studio" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
@@ -30,6 +31,7 @@ function RootComponent() {
             <Outlet />
           </AppShell>
         </RunnerProvider>
+        <DesktopBridge />
         <Toaster position="bottom-right" />
       </TooltipProvider>
     </RootDocument>

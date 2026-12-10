@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import type { FfmpegStatus } from "@/core/media/frames";
 import type { ConnectionView } from "@/server/contract";
@@ -9,7 +9,7 @@ import { SystemSection } from "@/components/settings/system-section";
 import { useRunner } from "@/lib/runner-context";
 
 export const Route = createFileRoute("/settings")({
-  head: () => ({ meta: [{ title: "Pengaturan · Prompt Studio" }] }),
+  head: () => ({ meta: [{ title: "Pengaturan · Character Prompt Studio" }] }),
   component: SettingsPage,
 });
 
@@ -99,6 +99,13 @@ function SettingsPage() {
         error={motionError}
         onRecheck={loadMotion}
       />
+
+      <p className="text-sm text-muted-foreground">
+        Versi app, lokasi data, dan lisensi pihak ketiga:{" "}
+        <Link to="/about" className="font-semibold text-foreground underline underline-offset-4">
+          Tentang Character Prompt Studio
+        </Link>
+      </p>
     </main>
   );
 }

@@ -1,7 +1,6 @@
-import { constants as fsConstants } from "node:fs";
-import { access, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, resolve } from "node:path";
+import { isAbsolute } from "node:path";
+import { findExecutable, isExecutableFile, pathDirectories } from "../executable.ts";
 import { runProcess } from "./process.ts";
 import type { RunnerId } from "./types.ts";
 
@@ -12,6 +11,8 @@ interface CliRunnerSpec {
   command: string;
   versionArgs: string[];
 }
+export type CliRunnerId = Exclude<RunnerId, "openai-compatible">;
+export type RunnerOverrides = Partial<Record<CliRunnerId, string>>;
 
 const CLI_RUNNERS: readonly CliRunnerSpec[] = [
   { id: "claude-code", command: "claude", versionArgs: ["--version"] },
@@ -37,6 +38,24 @@ export interface DetectedRunner {
 export interface DetectOptions {
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
+  overrides?: RunnerOverrides;
+  platform?: NodeJS.Platform;
+}
+
+export async function resolveRunnerCommand(id: CliRunnerId, options?: DetectOptions): Promise<{ path?: string; error?: string }> {
+  const spec = CLI_RUNNERS.find((entry) => entry.id === id);
+  if (!spec) throw new Error("Runner tidak valid.");
+  const override = options?.overrides?.[id];
+  if (override !== undefined) {
+    try {
+      if (!isAbsolute(override) || !(await isExecutableFile(override, options?.platform))) throw new Error();
+      return { path: override };
+    } catch {
+      return { error: `Path manual "${override}" bukan file executable yang tersedia.` };
+    }
+  }
+  const env = options?.env ?? process.env;
+  return { path: await findExecutable(spec.command, pathDirectories(env, options?.platform), env, options?.platform) };
 }
 
 /**
@@ -64,13 +83,14 @@ export async function detectRunner(id: RunnerId, options?: DetectOptions): Promi
 async function detectCliRunner(spec: CliRunnerSpec, options?: DetectOptions): Promise<DetectedRunner> {
   const env = options?.env ?? process.env;
   const timeoutMs = options?.timeoutMs ?? DEFAULT_VERSION_TIMEOUT_MS;
-  const binPath = await resolveExecutable(spec.command, env.PATH);
+  const { path: binPath, error } = await resolveRunnerCommand(spec.id, options);
 
   if (!binPath) {
     return {
       id: spec.id,
       command: spec.command,
       installed: false,
+      ...(error ? { error } : {}),
     };
   }
 
@@ -121,22 +141,9 @@ async function detectCliRunner(spec: CliRunnerSpec, options?: DetectOptions): Pr
 }
 
 /** Resolve an executable binary on PATH to an absolute file path. */
-export async function resolveExecutable(command: string, pathEnv = process.env.PATH): Promise<string | undefined> {
-  if (!pathEnv) return undefined;
-
-  for (const dir of pathEnv.split(delimiter)) {
-    if (!dir) continue;
-    const candidate = resolve(dir, command);
-    try {
-      const info = await stat(candidate);
-      if (!info.isFile()) continue;
-      await access(candidate, fsConstants.X_OK);
-      return candidate;
-    } catch {
-      continue;
-    }
-  }
-  return undefined;
+export async function resolveExecutable(command: string, pathEnv = process.env.PATH, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): Promise<string | undefined> {
+  const searchEnv = { ...env, PATH: pathEnv };
+  return findExecutable(command, pathDirectories(searchEnv, platform), searchEnv, platform);
 }
 
 function firstNonEmptyLine(text: string): string | undefined {

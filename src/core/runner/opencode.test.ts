@@ -9,7 +9,7 @@ import { runStructured } from "./run-structured.ts";
 import { RunnerError } from "./types.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const fakeCli = join(here, "__fixtures__", "fake-opencode.mjs");
+const fakeCli = join(here, "__fixtures__", `fake-opencode.${process.platform === "win32" ? "cmd" : "mjs"}`);
 const Shape = z.object({ color: z.string(), count: z.number() });
 
 const tempDirs: string[] = [];
@@ -68,6 +68,7 @@ describe("createOpenCodeAdapter", () => {
 
     const recorded = JSON.parse((await readFile(recordFile, "utf8")).trim()) as {
       argv: string[];
+      stdin: string;
       cwd: string;
       env: Record<string, string>;
     };
@@ -80,9 +81,9 @@ describe("createOpenCodeAdapter", () => {
       "-m",
       "provider/vision-model",
     ]);
-    expect(recorded.argv.slice(7, 12)).toEqual(["-f", img1, "-f", img2, "--"]);
-    expect(recorded.argv[12]).toContain("System rules here.");
-    expect(recorded.argv[12]).toContain("Analyze @image_1 and @image_2.");
+    expect(recorded.argv.slice(7)).toEqual(["-f", img1, "-f", img2]);
+    expect(recorded.stdin).toContain("System rules here.");
+    expect(recorded.stdin).toContain("Analyze @image_1 and @image_2.");
     expect(recorded.cwd).toContain("prompt-studio-job-");
 
     expect(recorded.env.OPENCODE_DISABLE_PROJECT_CONFIG).toBe("1");

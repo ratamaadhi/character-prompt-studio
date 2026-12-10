@@ -6,6 +6,7 @@ Keputusan yang sudah final. Mengubah salah satunya butuh persetujuan pemilik pro
 App berjalan di komputer user (`localhost`). Agent CLI hanya ada di mesin user, jadi server yang menjalankannya harus lokal. Ditolak: web di-host + bridge lokal (rumit: pairing, CORS, keamanan); server menjalankan CLI dengan akun pemilik untuk semua user (langganan agent bersifat personal, biaya ditanggung pemilik).
 
 ## D2 — TanStack Start + `src/core` bebas framework
+*Bagian kulit desktop digantikan oleh D17.*
 App interaktif di localhost: tanpa SEO, tanpa RSC, state client berat. TanStack Start (Vite) memberi routing/server function yang type-safe dan lebih dekat ke SPA bila nanti dibungkus desktop. Logika inti di `src/core` tanpa import framework supaya kulit bisa diganti. Ditolak: Next.js (keunggulannya — RSC, konten — tak terpakai); Tauri/Rust, Electron, Rune, React Native untuk v1 (Rust belum terpasang; masalah `PATH` app GUI macOS; codesign; mobile tetap tak bisa menjalankan CLI). Kulit desktop dievaluasi setelah v1.
 
 ## D3 — Runner = agent CLI milik user atau API kompatibel OpenAI
@@ -28,6 +29,7 @@ Keempatnya adalah pemetaan slot → gambar yang berbeda; menu tampil sebagai pre
 Hijab Harmony, "pinned hijab", dan kata ganti "She/Woman" hardcoded dihapus dari semua modul. Yang dipertahankan hanya aturan generik (Lock/Copy per slot, kontrak konsistensi Base↔Sheet, kain bergerak mengikuti gerak) dan aturan keamanan.
 
 ## D9 — Video lewat grid frame
+*Bagian ffmpeg sistem digantikan oleh D17 untuk app desktop.*
 Tidak ada runner yang andal menerima video. ffmpeg mengambil 9 frame → grid 3×3. Video maks 15 detik; lebih panjang ditolak, tidak dipotong otomatis. v1 memakai ffmpeg sistem; bundling sidecar ditunda sampai distribusi.
 
 ## D10 — Penyimpanan lokal
@@ -54,3 +56,6 @@ Disetujui pemilik 2026-12-07. Composer dan Motion mengikuti batas 80 kata per bl
 
 ## D17 — Menu Reverse dari dua skill sumber berlisensi MIT
 Disetujui pemilik 2026-12-09. Menu Reverse membalik satu gambar menjadi prompt **Replika** dan **Template gaya**. Modulnya diturunkan dari `image-2-reverse-prompt` (lusouldepth-ai, MIT; pemisahan style DNA dan isi, placeholder, tipografi) dan `image-reverse-prompt` (Toshio0o, MIT; klasifikasi, metadata berlapis, gerbang verifikasi), diarsipkan apa adanya beserta LICENSE-nya. v1 mencakup foto, poster, dan kolase; storyboard menyusul, character sheet ditangani menu Karakter. Batas 80 kata per blok (D16) tidak berlaku untuk Reverse karena prompt poster memerlukan teks persis dan layout. Ditolak: `LunarXuan/image-prompt-reverse` (GPL-3.0; modul turunan bisa ikut terikat GPL bila app dibagikan) dan `sandmrk/aiartgallery-image-reverse-prompt` (terlalu besar dan berfokus pada gaya dinasti Tiongkok).
+
+## D17 — Kulit desktop Electron; dibagikan lewat installer (menggantikan bagian desktop D2 dan bagian ffmpeg D9)
+Disetujui pemilik 2026-12-10. App didistribusikan sebagai "Character Prompt Studio" untuk macOS, Windows, dan Linux. Electron dipilih karena seluruh backend sudah Node (spawn CLI, `node:sqlite`, `sharp`) dan Electron membawa Node sendiri; `src/core` tidak berubah kecuali penyesuaian lintas OS. Server TanStack Start dijalankan di proses utama Electron dan dilayani lewat skema `app://` tanpa membuka port. ffmpeg/ffprobe (build LGPL) dibundel per platform, menggantikan "ffmpeg sistem" di D9; mode web tetap memakai ffmpeg sistem. Agent CLI tetap milik user: app membaca `PATH` dari login shell, dan user bisa mengisi path CLI manual. Folder data tetap `~/.prompt-studio`. Build per OS lewat CI; installer macOS ditandatangani + dinotarisasi, installer Windows ditandatangani. Ditolak: Tauri (perlu Rust + sidecar Node, tiga webview berbeda), NW.js/Neutralino/Electrobun (tooling lebih lemah atau backend harus pindah ke Bun), launcher browser (tidak terasa seperti app). Rencana: [DESKTOP-PLAN.md](DESKTOP-PLAN.md).

@@ -2,8 +2,10 @@ import { Loader2Icon, RefreshCwIcon, TerminalIcon, TriangleAlertIcon, WifiIcon }
 import { useState } from "react";
 import { toast } from "sonner";
 import type { RunnerChoice, VisionStatus } from "@/server/contract";
-import { runVisionTest } from "@/server/api";
+import { runVisionTest, saveRunnerPath } from "@/server/api";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { CliRunnerId } from "@/core/runner/detect";
 import { ModelPicker } from "@/components/model-picker";
 import { CardSkeleton, SectionError, SectionHeader, StatusPill } from "./shared";
 
@@ -144,9 +146,10 @@ export function RunnersSection({
                 </div>
 
                 <div className="flex flex-col gap-2 px-2.5 pb-2">
+                  {!isApi && <RunnerPath choice={choice} onRefresh={onRefresh} />}
                   {!choice.installed ? (
                     <p className="text-xs text-muted-foreground">
-                      Perintah tidak ditemukan di PATH. Pasang {choice.label}, lalu klik Deteksi ulang.
+                      {choice.error ?? `Perintah tidak ditemukan di PATH. Pasang ${choice.label} atau isi path manual di atas.`}
                     </p>
                   ) : (
                     <>
@@ -185,6 +188,39 @@ export function RunnersSection({
         </div>
       )}
     </section>
+  );
+}
+
+function RunnerPath({ choice, onRefresh }: { choice: RunnerChoice; onRefresh: (relist?: boolean) => Promise<void> }) {
+  const [value, setValue] = useState(choice.manualPath ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(path: string) {
+    setSaving(true);
+    setError(null);
+    try {
+      await saveRunnerPath({ data: { id: choice.runnerId as CliRunnerId, path } });
+      setValue(path);
+      await onRefresh(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal menyimpan path.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      {choice.path && <p className="break-all text-xs text-muted-foreground">Path terdeteksi: {choice.path}</p>}
+      <label htmlFor={`runner-path-${choice.key}`} className="text-xs font-semibold">Path manual {choice.label}</label>
+      <Input id={`runner-path-${choice.key}`} value={value} onChange={(e) => setValue(e.target.value)} placeholder="/path/absolut/ke/cli" disabled={saving} />
+      <div className="flex gap-2">
+        <Button variant="secondary" size="sm" disabled={saving} onClick={() => void save(value)}>Simpan path</Button>
+        <Button variant="ghost" size="sm" disabled={saving || !choice.manualPath} onClick={() => void save("")}>Hapus path</Button>
+      </div>
+      {error && <p className="text-xs text-destructive">{error}</p>}
+    </div>
   );
 }
 

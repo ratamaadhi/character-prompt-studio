@@ -1,12 +1,13 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, existsSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { loadEnvFile } from 'node:process';
 try { loadEnvFile(); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
 import type { ConnectionInput, ConnectionView, Job, SavedCharacter, Upload, VisionStatus } from './contract.ts';
 import type { StructuredMode } from '../core/runner/openai-compatible.ts';
+import type { CliRunnerId, RunnerOverrides } from '../core/runner/detect.ts';
 
 export interface StoredUpload { view: Upload; original: string; mime: string; prepared?: { path: string; mimeType: 'image/png'|'image/jpeg'|'image/webp' } }
 export interface Connection { id: string; name: string; baseUrl: string; defaultModel: string; apiKey: string; structuredMode?: StructuredMode; env?: boolean }
@@ -18,6 +19,15 @@ export class Store {
     this.dir = dir; mkdirSync(dir, { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(join(dir, 'studio.sqlite'));
     this.db.exec(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS uploads (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS jobs (number INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, data TEXT NOT NULL, raw TEXT); CREATE TABLE IF NOT EXISTS panels (job_id TEXT NOT NULL, idx INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(job_id,idx)); CREATE TABLE IF NOT EXISTS connections (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS vision (selection TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS characters (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS archived (job_id TEXT PRIMARY KEY, archived_at TEXT NOT NULL); PRAGMA user_version=1;`);
+    this.db.exec('CREATE TABLE IF NOT EXISTS runner_paths (id TEXT PRIMARY KEY, path TEXT NOT NULL)');
+  }
+  runnerPaths(): RunnerOverrides { return Object.fromEntries(this.db.prepare('SELECT id, path FROM runner_paths').all().map(row => [row.id, row.path])) as RunnerOverrides; }
+  setRunnerPath(id: CliRunnerId, path: string) {
+    if (!['claude-code','codex','opencode','antigravity'].includes(id) || typeof path !== 'string') throw new Error('Runner atau path tidak valid.');
+    const value = path.trim();
+    if (value && !isAbsolute(value)) throw new Error('Masukkan path absolut.');
+    if (value) this.db.prepare('INSERT OR REPLACE INTO runner_paths VALUES (?,?)').run(id,value);
+    else this.db.prepare('DELETE FROM runner_paths WHERE id=?').run(id);
   }
   putUpload(v: StoredUpload) { this.db.prepare('INSERT INTO uploads VALUES (?,?)').run(v.view.id, JSON.stringify(v)); }
   upload(id: string): StoredUpload { const row = this.db.prepare('SELECT data FROM uploads WHERE id=?').get(id); if (!row) throw new Error('Media tidak ditemukan.'); return JSON.parse(row.data as string); }
