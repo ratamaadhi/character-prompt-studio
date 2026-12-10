@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, rename, rm, stat } from "node:fs/promises";
+import { chmod, mkdir, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, extname, resolve } from "node:path";
 import sharp, { type Metadata } from "sharp";
 import { findExecutable, pathDirectories } from "../executable.ts";
@@ -73,6 +73,7 @@ async function createVideoPoster(videoPath: string, outPath: string, options?: F
     await execFileAsync(ffmpegPath, ["-y", "-v", "error", "-ss", String(Math.min(probe.duration * 0.1, 1)), "-i", videoPath, "-frames:v", "1", "-q:v", "2", temp], { env, timeout: options?.timeoutMs ?? EXTRACT_TIMEOUT_MS });
     const meta = await sharp(temp).metadata();
     if (!meta.width || !meta.height) throw new Error("Invalid poster dimensions");
+    await chmod(temp, 0o600);
     await rename(temp, outPath);
   } catch (err) {
     await rm(temp, { force: true });
