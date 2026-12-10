@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mkdtempSync, rmSync, statSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Store, maskKey } from './store.server.ts';
@@ -27,6 +27,30 @@ describe('runner model list', () => {
    expect(await models()).toEqual(['','chosen','listed']);
    await models(); expect(calls).toBe(1);
    await models(true); expect(calls).toBe(2);
+   db.db.close();
+  } finally {rmSync(dir,{recursive:true,force:true});}
+ });
+});
+
+describe('media files',()=>{
+ it('serves a cached WebP thumbnail for images and the original otherwise',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'studio-test-'));
+  try {
+   const db=new Store(dir); const s=new Service(db);
+   const {default:sharp}=await import('sharp');
+   const original=join(dir,'photo.jpg'); await sharp({create:{width:1600,height:1200,channels:3,background:'#808080'}}).jpeg().toFile(original);
+   const broken=join(dir,'broken.jpg'); writeFileSync(broken,'not an image');
+   const clip=join(dir,'clip.mp4'); writeFileSync(clip,'video bytes');
+   db.putUpload({view:{id:'photo',kind:'image',name:'photo.jpg',url:'/api/media/photo'},original,mime:'image/jpeg'});
+   db.putUpload({view:{id:'broken',kind:'image',name:'broken.jpg',url:'/api/media/broken'},original:broken,mime:'image/jpeg'});
+   db.putUpload({view:{id:'clip',kind:'video',name:'clip.mp4',url:'/api/media/clip'},original:clip,mime:'video/mp4'});
+   expect(await s.media('photo')).toEqual({path:original,mime:'image/jpeg',size:statSync(original).size});
+   const thumb=await s.media('photo',480);
+   expect(thumb).toMatchObject({path:join(dir,'media','photo','thumb-480.webp'),mime:'image/webp'});
+   expect(thumb.size).toBeLessThan(statSync(original).size);
+   expect(await s.media('broken',480)).toEqual({path:broken,mime:'image/jpeg',size:12});
+   expect(await s.media('clip',480)).toEqual({path:clip,mime:'video/mp4',size:11});
+   await expect(s.media('missing')).rejects.toThrow();
    db.db.close();
   } finally {rmSync(dir,{recursive:true,force:true});}
  });

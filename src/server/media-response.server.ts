@@ -1,0 +1,47 @@
+import { createReadStream } from "node:fs";
+import { Readable } from "node:stream";
+
+export interface MediaFile {
+  path: string;
+  mime: string;
+  /** Bytes on disk. */
+  size: number;
+}
+
+// Media ids are random and a file never changes under its id (a thumbnail size change gets a new
+// query string), so the browser may keep every response for good. "private": local user data.
+const CACHE_CONTROL = "private, max-age=31536000, immutable";
+
+/**
+ * Serve a media file, streaming only the bytes asked for. Browsers fetch <video> with Range
+ * requests (metadata first, then seeks); without 206 responses some thumbnails stall at
+ * readyState 0, so a single range is honoured. Multi-range requests get the whole file.
+ */
+export function mediaResponse(file: MediaFile, rangeHeader: string | null): Response {
+  const headers: Record<string, string> = {
+    "Content-Type": file.mime,
+    "X-Content-Type-Options": "nosniff",
+    "Accept-Ranges": "bytes",
+    "Cache-Control": CACHE_CONTROL,
+  };
+  const { size } = file;
+  const range = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader ?? "");
+  if (!range || (!range[1] && !range[2])) {
+    return new Response(body(file.path, 0, size - 1), { headers: { ...headers, "Content-Length": String(size) } });
+  }
+  const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+  const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+  if (start >= size || start > end) {
+    return new Response(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${size}` } });
+  }
+  return new Response(body(file.path, start, end), {
+    status: 206,
+    headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${size}`, "Content-Length": String(end - start + 1) },
+  });
+}
+
+function body(path: string, start: number, end: number): ReadableStream<Uint8Array> | null {
+  // createReadStream treats `end` as inclusive; an empty file has nothing to stream.
+  if (end < start) return null;
+  return Readable.toWeb(createReadStream(path, { start, end })) as ReadableStream<Uint8Array>;
+}
