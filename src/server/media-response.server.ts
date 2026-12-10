@@ -40,8 +40,29 @@ export function mediaResponse(file: MediaFile, rangeHeader: string | null): Resp
   });
 }
 
+/**
+ * The file is opened on the first read, not here. A request aborted before its body is read
+ * (a tile scrolled away while its thumbnail was still being made) then never opens the file,
+ * so no descriptor is left waiting for a reader that never comes. Once reading starts, a
+ * cancelled body closes the file through `cancel`.
+ */
 function body(path: string, start: number, end: number): ReadableStream<Uint8Array> | null {
   // createReadStream treats `end` as inclusive; an empty file has nothing to stream.
   if (end < start) return null;
-  return Readable.toWeb(createReadStream(path, { start, end })) as ReadableStream<Uint8Array>;
+  let file: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        file ??= (Readable.toWeb(createReadStream(path, { start, end })) as ReadableStream<Uint8Array>).getReader();
+        const chunk = await file.read();
+        if (chunk.done) controller.close();
+        else controller.enqueue(chunk.value);
+      },
+      cancel(reason) {
+        return file?.cancel(reason);
+      },
+    },
+    // 0: don't pull (and so open the file) until someone reads.
+    { highWaterMark: 0 },
+  );
 }
