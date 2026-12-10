@@ -1,8 +1,10 @@
 // Electron main process: serves the built TanStack Start app over the app:// scheme (no port is
 // opened) and shows it in a window. In dev, ELECTRON_DEV_URL points the window at `vite dev`.
-import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, screen, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, screen, shell } from "electron";
+import { buildContextMenuTemplate } from "./context-menu.ts";
+import { isSameApp, mediaFileName, mediaIdFromUrl } from "./open-media.ts";
 import { existsSync, readFileSync } from "node:fs";
-import { stat } from "node:fs/promises";
+import { mkdir, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -282,20 +284,41 @@ function createWindow(): BrowserWindow {
   if (bounds.maximized) win.maximize();
   rememberWindowState(win);
   const home = devUrl ?? `${ORIGIN}/`;
-  const allowedOrigin = new URL(home).origin;
 
   win.once("ready-to-show", () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => {
-    openExternal(url);
+    const mediaId = mediaIdFromUrl(url, home);
+    if (mediaId) void openMediaInDefaultApp(win, url, mediaId);
+    else openExternal(url);
     return { action: "deny" };
   });
   win.webContents.on("will-navigate", (event, url) => {
-    if (new URL(url).origin === allowedOrigin) return;
+    if (isSameApp(url, home)) return;
     event.preventDefault();
     openExternal(url);
   });
+  attachContextMenu(win);
   void win.loadURL(home);
   return win;
+}
+
+function attachContextMenu(win: BrowserWindow) {
+  const contents = win.webContents;
+  contents.on("context-menu", (_event, params) => {
+    const template = buildContextMenuTemplate({
+      params,
+      packaged: app.isPackaged,
+      actions: {
+        replaceMisspelling: (word) => contents.replaceMisspelling(word),
+        addToDictionary: (word) => contents.session.addWordToSpellCheckerDictionary(word),
+        openLink: openExternal,
+        copyText: (text) => clipboard.writeText(text),
+        copyImage: () => contents.copyImageAt(params.x, params.y),
+        inspect: () => contents.inspectElement(params.x, params.y),
+      },
+    });
+    if (template.length) Menu.buildFromTemplate(template).popup({ window: win });
+  });
 }
 
 function rememberWindowState(win: BrowserWindow) {
@@ -316,6 +339,28 @@ function rememberWindowState(win: BrowserWindow) {
   win.on("maximize", later);
   win.on("unmaximize", later);
   win.on("close", save);
+}
+
+async function openMediaInDefaultApp(win: BrowserWindow, url: string, id: string) {
+  try {
+    const response = await net.fetch(url);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const dir = join(app.getPath("temp"), "character-prompt-studio-media");
+    await mkdir(dir, { recursive: true });
+    const file = join(dir, mediaFileName(id, response.headers.get("content-type") ?? ""));
+    await writeFile(file, new Uint8Array(await response.arrayBuffer()));
+    const failure = await shell.openPath(file);
+    if (failure) throw new Error(failure);
+  } catch (error) {
+    log.error(`open media ${id}: ${describeError(error)}`);
+    if (!win.isDestroyed()) {
+      void dialog.showMessageBox(win, {
+        type: "error",
+        message: "File tidak bisa dibuka",
+        detail: "Tidak ada aplikasi di komputer ini yang bisa membuka file tersebut, atau file-nya tidak ditemukan.",
+      });
+    }
+  }
 }
 
 function openExternal(url: string) {
