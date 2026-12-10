@@ -131,12 +131,14 @@ export function GooTabs({ items, activeKey, vertical = false, itemClassName }: {
   );
 }
 
-/** Animates the fill between radio buttons that sit in one row or a grid. */
-export function GooSegments({ label, value, className, children }: {
+/** Animates the fill between radio buttons (or tabs) that sit in one row or a grid. */
+export function GooSegments({ label, value, className, children, kind = "radio" }: {
   label: string;
   value: string | number;
   className: string;
   children: ReactNode;
+  /** "tab" renders a tablist and follows the `aria-selected` tab instead of the checked radio. */
+  kind?: "radio" | "tab";
 }) {
   const track = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLSpanElement>(null);
@@ -156,7 +158,7 @@ export function GooSegments({ label, value, className, children }: {
   useLayoutEffect(() => {
     const group = track.current;
     const from = selected.current;
-    const to = group?.querySelector('[role="radio"][aria-checked="true"]') ?? null;
+    const to = group?.querySelector(kind === "tab" ? '[role="tab"][aria-selected="true"]' : '[role="radio"][aria-checked="true"]') ?? null;
     selected.current = to;
     if (!group || !from || !to || from === to || !pill.current || !trail.current) return;
     if (prefersReducedMotion()) {
@@ -164,7 +166,10 @@ export function GooSegments({ label, value, className, children }: {
       return;
     }
 
-    const trackBox = group.getBoundingClientRect();
+    // A scrolling track moves its absolute layer with the content, so measure from the
+    // content origin rather than the visible edge.
+    const box = group.getBoundingClientRect();
+    const trackBox = { left: box.left - group.scrollLeft, top: box.top - group.scrollTop };
     const destination = to.getBoundingClientRect();
     const moving = animations.current.length > 0;
     const start = (moving ? pill.current : from).getBoundingClientRect();
@@ -184,7 +189,7 @@ export function GooSegments({ label, value, className, children }: {
     );
     animations.current = [slide, follow];
     follow.onfinish = stop;
-  }, [value, stop]);
+  }, [value, kind, stop]);
 
   useEffect(() => {
     window.addEventListener("resize", stop);
@@ -195,8 +200,8 @@ export function GooSegments({ label, value, className, children }: {
   }, [stop]);
 
   return (
-    <div ref={track} role="radiogroup" aria-label={label} onKeyDown={(event) => handleSelectionKeys(event, "radio")} className={cn(
-      "group/goo relative isolate motion-safe:data-[goo-moving]:[&>[aria-checked=true]]:bg-transparent",
+    <div ref={track} role={kind === "tab" ? "tablist" : "radiogroup"} aria-label={label} onKeyDown={(event) => handleSelectionKeys(event, kind)} className={cn(
+      "group/goo relative isolate motion-safe:data-[goo-moving]:[&>[aria-checked=true]]:bg-transparent motion-safe:data-[goo-moving]:[&>[aria-selected=true]]:bg-transparent motion-safe:data-[goo-moving]:[&>[aria-selected=true]]:shadow-none",
       className,
     )}>
       <div aria-hidden className="pointer-events-none invisible absolute inset-0 -z-10 group-data-[goo-moving]/goo:visible motion-reduce:hidden" style={{ filter: "url(#goo)" }}>
