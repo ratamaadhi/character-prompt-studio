@@ -4,7 +4,7 @@ import { mkdir, writeFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { prepareImage } from '../core/media/resize.ts';
 import { ensureThumbnail } from '../core/media/thumbnail.ts';
-import { probeVideo, extractFrameGrid, checkFfmpeg } from '../core/media/frames.ts';
+import { probeVideo, extractFrameGrid, checkFfmpeg, ensureVideoPoster } from '../core/media/frames.ts';
 import { detectRunners, resolveRunnerCommand } from '../core/runner/detect.ts';
 import { listModels, type ListedModel } from '../core/runner/models.ts';
 import { runStructured } from '../core/runner/run-structured.ts';
@@ -52,13 +52,17 @@ export class Service {
   return list;
  }
  async upload(form: FormData): Promise<Upload> { const file=form.get('file'); if (!(file instanceof File)) throw new Error('Pilih file untuk diunggah.'); const allowed: Record<string,string>={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','video/mp4':'mp4','video/quicktime':'mov'}; const ext=allowed[file.type]; if(!ext) throw new Error('Format file harus PNG, JPEG, WebP, MP4, atau MOV.'); const id=randomUUID(), dir=join(this.db.dir,'media',id); await mkdir(dir,{recursive:true,mode:0o700}); const original=join(dir,`original.${ext}`); try { await writeFile(original,Buffer.from(await file.arrayBuffer()),{mode:0o600}); let view: Upload; if(file.type.startsWith('image/')) { const prepared=await prepareImage(original,dir); view={id,kind:'image',name:file.name,url:`/api/media/${id}`,width:prepared.width,height:prepared.height}; this.db.putUpload({view,original,mime:file.type,prepared}); } else { const probe=await probeVideo(original); if(probe.duration>15) throw new Error('Video maksimal 15 detik. Potong video terlebih dahulu.'); view={id,kind:'video',name:file.name,url:`/api/media/${id}`,width:probe.width,height:probe.height,durationSeconds:probe.duration}; this.db.putUpload({view,original,mime:file.type}); } return view; } catch(e) { await rm(dir,{recursive:true,force:true}); throw e; } }
- /** The file behind /api/media/<id>. `thumbnail` (px) asks for a small WebP copy of an image; videos and
-  * images sharp cannot read are served as the original. */
+ /** The file behind /api/media/<id>. `thumbnail` (px) asks for a small WebP copy: of the image, or of an
+  * early frame of a video. An image sharp cannot read is served as the original. */
  async media(id:string,thumbnail?:number): Promise<MediaFile> {
   const u=this.db.upload(id);
-  if(thumbnail && u.view.kind==='image') {
-   try { const t=await ensureThumbnail(u.original,join(this.db.dir,'media',id,`thumb-${thumbnail}.webp`),thumbnail); return {path:t.path,mime:t.mimeType,size:t.size}; }
-   catch { /* fall through to the original */ }
+  if(thumbnail) {
+   const dir=join(this.db.dir,'media',id), out=join(dir,`thumb-${thumbnail}.webp`);
+   // A video has no fallback an <img> can show: a failed poster throws (404), so the tile switches
+   // to <video> at once instead of downloading the whole clip into an <img>.
+   if(u.view.kind==='video') { const poster=join(dir,'poster.jpg'); await ensureVideoPoster(u.original,poster); const t=await ensureThumbnail(poster,out,thumbnail); return {path:t.path,mime:t.mimeType,size:t.size}; }
+   try { const t=await ensureThumbnail(u.original,out,thumbnail); return {path:t.path,mime:t.mimeType,size:t.size}; }
+   catch { /* sharp cannot read it: serve the original */ }
   }
   return {path:u.original,mime:u.mime,size:(await stat(u.original)).size};
  }

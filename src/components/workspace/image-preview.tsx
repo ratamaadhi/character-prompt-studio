@@ -19,6 +19,7 @@ interface ImagePreviewDetails {
 /** The video counterpart of ImagePreview: first frame as the thumbnail, a player in the same modal. */
 export function VideoPreview({ durationSeconds, ...details }: ImagePreviewDetails & { durationSeconds?: number | undefined }) {
   const { src, name, label } = details;
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   return (
     <Dialog.Root>
       <Dialog.Trigger asChild>
@@ -27,7 +28,7 @@ export function VideoPreview({ durationSeconds, ...details }: ImagePreviewDetail
           aria-label={`Pratinjau video ${label ?? name}`}
           className="group/preview relative block size-full cursor-zoom-in overflow-hidden rounded-[inherit] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
-          <video src={`${src}#t=0.1`} muted playsInline preload="metadata" tabIndex={-1} aria-hidden className="size-full object-cover" />
+          {failedSrc === src ? <video src={`${src}#t=0.1`} muted playsInline preload="metadata" tabIndex={-1} aria-hidden className="size-full object-cover" /> : <img src={thumbnailUrl(src)} alt="" loading="lazy" decoding="async" className="size-full object-cover" onError={() => setFailedSrc(src)} />}
           <span aria-hidden className="pointer-events-none absolute right-1 bottom-1 flex h-5 min-w-5 items-center justify-center gap-1 rounded-full bg-card/90 text-[11px] font-semibold text-foreground tabular-nums">
             <PlayIcon className={cn("size-3", durationSeconds !== undefined && "ml-1.5")} />
             {durationSeconds !== undefined && <span className="mr-1.5">{Math.round(durationSeconds)} dtk</span>}

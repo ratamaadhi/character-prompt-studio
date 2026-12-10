@@ -520,18 +520,25 @@ async function main() {
       async () => {
         const state = await cdp.evalExpr(`(() => {
           const alert = document.querySelector('[role="alert"]')?.textContent?.trim();
-          const video = document.querySelector('[data-media-tile] video');
-          const tileText = video?.closest('[data-media-tile]')?.textContent ?? "";
+          // The video tile is the one with a duration label ("2 dtk"). No regex here: this code is a
+          // template literal, where "\\b" would turn into a backspace. Its thumbnail is a poster <img>
+          // (?thumb=), made by the bundled ffmpeg; a <video> there means the poster failed.
+          const tile = [...document.querySelectorAll('[data-media-tile]')].find((t) => (t.textContent ?? "").includes("dtk"));
+          const img = tile?.querySelector('img');
           return {
             alert,
-            src: video?.getAttribute("src") ?? null,
-            tileText,
+            src: img?.getAttribute("src") ?? null,
+            complete: img?.complete ?? false,
+            naturalWidth: img?.naturalWidth ?? 0,
+            fellBackToVideo: Boolean(tile?.querySelector('video')),
+            tileText: tile?.textContent ?? "",
           };
         })()`);
         if (state?.alert) throw new Error(`Video upload rejected: ${state.alert}`);
+        if (state?.fellBackToVideo) throw new Error(`Video poster thumbnail failed to load: ${JSON.stringify(state)}`);
         const hasDuration = /\b2\s+dtk\b/.test(state?.tileText ?? "");
         return {
-          ok: Boolean(state?.src?.includes("/api/media/") && hasDuration),
+          ok: Boolean(state?.src?.includes("/api/media/") && state.src.includes("thumb=") && state.complete && state.naturalWidth > 0 && hasDuration),
           value: state,
           detail: JSON.stringify(state),
         };
