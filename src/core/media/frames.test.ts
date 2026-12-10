@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MediaError } from "./errors.ts";
-import { checkFfmpeg, extractFrameGrid, MAX_GRID_SIDE, probeVideo } from "./frames.ts";
+import { checkFfmpeg, ensureVideoPoster, extractFrameGrid, MAX_GRID_SIDE, probeVideo } from "./frames.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -42,6 +42,23 @@ describe("frames", () => {
     await expect(extractFrameGrid(dummyVideo, join(workDir, "out-missing"), { env: emptyPathEnv })).rejects.toSatisfy(
       (err: unknown) => err instanceof MediaError && err.kind === "ffmpeg-missing",
     );
+    await expect(ensureVideoPoster(dummyVideo, join(workDir, "missing.jpg"), { env: emptyPathEnv })).rejects.toSatisfy(
+      (err: unknown) => err instanceof MediaError && err.kind === "ffmpeg-missing",
+    );
+  });
+
+  it.skipIf(!hasFfmpeg)("extracts and caches an early frame without upscaling", async () => {
+    const video = join(workDir, "poster-source.mp4");
+    const poster = join(workDir, "poster", "poster.jpg");
+    await execFileAsync(ffmpegStatus.ffmpegPath!, ["-y", "-v", "error", "-f", "lavfi", "-i", "color=red:size=320x180:rate=25:duration=1", "-pix_fmt", "yuv420p", video]);
+    const first = ensureVideoPoster(video, poster);
+    expect(ensureVideoPoster(video, poster)).toBe(first);
+    await first;
+    const meta = await sharp(poster).metadata();
+    expect(meta).toMatchObject({ format: "jpeg", width: 320, height: 180 });
+    expect((await sharp(poster).stats()).channels[0]!.mean).toBeGreaterThan(200);
+    await rm(video);
+    await expect(ensureVideoPoster(video, poster)).resolves.toBeUndefined();
   });
 
   it.skipIf(!hasFfmpeg)("checkFfmpeg detects installed ffmpeg and ffprobe versions", () => {

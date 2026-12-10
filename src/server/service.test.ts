@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { Store, maskKey } from './store.server.ts';
 import { Service } from './service.server.ts';
 import type { RunnerAdapter } from '../core/runner/types.ts';
+import { checkFfmpeg } from '../core/media/frames.ts';
+import { execFileSync } from 'node:child_process';
 
 const sample = {identity:{descriptor:'The subject',pronoun:'they',identityString:'an adult',traitString:'dark hair',referenceType:'photo'},variants:[{poseLead:'standing',poseDetail:'arms relaxed',camera:''}],outfit:['a shirt'],scene:{verb:'features',objects:['a wall']},light:{description:'daylight',grade:'natural'},direction:'',warnings:[],refusal:null};
 describe('server persistence and jobs',()=>{
@@ -53,5 +55,20 @@ describe('media files',()=>{
    await expect(s.media('missing')).rejects.toThrow();
    db.db.close();
   } finally {rmSync(dir,{recursive:true,force:true});}
+ });
+ it('lazily generates and reuses video posters',async(ctx)=>{
+  const ffmpeg=await checkFfmpeg(); if(!ffmpeg.available) { ctx.skip(); return; }
+  const dir=mkdtempSync(join(tmpdir(),'studio-video-test-')); const db=new Store(dir);
+  try {
+   const clip=join(dir,'clip.mp4');
+   execFileSync(ffmpeg.ffmpegPath!,['-y','-v','error','-f','lavfi','-i','color=blue:size=640x360:rate=25:duration=1','-pix_fmt','yuv420p',clip]);
+   db.putUpload({view:{id:'video',kind:'video',name:'clip.mp4',url:'/api/media/video'},original:clip,mime:'video/mp4'});
+   const s=new Service(db); const [a,b]=await Promise.all([s.media('video',480),s.media('video',480)]);
+   expect(a).toEqual(b); expect(a).toMatchObject({path:join(dir,'media','video','thumb-480.webp'),mime:'image/webp'});
+   const {default:sharp}=await import('sharp'); expect(await sharp(a.path).metadata()).toMatchObject({format:'webp',width:640,height:360});
+   expect(statSync(join(dir,'media','video','poster.jpg')).size).toBeGreaterThan(0);
+   expect(await s.media('video')).toMatchObject({path:clip,mime:'video/mp4'});
+   expect(await s.media('video',480)).toEqual(a);
+  } finally {db.db.close(); rmSync(dir,{recursive:true,force:true});}
  });
 });
