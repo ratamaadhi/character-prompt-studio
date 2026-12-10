@@ -23,7 +23,13 @@ asarUnpack:
   - node_modules/sharp/**
   - node_modules/@img/**
 mac:
-  identity: null
+  # Ad-hoc signature over the whole bundle (no Apple account). With `identity: null` only the arm64
+  # binary carried a linker signature that claims sealed resources, so a downloaded (quarantined) app
+  # was reported as "damaged" with no Open Anyway. Hardened runtime stays off: with an ad-hoc
+  # signature its library validation would refuse to load the Electron frameworks.
+  # Replace with a Developer ID identity + notarize in stage 7.
+  identity: "-"
+  hardenedRuntime: false
   category: public.app-category.productivity
   extraResources:
     - from: desktop/resources/ffmpeg/darwin-${arch}

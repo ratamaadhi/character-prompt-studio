@@ -27,7 +27,7 @@ Installer versi ini belum ditandatangani secara digital. Karena itu sistem opera
 
 ### macOS
 1. Buka file `.dmg`, lalu seret **Character Prompt Studio** ke folder **Applications**.
-2. Buka aplikasinya dari Applications. macOS akan menolak membukanya ("cannot be opened" / "tidak dapat dibuka"). Klik **Done** atau **OK**.
+2. Buka aplikasinya dari Applications. macOS akan menolak membukanya ("Not Opened" / "Apple could not verify…"). Klik **Done**. **Jangan klik Move to Trash**, karena tombol itu menghapus aplikasinya.
 3. Buka **System Settings → Privacy & Security**, gulir ke bawah, lalu klik **Open Anyway** di samping pesan tentang Character Prompt Studio.
 4. Masukkan password Mac Anda jika diminta, lalu klik **Open Anyway** sekali lagi.
 
