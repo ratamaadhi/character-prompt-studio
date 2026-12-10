@@ -41,6 +41,22 @@ describe("mediaResponse", () => {
     expect(res.headers.get("content-range")).toBe("bytes */10");
   });
 
+  it("opens the file only when the body is read", async () => {
+    const lazy = join(dir, "lazy.bin");
+    const res = mediaResponse({ path: lazy, mime: "image/webp", size: 6 }, null);
+    // Let an eager open run (and fail: the file doesn't exist yet), then create the file.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    writeFileSync(lazy, "lazy!!");
+    expect(await res.text()).toBe("lazy!!");
+  });
+
+  it("can be cancelled before or during reading", async () => {
+    await mediaResponse(file, null).body!.cancel();
+    const reader = mediaResponse(file, "bytes=0-4").body!.getReader();
+    await reader.read();
+    await reader.cancel();
+  });
+
   it("ignores ranges it does not handle", async () => {
     const res = mediaResponse(file, "bytes=0-1,4-5");
     expect(res.status).toBe(200);
