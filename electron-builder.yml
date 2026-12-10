@@ -6,6 +6,17 @@ directories:
 files:
   - dist/**/*
   - dist-desktop/**/*
+# One naming scheme for every installer: product, version, OS and arch, no spaces (GitHub turns spaces
+# into dots). Set per target too, since dmg, nsis, AppImage and deb each have their own default names.
+artifactName: Character-Prompt-Studio-${version}-${os}-${arch}.${ext}
+dmg:
+  artifactName: Character-Prompt-Studio-${version}-${os}-${arch}.${ext}
+nsis:
+  artifactName: Character-Prompt-Studio-${version}-${os}-${arch}-setup.${ext}
+appImage:
+  artifactName: Character-Prompt-Studio-${version}-${os}-${arch}.${ext}
+deb:
+  artifactName: Character-Prompt-Studio-${version}-${os}-${arch}.${ext}
 asarUnpack:
   - node_modules/sharp/**
   - node_modules/@img/**
