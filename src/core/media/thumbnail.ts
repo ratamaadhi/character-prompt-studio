@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, rename, rm, stat } from "node:fs/promises";
+import { chmod, mkdir, rename, rm, stat } from "node:fs/promises";
 import { dirname } from "node:path";
 import sharp from "sharp";
 
@@ -40,6 +40,8 @@ async function create(srcPath: string, outPath: string, side: number): Promise<T
       .resize({ width: side, height: side, fit: "outside", withoutEnlargement: true })
       .webp({ quality: 78 })
       .toFile(temp);
+    // Same as the original upload: private to the user.
+    await chmod(temp, 0o600);
     await rename(temp, outPath);
     return { path: outPath, mimeType: "image/webp", size: info.size };
   } catch (err) {

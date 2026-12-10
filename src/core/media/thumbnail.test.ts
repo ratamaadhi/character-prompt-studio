@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -29,6 +29,7 @@ describe("ensureThumbnail", () => {
     expect([meta.width, meta.height]).toEqual([480, 640]);
     expect(thumb.size).toBe((await readFile(thumb.path)).length);
     expect((await readFile(src)).equals(before)).toBe(true);
+    if (process.platform !== "win32") expect((await stat(thumb.path)).mode & 0o777).toBe(0o600);
   });
 
   it("applies EXIF orientation", async () => {
