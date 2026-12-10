@@ -35,7 +35,7 @@ Keputusan teknis di dalamnya:
 2. **Server di proses utama dulu.** Kerja berat (`sharp`, ffmpeg, CLI) sudah async atau berjalan di proses anak. Bila UI terasa macet, pindahkan ke `utilityProcess`.
 3. **Kode desktop di folder `desktop/`** (main, preload, konfigurasi builder). `src/core` tidak mengimpor apa pun dari Electron.
 4. **Folder data tetap `~/.prompt-studio`** supaya riwayat dari mode web ikut terbawa. (Alternatif: folder `userData` bawaan OS.)
-5. **Packaging dengan electron-builder**: `.dmg` (macOS arm64 + x64), `.exe` NSIS (Windows x64), `.AppImage` + `.deb` (Linux x64). Auto-update lewat `electron-updater` dari GitHub Releases. `sharp` dan ffmpeg dikeluarkan dari asar (`asarUnpack`).
+5. **Packaging dengan electron-builder**: `.dmg` (macOS arm64 + x64), `.exe` NSIS (Windows x64), `.AppImage` + `.deb` (Linux x64). Auto-update dari GitHub Releases, lihat D18 dan [AUTO-UPDATE-PLAN.md](AUTO-UPDATE-PLAN.md). `sharp` dan ffmpeg dikeluarkan dari asar (`asarUnpack`).
 
 ## Tahapan
 
@@ -87,10 +87,10 @@ Perubahan di `src/core/runner` dan `src/core/media`, masing-masing dengan tes:
 - Ganti ffmpeg Windows/Linux dengan build LGPL minimal sendiri (konfigurasi sama dengan macOS) di CI, supaya installer tidak membengkak ±270 MB dan daftar lisensi pihak ketiga tetap pendek.
 - **Hasil (2026-12-10):** `.github/workflows/desktop.yml` (tag `v*` → rilis draft; `workflow_dispatch` → artefak saja; matriks macos-15, macos-15-intel, windows-2025, ubuntu-22.04; ffmpeg di-cache per hash skrip). Keempat target kini dibangun dari source 8.1.4 yang sama dengan daftar komponen minimal bersama (`scripts/ffmpeg-build-common.sh`): Linux native, Windows cross-compile mingw-w64 di Linux (artefak diserahkan ke job Windows), macOS ±7 MB per binary. Penandatanganan tetap tahap 7. Celah yang diketahui: AV1 perangkat lunak (butuh dav1d) belum ada. Detail: `desktop/resources/ffmpeg/README.md`.
 
-### Tahap 7 — Tanda tangan dan auto-update (±1 hari setelah akun siap)
-- macOS: sertifikat Developer ID, hardened runtime, notarisasi; binary ffmpeg ikut ditandatangani.
+### Tahap 7 — Tanda tangan (±1 hari setelah akun siap)
+- macOS: sertifikat Developer ID, hardened runtime, notarisasi; binary ffmpeg ikut ditandatangani. Sampai saat itu bundle ditandatangani ad-hoc (`mac.identity: "-"`).
 - Windows: Azure Trusted Signing atau sertifikat OV/EV.
-- Aktifkan `electron-updater` (macOS mewajibkan app yang sudah ditandatangani).
+- Auto-update tidak lagi menunggu tahap ini; dipindah ke [AUTO-UPDATE-PLAN.md](AUTO-UPDATE-PLAN.md) (D18). Setelah Developer ID ada, updater macOS sendiri boleh diganti `electron-updater`; manifest bertanda tangan tetap dipakai.
 
 ### Tahap 8 — Rapikan
 - Halaman "Tentang" berisi versi app dan lisensi pihak ketiga (ffmpeg LGPL, dll.).
