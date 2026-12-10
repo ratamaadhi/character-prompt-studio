@@ -5,6 +5,9 @@ import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ensureThumbnail } from "./thumbnail.ts";
 
+// Read through a buffer: given a path, sharp keeps the file open on Windows and cleanup fails (EBUSY).
+const metadataOf = async (path: string) => sharp(await readFile(path)).metadata();
+
 describe("ensureThumbnail", () => {
   let dir: string;
 
@@ -23,7 +26,7 @@ describe("ensureThumbnail", () => {
 
     const thumb = await ensureThumbnail(src, join(dir, "portrait.webp"), 480);
 
-    const meta = await sharp(thumb.path).metadata();
+    const meta = await metadataOf(thumb.path);
     expect(thumb.mimeType).toBe("image/webp");
     expect(meta.format).toBe("webp");
     expect([meta.width, meta.height]).toEqual([480, 640]);
@@ -37,7 +40,7 @@ describe("ensureThumbnail", () => {
     // Stored landscape, tagged "rotate 90°": it should come out portrait.
     await sharp({ create: { width: 1200, height: 800, channels: 3, background: "#336699" } }).withMetadata({ orientation: 6 }).jpeg().toFile(src);
 
-    const meta = await sharp((await ensureThumbnail(src, join(dir, "rotated.webp"), 480)).path).metadata();
+    const meta = await metadataOf((await ensureThumbnail(src, join(dir, "rotated.webp"), 480)).path);
     expect([meta.width, meta.height]).toEqual([480, 720]);
   });
 
@@ -45,7 +48,7 @@ describe("ensureThumbnail", () => {
     const src = join(dir, "small.png");
     await sharp({ create: { width: 200, height: 100, channels: 4, background: "#00000000" } }).png().toFile(src);
 
-    const meta = await sharp((await ensureThumbnail(src, join(dir, "small.webp"), 480)).path).metadata();
+    const meta = await metadataOf((await ensureThumbnail(src, join(dir, "small.webp"), 480)).path);
     expect([meta.width, meta.height]).toEqual([200, 100]);
   });
 
