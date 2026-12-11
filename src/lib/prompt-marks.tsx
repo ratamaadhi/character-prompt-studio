@@ -2,6 +2,7 @@
 // and "copied from @image_k" (SALIN, ink). Hovering a mark lights its source image.
 
 import { limitFragments } from "@/core/prompt/shared";
+import { CircleMinusIcon } from "lucide-react";
 import { Fragment, useId } from "react";
 import { cn } from "@/lib/utils";
 
@@ -11,6 +12,23 @@ export interface PromptChange {
   start: number;
   end: number;
   part: string;
+  removed?: boolean;
+}
+
+export function resolveChangeSpans(changes: PromptChange[] | undefined, textLength: number): PromptChange[] {
+  if (!changes?.length) return [];
+  const sorted = [...changes]
+    .filter((c) => c.start >= 0 && c.end <= textLength && (c.removed ? c.end === c.start : c.end > c.start))
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+
+  const spans: PromptChange[] = [];
+  let cursor = 0;
+  for (const c of sorted) {
+    if (c.start < cursor) continue;
+    spans.push(c);
+    cursor = c.end;
+  }
+  return spans;
 }
 
 function renderMarked(text: string, keyPrefix: string, litLabel?: string | null, onHoverLabel?: (label: string | null) => void) {
@@ -49,6 +67,8 @@ export function PromptText({
   litLabel,
   changes,
   litPart,
+  partLabels,
+  changeHintId,
   onClickChange,
   onHoverChange,
 }: {
@@ -57,25 +77,14 @@ export function PromptText({
   litLabel?: string | null;
   changes?: PromptChange[];
   litPart?: string | null;
+  partLabels?: Partial<Record<string, string>>;
+  changeHintId?: string;
   onClickChange?: (part: string) => void;
   onHoverChange?: (part: string | null) => void;
 }) {
-  const changeHintId = useId();
-  if (!changes?.length) {
-    return <>{renderMarked(text, "", litLabel, onHoverLabel)}</>;
-  }
-
-  const sorted = [...changes]
-    .filter((c) => c.start >= 0 && c.end > c.start && c.end <= text.length)
-    .sort((a, b) => a.start - b.start || a.end - b.end);
-
-  const spans: PromptChange[] = [];
-  let cursor = 0;
-  for (const c of sorted) {
-    if (c.start < cursor) continue;
-    spans.push(c);
-    cursor = c.end;
-  }
+  const fallbackHintId = useId();
+  const hintId = changeHintId ?? fallbackHintId;
+  const spans = resolveChangeSpans(changes, text.length);
 
   if (!spans.length) {
     return <>{renderMarked(text, "", litLabel, onHoverLabel)}</>;
@@ -83,39 +92,82 @@ export function PromptText({
 
   const out: React.ReactNode[] = [];
   let last = 0;
-  for (const span of spans) {
+  spans.forEach((span, idx) => {
     if (span.start > last) {
       out.push(...renderMarked(text.slice(last, span.start), `s${last}-`, litLabel, onHoverLabel));
     }
-    const slice = text.slice(span.start, span.end);
     const isLit = litPart === span.part;
+    if (span.removed) {
+      const partLabel = partLabels?.[span.part] ?? span.part;
+      const removedLabel = `${partLabel} dihapus`;
+      out.push(
+        <span
+          key={`rm-${span.part}-${span.start}-${idx}`}
+          role={onClickChange ? "button" : undefined}
+          tabIndex={onClickChange ? 0 : undefined}
+          data-part={span.part}
+          aria-label={removedLabel}
+          title={onClickChange ? `${removedLabel} — klik untuk membuka bagian ini` : removedLabel}
+          aria-describedby={onClickChange ? hintId : undefined}
+          onClick={onClickChange ? () => onClickChange(span.part) : undefined}
+          onKeyDown={onClickChange ? (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onClickChange(span.part);
+            }
+          } : undefined}
+          onMouseEnter={onHoverChange ? () => onHoverChange(span.part) : undefined}
+          onMouseLeave={onHoverChange ? () => onHoverChange(null) : undefined}
+          className={cn(
+            "ml-1 inline-flex size-5 align-middle items-center justify-center rounded-full text-muted-foreground transition-colors select-none",
+            onClickChange && "cursor-pointer hover:bg-foreground/18 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+            isLit
+              ? "bg-foreground/22 text-foreground ring-1 ring-foreground/30"
+              : "bg-chip",
+          )}
+        >
+          <CircleMinusIcon className="size-3" aria-hidden />
+        </span>,
+      );
+      last = span.end;
+      return;
+    }
+
+    const slice = text.slice(span.start, span.end);
     const changeClass = cn(
-      "rounded-[4px] px-0.5 text-inherit underline decoration-dashed decoration-1 underline-offset-4 transition-colors",
+      "box-decoration-clone rounded-[4px] px-0.5 text-inherit underline decoration-dashed decoration-1 underline-offset-4 transition-colors",
       isLit
         ? "bg-foreground/22 decoration-foreground/75 ring-1 ring-foreground/30"
         : "bg-foreground/10 decoration-foreground/35",
     );
     out.push(
       onClickChange ? (
-        <button
-          key={`chg-${span.start}`}
-          type="button"
+        <span
+          key={`chg-${span.start}-${idx}`}
+          role="button"
+          tabIndex={0}
           data-part={span.part}
           title="Klik untuk membuka bagian ini"
-          aria-describedby={changeHintId}
+          aria-describedby={hintId}
           onClick={() => onClickChange(span.part)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onClickChange(span.part);
+            }
+          }}
           onMouseEnter={onHoverChange ? () => onHoverChange(span.part) : undefined}
           onMouseLeave={onHoverChange ? () => onHoverChange(null) : undefined}
           className={cn(
-            "inline cursor-pointer text-left hover:bg-foreground/18 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+            "inline cursor-pointer hover:bg-foreground/18 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
             changeClass,
           )}
         >
           {slice}
-        </button>
+        </span>
       ) : (
         <mark
-          key={`chg-${span.start}`}
+          key={`chg-${span.start}-${idx}`}
           data-part={span.part}
           onMouseEnter={onHoverChange ? () => onHoverChange(span.part) : undefined}
           onMouseLeave={onHoverChange ? () => onHoverChange(null) : undefined}
@@ -126,15 +178,15 @@ export function PromptText({
       ),
     );
     last = span.end;
-  }
+  });
   if (last < text.length) {
     out.push(...renderMarked(text.slice(last), `s${last}-`, litLabel, onHoverLabel));
   }
   return (
     <>
       {out}
-      {onClickChange && (
-        <span id={changeHintId} className="sr-only">
+      {onClickChange && !changeHintId && (
+        <span id={fallbackHintId} className="sr-only">
           Klik untuk membuka bagian di daftar.
         </span>
       )}

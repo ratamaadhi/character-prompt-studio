@@ -1,4 +1,4 @@
-import { ChevronDownIcon, Loader2Icon, PencilIcon, RotateCcwIcon } from "lucide-react";
+import { ChevronDownIcon, Loader2Icon, PencilIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import {
 } from "@/components/reverse/use-reverse-parts";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { looksEnglish } from "@/lib/looks-english";
 import { cn } from "@/lib/utils";
 import { refineReversePart, setReverseParts } from "@/server/api";
 import type { Job, ReversePart, ReversePartId, ReversePartSetting, ReversePartsResult } from "@/server/contract";
@@ -104,13 +105,30 @@ export function PartsPanel({
 
   const [pendingConfirm, setPendingConfirm] = useState<(() => Promise<void>) | null>(null);
   const rowRefs = useRef(new Map<ReversePartId, HTMLElement>());
+  const partsHeadingRef = useRef<HTMLHeadingElement>(null);
   const revealCleanupRef = useRef<() => void>(() => {});
   const refocusRowRef = useRef<ReversePartId | null>(null);
+  const dialogOpenerRef = useRef<HTMLElement | null>(null);
+  const dialogClosingByCancelRef = useRef(false);
+  const pendingFocusRef = useRef<{ type: "heading" } | { type: "row"; partId: ReversePartId } | null>(null);
   const hadEditPanelRef = useRef(job.panels.length > 2);
   hadEditPanelRef.current = job.panels.length > 2;
 
+  const focusRowControl = useCallback((partId: ReversePartId) => {
+    const row = rowRefs.current.get(partId);
+    if (!row) return;
+    const focusTarget =
+      row.querySelector<HTMLElement>('button[role="radio"][aria-checked="true"]') ??
+      row.querySelector<HTMLElement>('button[role="radio"]') ??
+      row.querySelector<HTMLElement>("button, textarea");
+    focusTarget?.focus({ preventScroll: true });
+  }, []);
+
   useEffect(() => {
     refocusRowRef.current = null;
+    dialogOpenerRef.current = null;
+    dialogClosingByCancelRef.current = false;
+    pendingFocusRef.current = null;
     setEditingPartId(null);
     setDraftText("");
     setRefinePreview(null);
@@ -124,13 +142,20 @@ export function PartsPanel({
     if (editingPartId !== null || !refocusRowRef.current) return;
     const partId = refocusRowRef.current;
     refocusRowRef.current = null;
-    const row = rowRefs.current.get(partId);
-    const focusTarget =
-      row?.querySelector<HTMLButtonElement>('button[role="radio"][aria-checked="true"]') ??
-      row?.querySelector<HTMLButtonElement>('button[role="radio"]') ??
-      row?.querySelector<HTMLButtonElement>("button");
-    focusTarget?.focus({ preventScroll: true });
-  }, [editingPartId]);
+    focusRowControl(partId);
+  }, [editingPartId, focusRowControl]);
+
+  useEffect(() => {
+    if (pendingConfirm || !pendingFocusRef.current) return;
+    const target = pendingFocusRef.current;
+    pendingFocusRef.current = null;
+    refocusRowRef.current = null;
+    if (target.type === "heading") {
+      partsHeadingRef.current?.focus({ preventScroll: true });
+    } else {
+      focusRowControl(target.partId);
+    }
+  }, [job, pendingConfirm, focusRowControl]);
 
   useEffect(() => {
     if (!partsData) {
@@ -187,7 +212,7 @@ export function PartsPanel({
         const el = rowRefs.current.get(partId);
         if (el) {
           el.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
-          if (keyboard) el.querySelector<HTMLButtonElement>('button[role="radio"]')?.focus({ preventScroll: true });
+          if (keyboard) focusRowControl(partId);
         }
         setLitPartId(partId);
         timer = setTimeout(() => setLitPartId((cur) => (cur === partId ? null : cur)), 1800);
@@ -197,7 +222,7 @@ export function PartsPanel({
         if (timer) clearTimeout(timer);
       };
     },
-    [partsData],
+    [focusRowControl, partsData],
   );
 
   // Scroll to and open the clicked part from Template gaya highlights or the rail image overlay.
@@ -237,12 +262,19 @@ export function PartsPanel({
   );
 
   const commitSettings = useCallback(
-    async (nextParts: Partial<Record<ReversePartId, ReversePartSetting>>, onDone?: () => void) => {
+    async (
+      nextParts: Partial<Record<ReversePartId, ReversePartSetting>>,
+      onDone?: () => void,
+      postFocus?: { type: "heading" } | { type: "row"; partId: ReversePartId },
+      opener?: HTMLElement | null,
+    ) => {
       const execute = async () => {
         const hadEditPanel = hadEditPanelRef.current;
         setSaving(true);
         try {
           const updated = await setReverseParts({ data: { jobId: job.id, parts: nextParts } });
+          dialogOpenerRef.current = null;
+          if (postFocus) pendingFocusRef.current = postFocus;
           onJobUpdated(updated);
           onDone?.();
           const changedCount = Object.keys(nextParts).length;
@@ -257,6 +289,10 @@ export function PartsPanel({
           const msg = `Template gaya dan Instruksi edit diperbarui · ${partsPhrase}${panelPhrase}.`;
           setAnnouncement((prev) => (prev === msg ? `${msg}\u00A0` : msg));
         } catch (e) {
+          pendingFocusRef.current = null;
+          const openerEl = dialogOpenerRef.current;
+          dialogOpenerRef.current = null;
+          if (openerEl?.isConnected) openerEl.focus({ preventScroll: true });
           toast.error(e instanceof Error ? e.message : "Pengaturan bagian tidak bisa disimpan.", { position: "bottom-center" });
         } finally {
           setSaving(false);
@@ -264,6 +300,8 @@ export function PartsPanel({
       };
 
       if (anyPanelEditedRef.current) {
+        dialogOpenerRef.current = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+        dialogClosingByCancelRef.current = false;
         setPendingConfirm(() => execute);
         return;
       }
@@ -312,7 +350,7 @@ export function PartsPanel({
     setRefineError(null);
   }
 
-  async function handleModeClick(part: DisplayPart & { setting: ReversePartSetting }, mode: PartMode) {
+  async function handleModeClick(part: DisplayPart & { setting: ReversePartSetting }, mode: PartMode, opener?: HTMLElement | null) {
     if (saving || refining) return;
     if (mode === "custom") {
       openEditor(part);
@@ -321,16 +359,16 @@ export function PartsPanel({
     if (editingPartId === part.id) closeEditor();
     if (part.setting.mode === mode) return;
     const nextMap = buildNextSettingsMap(part.id, { mode });
-    await commitSettings(nextMap, cascadeNotice(part.id, nextMap));
+    await commitSettings(nextMap, cascadeNotice(part.id, nextMap), { type: "row", partId: part.id }, opener);
   }
 
-  async function handleSaveDraft(part: DisplayPart & { setting: ReversePartSetting }) {
+  async function handleSaveDraft(part: DisplayPart & { setting: ReversePartSetting }, opener?: HTMLElement | null) {
     const trimmed = draftText.trim();
     if (!trimmed || saving || refining) return;
 
     if (part.group === "text") {
       const nextMap = buildNextSettingsMap(part.id, { mode: "custom", text: trimmed });
-      await commitSettings(nextMap, () => closeEditor(true));
+      await commitSettings(nextMap, () => closeEditor(true), { type: "row", partId: part.id }, opener);
       return;
     }
 
@@ -352,15 +390,15 @@ export function PartsPanel({
     }
   }
 
-  async function handleConfirmCustom(part: DisplayPart & { setting: ReversePartSetting }, text: string) {
+  async function handleConfirmCustom(part: DisplayPart & { setting: ReversePartSetting }, text: string, opener?: HTMLElement | null) {
     const trimmed = text.trim();
     if (!trimmed || saving || refining) return;
     const nextMap = buildNextSettingsMap(part.id, { mode: "custom", text: trimmed });
     const notice = cascadeNotice(part.id, nextMap);
-    await commitSettings(nextMap, () => { closeEditor(true); notice?.(); });
+    await commitSettings(nextMap, () => { closeEditor(true); notice?.(); }, { type: "row", partId: part.id }, opener);
   }
 
-  async function handleResetAll() {
+  async function handleResetAll(opener?: HTMLElement | null) {
     if (!anyChanged || saving || refining) return;
     const previous = { ...currentSettingsMap };
     await commitSettings({}, () => {
@@ -369,7 +407,7 @@ export function PartsPanel({
         position: "bottom-center", duration: 10000,
         action: { label: "Urungkan", onClick: () => void commitSettings(previous) },
       });
-    });
+    }, { type: "heading" }, opener);
   }
 
   if (loading) {
@@ -429,8 +467,8 @@ export function PartsPanel({
         saving={saving}
         onSelect={() => onSelectPart(part.id)}
         onHover={(hovering) => onHoverPart(part.id, hovering)}
-        onModeClick={(m) => void handleModeClick(part, m)}
-        onReset={() => {
+        onModeClick={(m, opener) => void handleModeClick(part, m, opener)}
+        onReset={(opener) => {
           const next = buildNextSettingsMap(part.id, { mode: part.defaultMode, ...(part.defaultText ? { text: part.defaultText } : {}) });
           delete next[part.id];
           const previous = { ...currentSettingsMap };
@@ -442,7 +480,7 @@ export function PartsPanel({
               action: { label: "Urungkan", onClick: () => void commitSettings(previous) },
             });
             notice?.();
-          });
+          }, { type: "row", partId: part.id }, opener);
         }}
         onOpenEdit={() => openEditor(part)}
         onCancelEdit={() => closeEditor(true)}
@@ -450,8 +488,8 @@ export function PartsPanel({
           setDraftText(val);
           if (refineError) setRefineError(null);
         }}
-        onSaveDraft={() => void handleSaveDraft(part)}
-        onConfirmCustom={(text) => void handleConfirmCustom(part, text)}
+        onSaveDraft={(opener) => void handleSaveDraft(part, opener)}
+        onConfirmCustom={(text, opener) => void handleConfirmCustom(part, text, opener)}
       />
     );
   };
@@ -466,7 +504,12 @@ export function PartsPanel({
         {announcement}
       </div>
       <div className="flex items-center justify-between gap-3 @3xl:lg:sticky @3xl:lg:-top-5 @3xl:lg:z-10 @3xl:lg:-mx-5 @3xl:lg:-mt-5 @3xl:lg:bg-card @3xl:lg:px-5 @3xl:lg:pt-5 @3xl:lg:pb-3 @3xl:lg:after:pointer-events-none @3xl:lg:after:absolute @3xl:lg:after:inset-x-0 @3xl:lg:after:top-full @3xl:lg:after:h-4 @3xl:lg:after:bg-gradient-to-b @3xl:lg:after:from-card @3xl:lg:after:to-transparent">
-        <h2 id="reverse-parts-heading" className="text-sm font-bold">
+        <h2
+          id="reverse-parts-heading"
+          ref={partsHeadingRef}
+          tabIndex={-1}
+          className="rounded-[4px] text-sm font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           Bagian
         </h2>
         <Button
@@ -474,7 +517,7 @@ export function PartsPanel({
           size="sm"
           className="shrink-0"
           disabled={!anyChanged || saving || refining}
-          onClick={() => void handleResetAll()}
+          onClick={(e) => void handleResetAll(e.currentTarget)}
         >
           <RotateCcwIcon /> Kembalikan semua
         </Button>
@@ -551,23 +594,45 @@ export function PartsPanel({
       <Dialog.Root
         open={!!pendingConfirm}
         onOpenChange={(open) => {
-          if (!open && !saving) setPendingConfirm(null);
+          if (!open && !saving) {
+            dialogClosingByCancelRef.current = true;
+            setPendingConfirm(null);
+          }
         }}
       >
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,400px)] -translate-x-1/2 -translate-y-1/2 rounded-[18px] bg-card p-5 shadow-xl outline-none">
+          <Dialog.Content
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (dialogClosingByCancelRef.current) {
+                dialogClosingByCancelRef.current = false;
+                const opener = dialogOpenerRef.current;
+                dialogOpenerRef.current = null;
+                if (opener?.isConnected) opener.focus({ preventScroll: true });
+              }
+            }}
+            className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,400px)] -translate-x-1/2 -translate-y-1/2 rounded-[18px] bg-card p-5 shadow-xl outline-none"
+          >
             <Dialog.Title className="text-base font-bold">Ganti edit manual?</Dialog.Title>
             <Dialog.Description className="mt-1.5 text-sm text-pretty text-muted-foreground">
               Edit manual akan diganti hasil rakitan.
             </Dialog.Description>
             <div className="mt-4 flex justify-end gap-2">
-              <Button variant="secondary" disabled={saving} onClick={() => setPendingConfirm(null)}>
+              <Button
+                variant="secondary"
+                disabled={saving}
+                onClick={() => {
+                  dialogClosingByCancelRef.current = true;
+                  setPendingConfirm(null);
+                }}
+              >
                 Batal
               </Button>
               <Button
                 disabled={saving}
                 onClick={() => {
+                  dialogClosingByCancelRef.current = false;
                   const action = pendingConfirm;
                   setPendingConfirm(null);
                   if (action) void action();
@@ -621,13 +686,13 @@ function PartRow({
   saving: boolean;
   onSelect: () => void;
   onHover: (hovering: boolean) => void;
-  onModeClick: (mode: PartMode) => void;
-  onReset: () => void;
+  onModeClick: (mode: PartMode, opener: HTMLElement) => void;
+  onReset: (opener: HTMLElement) => void;
   onOpenEdit: () => void;
   onCancelEdit: () => void;
   onDraftChange: (value: string) => void;
-  onSaveDraft: () => void;
-  onConfirmCustom: (text: string) => void;
+  onSaveDraft: (opener: HTMLElement) => void;
+  onConfirmCustom: (text: string, opener: HTMLElement) => void;
 }) {
   const changed = isPartChanged(part, part.setting);
   const activeMode: PartMode = isEditing ? "custom" : part.setting.mode;
@@ -635,6 +700,7 @@ function PartRow({
   const poseLocation = part.group === "pose" && part.locations.length === 1 ? part.locations[0] : undefined;
   const emptyDirection = part.group === "direction" && !part.original.trim();
   const initialDraft = part.setting.mode === "custom" ? (part.setting.text ?? "") : "";
+  const showNonEnglishWarning = part.group !== "text" && draftText.trim().length > 0 && !looksEnglish(draftText);
 
   return (
     <div
@@ -677,7 +743,7 @@ function PartRow({
                   title={`Kembalikan ${part.label}`}
                   onClick={(event) => {
                     event.stopPropagation();
-                    onReset();
+                    onReset(event.currentTarget);
                   }}
                 >
                   <RotateCcwIcon />
@@ -752,7 +818,7 @@ function PartRow({
                 aria-disabled={saving || refining || undefined}
                 tabIndex={activeMode === m ? 0 : -1}
                 title={m === part.defaultMode ? "Mode bawaan" : undefined}
-                onClick={() => onModeClick(m)}
+                onClick={(e) => onModeClick(m, e.currentTarget)}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold whitespace-nowrap transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:pointer-events-none aria-disabled:opacity-50",
                   activeMode === m ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
@@ -785,9 +851,9 @@ function PartRow({
               if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
                 e.preventDefault();
                 if (part.group !== "text" && refinePreview) {
-                  onConfirmCustom(refinePreview.refined);
+                  onConfirmCustom(refinePreview.refined, e.currentTarget);
                 } else {
-                  onSaveDraft();
+                  onSaveDraft(e.currentTarget);
                 }
               } else if (e.key === "Escape") {
                 e.stopPropagation();
@@ -802,63 +868,64 @@ function PartRow({
             placeholder={
               part.group === "text"
                 ? "Tulis teks pengganti persis seperti yang diinginkan"
-                : "Tulis deskripsi pengganti (boleh bahasa Indonesia)"
+                : "Tulis deskripsi pengganti. Bahasa Indonesia diterjemahkan saat dirapikan."
             }
             className="min-h-14 rounded-[12px] border-0 bg-card text-sm shadow-none"
           />
+          {showNonEnglishWarning && (
+            <p role="status" className="flex items-start gap-1.5 text-xs font-medium text-foreground">
+              <TriangleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+              <span>Teks masuk ke prompt persis begini. Prompt sebaiknya berbahasa Inggris; pakai Rapikan untuk menerjemahkan.</span>
+            </p>
+          )}
           <p className="text-[11px] text-muted-foreground">
             {part.group === "text"
               ? "⌘+Enter atau Ctrl+Enter untuk menyimpan."
-              : "⌘+Enter atau Ctrl+Enter untuk merapikan & simpan."}
+              : refinePreview
+                ? "⌘+Enter atau Ctrl+Enter untuk memakai hasil rapian."
+                : "⌘+Enter atau Ctrl+Enter untuk merapikan."}
           </p>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button type="button" variant="secondary" size="sm" disabled={saving || refining} onClick={onCancelEdit}>
-              Batal
-            </Button>
-            {part.group !== "text" && (
+          {!refinePreview && (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button type="button" variant="secondary" size="sm" disabled={saving || refining} onClick={onCancelEdit}>
+                Batal
+              </Button>
+              {part.group !== "text" && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={!draftText.trim() || saving || refining}
+                  onClick={(e) => onConfirmCustom(draftText, e.currentTarget)}
+                >
+                  Pakai apa adanya
+                </Button>
+              )}
               <Button
                 type="button"
-                variant="secondary"
                 size="sm"
                 disabled={!draftText.trim() || saving || refining}
-                onClick={() => onConfirmCustom(draftText)}
+                onClick={(e) => onSaveDraft(e.currentTarget)}
               >
-                Pakai apa adanya
-              </Button>
-            )}
-            <Button
-              type="button"
-              size="sm"
-              disabled={!draftText.trim() || saving || refining}
-              onClick={onSaveDraft}
-            >
-              {refining ? (
-                <>
-                  <Loader2Icon className="animate-spin" /> Merapikan…
-                </>
-              ) : saving && part.group === "text" ? (
-                "Menyimpan…"
-              ) : part.group === "text" ? (
-                "Simpan"
-              ) : (
-                "Rapikan & simpan"
-              )}
-            </Button>
-          </div>
-
-          {refineError && (
-            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] bg-card p-2.5 text-xs">
-              <span className="text-destructive">{refineError}</span>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={!draftText.trim() || saving}
-                onClick={() => onConfirmCustom(draftText)}
-              >
-                Pakai apa adanya
+                {refining ? (
+                  <>
+                    <Loader2Icon className="animate-spin" /> Merapikan…
+                  </>
+                ) : saving && part.group === "text" ? (
+                  "Menyimpan…"
+                ) : part.group === "text" ? (
+                  "Simpan"
+                ) : (
+                  "Rapikan"
+                )}
               </Button>
             </div>
+          )}
+
+          {refineError && (
+            <p role="alert" className="rounded-[10px] bg-card px-3 py-2 text-xs text-destructive">
+              {refineError}
+            </p>
           )}
 
           {refinePreview && (
@@ -874,21 +941,31 @@ function PartRow({
                   ))}
                 </ul>
               )}
-              <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="mr-auto"
+                  disabled={saving}
+                  onClick={onCancelEdit}
+                >
+                  Batal
+                </Button>
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
                   disabled={saving}
-                  onClick={() => onConfirmCustom(draftText)}
+                  onClick={(e) => onConfirmCustom(draftText, e.currentTarget)}
                 >
-                  Pakai apa adanya
+                  Pakai teks saya
                 </Button>
                 <Button
                   type="button"
                   size="sm"
                   disabled={saving}
-                  onClick={() => onConfirmCustom(refinePreview.refined)}
+                  onClick={(e) => onConfirmCustom(refinePreview.refined, e.currentTarget)}
                 >
                   {saving ? "Menyimpan…" : "Pakai hasil ini"}
                 </Button>

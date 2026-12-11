@@ -1,5 +1,5 @@
 import { CheckIcon, ChevronDownIcon, PencilLineIcon, SlidersHorizontalIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { prefersReducedMotion } from "@/components/goo";
 import { Button } from "@/components/ui/button";
@@ -43,6 +43,7 @@ export interface PanelBlock {
 export function PromptPanel({
   index,
   title,
+  subtitle,
   text,
   warnings,
   edited,
@@ -58,6 +59,7 @@ export function PromptPanel({
   changes,
   litPart,
   selectedPart,
+  partLabels,
   onClickChange,
   onHoverChange,
   collapsedPx = COLLAPSED_PX,
@@ -71,6 +73,8 @@ export function PromptPanel({
   warnings?: string[] | undefined;
   /** Optional panel kind, e.g. "BASE", "SHEET", "MOTION". */
   title?: string;
+  /** Optional muted subtitle below `title`. */
+  subtitle?: string;
   text: string;
   edited: boolean;
   copiedAt?: string;
@@ -85,6 +89,7 @@ export function PromptPanel({
   changes?: PromptChange[];
   litPart?: string | null;
   selectedPart?: string | null;
+  partLabels?: Partial<Record<string, string>>;
   onClickChange?: (part: string) => void;
   onHoverChange?: (part: string | null) => void;
   collapsedPx?: number;
@@ -123,6 +128,18 @@ export function PromptPanel({
     }
   }
   const copyBtn = useRef<HTMLButtonElement>(null);
+  const changeHintId = useId();
+  const [copiedSnapshot, setCopiedSnapshot] = useState<{ copiedAt: string; text: string } | null>(() =>
+    copiedAt ? { copiedAt, text } : null,
+  );
+  useEffect(() => {
+    if (!copiedAt) {
+      setCopiedSnapshot(null);
+      return;
+    }
+    setCopiedSnapshot((prev) => (prev?.copiedAt === copiedAt ? prev : { copiedAt, text }));
+  }, [copiedAt, text]);
+  const staleAfterCopy = !!copiedSnapshot && copiedSnapshot.copiedAt === copiedAt && text !== copiedSnapshot.text;
   const counted = blocks.map((b) => ({ ...b, ...blockWords(b.name, b.text, warnings, b.assembled) }));
   const caption = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -222,12 +239,18 @@ export function PromptPanel({
           <div className="absolute top-2.5 right-3 flex flex-col items-end">
             <span className="font-numeral text-[44px] leading-none">{String(index + 1).padStart(2, "0")}</span>
             {title && <h2 className="mt-1 text-[11px] font-bold tracking-wide text-muted-foreground">{title}</h2>}
+            {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
           </div>
         </div>
       ) : (
         /* Nothing to attach and no camera note: drop the empty frame and stamp the panel number in a compact header row. */
         <div className="flex items-baseline justify-between gap-3 px-5 pt-4">
-          {title ? <h2 className="text-[11px] font-bold tracking-wide text-muted-foreground">{title}</h2> : <span />}
+          {title ? (
+            <div className="flex flex-col gap-0.5">
+              <h2 className="text-[11px] font-bold tracking-wide text-muted-foreground">{title}</h2>
+              {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+            </div>
+          ) : <span />}
           <span className="font-numeral text-[44px] leading-none">{String(index + 1).padStart(2, "0")}</span>
         </div>
       )}
@@ -238,12 +261,31 @@ export function PromptPanel({
             <p
               ref={caption}
               id={`panel-${index}-caption`}
-              onFocusCapture={(event) => { if (clamped && event.target instanceof HTMLButtonElement) setExpanded(true); }}
+              onFocusCapture={(event) => {
+                if (clamped && event.target instanceof HTMLElement && event.target.matches('button, [role="button"]')) {
+                  setExpanded(true);
+                }
+              }}
               className="max-w-[56ch] overflow-clip text-[15px] leading-[1.6] whitespace-pre-line text-pretty"
               style={clamped ? { maxHeight: collapsedPx, maskImage: "linear-gradient(to bottom, rgb(0 0 0) 70%, transparent)" } : undefined}
             >
-              <PromptText text={text} litLabel={litLabel} onHoverLabel={onHoverLabel} changes={changes} litPart={litPart} onClickChange={onClickChange} onHoverChange={onHoverChange} />
+              <PromptText
+                text={text}
+                litLabel={litLabel}
+                onHoverLabel={onHoverLabel}
+                changes={changes}
+                litPart={litPart}
+                partLabels={partLabels}
+                changeHintId={onClickChange ? changeHintId : undefined}
+                onClickChange={onClickChange}
+                onHoverChange={onHoverChange}
+              />
             </p>
+            {onClickChange && changes && changes.length > 0 && (
+              <span id={changeHintId} className="sr-only">
+                Klik untuk membuka bagian di daftar.
+              </span>
+            )}
             {long && (
               <button
                 type="button"
@@ -312,7 +354,15 @@ export function PromptPanel({
         </div>
         <span role="status" className="contents">
           {copiedAt && raw === null && (
-            <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground tabular-nums">DISALIN {clockTime(copiedAt)}</span>
+            <span
+              className={cn(
+                "rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide tabular-nums",
+                staleAfterCopy ? "text-muted-foreground" : "text-foreground",
+              )}
+            >
+              DISALIN {clockTime(copiedAt)}
+              {staleAfterCopy && <span className="font-semibold tracking-normal normal-case"> · sebelum diubah</span>}
+            </span>
           )}
         </span>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -369,7 +419,7 @@ export function FlowStrip({ attachments, guide, pulse }: { attachments: PanelAtt
         ))}
       </div>
       {guide && guide.length > 0 && (
-        <ul className="mt-3 space-y-1 text-sm text-muted-foreground">
+        <ul className="mt-3 space-y-1 text-sm text-pretty text-muted-foreground">
           {guide.map((g) => (
             <li key={g}>{g}</li>
           ))}
@@ -384,7 +434,7 @@ export function ReverseGuide({ items }: { items?: string[] | undefined }) {
   if (!items?.length) return null;
   return (
     <section data-drip-target aria-label="Panduan Flow" className="rounded-[18px] bg-chip px-5 py-4">
-      <ul className="space-y-1 text-sm text-muted-foreground">
+      <ul className="space-y-1 text-sm text-pretty text-muted-foreground">
         {items.map((g) => <li key={g}>{g}</li>)}
       </ul>
     </section>

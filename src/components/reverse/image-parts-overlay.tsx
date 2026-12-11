@@ -254,7 +254,7 @@ export function ReverseImageOverlay({
                                 ? "border-2 border-white bg-white/12 shadow-[0_0_0_1px_rgb(0_0_0/0.6),0_2px_10px_rgb(0_0_0/0.3)]"
                                 : isSecondarySelected
                                   ? "border-[1.5px] border-white/75 bg-white/8 shadow-[0_0_0_1px_rgb(0_0_0/0.45)]"
-                                  : "border border-transparent group-hover/overlay:border-white/50 group-hover/overlay:shadow-[0_0_0_1px_rgb(0_0_0/0.35)] group-focus-within/overlay:border-white/50 group-focus-within/overlay:shadow-[0_0_0_1px_rgb(0_0_0/0.35)]",
+                                  : "border border-white/35 shadow-[0_0_0_1px_rgb(0_0_0/0.35)] group-hover/overlay:border-white/60 group-hover/overlay:shadow-[0_0_0_1px_rgb(0_0_0/0.45)] group-focus-within/overlay:border-white/60 group-focus-within/overlay:shadow-[0_0_0_1px_rgb(0_0_0/0.45)]",
                             )}
                           />
                         )}

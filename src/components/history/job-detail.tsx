@@ -23,6 +23,7 @@ import {
   jobMenuSubtitle,
   jobPanelMeta,
   MENU_LABELS,
+  reverseGuideItems,
 } from "./job-helpers";
 
 interface JobDetailProps {
@@ -119,6 +120,7 @@ export function JobDetail({
                   key={`${job.id}-${p.index}`}
                   index={p.index}
                   {...(meta.title ? { title: meta.title } : {})}
+                  {...(meta.subtitle ? { subtitle: meta.subtitle } : {})}
                   text={p.text}
                   edited={p.edited}
                   {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})}
@@ -136,7 +138,7 @@ export function JobDetail({
           </div>
 
           {job.menu === "reverse" ? (
-            <ReverseGuide items={result?.attachmentGuide} />
+            <ReverseGuide items={reverseGuideItems(result?.attachmentGuide, job.panels)} />
           ) : (
             <FlowStrip
               attachments={attachments}

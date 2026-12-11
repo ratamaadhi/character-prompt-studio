@@ -16,7 +16,7 @@ import { RecentHistory } from "@/components/workspace/recent-history";
 import { GettingStarted } from "@/components/workspace/getting-started";
 import { PromptPanel, ReverseGuide } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
-import { REVERSE_KIND_LABELS, reversePanelMeta } from "@/components/history/job-helpers";
+import { REVERSE_KIND_LABELS, reverseGuideItems, reversePanelMeta } from "@/components/history/job-helpers";
 import { ReverseImageOverlay } from "@/components/reverse/image-parts-overlay";
 import { PartsPanel } from "@/components/reverse/parts-panel";
 import { isPartChanged, useReverseParts } from "@/components/reverse/use-reverse-parts";
@@ -210,26 +210,25 @@ function ReversePage() {
     return () => cancelAnimationFrame(raf);
   }, [hasChangedParts, job?.id]);
 
+  const hasResult = !!result && !result.refusal;
   const reanalyzeDirty = !!job && job.input.menu === "reverse" && (
     ownBrand !== (job.input.options.ownBrand ?? false) ||
     agentNotes.trim() !== (job.input.options.agentNotes ?? "").trim() ||
-    notes.trim() !== (job.input.options.notes ?? "").trim()
+    (!hasResult && notes.trim() !== (job.input.options.notes ?? "").trim())
   );
-  const arahanCount = (agentNotes.trim() ? 1 : 0) + (notes.trim() ? 1 : 0);
+  const arahanCount = (agentNotes.trim() ? 1 : 0) + (!hasResult && notes.trim() ? 1 : 0);
   const arahanDirty = !!job && job.input.menu === "reverse" && (
     agentNotes.trim() !== (job.input.options.agentNotes ?? "").trim() ||
-    notes.trim() !== (job.input.options.notes ?? "").trim()
+    (!hasResult && notes.trim() !== (job.input.options.notes ?? "").trim())
   );
-  const hasResult = !!result && !result.refusal;
-  const hasPlaceholderIn02 = orderedPanels.some((p) => p.index === 1 && /\[[A-Z][A-Z0-9 ]*\]/.test(p.text));
-  const hasPlaceholderIn03 = orderedPanels.some((p) => p.index === 2 && /\[[A-Z][A-Z0-9 ]*\]/.test(p.text));
-  const guideItems = useMemo(() => {
-    if (!result?.attachmentGuide?.length || !hasPlaceholderIn03) return result?.attachmentGuide;
-    const target = hasPlaceholderIn02 ? "di Template gaya dan Instruksi edit" : "di Instruksi edit";
-    return result.attachmentGuide.map((item) =>
-      item.includes("di Template gaya") ? item.replace("di Template gaya", target) : item,
-    );
-  }, [hasPlaceholderIn02, hasPlaceholderIn03, result?.attachmentGuide]);
+  const guideItems = useMemo(
+    () => reverseGuideItems(result?.attachmentGuide, orderedPanels),
+    [orderedPanels, result?.attachmentGuide],
+  );
+  const partLabels = useMemo(
+    () => Object.fromEntries(effectiveParts.map((p) => [p.id, p.label])),
+    [effectiveParts],
+  );
 
   return (
     <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:pr-6 lg:pl-0 lg:pt-4">
@@ -304,10 +303,26 @@ function ReversePage() {
                 <label htmlFor="reverse-agent-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Arahan untuk agent</label>
                 <Textarea id="reverse-agent-notes" value={agentNotes} onChange={(e) => setAgentNotes(e.target.value)} placeholder="mis. fokus ke outfit, abaikan teks kecil di koran" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none" />
               </div>
-              <div>
-                <label htmlFor="reverse-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Arahan untuk template</label>
-                <Textarea id="reverse-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="mis. subjek wanita berhijab merah, suasana senja" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none" />
-              </div>
+              {hasResult ? (
+                <div className="flex flex-col items-start gap-2 rounded-[12px] bg-background/60 px-3 py-2.5 text-xs">
+                  <p className="text-pretty text-muted-foreground">
+                    Arahan untuk template diatur di Bagian → Arahan global
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => selectAndRevealPart("direction", true)}
+                  >
+                    Buka Arahan global
+                  </Button>
+                </div>
+              ) : (
+                <div>
+                  <label htmlFor="reverse-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Arahan untuk template</label>
+                  <Textarea id="reverse-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="mis. subjek wanita berhijab merah, suasana senja" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none" />
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -348,6 +363,7 @@ function ReversePage() {
                         warnings={result.warnings}
                         index={p.index}
                         title={meta.title}
+                        {...(meta.subtitle ? { subtitle: meta.subtitle } : {})}
                         text={p.text}
                         edited={p.edited}
                         {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})}
@@ -358,6 +374,7 @@ function ReversePage() {
                           changes: panelChanges,
                           litPart: hoveredPartId ?? selectedPartId,
                           selectedPart: selectedPartId,
+                          partLabels,
                           onClickChange: (partId) => selectAndRevealPart(partId as ReversePartId),
                           onHoverChange: (partId) => setHoveredPartId(partId as ReversePartId | null),
                         } : {})}
