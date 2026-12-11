@@ -125,14 +125,15 @@ Semua di `desktop/updater/`, dengan test untuk tiap modul:
 - **IPC** (`ipc.ts`, `preload.ts`): `getUpdateState`, `checkForUpdates`, `installUpdate`, `setAllowPrerelease`, `onUpdateState`. Semua handler memeriksa asal halaman.
 - **Diuji di app terpaket** (macOS arm64): 30 detik setelah start, app memanggil API GitHub dan mencatat `updater: no signed release newer than 0.1.1`.
 
-### Tahap 5 — UI (±0,5 hari)
-- **Pengaturan › "Pembaruan":**
-  - versi saat ini;
-  - "Cek pembaruan" + status terakhir;
-  - pilihan "Ikut pembaruan pra-rilis", aktif selama 0.x;
-  - tautan catatan rilis.
-- **Banner** saat siap: "Versi X siap dipasang · Mulai ulang & perbarui". Kalau updater tidak bisa jalan, banner berisi "Versi X tersedia · Unduh", dengan alasannya, misalnya "Pindahkan app ke folder Applications untuk pembaruan otomatis".
-- Di mode web (`pnpm dev`), bagian ini tidak tampil.
+### Tahap 5 — UI (±0,5 hari) — selesai
+- **Pengaturan › "Pembaruan"** (`src/components/settings/updates-section.tsx`):
+  - versi saat ini dan status (`describeUpdate` di `src/lib/update-status.ts`, dengan test), termasuk waktu cek terakhir dan persen unduhan;
+  - "Cek pembaruan", nonaktif selama cek/unduh berjalan atau saat pembaruan sudah siap;
+  - pilihan "Ikut pembaruan pra-rilis", aktif secara bawaan selama 0.x;
+  - tombol "Mulai ulang & perbarui ke X" saat siap, atau "Unduh versi X" saat manual;
+  - tautan catatan rilis (versi yang ditawarkan, atau halaman semua rilis).
+- **Banner** di bawah header (`src/components/update-banner.tsx`): "Versi X siap dipasang · Mulai ulang & perbarui", atau "Versi X tersedia · Unduh" beserta alasannya. Bisa ditutup untuk versi itu sampai app dimulai ulang.
+- Status dibaca lewat `useUpdateState` (`getUpdateState` + `onUpdateState`). Di mode web (`pnpm dev`) tidak ada bridge, jadi bagian ini dan banner tidak tampil.
 
 ### Tahap 6 — Uji ujung ke ujung (±0,5 hari)
 - Rilis `0.2.0`, yang pertama membawa updater. Pengguna 0.1.0 harus memasangnya manual sekali.

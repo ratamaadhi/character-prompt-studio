@@ -13,6 +13,9 @@ export const IPC = {
   updateChanged: "desktop:update-changed",
 } as const;
 
+/** Where every release and its notes live; shown in Pengaturan › Pembaruan. */
+export const RELEASES_PAGE = "https://github.com/ratamaadhi/character-prompt-studio/releases";
+
 export type UpdateStatus =
   | { state: "unsupported"; reason: string }
   | { state: "idle"; lastChecked: string | null }
