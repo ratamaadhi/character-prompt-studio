@@ -157,9 +157,9 @@ function ReversePage() {
                 />
               );
             })}</div>
-            <PartsPanel job={job} onJobUpdated={setJob} focusPart={focusPart} />
             <ReverseGuide items={result.attachmentGuide} />
             <Warnings items={result.warnings} />
+            <PartsPanel job={job} onJobUpdated={setJob} focusPart={focusPart} />
           </>}
         </>}
         <RecentHistory menu="reverse" fallback={null} currentId={job?.id} refreshKey={`${jobId}:${job?.status}`} />

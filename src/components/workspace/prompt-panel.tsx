@@ -135,7 +135,8 @@ export function PromptPanel({
 
   return (
     <article className={cn("flex flex-col overflow-hidden rounded-[18px] bg-card", wide && "@3xl:grid @3xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)] @3xl:grid-rows-[1fr_auto]", className)}>
-      <div className={cn("relative m-2 mb-0 flex min-h-36 gap-2 rounded-[14px] bg-frame p-3", wide && "@3xl:row-span-2 @3xl:mb-2 @3xl:flex-col")}>
+      {/* Nothing to attach and no camera note: the frame only carries the panel number, so it shrinks to fit it. */}
+      <div className={cn("relative m-2 mb-0 flex gap-2 rounded-[14px] bg-frame p-3", attachments.length || camera ? "min-h-36" : "min-h-20", wide && "@3xl:row-span-2 @3xl:mb-2 @3xl:flex-col")}>
         <ol className={cn("flex flex-wrap content-start gap-2", attachments.length > 2 && "mr-16 gap-1.5")} aria-label="Lampiran">
           {attachments.map((a) => (
             <li
@@ -175,7 +176,7 @@ export function PromptPanel({
             <p
               ref={caption}
               id={`panel-${index}-caption`}
-              className="overflow-hidden text-[15px] leading-[1.6] whitespace-pre-line text-pretty"
+              className="max-w-[75ch] overflow-hidden text-[15px] leading-[1.6] whitespace-pre-line text-pretty"
               style={clamped ? { maxHeight: COLLAPSED_PX, maskImage: "linear-gradient(to bottom, #000 70%, transparent)" } : undefined}
             >
               <PromptText text={text} litLabel={litLabel} onHoverLabel={onHoverLabel} changes={changes} onClickChange={onClickChange} />
