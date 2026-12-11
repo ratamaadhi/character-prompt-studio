@@ -123,7 +123,7 @@ export function JobDetail({
                   {...(meta.subtitle ? { subtitle: meta.subtitle } : {})}
                   text={p.text}
                   edited={p.edited}
-                  {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})}
+                  {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})} {...(p.copiedHash ? { copiedHash: p.copiedHash } : {})}
                   attachments={attachments}
                   {...(meta.camera ? { camera: meta.camera } : {})}
                   blocks={meta.blocks}

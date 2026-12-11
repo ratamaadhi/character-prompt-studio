@@ -28,16 +28,16 @@ export function presetSummary(preset: Preset, identity?: ImageLabel): string {
   return [...groups].map(([image, slots]) => `${slots.join(", ")} dari ${image}`).join(" · ");
 }
 
-export function composerRunReason(state: { draftReady: boolean; draftUnverified: boolean; selection: boolean; runnersLoading?: boolean; present: string[]; gap: boolean; missing: string[]; characterGone: boolean; characterLoading: boolean; starting: boolean; running: boolean }): string | undefined {
-  if (!state.draftReady) return "Memverifikasi gambar draf…";
-  if (state.draftUnverified) return "Gambar draf belum terverifikasi. Ganti gambar atau muat ulang.";
-  if (!state.selection) return state.runnersLoading ? "Memeriksa runner…" : "Pilih runner di bar atas.";
-  if (!state.present.length) return "Tambah gambar di @image_1.";
-  if (state.gap) return "Isi kotak gambar berurutan dari @image_1.";
-  if (state.characterGone) return "Karakter tersimpan sudah dihapus. Pilih identitas lain.";
-  if (state.characterLoading) return "Memuat karakter tersimpan…";
-  if (state.missing.length) return `${state.missing.join(", ")} menunjuk gambar yang belum diunggah.`;
-  if (state.starting) return "Memulai analisis…";
-  if (state.running) return "Analisis masih berjalan.";
+export function composerRunReason(state: { draftReady: boolean; draftUnverified: boolean; selection: boolean; runnersLoading?: boolean; present: string[]; gap: boolean; missing: { label: string; image: string }[]; characterGone: boolean; characterLoading: boolean; starting: boolean; running: boolean }): { text: string; tone: "error" | "neutral" } | undefined {
+  if (!state.draftReady) return { text: "Memverifikasi gambar draf…", tone: "neutral" };
+  if (state.draftUnverified) return { text: "Gambar draf belum terverifikasi. Ganti gambar atau muat ulang.", tone: "error" };
+  if (!state.selection) return { text: state.runnersLoading ? "Memeriksa runner…" : "Pilih runner di bar atas.", tone: "neutral" };
+  if (!state.present.length) return { text: "Tambah gambar di @image_1.", tone: "neutral" };
+  if (state.gap) return { text: "Isi kotak gambar berurutan dari @image_1.", tone: "error" };
+  if (state.characterGone) return { text: "Karakter tersimpan sudah dihapus. Pilih identitas lain.", tone: "error" };
+  if (state.characterLoading) return { text: "Memuat karakter tersimpan…", tone: "neutral" };
+  if (state.missing.length) { const image = state.missing[0]!.image; return { text: `Tambah gambar di ${image} (dipakai ${state.missing.filter((slot) => slot.image === image).map((slot) => slot.label).join(", ")}).`, tone: "neutral" }; }
+  if (state.starting) return { text: "Memulai analisis…", tone: "neutral" };
+  if (state.running) return { text: "Analisis masih berjalan.", tone: "neutral" };
   return undefined;
 }

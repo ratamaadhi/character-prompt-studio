@@ -39,9 +39,11 @@ export function MediaTile({
   pasteFallback = false,
   onError,
   renderPreview,
+  nameplate,
 }: {
   upload: Upload | undefined;
   label?: string;
+  nameplate?: string;
   kind?: "image" | "video";
   lit?: boolean;
   onUploaded: (u: Upload) => void;
@@ -171,7 +173,7 @@ export function MediaTile({
               }}
               aria-label={`Hapus ${label ?? upload.name}`}
               disabled={busy}
-              className="absolute top-1.5 right-1.5 z-30 grid size-6 place-items-center rounded-full bg-foreground text-background opacity-70 after:absolute after:-inset-1 outline-none transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 [@media(hover:none)]:opacity-100"
+              className="absolute top-1.5 right-1.5 z-30 grid size-6 place-items-center rounded-full bg-foreground text-background opacity-70 after:absolute after:-inset-1.5 outline-none transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 [@media(hover:none)]:opacity-100"
             >
               <XIcon className="size-3.5" />
             </button>
@@ -200,6 +202,7 @@ export function MediaTile({
       )}
       {label && (
         <span className="pointer-events-none absolute bottom-1 left-0.5 z-10 rounded-full bg-card px-1 py-0.5 text-[11px] font-semibold whitespace-nowrap @min-[6rem]:left-1.5 @min-[6rem]:px-2">
+          {nameplate && <span className="block max-w-[3.5rem] truncate text-[11px] leading-3">{nameplate}</span>}
           {label}
         </span>
       )}

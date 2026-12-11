@@ -18,12 +18,19 @@ it("summarizes actual preset mapping", () => {
   expect(presetSummary("background")).toContain("Background, Cahaya & grade dari @image_2");
 });
 it("reports the first blocking reason and clears it when ready", () => {
-  const state = { draftReady: true, draftUnverified: false, selection: true, present: ["@image_1"], gap: false, missing: [] as string[], characterGone: false, characterLoading: false, starting: false, running: false };
+  const state = { draftReady: true, draftUnverified: false, selection: true, present: ["@image_1"], gap: false, missing: [] as { label: string; image: string }[], characterGone: false, characterLoading: false, starting: false, running: false };
   expect(composerRunReason(state)).toBeUndefined();
-  expect(composerRunReason({ ...state, present: [], selection: false })).toBe("Pilih runner di bar atas.");
-  expect(composerRunReason({ ...state, selection: false, runnersLoading: true })).toBe("Memeriksa runner…");
-  expect(composerRunReason({ ...state, present: [] })).toBe("Tambah gambar di @image_1.");
-  expect(composerRunReason({ ...state, gap: true })).toContain("berurutan");
-  expect(composerRunReason({ ...state, characterGone: true })).toContain("dihapus");
-  expect(composerRunReason({ ...state, draftReady: false })).toContain("Memverifikasi");
+  expect(composerRunReason({ ...state, present: [], selection: false })?.text).toBe("Pilih runner di bar atas.");
+  expect(composerRunReason({ ...state, selection: false, runnersLoading: true })?.text).toBe("Memeriksa runner…");
+  expect(composerRunReason({ ...state, present: [] })?.text).toBe("Tambah gambar di @image_1.");
+  expect(composerRunReason({ ...state, gap: true })?.text).toContain("berurutan");
+  expect(composerRunReason({ ...state, characterGone: true })?.text).toContain("dihapus");
+  expect(composerRunReason({ ...state, draftReady: false })?.text).toContain("Memverifikasi");
+});
+
+it("uses neutral guidance for missing mapped images and error tone for invalid states", () => {
+  const state = { draftReady: true, draftUnverified: false, selection: true, present: ["@image_1"], gap: false, missing: [{ label: "Outfit", image: "@image_2" }, { label: "Pose", image: "@image_2" }], characterGone: false, characterLoading: false, starting: false, running: false };
+  expect(composerRunReason(state)).toEqual({ text: "Tambah gambar di @image_2 (dipakai Outfit, Pose).", tone: "neutral" });
+  expect(composerRunReason({ ...state, gap: true })?.tone).toBe("error");
+  expect(composerRunReason({ ...state, draftUnverified: true })?.tone).toBe("error");
 });

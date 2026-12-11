@@ -310,7 +310,7 @@ function CharacterPage() {
                       {...characterPanelMeta(job, p.index)}
                       text={p.text}
                       edited={p.edited}
-                      {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})}
+                      {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})} {...(p.copiedHash ? { copiedHash: p.copiedHash } : {})}
                       attachments={attachments}
                       litLabel={lit}
                       onHoverLabel={setLit}

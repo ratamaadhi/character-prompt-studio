@@ -1,15 +1,33 @@
-import { Loader2Icon, RefreshCwIcon } from "lucide-react";
-import { useState } from "react";
+import { ChevronDownIcon, Loader2Icon, RefreshCwIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Analysis, Slot } from "@/core/prompt/composer";
 import type { Job } from "@/server/contract";
-import { regenerateComposerDraft, updateAnalysis } from "@/server/api";
+import { previewComposerAnalysis, regenerateComposerDraft, updateAnalysis } from "@/server/api";
 import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { BLOCK_WORD_LIMIT, wordCount } from "@/lib/prompt-marks";
+import { BLOCK_WORD_LIMIT, PromptText, wordCount } from "@/lib/prompt-marks";
 import { cn } from "@/lib/utils";
+
+const BLOCK_NAMES: Partial<Record<Slot, string>> = {
+  identity: "Identitas",
+  variants: "Pose & kamera",
+  outfit: "Outfit",
+  scene: "Latar",
+  light: "Cahaya & grade",
+  direction: "Arahan",
+};
+
+function cleanAnalysisDraft(analysis: Analysis): Analysis {
+  const cleanLines = (items: string[]) => items.map((item) => item.trim()).filter(Boolean);
+  return {
+    ...analysis,
+    outfit: cleanLines(analysis.outfit),
+    scene: { ...analysis.scene, objects: cleanLines(analysis.scene.objects) },
+  };
+}
 
 /**
  * Edit the Composer analysis block by block. Saving re-assembles every panel on the
@@ -34,13 +52,54 @@ export function ComposerBlockEditor({
   // Assembly uses the saved identity verbatim, so edits to the analysed one would be ignored.
   const frozen = job.input.menu === "composer" && !!job.input.savedCharacterId;
   const frozenText = (job.input.menu === "composer" ? job.input.savedIdentity : undefined) ?? frozenIdentity?.identity;
+  const multiPanel = analysis.variants.length > 1;
   const [draft, setDraft] = useState<Analysis>(() => structuredClone(analysis));
+  const [slotBaseline, setSlotBaseline] = useState<Analysis>(() => structuredClone(analysis));
   const [busySlot, setBusySlot] = useState<Slot | null>(null);
   const [saving, setSaving] = useState(false);
   const [regenerated, setRegenerated] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewNonce, setPreviewNonce] = useState(0);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewData, setPreviewData] = useState<{ prompt: string; warnings: string[]; refusal: string | null } | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const previewReqId = useRef(0);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const fieldsetRef = useRef<HTMLFieldSetElement>(null);
   const v = draft.variants[variantIndex];
   const dirty = regenerated || JSON.stringify(draft) !== JSON.stringify(analysis);
+  const cleanedDraftKey = JSON.stringify(cleanAnalysisDraft(draft));
+  const prevDraftKey = useRef(cleanedDraftKey);
+
+  useEffect(() => {
+    if (!previewOpen) return;
+    const reqId = ++previewReqId.current;
+    const draftChanged = prevDraftKey.current !== cleanedDraftKey;
+    prevDraftKey.current = cleanedDraftKey;
+    const delay = draftChanged && (previewData !== null || previewError !== null) ? 250 : 0;
+    const timer = setTimeout(() => {
+      setPreviewLoading(true);
+      previewComposerAnalysis({ data: { jobId: job.id, analysis: JSON.parse(cleanedDraftKey) as Analysis } })
+        .then((res) => {
+          if (previewReqId.current !== reqId) return;
+          setPreviewData({
+            prompt: res.prompts[variantIndex] ?? "",
+            warnings: res.warnings,
+            refusal: res.refusal,
+          });
+          setPreviewError(null);
+        })
+        .catch((e) => {
+          if (previewReqId.current !== reqId) return;
+          setPreviewError(e instanceof Error ? e.message : "Pratinjau tidak bisa dibuat.");
+        })
+        .finally(() => {
+          if (previewReqId.current === reqId) setPreviewLoading(false);
+        });
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [previewOpen, cleanedDraftKey, previewNonce, job.id, variantIndex]);
 
   function close() {
     if (saving || busySlot !== null) return;
@@ -64,12 +123,50 @@ export function ComposerBlockEditor({
     });
   }
 
+  function isSlotDirty(slot: Slot): boolean {
+    switch (slot) {
+      case "identity":
+        return draft.identity.identityString !== slotBaseline.identity.identityString
+          || draft.identity.traitString !== slotBaseline.identity.traitString;
+      case "variants": {
+        const cur = draft.variants[variantIndex];
+        const base = slotBaseline.variants[variantIndex];
+        if (!cur || !base) return false;
+        return cur.poseLead !== base.poseLead || cur.poseDetail !== base.poseDetail || cur.camera !== base.camera;
+      }
+      case "outfit":
+        return JSON.stringify(draft.outfit) !== JSON.stringify(slotBaseline.outfit);
+      case "scene":
+        return JSON.stringify(draft.scene.objects) !== JSON.stringify(slotBaseline.scene.objects);
+      case "light":
+        return draft.light.description !== slotBaseline.light.description || draft.light.grade !== slotBaseline.light.grade;
+      case "direction":
+        return draft.direction !== slotBaseline.direction;
+      default:
+        return false;
+    }
+  }
+
   function regenerate(slot: Slot) {
-    if (slot !== "variants") return void runRegenerate(slot);
+    const slotDirty = isSlotDirty(slot);
+    const crossPanel = slot === "variants" && multiPanel;
+    if (!slotDirty && !crossPanel) return void runRegenerate(slot);
+    if (crossPanel && !slotDirty) {
+      setConfirm({
+        title: "Ulang pose semua panel?",
+        description: `Pose dan kamera di semua panel akan diganti hasil baru dari ${job.runner.label}. Hasilnya baru tersimpan setelah Simpan & rakit ulang.`,
+        confirmLabel: "Ulang pose",
+        onConfirm: () => void runRegenerate(slot),
+      });
+      return;
+    }
+    const name = BLOCK_NAMES[slot] ?? slot;
     setConfirm({
-      title: "Ulang pose semua panel?",
-      description: `Pose dan kamera di semua panel akan diganti hasil baru dari ${job.runner.label}. Hasilnya baru tersimpan setelah Simpan & rakit ulang.`,
-      confirmLabel: "Ulang pose",
+      title: `Ganti edit di blok ${name}?`,
+      description: crossPanel
+        ? `Edit di blok ${name} serta pose dan kamera di semua panel akan diganti hasil baru dari ${job.runner.label}. Hasilnya baru tersimpan setelah Simpan & rakit ulang.`
+        : `Edit di blok ${name} akan diganti hasil baru dari ${job.runner.label}. Hasilnya baru tersimpan setelah Simpan & rakit ulang.`,
+      confirmLabel: crossPanel ? "Ganti & ulang pose" : "Ganti & ulang",
       onConfirm: () => void runRegenerate(slot),
     });
   }
@@ -79,6 +176,7 @@ export function ComposerBlockEditor({
     try {
       const fresh = await regenerateComposerDraft({ data: { jobId: job.id, slot, analysis: draft } });
       setDraft((d) => ({ ...d, [slot]: fresh[slot] }));
+      setSlotBaseline((b) => ({ ...b, [slot]: structuredClone(fresh[slot]) }));
       setRegenerated(true);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal membuat ulang blok.");
@@ -100,8 +198,7 @@ export function ComposerBlockEditor({
   async function persist() {
     setSaving(true);
     try {
-      const cleanLines = (items: string[]) => items.map((item) => item.trim()).filter(Boolean);
-      const cleaned = { ...draft, outfit: cleanLines(draft.outfit), scene: { ...draft.scene, objects: cleanLines(draft.scene.objects) } };
+      const cleaned = cleanAnalysisDraft(draft);
       onSaved(await updateAnalysis({ data: { jobId: job.id, analysis: cleaned } }));
       onClose();
     } catch (e) {
@@ -113,26 +210,43 @@ export function ComposerBlockEditor({
 
   const lines = (xs: string[]) => xs.join("\n");
   const unlines = (s: string) => s.split("\n");
+  const trimWarnings = previewData?.warnings.filter((w) => /dipotong/i.test(w)) ?? [];
 
   return (
     <Sheet open onOpenChange={(o) => { if (!o) close(); }}>
-      <SheetContent className="w-full gap-0 overflow-y-auto border-0 bg-background sm:max-w-xl">
+      <SheetContent
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          const firstField = fieldsetRef.current?.querySelector<HTMLElement>("textarea:not(:disabled), input:not(:disabled)");
+          if (firstField) {
+            firstField.focus({ preventScroll: true });
+          } else {
+            titleRef.current?.focus({ preventScroll: true });
+          }
+        }}
+        className="w-full gap-0 overflow-y-auto border-0 bg-background sm:max-w-xl"
+      >
         <SheetHeader className="pb-2">
-          <SheetTitle className="flex items-baseline gap-3">
+          <SheetTitle ref={titleRef} tabIndex={-1} className="flex items-baseline gap-3 outline-none">
             Edit blok <span className="font-numeral text-lg">{String(variantIndex + 1).padStart(2, "0")}</span>
           </SheetTitle>
           <SheetDescription>
-            Identitas, outfit, latar dan cahaya dipakai semua panel. Pose dan kamera hanya untuk panel ini. Ulang memakai runner {job.runner.label}; hasil baru tersimpan setelah Simpan & rakit ulang.
+            {multiPanel
+              ? `Identitas, outfit, latar dan cahaya dipakai semua panel. Pose dan kamera hanya untuk panel ini. Ulang memakai runner ${job.runner.label}; hasil baru tersimpan setelah Simpan & rakit ulang.`
+              : `Ubah analisis per blok, lalu lihat pratinjau atau simpan. Ulang memakai runner ${job.runner.label}; hasil baru tersimpan setelah Simpan & rakit ulang.`}
           </SheetDescription>
         </SheetHeader>
 
-        <fieldset disabled={saving || busySlot !== null} className="flex flex-col gap-3 px-4 pb-4">
+        <fieldset ref={fieldsetRef} disabled={saving || busySlot !== null} className="flex flex-col gap-3 px-4 pb-3">
           <Block
             title="Identitas"
             slot="identity"
             busy={busySlot}
             {...(frozen ? {} : { onRegenerate: regenerate })}
             text={frozen ? (frozenText ?? "") : draft.identity.identityString}
+            note={frozen
+              ? "Identitas tersimpan dipakai apa adanya tanpa pemotongan."
+              : "Batas 80 kata menghitung Identitas beku; ciri tambahan tidak dipotong saat dirakit."}
           >
             {frozen ? (
               <div>
@@ -149,7 +263,14 @@ export function ComposerBlockEditor({
             )}
           </Block>
           {v && (
-            <Block title="Pose & kamera" slot="variants" busy={busySlot} onRegenerate={regenerate} text={`${v.poseLead} ${v.poseDetail}`}>
+            <Block
+              title="Pose & kamera"
+              slot="variants"
+              busy={busySlot}
+              onRegenerate={regenerate}
+              text={`${v.poseLead} ${v.poseDetail}`}
+              {...(multiPanel ? { note: "Ulang mengganti pose dan kamera di semua panel." } : {})}
+            >
               <Field label="Pose (singkat)" value={v.poseLead} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.poseLead = s))} rows={1} />
               <Field label="Detail pose" value={v.poseDetail} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.poseDetail = s))} />
               <Field label="Kamera" value={v.camera} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.camera = s))} rows={2} />
@@ -170,6 +291,55 @@ export function ComposerBlockEditor({
           </Block>
         </fieldset>
 
+        <div className="px-4 pb-4">
+          <section className="rounded-[18px] bg-card p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-expanded={previewOpen}
+                aria-controls="block-editor-preview"
+                onClick={() => setPreviewOpen((o) => !o)}
+                className="flex flex-1 items-center justify-between gap-2 rounded-full text-left text-sm font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span>Pratinjau hasil</span>
+                <ChevronDownIcon className={cn("size-4 text-muted-foreground transition-transform", previewOpen && "rotate-180")} />
+              </button>
+              {previewOpen && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={previewLoading}
+                  onClick={() => setPreviewNonce((n) => n + 1)}
+                >
+                  {previewLoading ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />} Perbarui pratinjau
+                </Button>
+              )}
+            </div>
+            {previewOpen && (
+              <div id="block-editor-preview" className="mt-2.5">
+                {previewError ? (
+                  <p role="alert" className="text-xs font-semibold text-destructive">{previewError}</p>
+                ) : previewData?.refusal ? (
+                  <p role="alert" className="text-xs font-semibold text-destructive">{previewData.refusal}</p>
+                ) : previewData ? (
+                  <>
+                    <div className="rounded-[12px] bg-chip p-3 text-sm leading-[1.6] whitespace-pre-line text-pretty">
+                      <PromptText text={previewData.prompt} />
+                    </div>
+                    {trimWarnings.length > 0 && (
+                      <ul className="mt-2 space-y-1 text-xs font-semibold text-destructive">
+                        {trimWarnings.map((w, i) => <li key={i}>{w}</li>)}
+                      </ul>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Merakit pratinjau…</p>
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+
         <SheetFooter className="sticky bottom-0 flex-row justify-end bg-background/95 backdrop-blur">
           <Button variant="secondary" onClick={close} disabled={saving || busySlot !== null}>
             Batal
@@ -188,6 +358,7 @@ function Block({
   title,
   slot,
   text,
+  note,
   busy,
   onRegenerate,
   children,
@@ -195,6 +366,7 @@ function Block({
   title: string;
   slot: Slot;
   text: string;
+  note?: string;
   busy: Slot | null;
   onRegenerate?: (slot: Slot) => void;
   children: React.ReactNode;
@@ -213,7 +385,7 @@ function Block({
           </Button>
         )}
       </div>
-      {slot === "variants" && <p className="mb-2 text-xs text-muted-foreground">Ulang mengganti pose dan kamera di semua panel.</p>}
+      {note && <p className="mb-2 text-xs text-muted-foreground">{note}</p>}
       <div className="flex flex-col gap-2.5">{children}</div>
     </section>
   );

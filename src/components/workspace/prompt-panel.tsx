@@ -1,10 +1,12 @@
 import { CheckIcon, ChevronDownIcon, PencilLineIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { prefersReducedMotion } from "@/components/goo";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
+import { promptTextHash } from "@/core/prompt/shared";
 import { BLOCK_WORD_LIMIT, PromptText, blockWords, type PromptChange } from "@/lib/prompt-marks";
 import { clockTime } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
@@ -49,6 +51,7 @@ export function PromptPanel({
   inputChanged = false,
   edited,
   copiedAt,
+  copiedHash,
   attachments,
   camera,
   blocks,
@@ -82,6 +85,7 @@ export function PromptPanel({
   text: string;
   edited: boolean;
   copiedAt?: string;
+  copiedHash?: string;
   attachments: PanelAttachment[];
   camera?: string;
   blocks: PanelBlock[];
@@ -105,17 +109,30 @@ export function PromptPanel({
   const raw = draft && draft.base === text ? draft.value : null;
   const setRaw = (value: string | null) => setDraft(value === null ? null : { base: text, value });
   const [saving, setSaving] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const editBtn = useRef<HTMLButtonElement>(null);
   const refocusEdit = useRef(false);
   const empty = raw !== null && !raw.trim();
+  useEffect(() => {
+    if (raw === null) setConfirmDiscard(false);
+  }, [raw]);
   useEffect(() => {
     if (raw !== null || !refocusEdit.current) return;
     refocusEdit.current = false;
     editBtn.current?.focus();
   }, [raw]);
   function closeEditor() {
+    setConfirmDiscard(false);
     refocusEdit.current = true;
     setDraft(null);
+  }
+  function requestCancel() {
+    if (saving) return;
+    if (raw !== null && raw !== text) {
+      setConfirmDiscard(true);
+      return;
+    }
+    closeEditor();
   }
   async function save() {
     if (raw === null || empty || saving) return;
@@ -143,7 +160,8 @@ export function PromptPanel({
     }
     setCopiedSnapshot((prev) => (prev?.copiedAt === copiedAt ? prev : { copiedAt, text }));
   }, [copiedAt, text]);
-  const staleAfterCopy = !!copiedSnapshot && copiedSnapshot.copiedAt === copiedAt && text !== copiedSnapshot.text;
+  const hashMismatch = !!copiedHash && promptTextHash(text) !== copiedHash;
+  const staleAfterCopy = hashMismatch || (!!copiedSnapshot && copiedSnapshot.copiedAt === copiedAt && text !== copiedSnapshot.text);
   const counted = blocks.map((b) => ({ ...b, ...blockWords(b.name, b.text, warnings, b.assembled) }));
   const caption = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -322,10 +340,9 @@ export function PromptPanel({
                 if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                   e.preventDefault();
                   void save();
-                } else if (e.key === "Escape" && raw === text) {
-                  // Escape never throws away typed changes; "Batal" does that.
+                } else if (e.key === "Escape" && !saving) {
                   e.preventDefault();
-                  closeEditor();
+                  requestCancel();
                 }
               }}
               aria-invalid={empty || undefined}
@@ -389,7 +406,7 @@ export function PromptPanel({
             </>
           ) : (
             <>
-              <Button variant="secondary" onClick={closeEditor} disabled={saving}>
+              <Button variant="secondary" onClick={requestCancel} disabled={saving}>
                 Batal
               </Button>
               <Button onClick={() => void save()} disabled={saving || empty}>
@@ -399,6 +416,20 @@ export function PromptPanel({
           )}
         </div>
       </footer>
+      <ConfirmDialog
+        request={
+          confirmDiscard && raw !== null
+            ? {
+                title: "Buang perubahan?",
+                description: "Edit teks di panel ini belum disimpan dan akan hilang.",
+                confirmLabel: "Buang",
+                cancelLabel: "Lanjut edit",
+                onConfirm: closeEditor,
+              }
+            : null
+        }
+        onCancel={() => setConfirmDiscard(false)}
+      />
     </article>
   );
 }

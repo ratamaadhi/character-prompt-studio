@@ -171,6 +171,8 @@ export interface PromptPanel {
   edited: boolean;
   /** ISO time of the last copy, for the "DISALIN 22:41" mark. */
   copiedAt?: string;
+  /** Hash of `text` when it was last copied, to detect edits made after copying across reloads. */
+  copiedHash?: string;
 }
 
 export interface Job {

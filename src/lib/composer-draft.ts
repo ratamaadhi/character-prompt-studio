@@ -3,6 +3,13 @@ import { styles } from "@/core/prompt/shared";
 import type { Upload } from "@/server/contract";
 
 export const COMPOSER_DRAFT_KEY = "prompt-studio:composer-draft:v1";
+export const COMPOSER_JOB_DRAFT_PREFIX = "prompt-studio:composer-job-draft:v1:";
+/** Most recently saved job drafts first, bounded independently of storage order. */
+export function jobDraftKeysAfterSave(keys: string[], jobId: string, limit = 20): { key: string; evict: string[] } {
+  const key = COMPOSER_JOB_DRAFT_PREFIX + jobId;
+  const ordered = [key, ...keys.filter((item) => item.startsWith(COMPOSER_JOB_DRAFT_PREFIX) && item !== key)];
+  return { key, evict: ordered.slice(limit) };
+}
 const label = z.enum(["@image_1", "@image_2", "@image_3", "@image_4"]);
 const upload = z.object({ id: z.string().min(1), kind: z.literal("image"), name: z.string(), url: z.string(), width: z.number().optional(), height: z.number().optional() });
 const schema = z.object({

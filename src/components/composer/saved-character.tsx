@@ -15,7 +15,7 @@ export function SavedCharacterOptions({ characters, onPreview }: {
     <>
       <SelectSeparator />
       <SelectGroup>
-        <SelectLabel>Karakter Tersimpan</SelectLabel>
+        <SelectLabel>Karakter Tersimpan <span className="block text-[11px] font-normal">Pratinjau: Alt+Enter / klik foto</span></SelectLabel>
         {characters.map((c) => (
           <SelectItem
             key={c.id}

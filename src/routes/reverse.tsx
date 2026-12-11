@@ -369,7 +369,7 @@ function ReversePage() {
                         {...(meta.subtitle ? { subtitle: meta.subtitle } : {})}
                         text={p.text}
                         edited={p.edited}
-                        {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})}
+                        {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})} {...(p.copiedHash ? { copiedHash: p.copiedHash } : {})}
                         attachments={[]}
                         blocks={meta.blocks}
                         {...(hasChangedParts && p.index === 0 ? { collapsedPx: 72 } : {})}

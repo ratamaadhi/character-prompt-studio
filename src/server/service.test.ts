@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Store, maskKey } from './store.server.ts';
 import { Service } from './service.server.ts';
+import { promptTextHash } from '../core/prompt/shared.ts';
 import type { RunnerAdapter } from '../core/runner/types.ts';
 import { checkFfmpeg } from '../core/media/frames.ts';
 import { execFileSync } from 'node:child_process';
@@ -224,6 +225,64 @@ it('rejects a Composer regeneration the runner refused, leaving the job untouche
   const s=new Service(db,()=>({id:'codex',invoke:async()=>({output:{outfit:[],refusal:'Tidak bisa memproses gambar ini.'}})}));
   const before=db.job('job');
   await expect(s.composerDraftRegenerate('job','outfit',sample)).rejects.toThrow();
+  expect(db.job('job')).toEqual(before);
+  db.db.close();
+ } finally { rmSync(dir,{recursive:true,force:true}); }
+});
+
+it('stores copiedHash on markCopied and preserves it across text and block edits', async () => {
+ const dir=mkdtempSync(join(tmpdir(),'studio-copy-hash-'));
+ try {
+  const db=new Store(dir);
+  db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}});
+  db.createJob({id:'job',menu:'composer',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'composer',images:[{label:'@image_1',uploadId:'image'}],preset:'matching',mapping:{identity:'@image_1'}},uploads:[],analysis:sample,panels:[{index:0,text:'initial prompt',edited:false}],rawEdited:false});
+  db.createJob({id:'legacy',menu:'composer',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'composer',images:[{label:'@image_1',uploadId:'image'}],preset:'matching',mapping:{identity:'@image_1'}},uploads:[],analysis:sample,panels:[{index:0,text:'legacy prompt',edited:false,copiedAt:'2026-12-01T00:00:00.000Z'}],rawEdited:false});
+  const s=new Service(db);
+
+  const copied=s.panel('job',0);
+  expect(copied.panels[0]?.copiedAt).toBeTruthy();
+  expect(copied.panels[0]?.copiedHash).toBe(promptTextHash('initial prompt'));
+
+  const editedText=s.panel('job',0,'edited prompt');
+  expect(editedText.panels[0]?.copiedHash).toBe(promptTextHash('initial prompt'));
+  expect(editedText.panels[0]?.copiedHash).not.toBe(promptTextHash(editedText.panels[0]!.text));
+
+  const updatedBlock=await s.update('job',{...sample,direction:'new direction'});
+  expect(updatedBlock.panels[0]?.copiedAt).toBe(copied.panels[0]?.copiedAt);
+  expect(updatedBlock.panels[0]?.copiedHash).toBe(promptTextHash('initial prompt'));
+  expect(updatedBlock.panels[0]?.copiedHash).not.toBe(promptTextHash(updatedBlock.panels[0]!.text));
+
+  const recopied=s.panel('job',0);
+  expect(recopied.panels[0]?.copiedHash).toBe(promptTextHash(recopied.panels[0]!.text));
+
+  const legacyReopened=await s.job('legacy');
+  expect(legacyReopened.panels[0]?.copiedAt).toBe('2026-12-01T00:00:00.000Z');
+  expect(legacyReopened.panels[0]?.copiedHash).toBeUndefined();
+  const legacyUpdated=await s.update('legacy',sample);
+  expect(legacyUpdated.panels[0]?.copiedAt).toBe('2026-12-01T00:00:00.000Z');
+  expect(legacyUpdated.panels[0]?.copiedHash).toBeUndefined();
+  db.db.close();
+ } finally { rmSync(dir,{recursive:true,force:true}); }
+});
+
+it('previews Composer draft assembly without saving the job or invoking the runner', async () => {
+ const dir=mkdtempSync(join(tmpdir(),'studio-preview-'));
+ try {
+  const db=new Store(dir);
+  db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}});
+  db.createJob({id:'job',menu:'composer',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'composer',images:[{label:'@image_1',uploadId:'image'}],preset:'matching',mapping:{identity:'@image_1'}},uploads:[],analysis:sample,panels:[{index:0,text:'saved panel',edited:true}],rawEdited:true});
+  const adapter:RunnerAdapter={id:'codex',invoke:async()=>{throw new Error('runner must not be called');}};
+  const s=new Service(db,()=>adapter);
+  const before=db.job('job');
+
+  const longOutfit=Array.from({length:90},(_,i)=>`item${i}`).join(' ');
+  const preview=await s.composerPreview('job',{...sample,outfit:[longOutfit],direction:'Add hat'});
+  expect(preview.prompts).toHaveLength(1);
+  expect(preview.prompts[0]).toContain('Add hat');
+  expect(preview.warnings.some((w)=>w.includes('Blok Outfit dipotong'))).toBe(true);
+  expect(db.job('job')).toEqual(before);
+
+  await expect(s.composerPreview('job',{...sample,direction:'Use @image_9'})).rejects.toThrow(/Lampiran tidak dikenal: @image_9/);
   expect(db.job('job')).toEqual(before);
   db.db.close();
  } finally { rmSync(dir,{recursive:true,force:true}); }
