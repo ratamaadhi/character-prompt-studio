@@ -139,6 +139,13 @@ export function ComposerBlockEditor({
     [hasVariants],
   );
   const dirty = regenerated || JSON.stringify(draft) !== JSON.stringify(analysis);
+  // Block edits live only in this sheet; ask the browser to confirm before a reload or tab close drops them.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
   const cleanedDraftKey = JSON.stringify(cleanAnalysisDraft(draft));
   const prevDraftKey = useRef(cleanedDraftKey);
   const previewHasContent = previewData !== null || previewError !== null;
@@ -275,7 +282,8 @@ export function ComposerBlockEditor({
   }
 
   useEffect(() => {
-    if (!previewOpen) return;
+    // Opened from the nav or toggle: the loaded-content effect below does the single scroll.
+    if (!previewOpen || scrollAfterOpenRef.current) return;
     const raf = requestAnimationFrame(() => {
       previewSectionRef.current?.scrollIntoView({
         block: "nearest",

@@ -373,7 +373,7 @@ export function PromptPanel({
           <>
             <p className="mb-2 text-xs text-muted-foreground">{reverseManualHint ? "Setelah disimpan, teks tidak lagi mengikuti bagian. Perubahan bagian berikutnya akan meminta konfirmasi untuk menggantinya." : "Setelah disimpan, teks tidak lagi mengikuti blok. Edit blok atau analisis ulang berikutnya akan menggantinya."}</p>
             {storageKey !== null && draft?.key === storageKey && draft.base !== text && <p role="status" className="mb-2 text-xs font-semibold text-foreground">Draf dipulihkan, tetapi hasil sudah berubah sejak draf ini dibuat. Periksa sebelum menyimpan, atau Batal untuk memakai hasil terbaru.</p>}
-            {draftUnsaved && <p role="status" className="mb-2 text-xs font-semibold text-foreground">Draf tidak bisa disimpan di browser ini; draf hilang bila berpindah job sebelum disimpan.</p>}
+            {draftUnsaved && <p role="status" className="mb-2 text-xs font-semibold text-foreground">Draf tidak bisa disimpan di browser ini; draf hilang bila berpindah job, memuat ulang, atau menutup tab sebelum Simpan teks.</p>}
             <Textarea
               autoFocus
               value={raw}
