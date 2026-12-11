@@ -21,6 +21,7 @@ it("reports the first blocking reason and clears it when ready", () => {
   const state = { draftReady: true, draftUnverified: false, selection: true, present: ["@image_1"], gap: false, missing: [] as string[], characterGone: false, characterLoading: false, starting: false, running: false };
   expect(composerRunReason(state)).toBeUndefined();
   expect(composerRunReason({ ...state, present: [], selection: false })).toBe("Pilih runner di bar atas.");
+  expect(composerRunReason({ ...state, selection: false, runnersLoading: true })).toBe("Memeriksa runner…");
   expect(composerRunReason({ ...state, present: [] })).toBe("Tambah gambar di @image_1.");
   expect(composerRunReason({ ...state, gap: true })).toContain("berurutan");
   expect(composerRunReason({ ...state, characterGone: true })).toContain("dihapus");

@@ -129,7 +129,7 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
                     {current ? "Dibuka" : statusLabel(job.status, job.refused)}
                   </span>
                 </div>
-                <p className="line-clamp-3 text-[13px] leading-snug break-words text-pretty text-muted-foreground">
+                <p className="line-clamp-3 text-sm leading-snug break-words text-pretty text-muted-foreground">
                   {job.firstPromptExcerpt || (job.status === "running" ? "Sedang menganalisis gambar…" : "Belum ada panel prompt.")}
                 </p>
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">

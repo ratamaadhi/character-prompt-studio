@@ -60,7 +60,7 @@ const LABELS = ["@image_1", "@image_2", "@image_3", "@image_4"] as const satisfi
 function ComposerPage() {
   const { job: jobId, character: characterParam } = Route.useSearch();
   const navigate = useNavigate({ from: "/composer" });
-  const { selection } = useRunner();
+  const { selection, choices } = useRunner();
   const { job: loaded, setJob, reload, loadFailed } = useJob(jobId);
   const job = loaded?.menu === "composer" ? loaded : null;
 
@@ -209,7 +209,7 @@ function ComposerPage() {
   });
   // The server only accepts @image_1..n without holes.
   const gap = present.some((l, i) => l !== LABELS[i]);
-  const runReason = composerRunReason({ draftReady, draftUnverified, selection: !!selection, present, gap, missing: missing.map((m) => m.label), characterGone, characterLoading: !!savedCharacterId && !saved, starting, running: job?.status === "running" });
+  const runReason = composerRunReason({ draftReady, draftUnverified, selection: !!selection, runnersLoading: choices === null, present, gap, missing: missing.map((m) => m.label), characterGone, characterLoading: !!savedCharacterId && !saved, starting, running: job?.status === "running" });
   const canRun = !runReason;
   // Problems the user has to fix read as errors; waiting or not-started-yet states stay quiet.
   const runBlocked = draftReady && (draftUnverified || (!!selection && present.length > 0 && (gap || characterGone || (missing.length > 0))));

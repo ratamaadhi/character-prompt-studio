@@ -382,8 +382,8 @@ export function PromptPanel({
                 </Button>
               )}
               {onSaveText && (
-                <Button ref={editBtn} variant="secondary" size="icon-lg" onClick={() => setRaw(text)} aria-label="Edit teks mentah" title="Edit teks mentah">
-                  <PencilLineIcon />
+                <Button ref={editBtn} variant="secondary" onClick={() => setRaw(text)}>
+                  <PencilLineIcon /> Edit teks
                 </Button>
               )}
             </>

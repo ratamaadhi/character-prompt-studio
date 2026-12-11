@@ -91,6 +91,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 function Sidebar({ open, active, onToggle }: { open: boolean; active: string | undefined; onToggle: () => void }) {
+  // Radix uses this blank description for visual-only tooltips; each trigger already has its own accessible label.
+  const visualTooltipLabel = " ";
   const item = (n: (typeof ALL_NAV)[number]): GooTabItem => ({
     key: n.to,
     label: (
@@ -107,7 +109,7 @@ function Sidebar({ open, active, onToggle }: { open: boolean; active: string | u
           <TooltipTrigger asChild>
             <Link to={n.to} className={className}>{children}</Link>
           </TooltipTrigger>
-          <TooltipContent side="right">{n.label}</TooltipContent>
+          <TooltipContent side="right" aria-label={visualTooltipLabel} aria-hidden>{n.label}</TooltipContent>
         </Tooltip>
       ),
   });
@@ -133,17 +135,23 @@ function Sidebar({ open, active, onToggle }: { open: boolean; active: string | u
       <nav aria-label="Arsip" className="mt-auto shrink-0">
         <GooTabs vertical items={[item(ARCHIVE)]} activeKey={active === ARCHIVE.to ? active : undefined} itemClassName={itemClassName} />
       </nav>
-      <Button
+      {open ? <Button
         variant="ghost"
-        size={open ? "default" : "icon"}
+        size="default"
         onClick={onToggle}
         aria-label={open ? "Ciutkan sidebar" : "Lebarkan sidebar"}
         aria-expanded={open}
         className={cn("shrink-0 text-muted-foreground", open ? "justify-start px-3.5" : "size-10")}
       >
-        {open ? <PanelLeftCloseIcon /> : <PanelLeftOpenIcon />}
-        {open && "Ciutkan"}
-      </Button>
+        <PanelLeftCloseIcon /> Ciutkan
+      </Button> : <Tooltip>
+        <TooltipTrigger asChild>
+          <Button variant="ghost" size="icon" onClick={onToggle} aria-label="Lebarkan sidebar" aria-expanded={false} className="size-10 shrink-0 text-muted-foreground">
+            <PanelLeftOpenIcon />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="right" aria-label={visualTooltipLabel} aria-hidden>Lebarkan sidebar</TooltipContent>
+      </Tooltip>}
     </aside>
   );
 }
@@ -175,6 +183,8 @@ function SavedCharacters({ open }: { open: boolean }) {
       <h2 id="sidebar-characters" className={cn("mb-1 px-1 text-[11px] font-bold tracking-wide text-muted-foreground", !open && "sr-only")}>
         KARAKTER TERSIMPAN
       </h2>
+      {/* Collapsed, the group is set off by a rule; each photo's tooltip carries the name. */}
+      {!open && <hr aria-hidden className="mx-auto mb-2 w-6 border-border" />}
       <ul className="flex flex-col gap-1">
         {characters.map((c) => {
           const link = (
@@ -195,7 +205,7 @@ function SavedCharacters({ open }: { open: boolean }) {
             <li key={c.id}>
               <Tooltip>
                 <TooltipTrigger asChild>{link}</TooltipTrigger>
-                <TooltipContent side="right">{open ? "Pakai di Composer" : `${c.name} · pakai di Composer`}</TooltipContent>
+                <TooltipContent side="right" aria-label={open ? undefined : " "} aria-hidden={open ? undefined : true}>{open ? "Pakai di Composer" : `${c.name} · pakai di Composer`}</TooltipContent>
               </Tooltip>
             </li>
           );

@@ -28,10 +28,10 @@ export function presetSummary(preset: Preset, identity?: ImageLabel): string {
   return [...groups].map(([image, slots]) => `${slots.join(", ")} dari ${image}`).join(" · ");
 }
 
-export function composerRunReason(state: { draftReady: boolean; draftUnverified: boolean; selection: boolean; present: string[]; gap: boolean; missing: string[]; characterGone: boolean; characterLoading: boolean; starting: boolean; running: boolean }): string | undefined {
+export function composerRunReason(state: { draftReady: boolean; draftUnverified: boolean; selection: boolean; runnersLoading?: boolean; present: string[]; gap: boolean; missing: string[]; characterGone: boolean; characterLoading: boolean; starting: boolean; running: boolean }): string | undefined {
   if (!state.draftReady) return "Memverifikasi gambar draf…";
   if (state.draftUnverified) return "Gambar draf belum terverifikasi. Ganti gambar atau muat ulang.";
-  if (!state.selection) return "Pilih runner di bar atas.";
+  if (!state.selection) return state.runnersLoading ? "Memeriksa runner…" : "Pilih runner di bar atas.";
   if (!state.present.length) return "Tambah gambar di @image_1.";
   if (state.gap) return "Isi kotak gambar berurutan dari @image_1.";
   if (state.characterGone) return "Karakter tersimpan sudah dihapus. Pilih identitas lain.";
