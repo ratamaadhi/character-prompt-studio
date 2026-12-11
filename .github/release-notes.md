@@ -40,6 +40,14 @@ Installer versi ini belum ditandatangani secara digital. Karena itu sistem opera
 - **AppImage:** jadikan file bisa dijalankan dengan `chmod +x Character-Prompt-Studio-{{VERSION}}-linux-x64.AppImage`, lalu jalankan. Beberapa distro memerlukan paket `libfuse2`.
 - **.deb:** pasang dengan `sudo apt install ./Character-Prompt-Studio-{{VERSION}}-linux-x64.deb`, lalu buka dari menu aplikasi.
 
+## Pembaruan otomatis
+
+Mulai versi 0.2.0, aplikasi memeriksa versi baru saat dibuka lalu sehari sekali, mengunduhnya di latar belakang, dan menawarkan **Mulai ulang & perbarui**. Hanya rilis yang tanda tangannya cocok yang dipasang. Pengaturannya ada di **Pengaturan › Pembaruan**.
+
+- Jika Anda masih memakai versi 0.1.x, pasang versi ini secara manual satu kali. Setelah itu pembaruan berjalan dari dalam aplikasi.
+- **macOS:** aplikasi harus berada di folder **Applications**, dan akun Mac Anda harus akun admin. Pembaruan tidak meminta **Open Anyway** lagi.
+- **Linux `.deb`:** aplikasi memberi tahu versi baru, tetapi pemasangannya tetap manual. Pakai AppImage jika ingin pembaruan otomatis.
+
 ## Data Anda
 
 Riwayat, karakter, dan media disimpan di komputer Anda di folder `~/.prompt-studio` (Windows: `C:\Users\<nama>\.prompt-studio`). Folder ini sama dengan yang dipakai versi web, jadi riwayat lama Anda tetap terbaca. Tidak ada data yang dikirim ke server kami. Gambar dan video hanya dikirim ke agent AI yang Anda pilih.
@@ -47,4 +55,3 @@ Riwayat, karakter, dan media disimpan di komputer Anda di folder `~/.prompt-stud
 ## Keterbatasan yang diketahui
 
 - Video berformat AV1 belum bisa diproses.
-- Belum ada pembaruan otomatis. Versi baru perlu diunduh dan dipasang ulang dari halaman ini.
