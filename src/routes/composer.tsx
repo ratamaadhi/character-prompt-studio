@@ -431,15 +431,15 @@ function ComposerPage() {
         </section>
 
         <section aria-label="Pemetaan slot">
-          <div className="mb-1 flex items-baseline justify-between gap-1 text-xs text-muted-foreground"><h2 className="font-bold">Pemetaan slot</h2><span>{savedCharacter ? "Identitas terkunci · foto bisa diganti" : "KUNCI: sama · SALIN: dari gambar"}</span></div>
-          <div className="flex flex-col gap-0.5">
+          <div className="mb-0.5 flex items-baseline justify-between gap-1 text-xs text-muted-foreground"><h2 className="font-bold">Pemetaan slot</h2><span>{savedCharacter ? "Identitas terkunci · foto bisa diganti" : "KUNCI: sama · SALIN: dari gambar"}</span></div>
+          <div className="flex flex-col gap-1.5">
             {SLOTS.map((s) => {
               const value = mapping[s.key] ?? mapping.identity;
               const isIdentity = s.key === "identity";
               const locked = isIdentity || value === mapping.identity;
               return (
-                <div key={s.key} className="flex items-center gap-1">
-                  <span className="w-[5.5rem] shrink-0 whitespace-nowrap text-xs text-muted-foreground">{s.label}</span>
+                <div key={s.key} className="flex items-center gap-2">
+                  <span className="w-[5.75rem] shrink-0 whitespace-nowrap text-xs text-muted-foreground">{s.label}</span>
                   <Select
                     {...(isIdentity ? { open: identityOpen, onOpenChange: setIdentityOpen } : {})}
                     value={isIdentity && savedCharacterId ? `${SAVED_PREFIX}${savedCharacterId}` : value}
@@ -460,7 +460,7 @@ function ComposerPage() {
                       aria-label={isIdentity && savedCharacter ? `${s.label}, ${savedCharacter.name}, ${value}` : s.label}
                       title={isIdentity && savedCharacter ? `${savedCharacter.name} · ${value}` : undefined}
                       aria-description={`Gambar sumber slot ini: ${value}${present.includes(value as (typeof LABELS)[number]) ? "" : ", kosong"}.`}
-                      className="data-[size=sm]:h-8 min-w-0 flex-1 text-xs [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:flex-1 rounded-full border-0 bg-chip dark:bg-chip dark:hover:bg-chip shadow-none sm:min-w-[6.75rem]"
+                      className="data-[size=sm]:h-8 min-w-0 flex-1 text-xs [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:flex-1 rounded-full border-0 bg-chip shadow-none hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] dark:bg-chip dark:hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] sm:min-w-[6.75rem]"
                       onMouseEnter={() => setLit(value)}
                       onMouseLeave={() => setLit(null)}
                       onFocus={() => setLit(value)}
@@ -483,7 +483,7 @@ function ComposerPage() {
                   <span
                     className={cn(
                       "w-14 shrink-0 rounded-full py-0.5 text-center text-[11px] font-bold tracking-wide",
-                      locked ? "bg-sodium text-on-sodium" : "bg-chip text-foreground",
+                      locked ? "bg-sodium text-on-sodium" : "text-muted-foreground",
                     )}
                   >
                     {locked ? "KUNCI" : "SALIN"}
@@ -510,11 +510,11 @@ function ComposerPage() {
             id="notes"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="mis. tas dari @image_3, duduk dekat jendela"
-            className="min-h-12 h-12 resize-y rounded-[12px] border-0 bg-chip dark:bg-chip shadow-none"
+            placeholder="mis. tas dari @image_3, dekat jendela"
+            className="min-h-10 h-10 resize-y py-2 rounded-[12px] border-0 bg-chip dark:bg-chip shadow-none"
           />
           {present.length > 0 && (
-            <div className="mt-1.5 flex flex-wrap gap-1">
+            <div className="mt-1 flex flex-wrap gap-1">
               {present.map((l) => (
                 <button
                   key={l}
