@@ -146,7 +146,7 @@ function ReversePage() {
   return (
     <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:pr-6 lg:pl-0 lg:pt-4">
       {overlay}
-      <aside className="flex min-w-0 flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:scroll-pb-28">
+      <aside className="flex min-w-0 flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:scroll-pb-28 lg:[@media(max-height:880px)]:gap-3.5">
         <div className="flex items-baseline justify-between gap-3"><h1 className="text-sm font-bold">Reverse</h1><span className="font-numeral text-lg">JOB {jobNumber(job?.number)}</span></div>
         <section aria-label="Gambar referensi">
           <MediaTile
@@ -175,7 +175,7 @@ function ReversePage() {
           {uploadError && <p role="alert" className="mt-2 text-xs font-semibold text-destructive">{uploadError}</p>}
           {overlayActive ? (
             <>
-              <p className="mt-2 text-xs text-pretty text-muted-foreground">Klik atau Tab ke bagian untuk memilih di daftar. Tempel ⌘V / Ctrl+V untuk ganti gambar.</p>
+              <p className="mt-2 text-xs text-pretty text-muted-foreground">Klik atau Tab ke bagian untuk memilih di daftar. Buka pratinjau untuk mengganti gambar.</p>
               {anyOverlayChanged && (
                 <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                   <span className="h-2.5 w-4 shrink-0 rounded-[3px] border-[1.5px] border-dashed border-muted-foreground" aria-hidden />
@@ -198,7 +198,7 @@ function ReversePage() {
           <label htmlFor="reverse-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Arahan untuk template</label>
           <Textarea id="reverse-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="mis. subjek wanita berhijab merah, suasana senja" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none" />
         </section>
-        <div className="flex flex-col gap-2 bg-card lg:sticky lg:-bottom-5 lg:-mx-5 lg:-mt-2 lg:-mb-5 lg:px-5 lg:pt-2 lg:pb-5">
+        <div className="relative flex flex-col gap-2 bg-card lg:sticky lg:-bottom-5 lg:-mx-5 lg:-mt-2 lg:-mb-5 lg:px-5 lg:pt-2 lg:pb-5 lg:before:pointer-events-none lg:before:absolute lg:before:inset-x-0 lg:before:-top-5 lg:before:h-5 lg:before:bg-gradient-to-t lg:before:from-card lg:before:to-transparent">
           <Button size="lg" disabled={!canRun} onClick={run}>{starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}</Button>
           {blocker && <p className="text-center text-xs text-muted-foreground">{blocker}</p>}
         </div>
@@ -213,7 +213,7 @@ function ReversePage() {
           {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint={blocker} />}
           {result && !result.refusal && <>
             {kind && <p className="text-sm text-muted-foreground">Terbaca sebagai <strong className="text-foreground">{REVERSE_KIND_LABELS[kind]}</strong></p>}
-            <div className="grid items-start gap-4 @3xl:grid-cols-[minmax(0,1.08fr)_minmax(23.5rem,0.92fr)]">
+            <div className="grid items-start gap-4 @3xl:grid-cols-[minmax(0,1.06fr)_minmax(24.75rem,0.94fr)]">
               <div className="flex min-w-0 flex-col gap-4">
                 {job.panels.map((p) => {
                   const meta = reversePanelMeta(p.index);

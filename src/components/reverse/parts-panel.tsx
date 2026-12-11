@@ -28,9 +28,9 @@ const MODE_LABELS: Record<PartMode, string> = {
 const GROUPS: Array<{ id: GroupId; label: string }> = [
   { id: "subject-pose", label: "Subjek & pose" },
   { id: "outfit", label: "Outfit" },
+  { id: "scene", label: "Latar" },
   { id: "element", label: "Elemen" },
   { id: "text", label: "Teks" },
-  { id: "scene", label: "Latar" },
   { id: "direction", label: "Arahan global" },
 ];
 
@@ -388,29 +388,28 @@ export function PartsPanel({
     <section
       aria-labelledby="reverse-parts-heading"
       onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) onClearSelection(); }}
-      className={cn("flex min-w-0 flex-col gap-4 rounded-[18px] bg-card p-5", className)}
+      className={cn("flex min-w-0 flex-col gap-4 rounded-[18px] bg-card p-5 scroll-pb-4", className)}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 @3xl:lg:sticky @3xl:lg:-top-5 @3xl:lg:z-10 @3xl:lg:-mx-5 @3xl:lg:-mt-5 @3xl:lg:bg-card @3xl:lg:px-5 @3xl:lg:pt-5 @3xl:lg:pb-3">
-        <div>
-          <h2 id="reverse-parts-heading" className="text-sm font-bold">
-            Bagian
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Ubah tiap bagian untuk merakit ulang Template gaya dan Instruksi edit.
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-3 @3xl:lg:sticky @3xl:lg:-top-5 @3xl:lg:z-10 @3xl:lg:-mx-5 @3xl:lg:-mt-5 @3xl:lg:bg-card @3xl:lg:px-5 @3xl:lg:pt-5 @3xl:lg:pb-3 @3xl:lg:after:pointer-events-none @3xl:lg:after:absolute @3xl:lg:after:inset-x-0 @3xl:lg:after:top-full @3xl:lg:after:h-4 @3xl:lg:after:bg-gradient-to-b @3xl:lg:after:from-card @3xl:lg:after:to-transparent">
+        <h2 id="reverse-parts-heading" className="text-sm font-bold">
+          Bagian
+        </h2>
         <Button
           variant="secondary"
           size="sm"
+          className="shrink-0"
           disabled={!anyChanged || saving || refining}
           onClick={() => void handleResetAll()}
         >
           <RotateCcwIcon /> Kembalikan semua
         </Button>
       </div>
+      <p className="-mt-2 text-xs text-pretty text-muted-foreground">
+        Ubah tiap bagian untuk merakit ulang Template gaya dan Instruksi edit.
+      </p>
 
       {partsData.upgraded && (
-        <p className="rounded-[12px] bg-frame px-3.5 py-2.5 text-xs text-muted-foreground">
+        <p className="rounded-[12px] bg-background/60 px-3.5 py-2.5 text-xs text-muted-foreground">
           Analisis ulang untuk memecah panel dan props.
         </p>
       )}
@@ -572,29 +571,42 @@ function PartRow({
           : undefined
       }
       className={cn(
-        "flex scroll-mt-24 flex-col gap-3 rounded-[14px] bg-frame p-3.5 transition-shadow",
+        "flex scroll-mt-20 flex-col gap-2.5 rounded-[14px] bg-background/60 p-3 transition-shadow",
         interactiveWithImage && "cursor-pointer hover:ring-1 hover:ring-foreground/25",
         lit ? "ring-2 ring-foreground/60" : selected && "ring-2 ring-foreground/35",
       )}
     >
-      <div className="flex flex-col gap-2.5 @2xl:flex-row @2xl:items-start @2xl:justify-between">
+      <div className="flex flex-col gap-2.5">
         <div className="min-w-0 flex-1">
-          {!labelInHeader && (
-            <div className="mb-1 flex flex-wrap items-center gap-2">
-              <span className="text-sm font-bold">{part.label}</span>
-              {poseLocation && <span className="text-xs text-muted-foreground">({poseLocation})</span>}
+          {(!labelInHeader || changed) && (
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                {!labelInHeader && <span className="text-sm font-bold">{part.label}</span>}
+                {!labelInHeader && poseLocation && <span className="text-xs text-muted-foreground">({poseLocation})</span>}
+                {changed && (
+                  <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground">
+                    {part.defaultMode === "custom" && part.setting.mode === "custom" ? "diubah" : `diubah dari ${MODE_LABELS[part.defaultMode]}`}
+                  </span>
+                )}
+              </div>
               {changed && (
-                <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground">
-                  {part.defaultMode === "custom" && part.setting.mode === "custom" ? "diubah" : `diubah dari ${MODE_LABELS[part.defaultMode]}`}
-                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="-my-1 shrink-0 text-muted-foreground hover:text-foreground"
+                  disabled={saving || refining}
+                  aria-label={`Kembalikan ${part.label}`}
+                  title={`Kembalikan ${part.label}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onReset();
+                  }}
+                >
+                  <RotateCcwIcon />
+                </Button>
               )}
             </div>
-          )}
-
-          {labelInHeader && changed && (
-            <span className="mb-1 inline-block rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold text-foreground">
-              {part.defaultMode === "custom" && part.setting.mode === "custom" ? "diubah" : `diubah dari ${MODE_LABELS[part.defaultMode]}`}
-            </span>
           )}
           {part.original.trim() ? (
             <p className="text-sm text-pretty text-muted-foreground">{part.original}</p>
@@ -623,11 +635,10 @@ function PartRow({
           )}
         </div>
 
-        <div className="flex flex-wrap items-start gap-1">
         <GooSegments
           label={`Mode untuk ${part.label}`}
           value={activeMode}
-          className="inline-flex max-w-full shrink-0 flex-wrap gap-1 self-start rounded-[16px] bg-chip p-1"
+          className="inline-flex max-w-full shrink-0 flex-wrap gap-0.5 self-start rounded-[16px] bg-chip p-1"
         >
           {part.modes.map((m) => (
             <button
@@ -637,18 +648,26 @@ function PartRow({
               aria-checked={activeMode === m}
               tabIndex={activeMode === m ? 0 : -1}
               disabled={saving || refining}
+              title={m === part.defaultMode ? "Mode bawaan" : undefined}
               onClick={() => onModeClick(m)}
               className={cn(
-                "rounded-full px-2 py-1 text-xs font-semibold whitespace-nowrap transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                "inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold whitespace-nowrap transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                 activeMode === m ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
-              {MODE_LABELS[m]}{m === part.defaultMode && <><span aria-hidden="true" className="ml-1 text-muted-foreground">·</span><span className="sr-only"> (bawaan)</span></>}
+              {MODE_LABELS[m]}
+              {m === part.defaultMode && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className={cn("size-1.5 shrink-0 rounded-full", activeMode === m ? "bg-foreground/70" : "bg-foreground/50")}
+                  />
+                  <span className="sr-only"> (bawaan)</span>
+                </>
+              )}
             </button>
           ))}
         </GooSegments>
-        {changed && <Button type="button" variant="ghost" size="icon" disabled={saving || refining} aria-label={`Kembalikan ${part.label}`} title="Kembalikan" onClick={(event) => { event.stopPropagation(); onReset(); }}><RotateCcwIcon /></Button>}
-        </div>
       </div>
 
       {isEditing && (

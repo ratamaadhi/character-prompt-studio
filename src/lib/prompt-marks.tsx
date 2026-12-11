@@ -2,7 +2,7 @@
 // and "copied from @image_k" (SALIN, ink). Hovering a mark lights its source image.
 
 import { limitFragments } from "@/core/prompt/shared";
-import { Fragment } from "react";
+import { Fragment, useId } from "react";
 import { cn } from "@/lib/utils";
 
 const MARK = /(locked|copied) from (@(?:image|video)_\d+)|(@(?:image|video)_\d+)/g;
@@ -56,6 +56,7 @@ export function PromptText({
   changes?: PromptChange[];
   onClickChange?: (part: string) => void;
 }) {
+  const changeHintId = useId();
   if (!changes?.length) {
     return <>{renderMarked(text, "", litLabel, onHoverLabel)}</>;
   }
@@ -89,6 +90,7 @@ export function PromptText({
           key={`chg-${span.start}`}
           type="button"
           title="Klik untuk membuka bagian ini"
+          aria-describedby={changeHintId}
           onClick={() => onClickChange(span.part)}
           className="inline cursor-pointer rounded-[4px] bg-foreground/10 px-0.5 text-left text-inherit underline decoration-foreground/35 decoration-dashed decoration-1 underline-offset-4 transition-colors hover:bg-foreground/18 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
@@ -105,7 +107,16 @@ export function PromptText({
   if (last < text.length) {
     out.push(...renderMarked(text.slice(last), `s${last}-`, litLabel, onHoverLabel));
   }
-  return <>{out}</>;
+  return (
+    <>
+      {out}
+      {onClickChange && (
+        <span id={changeHintId} className="sr-only">
+          Klik untuk membuka bagian di daftar.
+        </span>
+      )}
+    </>
+  );
 }
 
 export function wordCount(text: string | undefined | null) {

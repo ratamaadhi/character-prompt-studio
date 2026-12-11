@@ -244,7 +244,7 @@ export function ReverseImageOverlay({
                       ref={pillRef}
                       aria-hidden
                       style={pillStyle}
-                      className="pointer-events-none absolute z-20 flex max-w-[calc(100%-12px)] items-center gap-1.5 rounded-full bg-[#121212]/90 px-2.5 py-1 text-[11px] leading-none font-semibold whitespace-nowrap text-white shadow-md backdrop-blur-[2px]"
+                      className="pointer-events-none absolute z-20 flex max-w-[calc(100%-12px)] items-center gap-1.5 rounded-full bg-[#121212]/90 px-2.5 py-1 text-[11px] leading-none font-semibold whitespace-nowrap text-white shadow-[0_4px_12px_rgb(0_0_0/0.35)] backdrop-blur-[2px]"
                     >
                       {activePillRegion.changed && (
                         <span className="shrink-0 font-normal text-white/70">diubah ·</span>
@@ -266,7 +266,7 @@ export function ReverseImageOverlay({
               type="button"
               aria-label={`Pratinjau ${label}`}
               onClick={(e) => e.stopPropagation()}
-              className="absolute right-1.5 bottom-1.5 z-30 grid size-6 place-items-center rounded-full bg-card/90 text-foreground opacity-0 outline-none transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 [@media(hover:none)]:opacity-100"
+              className="absolute right-1.5 bottom-1.5 z-30 grid size-7 place-items-center rounded-full bg-card/90 text-foreground opacity-80 shadow-[0_2px_8px_rgb(0_0_0/0.28)] outline-none transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 [@media(hover:none)]:opacity-100"
             >
               <ZoomInIcon className="size-3.5" />
             </button>

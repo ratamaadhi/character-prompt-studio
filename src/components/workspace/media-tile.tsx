@@ -108,7 +108,7 @@ export function MediaTile({
     } else if (uploading.current) {
       toast.info("Gambar sedang diunggah. Coba lagi sebentar.");
     } else if (fallback && upload) {
-      toast.info("Klik gambar yang ingin diganti, lalu tempel di pratinjau.");
+      toast.info(renderPreview ? "Buka pratinjau (ikon kaca pembesar) lalu tempel di sana untuk menggantinya." : "Klik gambar yang ingin diganti, lalu tempel di pratinjau.");
     } else {
       void send(file);
     }
