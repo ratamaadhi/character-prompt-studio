@@ -125,7 +125,8 @@ export class Service {
   const parsed=parseReverse(job.analysis); const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error('Input tidak valid.');
   const upgraded=parsed.upgraded || !!job.input.options.legacyOrigin; const value={...input.value,legacyOrigin:upgraded};
   const settings=reverse.pruneParts(parsed.analysis,value).settings;
-  return {parts:reverse.parts(parsed.analysis,value).map(p=>({...p,setting:settings[p.id] ?? (p.id==='subject' && value.savedCharacter ? {mode:'custom' as const,text:value.savedCharacter.identity} : {mode:p.defaultMode})})),upgraded,overlay:false};
+  const parts=reverse.parts(parsed.analysis,value).map(p=>({...p,setting:settings[p.id] ?? (p.id==='subject' && value.savedCharacter ? {mode:'custom' as const,text:value.savedCharacter.identity} : {mode:p.defaultMode})}));
+  return {parts,upgraded,overlay:OVERLAY_RUNNERS.has(job.runner.runnerId) && parts.some(p=>!!p.boxes?.length)};
  }
  async setReverseParts(id:string,settings:Partial<Record<reverse.PartId,reverse.PartSetting>>) {
   const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='reverse') throw new Error('Job Reverse belum selesai.');
@@ -138,6 +139,8 @@ export class Service {
  panel(id:string,index:number,text?:string) {const job=this.db.job(id); const panel=job.panels[index]; if(!panel) throw new Error('Panel tidak ditemukan.'); if(text===undefined) panel.copiedAt=new Date().toISOString(); else {panel.text=text;panel.edited=true;job.rawEdited=true;} this.db.saveJob(job); return job;}
  async saveCharacter(id:string,name:string):Promise<SavedCharacter> { const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='character') throw new Error('Job karakter belum selesai.'); const input=await this.input(job.input); if(input.menu!=='character') throw new Error('Input tidak valid.'); const identity=character.identityString(character.analysisSchema.parse(job.analysis),input.value); if(!identity || !job.panels[0] || !job.panels[1]) throw new Error('Identitas karakter tidak tersedia.'); const saved={id:randomUUID(),name:name.trim() || 'Karakter',identity,sourceUpload:this.db.upload(job.input.uploadId).view,basePrompt:job.panels[0].text,sheetPrompt:job.panels[1].text,createdAt:new Date().toISOString()}; this.db.saveCharacter(saved); return saved; }
 }
+// Only these runners passed the bounding-box spike: spike/bbox/results.md.
+const OVERLAY_RUNNERS = new Set<string>(["claude-code", "codex"]);
 function parseReverse(value:unknown): {analysis:reverse.Analysis;upgraded:boolean} {const parsed=reverse.analysisSchema.safeParse(value); return parsed.success ? {analysis:parsed.data,upgraded:false} : {analysis:reverse.upgradeAnalysis(reverse.analysisSchemaV1.parse(value)),upgraded:true};}
 let singleton:Service|undefined; export function service() {return singleton ??= new Service(store());}
 export {checkFfmpeg};

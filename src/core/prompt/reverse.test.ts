@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toStrictJsonSchema } from "../runner/run-structured.ts";
-import { analysisSchema, assemble, buildAnalysisRequest, buildSlotRequest, type Analysis, type Input } from "./reverse.ts";
+import { analysisSchema, assemble, buildAnalysisRequest, buildSlotRequest, parts, type Analysis, type Input } from "./reverse.ts";
 
 const input: Input = { image: { label: "@image_1", image: { path: "/ref.png", mimeType: "image/png" }, name: "ref.png" } };
 
@@ -54,7 +54,7 @@ const poster: Analysis = {
 
 describe("reverse", () => {
   it("provides strict JSON schemas for full and per-slot analyses", () => {
-    expect(() => toStrictJsonSchema(analysisSchema)).not.toThrow();
+    expect(() => toStrictJsonSchema(buildAnalysisRequest(input).schema)).not.toThrow();
     expect(() => toStrictJsonSchema(buildSlotRequest("style", input, crosswalk).schema)).not.toThrow();
     expect(analysisSchema.safeParse({ ...crosswalk, extra: 1 }).success).toBe(false);
   });
@@ -282,4 +282,25 @@ it('renders each part mode and its edit instruction consistently',async()=>{
   [{direction:{mode:'custom',text:'use blue'}},'Direction: use blue.','Use blue.'],
  ];
  for(const [parts,template,edit] of cases) {const options={...input,parts}; const result=assemble(a,options); expect(result.prompts[1],JSON.stringify(parts)).toContain(template); expect(editInstruction(a,options),JSON.stringify(parts)).toContain(edit);}
+});
+
+
+describe("bounding boxes", () => {
+  it("accepts old analyses and validates coordinate arrays", () => {
+    expect(analysisSchema.safeParse(crosswalk).success).toBe(true);
+    expect(analysisSchema.safeParse({...crosswalk, subject:{...crosswalk.subject!, appearances:[{...crosswalk.subject!.appearances[0], box:[1, "bad", 4, 5]}]}}).success).toBe(false);
+    expect(buildAnalysisRequest(input).schema.safeParse(crosswalk).success).toBe(false);
+    expect(() => toStrictJsonSchema(buildSlotRequest("elements", input, crosswalk).schema)).not.toThrow();
+  });
+  it("maps and clamps boxes, dropping degenerate and malformed boxes without changing prompts", () => {
+    const value: Analysis = {...poster, subject:{description:"person", appearances:[{location:"left",pose:"standing",expression:"",box:[-10,20,300,1100]},{location:"right",pose:"sitting",expression:"",box:[400,50,800,900]}]}, outfit:[{description:"shirt",locations:["worn", "flat lay"],boxes:[[0,0,300,500],[600,600,1100,900]]}], elements:[{kind:"prop",description:"cup",locations:["left","right"],boxes:[[9,9,9,20],[1,2,3]]}], text:[{content:"HELLO",role:"headline",placement:"top",typography:"bold",box:[5,6,90,100]}]};
+    const p = parts(value,input); const get=(id:string)=>p.find(x=>x.id===id)?.boxes;
+    expect(get("subject")).toEqual([[0,20,300,1000],[400,50,800,900]]);
+    expect(get("pose:0")).toEqual([[0,20,300,1000]]);
+    expect(get("outfit:0")).toEqual([[0,0,300,500],[600,600,1000,900]]);
+    expect(get("element:0")).toBeUndefined(); expect(get("text:0")).toEqual([[5,6,90,100]]);
+    expect(get("scene")).toBeUndefined(); expect(get("direction")).toBeUndefined();
+    const without = {...value,subject:{...value.subject!,appearances:value.subject!.appearances.map(({box:_,...a})=>a)},outfit:value.outfit.map(({boxes:_,...o})=>o),elements:value.elements.map(({boxes:_,...e})=>e),text:value.text.map(({box:_,...t})=>t)};
+    expect(assemble(value,input)).toEqual(assemble(without,input));
+  });
 });

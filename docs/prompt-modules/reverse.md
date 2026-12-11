@@ -1,4 +1,4 @@
-# Reverse Prompt Module Inventory (`reverse` v2.0.0)
+# Reverse Prompt Module Inventory (`reverse` v2.1.0)
 
 Source skills (read-only archive, both MIT):
 - **L** — [`image-2-reverse-prompt`](../reference/source-skills/image-2-reverse-prompt/SKILL.md), lusouldepth-ai, commit `c69ba07`.
@@ -48,3 +48,5 @@ MARIA poster and the PERCEIVE collage gave Replika prompts of about 580, 770 and
 length tracks real detail, mostly transcribed poster text.
 
 Version 2 supports absent subjects, multiple appearances and shared locations, upgrades v1 analyses, and stores per-part settings on the job. Unchanged elements may be summarized when the template exceeds its word budget; changed parts are retained and marked for highlighting.
+
+Version 2.1 adds normalized bounding boxes for subject appearances, outfit and element locations, and text. Boxes support image selection and never enter assembled prompt text; older analyses remain valid.

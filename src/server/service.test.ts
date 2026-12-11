@@ -94,7 +94,7 @@ describe('reverse parts service',()=>{
    db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}});
    const analysis={kind:'photo',format:'vertical',medium:'photo',anchors:[],style:{composition:'',camera:'',lighting:'',color:'',texture:'',mood:''},subject:null,outfit:[],scene:'street',text:[],elements:[{kind:'prop',description:'chair',locations:[]}],layout:'',avoid:[],direction:'',warnings:[],refusal:null};
    db.createJob({id:'job',menu:'reverse',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'reverse',uploadId:'image',options:{parts:{'element:0':{mode:'remove'}}}},uploads:[],analysis,panels:[],rawEdited:false});
-   const adapter:RunnerAdapter={id:'codex',invoke:async()=>({output:{elements:[...analysis.elements,{kind:'prop',description:'table',locations:[]}],refusal:null}})}; const s=new Service(db,()=>adapter);
+   const adapter:RunnerAdapter={id:'codex',invoke:async()=>({output:{elements:[...analysis.elements,{kind:'prop',description:'table',locations:[]}].map(e=>({...e,boxes:[]})),refusal:null}})}; const s=new Service(db,()=>adapter);
    const job=await s.regenerate('job','elements'); expect(job.input.menu==='reverse'&&job.input.options.parts).toEqual({}); expect(job.result?.warnings).toContain('Pengaturan bagian yang jumlahnya berubah telah dihapus.');
   } finally {db.db.close();rmSync(dir,{recursive:true,force:true});}
  });
@@ -106,7 +106,7 @@ describe('reverse stale settings regressions',()=>{
   const dir=mkdtempSync(join(tmpdir(),'reverse-stale-')); const db=new Store(dir);
   db.putUpload({view:{id:'image',kind:'image',name:'i.jpg',url:'/api/media/image'},original:'/tmp/i.jpg',mime:'image/jpeg',prepared:{path:'/tmp/i.jpg',mimeType:'image/jpeg'}});
   db.createJob({id:'job',menu:'reverse',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'reverse',uploadId:'image',options:{parts},savedIdentity},uploads:[],analysis,panels:[],rawEdited:false} as never);
-  let requestPrompt=''; const s=new Service(db,()=>({id:'codex',invoke:async(req)=>{requestPrompt=req.prompt;return {output:out};}}));
+  let requestPrompt=''; const s=new Service(db,()=>({id:'codex',invoke:async(req)=>{requestPrompt=req.prompt;return {output:withBoxes(out)};}}));
   return {db,s,dir,prompt:()=>requestPrompt,close:()=>{db.db.close();rmSync(dir,{recursive:true,force:true});}};
  }
  it.each([
@@ -126,5 +126,36 @@ describe('reverse stale settings regressions',()=>{
   const {elements:_,...rest}=base; const legacy={...rest,subject:{description:'adult',pose:'standing',expression:''},outfit:['shirt'],graphics:['shape']};
   const t=setup({'element:0':{mode:'remove'}},{elements:[{kind:'graphic',description:'one',locations:[]},{kind:'graphic',description:'two',locations:[]}],refusal:null},legacy,'Dr. Nala');
   try {const before=await t.s.reverseParts('job'); expect(before.parts.find(p=>p.id==='subject')?.setting).toEqual({mode:'custom',text:'Dr. Nala'}); const job=await t.s.regenerate('job','elements'); expect(job.result?.warnings).toContain('Pengaturan bagian yang jumlahnya berubah telah dihapus.'); expect((job.analysis as typeof base).warnings).toEqual([]); expect((await t.s.reverseParts('job')).upgraded).toBe(true); expect(job.panels[1]?.text).toContain('Dr. Nala'); await t.s.regenerate('job','elements'); expect(t.prompt()).not.toContain('Pengaturan bagian yang jumlahnya berubah telah dihapus.');} finally {t.close();}
+ });
+});
+
+// Model responses include required nullable box fields, unlike older stored analyses.
+function withBoxes(value:unknown):unknown {
+ const v=value as Record<string,unknown>; const result={...v};
+ if(Array.isArray(v.elements)) result.elements=v.elements.map(e=>({...e,boxes:e.boxes ?? []}));
+ if(Array.isArray(v.outfit)) result.outfit=v.outfit.map(e=>({...e,boxes:e.boxes ?? []}));
+ if(Array.isArray(v.text)) result.text=v.text.map(e=>({...e,box:e.box ?? null}));
+ if(v.subject && typeof v.subject==='object') {const subject=v.subject as {appearances:Array<Record<string,unknown>>}; result.subject={...subject,appearances:subject.appearances.map(a=>({...a,box:a.box ?? null}))};}
+ return result;
+}
+
+describe('reverse box overlay',()=>{
+ it('gates by runner and valid boxes, and regenerates element boxes',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'reverse-boxes-')); const db=new Store(dir);
+  try {
+   db.putUpload({view:{id:'image',kind:'image',name:'i.jpg',url:'/api/media/image'},original:'/tmp/i.jpg',mime:'image/jpeg',prepared:{path:'/tmp/i.jpg',mimeType:'image/jpeg'}});
+   const analysis={kind:'photo',format:'vertical',medium:'photo',anchors:[],style:{composition:'',camera:'',lighting:'',color:'',texture:'',mood:''},subject:null,outfit:[],scene:'street',text:[],elements:[{kind:'prop',description:'chair',locations:['left'],boxes:[[1,2,30,40]]}],layout:'',avoid:[],direction:'',warnings:[],refusal:null};
+   const s=new Service(db,()=>({id:'codex',invoke:async()=>({output:{elements:[{kind:'prop',description:'table',locations:['right'],boxes:[[50,60,70,80]]}],refusal:null}})}));
+   for(const runnerId of ['codex','claude-code','opencode','antigravity','openai-compatible'] as const) {
+    db.createJob({id:runnerId,menu:'reverse',status:'done',createdAt:new Date().toISOString(),runner:{runnerId,label:runnerId},input:{menu:'reverse',uploadId:'image',options:{}},uploads:[],analysis,panels:[],rawEdited:false});
+    expect((await s.reverseParts(runnerId)).overlay).toBe(runnerId==='codex'||runnerId==='claude-code');
+   }
+   await s.regenerate('codex','elements');
+   expect((await s.reverseParts('codex')).parts.find(p=>p.id==='element:0')?.boxes).toEqual([[50,60,70,80]]);
+   const noBoxes=db.job('codex'); noBoxes.analysis={...analysis,elements:[{...analysis.elements[0],boxes:[[4,4,4,8]]}]}; db.saveJob(noBoxes);
+   expect((await s.reverseParts('codex')).overlay).toBe(false);
+   noBoxes.analysis={...analysis,elements:[{kind:'prop',description:'old',locations:[]}]}; db.saveJob(noBoxes);
+   const old=await s.reverseParts('codex'); expect(old.overlay).toBe(false); expect(old.upgraded).toBe(false);
+  } finally {db.db.close();rmSync(dir,{recursive:true,force:true});}
  });
 });
