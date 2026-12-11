@@ -198,7 +198,8 @@ export function ComposerBlockEditor({
     const container = sheetContentRef.current;
     if (!container) return;
     const keys = sections.map((s) => s.key);
-    if (container.scrollTop + container.clientHeight >= container.scrollHeight - 8) {
+    // At the bottom, the last section wins only when it is open; a folded preview should not steal "active" from Arahan.
+    if (previewOpen && container.scrollTop + container.clientHeight >= container.scrollHeight - 8) {
       const last = keys.at(-1);
       if (last) setActiveSection(last);
       return;
@@ -215,7 +216,7 @@ export function ComposerBlockEditor({
       }
     }
     setActiveSection(current);
-  }, [navOffset, sections]);
+  }, [navOffset, sections, previewOpen]);
 
   useEffect(() => {
     updateActiveSection();
@@ -632,6 +633,7 @@ export function ComposerBlockEditor({
                   <div role="alert" className={cn("text-xs leading-relaxed transition-opacity", previewStale && "opacity-50")}>
                     <p className="font-semibold text-destructive">{previewError.message}</p>
                     {previewError.detail && <p className="mt-0.5 text-muted-foreground">{previewError.detail}</p>}
+                    <Button type="button" variant="secondary" size="sm" className="mt-2 h-8" onClick={() => setPreviewNonce((n) => n + 1)}>Coba lagi</Button>
                   </div>
                 ) : previewData?.refusal ? (
                   <p role="alert" className={cn("text-xs leading-relaxed font-semibold text-destructive transition-opacity", previewStale && "opacity-50")}>
@@ -722,7 +724,7 @@ function Block({
           {title}
         </h3>
         {source && (
-          <span className="rounded-full bg-chip px-2 py-0.5 text-xs font-medium whitespace-nowrap text-muted-foreground">
+          <span className={cn("rounded-full bg-chip px-2 py-0.5 text-xs whitespace-nowrap", source.startsWith("terkunci") ? "font-bold text-sodium-text" : "font-medium text-muted-foreground")}>
             {source}
           </span>
         )}

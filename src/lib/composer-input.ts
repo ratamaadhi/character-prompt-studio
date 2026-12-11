@@ -18,8 +18,14 @@ export function presetMapping(preset: Preset, identity: ImageLabel = "@image_1")
   const d = defaultMappings[preset];
   return { identity, outfit: move(d.outfit), pose: move(d.pose), background: move(d.background), light: move(d.light) };
 }
-export function presetSummary(preset: Preset, identity?: ImageLabel): string {
-  const mapping = presetMapping(preset, identity);
+/** Summary of where each slot comes from; pass the live mapping to flag a customised preset. */
+export function presetSummary(preset: Preset, identity?: ImageLabel, actual?: Mapping): string {
+  const base = presetMapping(preset, identity);
+  const custom = actual !== undefined && keys.some((key) => (actual[key] ?? actual.identity) !== (base[key] ?? base.identity));
+  // The slot rows right below show the custom mapping; one line here keeps the rail from growing.
+  return custom ? "Disesuaikan dari preset · lihat Pemetaan slot" : summarize(base);
+}
+function summarize(mapping: Mapping): string {
   if (keys.every((key) => (mapping[key] ?? mapping.identity) === mapping.identity)) return `Semua slot dari ${mapping.identity}`;
   const other = mapping.outfit ?? mapping.identity;
   if (other !== mapping.identity && keys.slice(1).every((key) => (mapping[key] ?? mapping.identity) === other)) return `Identitas: ${mapping.identity} · Slot lain: ${other}`;

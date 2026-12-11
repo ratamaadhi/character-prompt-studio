@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ComposerJobInput } from "@/server/contract";
-import { composerRunReason, policySwapWarning, presetSummary, sameComposerInput } from "./composer-input";
+import { composerRunReason, policySwapWarning, presetMapping, presetSummary, sameComposerInput } from "./composer-input";
 
 const input: ComposerJobInput = { menu: "composer", preset: "outfit", mapping: { identity: "@image_1", outfit: "@image_2" }, images: [{ label: "@image_1", uploadId: "a" }, { label: "@image_2", uploadId: "b" }], notes: "hello" };
 describe("sameComposerInput", () => {
@@ -16,6 +16,8 @@ describe("sameComposerInput", () => {
 });
 it("summarizes actual preset mapping", () => {
   expect(presetSummary("background")).toContain("Background, Cahaya & grade dari @image_2");
+  expect(presetSummary("matching", undefined, { identity: "@image_1", outfit: "@image_2", pose: "@image_3", background: "@image_2", light: "@image_2" })).toBe("Disesuaikan dari preset · lihat Pemetaan slot");
+  expect(presetSummary("matching", undefined, presetMapping("matching"))).toBe(presetSummary("matching"));
 });
 it("reports the first blocking reason and clears it when ready", () => {
   const state = { draftReady: true, draftUnverified: false, selection: true, present: ["@image_1"], gap: false, missing: [] as { label: string; image: string }[], characterGone: false, characterLoading: false, starting: false, running: false };

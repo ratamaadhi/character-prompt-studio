@@ -387,7 +387,7 @@ export function PromptPanel({
               aria-invalid={empty || undefined}
               aria-describedby={`panel-${index}-editor-hint`}
               data-raw-editor
-              className="max-h-[60dvh] min-h-48 rounded-[12px] border-0 bg-chip px-3 py-2.5 text-[15px] leading-[1.6] shadow-none md:text-[15px] dark:bg-frame"
+              className="max-h-[60dvh] min-h-48 rounded-[12px] border-0 bg-chip px-3 py-2.5 text-[15px] leading-[1.6] shadow-none md:text-[15px] dark:bg-chip"
               aria-label="Teks prompt"
             />
             <p id={`panel-${index}-editor-hint`} className={cn("mt-1.5 text-xs", empty ? "font-semibold text-destructive" : "text-muted-foreground")}>

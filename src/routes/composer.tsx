@@ -403,7 +403,7 @@ function ComposerPage() {
             </button>
           ))}
         </GooSegments>
-        <p className="text-xs leading-4 text-muted-foreground">{presetSummary(preset, savedCharacterId ? mapping.identity : undefined)}</p>
+        <p className="text-xs leading-4 text-muted-foreground">{presetSummary(preset, savedCharacterId ? mapping.identity : undefined, mapping)}</p>
         </div>
 
         <section aria-label="Gambar referensi" title="Tempel ke kotak kosong dengan ⌘V atau Ctrl+V.">
@@ -435,7 +435,7 @@ function ComposerPage() {
         </section>
 
         <section aria-label="Pemetaan slot">
-          <div className="mb-0.5 flex items-baseline justify-between gap-1 text-xs text-muted-foreground"><h2 className="font-bold">Pemetaan slot</h2><span>{savedCharacter ? "Identitas terkunci · foto bisa diganti" : "KUNCI: sama · SALIN: dari gambar"}</span></div>
+          <div className="mb-0.5 flex items-baseline justify-between gap-1 text-xs text-muted-foreground"><h2 className="font-bold">Pemetaan slot</h2><span>KUNCI: sama · SALIN: dari gambar</span></div>
           <div className="flex flex-col gap-1.5">
             {SLOTS.map((s) => {
               const value = mapping[s.key] ?? mapping.identity;
@@ -470,7 +470,7 @@ function ComposerPage() {
                       onFocus={() => setLit(value)}
                       onBlur={() => setLit(null)}
                     >
-                      <SelectValue>{isIdentity && characterGone ? "Terhapus" : isIdentity && savedCharacter ? <><span className="min-w-0 truncate">{savedCharacter.name}</span><span className="shrink-0 whitespace-pre"> · {value}</span></> : <span className={cn(!present.includes(value as (typeof LABELS)[number]) && "text-destructive")}>{value}{!present.includes(value as (typeof LABELS)[number]) && " kosong"}</span>}</SelectValue>
+                      <SelectValue>{isIdentity && characterGone ? "Terhapus" : isIdentity && savedCharacter ? <><span className="min-w-0 truncate">{savedCharacter.name}</span><span className="shrink-0">· {value}</span></> : <span className={cn(!present.includes(value as (typeof LABELS)[number]) && "text-destructive")}>{value}{!present.includes(value as (typeof LABELS)[number]) && " kosong"}</span>}</SelectValue>
                     </SelectTrigger>
                     <SelectContent {...(isIdentity ? { onCloseAutoFocus: finishIdentitySelect } : {})}>
                       {LABELS.map((l, i) => (
@@ -518,7 +518,7 @@ function ComposerPage() {
             className="min-h-10 h-10 resize-y py-2 rounded-[12px] border-0 bg-chip dark:bg-chip shadow-none"
           />
           {present.length > 0 && (
-            <div className="mt-1 flex flex-wrap gap-1">
+            <div className="mt-1 grid grid-cols-4 gap-1">
               {present.map((l) => (
                 <button
                   key={l}
@@ -539,7 +539,7 @@ function ComposerPage() {
                   }}
                   onMouseEnter={() => setLit(l)}
                   onMouseLeave={() => setLit(null)}
-                  className="min-h-8 rounded-full bg-chip px-2 py-0.5 text-xs font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  className="min-h-8 rounded-full bg-chip px-1 py-0.5 text-[11px] font-semibold whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   + {l}
                 </button>
