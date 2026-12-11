@@ -23,6 +23,9 @@ export function GettingStarted({ children, menu, hasSaved = false }: { children:
         <ChevronDownIcon className="size-4 transition-transform group-open:rotate-180" aria-hidden />
       </summary>
       {children}
+      {menu === "composer" && <p className="mt-4 text-xs leading-5 text-muted-foreground">
+        Pintasan: <kbd>/</kbd> cari · <kbd>⌘/Ctrl+Enter</kbd> analisis · <kbd>G</kbd> hasil · <kbd>C</kbd> salin · <kbd>Alt+Enter</kbd> pratinjau karakter · <kbd>⌘/Ctrl+V</kbd> tempel gambar
+      </p>}
     </details>
   );
 }

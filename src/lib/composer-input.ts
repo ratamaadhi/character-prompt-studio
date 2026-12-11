@@ -20,6 +20,9 @@ export function presetMapping(preset: Preset, identity: ImageLabel = "@image_1")
 }
 export function presetSummary(preset: Preset, identity?: ImageLabel): string {
   const mapping = presetMapping(preset, identity);
+  if (keys.every((key) => (mapping[key] ?? mapping.identity) === mapping.identity)) return `Semua slot dari ${mapping.identity}`;
+  const other = mapping.outfit ?? mapping.identity;
+  if (other !== mapping.identity && keys.slice(1).every((key) => (mapping[key] ?? mapping.identity) === other)) return `Identitas: ${mapping.identity} · Slot lain: ${other}`;
   const groups = new Map<string, string[]>();
   for (const key of keys) {
     const image = mapping[key] ?? mapping.identity;
@@ -36,8 +39,12 @@ export function composerRunReason(state: { draftReady: boolean; draftUnverified:
   if (state.gap) return { text: "Isi kotak gambar berurutan dari @image_1.", tone: "error" };
   if (state.characterGone) return { text: "Karakter tersimpan sudah dihapus. Pilih identitas lain.", tone: "error" };
   if (state.characterLoading) return { text: "Memuat karakter tersimpan…", tone: "neutral" };
-  if (state.missing.length) { const image = state.missing[0]!.image; return { text: `Tambah gambar di ${image} (dipakai ${state.missing.filter((slot) => slot.image === image).map((slot) => slot.label).join(", ")}).`, tone: "neutral" }; }
+  if (state.missing.length) { const image = state.missing[0]!.image; const slots = state.missing.filter((slot) => slot.image === image); return { text: `Tambah gambar di ${image} (dipakai ${slots.length > 2 ? `${slots.length} slot` : slots.map((slot) => slot.label).join(", ")}).`, tone: "neutral" }; }
   if (state.starting) return { text: "Memulai analisis…", tone: "neutral" };
   if (state.running) return { text: "Analisis masih berjalan.", tone: "neutral" };
   return undefined;
+}
+
+export function policySwapWarning(swaps: readonly string[]): string | undefined {
+  return swaps.length ? `Kata diganti agar lolos filter Flow: ${swaps.join("; ")}` : undefined;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ComposerJobInput } from "@/server/contract";
-import { composerRunReason, presetSummary, sameComposerInput } from "./composer-input";
+import { composerRunReason, policySwapWarning, presetSummary, sameComposerInput } from "./composer-input";
 
 const input: ComposerJobInput = { menu: "composer", preset: "outfit", mapping: { identity: "@image_1", outfit: "@image_2" }, images: [{ label: "@image_1", uploadId: "a" }, { label: "@image_2", uploadId: "b" }], notes: "hello" };
 describe("sameComposerInput", () => {
@@ -33,4 +33,9 @@ it("uses neutral guidance for missing mapped images and error tone for invalid s
   expect(composerRunReason(state)).toEqual({ text: "Tambah gambar di @image_2 (dipakai Outfit, Pose).", tone: "neutral" });
   expect(composerRunReason({ ...state, gap: true })?.tone).toBe("error");
   expect(composerRunReason({ ...state, draftUnverified: true })?.tone).toBe("error");
+});
+
+it("formats policy swaps only when present", () => {
+  expect(policySwapWarning([])).toBeUndefined();
+  expect(policySwapWarning(["a → b", "c → d"])).toBe("Kata diganti agar lolos filter Flow: a → b; c → d");
 });

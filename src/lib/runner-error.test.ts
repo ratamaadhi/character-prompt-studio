@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBlockEditorError } from "./block-editor-error";
+import { formatBlockEditorError } from "./runner-error";
 
 describe("formatBlockEditorError", () => {
   const fallback = "Gagal membuat ulang blok.";

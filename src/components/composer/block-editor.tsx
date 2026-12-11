@@ -12,7 +12,13 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Textarea } from "@/components/ui/textarea";
 import { BLOCK_WORD_LIMIT, PromptText, wordCount } from "@/lib/prompt-marks";
 import { cn } from "@/lib/utils";
-import { formatBlockEditorError, type BlockEditorError } from "./block-editor-error";
+import { formatBlockEditorError, type BlockEditorError } from "@/lib/runner-error";
+
+const SCENE_VERBS: { value: Analysis["scene"]["verb"]; hint: string }[] = [
+  { value: "features", hint: "Memuat objek utama latar secara alami" },
+  { value: "perfectly matches", hint: "Menyamakan persis isi & susunan latar referensi" },
+  { value: "shows", hint: "Menampilkan daftar objek latar secara netral" },
+];
 
 const BLOCK_NAMES: Partial<Record<Slot, string>> = {
   identity: "Identitas",
@@ -258,6 +264,7 @@ export function ComposerBlockEditor({
   const lines = (xs: string[]) => xs.join("\n");
   const unlines = (s: string) => s.split("\n");
   const previewWarnings = [...new Set(previewData?.warnings ?? [])];
+  const sceneVerbHint = SCENE_VERBS.find((item) => item.value === draft.scene.verb)?.hint;
 
   return (
     <Sheet open onOpenChange={(o) => { if (!o) close(); }}>
@@ -274,7 +281,7 @@ export function ComposerBlockEditor({
         className="w-full gap-0 overflow-y-auto border-0 bg-background sm:max-w-xl"
       >
         <SheetHeader className="pb-2">
-          <SheetTitle ref={titleRef} tabIndex={-1} className="flex items-baseline gap-3 outline-none">
+          <SheetTitle ref={titleRef} tabIndex={-1} className="flex items-baseline gap-2.5 text-[15px] font-bold outline-none">
             Edit blok <span className="font-numeral text-lg">{String(variantIndex + 1).padStart(2, "0")}</span>
           </SheetTitle>
           <SheetDescription>
@@ -284,7 +291,7 @@ export function ComposerBlockEditor({
           </SheetDescription>
         </SheetHeader>
 
-        <fieldset ref={fieldsetRef} disabled={saving || busySlot !== null} className="flex flex-col gap-3 px-4 pb-3">
+        <fieldset ref={fieldsetRef} disabled={saving || busySlot !== null} className="flex flex-col gap-3 px-4 pt-1 pb-3">
           <Block
             title="Identitas"
             slot="identity"
@@ -298,10 +305,10 @@ export function ComposerBlockEditor({
           >
             {frozen ? (
               <div>
-                <span className="mb-1 block text-xs font-semibold text-muted-foreground">
+                <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">
                   Identitas beku dari {frozenIdentity?.name ?? "Karakter Tersimpan"} · tidak bisa diubah di sini
                 </span>
-                {frozenText && <p className="rounded-[12px] bg-chip px-3 py-2 text-sm text-muted-foreground">{frozenText}</p>}
+                {frozenText && <p className="rounded-[12px] bg-chip px-3 py-2 text-sm leading-relaxed text-muted-foreground">{frozenText}</p>}
               </div>
             ) : (
               <>
@@ -332,7 +339,7 @@ export function ComposerBlockEditor({
           </Block>
           <Block title="Latar" slot="scene" limit="soft" busy={busySlot} onRegenerate={regenerate} text={`${draft.scene.verb} ${draft.scene.objects.join(" ")}`}>
             <div>
-              <span id="composer-scene-verb-label" className="mb-1 block text-xs font-semibold text-muted-foreground">
+              <span id="composer-scene-verb-label" className="mb-1.5 block text-xs font-semibold text-muted-foreground">
                 Kata sambung latar (Inggris)
               </span>
               <Select
@@ -343,18 +350,24 @@ export function ComposerBlockEditor({
                 <SelectTrigger
                   aria-labelledby="composer-scene-verb-label"
                   aria-describedby="composer-scene-verb-hint"
-                  className="h-9 w-full rounded-full border-0 bg-chip px-3 text-sm shadow-none dark:bg-chip dark:hover:bg-chip"
+                  className="h-8 w-full rounded-full border-0 bg-chip px-3 text-sm shadow-none hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] dark:bg-chip dark:hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)]"
                 >
-                  <SelectValue />
+                  <SelectValue>{draft.scene.verb}</SelectValue>
                 </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="features">features</SelectItem>
-                  <SelectItem value="perfectly matches">perfectly matches</SelectItem>
-                  <SelectItem value="shows">shows</SelectItem>
+                <SelectContent className="p-1">
+                  {SCENE_VERBS.map((item) => (
+                    <SelectItem key={item.value} value={item.value} className="rounded-[10px] py-1.5 pr-8 pl-2.5">
+                      <span className="flex flex-col items-start gap-0.5">
+                        <span className="font-medium">{item.value}</span>
+                        <span className="text-xs font-normal text-muted-foreground">{item.hint}</span>
+                      </span>
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
-              <p id="composer-scene-verb-hint" className="mt-1 text-xs text-muted-foreground">
-                Menyambung keterangan sumber latar dengan daftar objek di prompt, mis. &ldquo;The background, …, features …&rdquo;.
+              <p id="composer-scene-verb-hint" className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                Menyambung sumber latar ke daftar objek (&ldquo;The background, …, {draft.scene.verb} …&rdquo;)
+                {sceneVerbHint ? ` — ${sceneVerbHint.toLowerCase()}.` : "."}
               </p>
             </div>
             <Field label="Satu objek per baris" value={lines(draft.scene.objects)} onChange={(s) => patch((a) => void (a.scene.objects = unlines(s)))} rows={4} />
@@ -387,7 +400,7 @@ export function ComposerBlockEditor({
                   if (!previewOpen) scrollAfterOpenRef.current = true;
                   setPreviewOpen((o) => !o);
                 }}
-                className="flex min-h-8 flex-1 items-center justify-between gap-2 rounded-full text-left text-sm font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="-mx-1.5 flex min-h-8 flex-1 items-center justify-between gap-2 rounded-full px-1.5 text-left text-sm font-bold transition-colors outline-none hover:text-foreground/80 focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 <span>Pratinjau hasil</span>
                 <ChevronDownIcon className={cn("size-4 text-muted-foreground transition-transform", previewOpen && "rotate-180")} />
@@ -396,7 +409,7 @@ export function ComposerBlockEditor({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-8"
+                  className="h-8 px-3 text-muted-foreground hover:text-foreground"
                   disabled={previewLoading}
                   onClick={() => setPreviewNonce((n) => n + 1)}
                 >
@@ -413,21 +426,21 @@ export function ComposerBlockEditor({
                   </p>
                 )}
                 {previewError ? (
-                  <div role="alert" className={cn("text-xs transition-opacity", previewStale && "opacity-50")}>
+                  <div role="alert" className={cn("text-xs leading-relaxed transition-opacity", previewStale && "opacity-50")}>
                     <p className="font-semibold text-destructive">{previewError.message}</p>
                     {previewError.detail && <p className="mt-0.5 text-muted-foreground">{previewError.detail}</p>}
                   </div>
                 ) : previewData?.refusal ? (
-                  <p role="alert" className={cn("text-xs font-semibold text-destructive transition-opacity", previewStale && "opacity-50")}>
+                  <p role="alert" className={cn("text-xs leading-relaxed font-semibold text-destructive transition-opacity", previewStale && "opacity-50")}>
                     {previewData.refusal}
                   </p>
                 ) : previewData ? (
                   <div className={cn("transition-opacity", previewStale && "opacity-50")}>
-                    <div className="rounded-[12px] bg-chip p-3 text-sm leading-[1.6] whitespace-pre-line text-pretty">
+                    <div className="rounded-[12px] bg-chip p-3 text-[15px] leading-[1.6] whitespace-pre-line text-pretty">
                       <PromptText text={previewData.prompt} />
                     </div>
                     {previewWarnings.length > 0 && (
-                      <ul className="mt-2 list-disc space-y-1 pl-4 text-xs">
+                      <ul className="mt-2.5 list-disc space-y-1 pl-4 text-xs leading-relaxed">
                         {previewWarnings.map((w) => (
                           <li key={w} className={/dipotong/i.test(w) ? "font-semibold text-destructive" : "text-muted-foreground"}>
                             {w}
@@ -437,7 +450,10 @@ export function ComposerBlockEditor({
                     )}
                   </div>
                 ) : (
-                  <p role="status" className="text-xs text-muted-foreground">Merakit pratinjau…</p>
+                  <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Loader2Icon className="size-3.5 animate-spin" aria-hidden />
+                    Merakit pratinjau…
+                  </p>
                 )}
               </div>
             )}
@@ -449,7 +465,13 @@ export function ComposerBlockEditor({
             Batal
           </Button>
           <Button onClick={save} disabled={saving || busySlot !== null}>
-            {saving ? "Menyimpan…" : "Simpan & rakit ulang"}
+            {saving ? (
+              <>
+                <Loader2Icon className="animate-spin" /> Menyimpan…
+              </>
+            ) : (
+              "Simpan & rakit ulang"
+            )}
           </Button>
         </SheetFooter>
         <ConfirmDialog request={confirm} onCancel={() => setConfirm(null)} />
@@ -480,8 +502,8 @@ function Block({
   const words = wordCount(text);
   const over = words > BLOCK_WORD_LIMIT;
   return (
-    <section className="rounded-[18px] bg-card p-4">
-      <div className="mb-2 flex flex-wrap items-center gap-2">
+    <section aria-busy={busy === slot || undefined} className="rounded-[18px] bg-card p-4">
+      <div className="mb-2 flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1">
         <h3 className="text-sm font-bold">{title}</h3>
         <span
           className={cn(
@@ -500,12 +522,19 @@ function Block({
               : `${words} kata`}
         </span>
         {onRegenerate && (
-          <Button variant="ghost" size="sm" className="ml-auto h-8" aria-label={`Ulang ${title}`} disabled={busy !== null} onClick={() => onRegenerate(slot)}>
-            {busy === slot ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />} Ulang
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto h-8 px-3 text-muted-foreground hover:text-foreground"
+            aria-label={`Ulang ${title}`}
+            disabled={busy !== null}
+            onClick={() => onRegenerate(slot)}
+          >
+            {busy === slot ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />} {busy === slot ? "Mengulang…" : "Ulang"}
           </Button>
         )}
       </div>
-      {note && <p className="mb-2 text-xs text-muted-foreground">{note}</p>}
+      {note && <p className="mb-2.5 text-xs leading-relaxed text-muted-foreground">{note}</p>}
       <div className="flex flex-col gap-2.5">{children}</div>
     </section>
   );
@@ -514,12 +543,12 @@ function Block({
 function Field({ label, value, onChange, rows = 3 }: { label: string; value: string; onChange: (s: string) => void; rows?: number }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-semibold text-muted-foreground">{label}</span>
+      <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">{label}</span>
       <Textarea
         value={value}
         rows={rows}
         onChange={(e) => onChange(e.target.value)}
-        className="min-h-0 rounded-[12px] border-0 bg-chip text-sm shadow-none dark:bg-chip"
+        className="min-h-0 rounded-[12px] border-0 bg-chip px-3 py-2 text-sm leading-relaxed shadow-none dark:bg-chip"
       />
     </label>
   );

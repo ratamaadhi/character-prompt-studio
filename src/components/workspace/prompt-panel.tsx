@@ -1,4 +1,4 @@
-import { CheckIcon, ChevronDownIcon, PencilLineIcon, SlidersHorizontalIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, Loader2Icon, PencilLineIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -36,6 +36,8 @@ export interface PanelBlock {
   text: string | undefined;
   /** The text is read back from the finished prompt, so any trimming already happened. */
   assembled?: boolean;
+  /** Soft blocks are not trimmed to 80 words; show raw word count without /80 cap, bar, or destructive tint. */
+  soft?: boolean;
 }
 
 /**
@@ -165,7 +167,7 @@ export function PromptPanel({
   }, [copiedAt, text]);
   const hashMismatch = !!copiedHash && promptTextHash(text) !== copiedHash;
   const staleAfterCopy = hashMismatch || (!!copiedSnapshot && copiedSnapshot.copiedAt === copiedAt && text !== copiedSnapshot.text);
-  const counted = blocks.map((b) => ({ ...b, ...blockWords(b.name, b.text, warnings, b.assembled) }));
+  const counted = blocks.map((b) => ({ ...b, ...blockWords(b.name, b.text, b.soft ? undefined : warnings, b.assembled) }));
   const caption = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [long, setLong] = useState(false);
@@ -328,7 +330,7 @@ export function PromptPanel({
                   }
                   setExpanded(!expanded);
                 }}
-                className="mt-2 inline-flex min-h-8 scroll-mt-36 items-center gap-1 rounded-full text-sm font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring lg:scroll-mt-20"
+                className="-ml-2.5 mt-2 inline-flex min-h-8 scroll-mt-36 items-center gap-1 rounded-full px-2.5 text-sm font-semibold text-muted-foreground transition-colors outline-none hover:bg-chip hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 lg:scroll-mt-20"
               >
                 {expanded ? "Ringkas" : "Tampilkan semua"}
                 <ChevronDownIcon className={cn("size-4 transition-transform", expanded && "rotate-180")} />
@@ -352,7 +354,7 @@ export function PromptPanel({
               }}
               aria-invalid={empty || undefined}
               aria-describedby={`panel-${index}-editor-hint`}
-              className="max-h-[60dvh] min-h-48 rounded-[12px] border-0 bg-frame text-[15px] leading-[1.6] shadow-none dark:bg-frame"
+              className="max-h-[60dvh] min-h-48 rounded-[12px] border-0 bg-chip px-3 py-2.5 text-[15px] leading-[1.6] shadow-none md:text-[15px] dark:bg-frame"
               aria-label="Teks prompt"
             />
             <p id={`panel-${index}-editor-hint`} className={cn("mt-1.5 text-xs", empty ? "font-semibold text-destructive" : "text-muted-foreground")}>
@@ -364,17 +366,29 @@ export function PromptPanel({
       </div>
 
       <footer className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 pb-4">
-        <div className="mr-auto flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+        <div className="mr-auto flex flex-wrap gap-x-3 gap-y-1.5 text-xs text-muted-foreground tabular-nums">
           {counted.map((b) => (
-            <span key={b.name} className="flex items-center gap-1.5">
-              {b.name} {b.words}/{BLOCK_WORD_LIMIT}
-              {b.trimmed && <span title="Blok ini dipotong ke 80 kata saat prompt dirakit.">· dipotong</span>}
-              <span className="h-1 w-8 overflow-hidden rounded-full bg-chip">
-                <span
-                  className={cn("block h-full rounded-full", b.words > BLOCK_WORD_LIMIT ? "bg-destructive" : "bg-foreground/50")}
-                  style={{ width: `${Math.min(100, (b.words / BLOCK_WORD_LIMIT) * 100)}%` }}
-                />
-              </span>
+            <span
+              key={b.name}
+              className={cn(
+                "flex items-center gap-1.5",
+                b.soft && b.words > BLOCK_WORD_LIMIT && "font-semibold text-foreground",
+              )}
+            >
+              {b.soft ? (
+                `${b.name} ${b.words} kata`
+              ) : (
+                <>
+                  {b.name} {b.words}/{BLOCK_WORD_LIMIT}
+                  {b.trimmed && <span title="Blok ini dipotong ke 80 kata saat prompt dirakit.">· dipotong</span>}
+                  <span className="h-1 w-8 overflow-hidden rounded-full bg-chip">
+                    <span
+                      className={cn("block h-full rounded-full", b.words > BLOCK_WORD_LIMIT ? "bg-destructive" : "bg-foreground/50")}
+                      style={{ width: `${Math.min(100, (b.words / BLOCK_WORD_LIMIT) * 100)}%` }}
+                    />
+                  </span>
+                </>
+              )}
             </span>
           ))}
         </div>
@@ -421,7 +435,7 @@ export function PromptPanel({
                 Batal
               </Button>
               <Button onClick={() => void save()} disabled={saving || empty}>
-                <CheckIcon /> {saving ? "Menyimpan…" : "Simpan teks"}
+                {saving ? <Loader2Icon className="animate-spin" /> : <CheckIcon />} {saving ? "Menyimpan…" : "Simpan teks"}
               </Button>
             </>
           )}
