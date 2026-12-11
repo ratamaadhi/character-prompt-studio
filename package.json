@@ -19,6 +19,7 @@
     "start": "vite preview --host 127.0.0.1 --port 3000",
     "ffmpeg:fetch": "node scripts/fetch-ffmpeg.mjs",
     "licenses:generate": "node scripts/generate-licenses.ts",
+    "release:keygen": "node scripts/release-keygen.ts",
     "desktop:build": "pnpm licenses:generate && vite build && vite build -c desktop/vite.config.ts && vite build -c desktop/vite.preload.config.ts",
     "desktop:dist": "pnpm desktop:build && electron-builder",
     "desktop": "pnpm desktop:build && electron .",

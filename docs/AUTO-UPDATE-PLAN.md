@@ -73,7 +73,8 @@ Prototipe ini juga mencatat apakah `electron-builder --publish never` tetap meng
 - Ubah tahap 7 di `DESKTOP-PLAN.md`: auto-update pindah ke sini, tinggal signing.
 
 ### Tahap 2 — Kunci (±0,5 jam, di Mac pemilik)
-- `pnpm release:keygen` membuat pasangan kunci Ed25519 dengan `node:crypto` tanpa dependensi tambahan. Kunci privat masuk Keychain. Kunci publik ditulis ke `desktop/updater/trusted-keys.ts` dan di-commit.
+- `pnpm release:keygen` membuat pasangan kunci Ed25519 dengan `node:crypto` tanpa dependensi tambahan. Kunci privat (PKCS#8, base64) masuk Keychain lewat `security -i`, jadi tidak muncul di daftar proses, dengan service `dev.tama.characterpromptstudio.update-signing` dan akun = id kunci. Kunci publik (SPKI, base64) ditambahkan ke `desktop/updater/trusted-keys.json` dan di-commit. Skrip menolak membuat kunci kedua kecuali dengan `--rotate`.
+- `desktop/updater/keys.ts` memuat daftar kunci tepercaya dan `verifyDetached()`. Modul ini Node murni, dipakai bersama oleh app dan skrip rilis.
 - Pemilik mencadangkan kunci privat ke password manager.
 
 ### Tahap 3 — Build dan workflow (±0,5 hari)
