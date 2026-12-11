@@ -83,12 +83,14 @@ function ComposerPage() {
   const [pulse, setPulse] = useState(false);
   const [seededFrom, setSeededFrom] = useState<string>();
   const [draftReady, setDraftReady] = useState(false);
-  const [draftVerificationFailed, setDraftVerificationFailed] = useState(false);
-  const resultRef = useRef<HTMLDivElement>(null);
+  // Draft uploads the server could not confirm; they block a run until removed or replaced.
+  const [unverified, setUnverified] = useState<string[]>([]);
+  const resultRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let cancelled = false;
-    setDraftVerificationFailed(false);
+    setUnverified([]);
+    // A job or character link brings its own inputs; the local draft only belongs to a plain /composer.
     if (jobId || characterParam) { setDraftReady(true); return; }
     let draft;
     try { draft = parseComposerDraft(localStorage.getItem(COMPOSER_DRAFT_KEY)); } catch { setDraftReady(true); return; }
@@ -97,20 +99,26 @@ function ComposerPage() {
     setUploads(initial.uploads.map((u) => u ?? undefined));
     setPreset(initial.preset); setMapping(initial.mapping); setNotes(initial.notes);
     setVariants(initial.variants); setStyle(initial.style); setSavedCharacterId(initial.savedCharacterId);
-    void availableComposerUploads({ data: { ids: initial.uploads.flatMap((u) => u ? [u.id] : []) } }).then((available) => {
+    const ids = initial.uploads.flatMap((u) => (u ? [u.id] : []));
+    if (ids.length === 0) { setDraftReady(true); return; }
+    setDraftReady(false);
+    void availableComposerUploads({ data: { ids } }).then((available) => {
       if (cancelled) return;
       const verified = reconcileComposerUploads(initial, available);
       setUploads((current) => current.map((u, i) => u?.id === initial.uploads[i]?.id ? verified.uploads[i] ?? undefined : u));
     }).catch(() => {
-      if (!cancelled) { setDraftVerificationFailed(true); toast.error("Gambar draf tidak bisa diverifikasi. Muat ulang untuk mencoba lagi."); }
+      if (!cancelled) { setUnverified(ids); toast.error("Gambar draf tidak bisa diverifikasi. Ganti gambarnya atau muat ulang."); }
     }).finally(() => { if (!cancelled) setDraftReady(true); });
     return () => { cancelled = true; };
   }, [jobId, characterParam]);
 
+  const draftUnverified = uploads.some((u) => u && unverified.includes(u.id));
+
   useEffect(() => {
-    if (!draftReady || draftVerificationFailed || (jobId && seededFrom !== jobId) || (characterParam && !jobId && linkedCharacter.current !== characterParam)) return;
+    // Never let an opened job or character link overwrite the local draft.
+    if (!draftReady || jobId || characterParam) return;
     try { localStorage.setItem(COMPOSER_DRAFT_KEY, serializeComposerDraft({ version: 1, uploads: uploads.map((u) => u?.kind === "image" ? u : null), mapping, preset, notes, variants, style, ...(savedCharacterId ? { savedCharacterId } : {}) })); } catch { /* Storage can be unavailable or full. */ }
-  }, [draftReady, draftVerificationFailed, jobId, characterParam, seededFrom, uploads, mapping, preset, notes, variants, style, savedCharacterId]);
+  }, [draftReady, jobId, characterParam, uploads, mapping, preset, notes, variants, style, savedCharacterId]);
 
   const loadSaved = useCallback(async () => {
     setSavedError(false);
@@ -200,7 +208,7 @@ function ComposerPage() {
   // The server only accepts @image_1..n without holes.
   const gap = present.some((l, i) => l !== LABELS[i]);
   const canRun =
-    draftReady && !draftVerificationFailed && !!selection && present.length > 0 && missing.length === 0 && !gap && !characterGone && (!savedCharacterId || !!saved) && !starting && job?.status !== "running";
+    draftReady && !draftUnverified && !!selection && present.length > 0 && missing.length === 0 && !gap && !characterGone && (!savedCharacterId || !!saved) && !starting && job?.status !== "running";
 
   function choosePreset(p: Preset) {
     setPreset(p);
@@ -243,21 +251,26 @@ function ComposerPage() {
     }
   }
 
+  // Read through a ref so the window listener is attached once but always sees the latest state.
+  const shortcuts = useRef({ canRun, run, editing });
+  shortcuts.current = { canRun, run, editing };
   useEffect(() => {
+    // Open menus, listboxes and dialogs own the keyboard (typeahead, Enter to choose).
+    const overlayOpen = () => !!document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]');
     function keydown(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.repeat || event.isComposing) return;
+      if (event.defaultPrevented || event.repeat || event.isComposing || overlayOpen()) return;
       if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key === "Enter") {
-        if (editing !== null || document.querySelector('[role="dialog"]')) return;
-        if (canRun) { event.preventDefault(); void run(); }
+        const { canRun, run, editing } = shortcuts.current;
+        if (editing === null && canRun) { event.preventDefault(); void run(); }
       } else if (event.key.toLowerCase() === "g" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
-        const target = event.target as HTMLElement | null;
-        if (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? "") || document.querySelector('[role="dialog"]')) return;
+        const target = event.target instanceof HTMLElement ? event.target : null;
+        if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.closest('[role="textbox"], [role="combobox"], [role="searchbox"]'))) return;
         if (resultRef.current) { event.preventDefault(); resultRef.current.focus(); }
       }
     }
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  });
+  }, []);
 
   const onLand = useCallback(() => {
     setPulse(true);
@@ -347,7 +360,7 @@ function ComposerPage() {
                     onRemove={() => setUploads((prev) => prev.map((x, k) => (k === i ? undefined : x)))}
                   />
                   {plate && (
-                    <span className="pointer-events-none absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-foreground px-1.5 py-0.5 text-[11px] font-bold text-background group-hover/tile:opacity-0">
+                    <span className={cn("pointer-events-none absolute top-1.5 left-1.5", uploads[i] ? "max-w-[calc(100%-2.5rem)]" : "max-w-[calc(100%-0.75rem)]", "truncate rounded-full bg-foreground px-1.5 py-0.5 text-[11px] font-bold text-background group-hover/tile:opacity-0")}>
                       {plate}
                     </span>
                   )}
@@ -432,7 +445,7 @@ function ComposerPage() {
           {characterGone && (
             <p className="mt-2 text-xs font-semibold text-destructive">Karakter tersimpan ini sudah dihapus. Pilih identitas lain.</p>
           )}
-          {draftVerificationFailed && <p className="mt-2 text-xs font-semibold text-destructive">Gambar draf belum dapat diverifikasi. Muat ulang halaman untuk mencoba lagi.</p>}
+          {draftUnverified && <p className="mt-2 text-xs font-semibold text-destructive">Gambar draf belum dapat diverifikasi. Ganti gambarnya atau muat ulang halaman.</p>}
           {gap && <p className="mt-2 text-xs font-semibold text-destructive">Isi kotak gambar berurutan dari @image_1, tanpa celah.</p>}
           {missing.length > 0 && present.length > 0 && (
             <p className="mt-2 text-xs font-semibold text-destructive">
@@ -501,7 +514,7 @@ function ComposerPage() {
           <Button size="lg" disabled={!canRun} onClick={run} aria-keyshortcuts="Meta+Enter Control+Enter" title="⌘/Ctrl+Enter">
             {starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}
           </Button>
-          <p className="text-center text-xs text-muted-foreground">⌘/Ctrl+Enter untuk analisis · G untuk fokus ke hasil</p>
+          <p className="text-center text-xs text-muted-foreground">⌘/Ctrl+Enter untuk analisis{result && !result.refusal ? " · G untuk fokus ke hasil" : ""}</p>
           {!selection && choice === undefined && <p className="text-center text-xs text-muted-foreground">Pilih runner di bar atas dulu.</p>}
         </div>
       </aside>
@@ -524,7 +537,7 @@ function ComposerPage() {
             {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint="Periksa runner, gambar, dan pemetaan slot." />}
             {result && !result.refusal && (
               <>
-                <div ref={resultRef} tabIndex={-1} aria-label="Hasil Composer" className={cn("grid gap-4 outline-none focus-visible:ring-2 focus-visible:ring-ring", job.panels.length > 1 && "@3xl:grid-cols-2")}>
+                <section ref={resultRef} tabIndex={-1} aria-label="Hasil Composer" className={cn("grid gap-4 outline-none focus-visible:ring-2 focus-visible:ring-ring", job.panels.length > 1 && "@3xl:grid-cols-2")}>
                   {job.panels.map((p) => {
                     const variant = analysis?.variants[p.index];
                     return (
@@ -550,7 +563,7 @@ function ComposerPage() {
                       />
                     );
                   })}
-                </div>
+                </section>
                 <FlowStrip attachments={attachments} {...(result.attachmentGuide ? { guide: result.attachmentGuide } : {})} pulse={pulse} />
                 <Warnings items={[...(result.warnings ?? []), ...(result.policySwaps?.length ? [`Kata diganti agar lolos filter Flow: ${result.policySwaps.join("; ")}`] : [])]} />
               </>

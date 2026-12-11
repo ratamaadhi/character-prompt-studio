@@ -141,7 +141,10 @@ export class Service {
   const draft=composer.analysisSchema.parse(analysis);
   const request=composer.buildSlotRequest(slot as composer.Slot,input.value,draft);
   const output=await runStructured<z.ZodType>(await this.adapter(job.runner,this.db),{...request,model:job.runner.model || undefined});
-  return composer.analysisSchema.parse({...draft,...(output.data as object)});
+  const merged=composer.analysisSchema.parse({...draft,...(output.data as object)});
+  // Same checks as saving (refusal, variant count, @image references), so a bad regeneration never reaches the draft.
+  const check=composer.assemble(merged,input.value); if(check.refusal) throw new Error(check.refusal);
+  return merged;
  }
  async availableUploads(ids:string[]):Promise<Upload[]> {
   const uploads=await Promise.all(ids.slice(0,4).map(async id=>{try {const u=this.db.upload(id); await stat(u.original); if(u.prepared) await stat(u.prepared.path); return u.view.kind==='image'?u.view:undefined;} catch {return undefined;}}));

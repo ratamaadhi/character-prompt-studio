@@ -214,3 +214,17 @@ it('keeps Composer regeneration in the draft until an explicit save', async () =
   db.db.close();
  } finally { rmSync(dir,{recursive:true,force:true}); }
 });
+
+it('rejects a Composer regeneration the runner refused, leaving the job untouched', async () => {
+ const dir=mkdtempSync(join(tmpdir(),'studio-draft-refused-'));
+ try {
+  const db=new Store(dir);
+  db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}});
+  db.createJob({id:'job',menu:'composer',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'composer',images:[{label:'@image_1',uploadId:'image'}],preset:'matching',mapping:{identity:'@image_1'}},uploads:[],analysis:sample,panels:[{index:0,text:'p',edited:false}],rawEdited:false});
+  const s=new Service(db,()=>({id:'codex',invoke:async()=>({output:{outfit:[],refusal:'Tidak bisa memproses gambar ini.'}})}));
+  const before=db.job('job');
+  await expect(s.composerDraftRegenerate('job','outfit',sample)).rejects.toThrow();
+  expect(db.job('job')).toEqual(before);
+  db.db.close();
+ } finally { rmSync(dir,{recursive:true,force:true}); }
+});
