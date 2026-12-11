@@ -5,7 +5,7 @@ import { prefersReducedMotion } from "@/components/goo";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
-import { BLOCK_WORD_LIMIT, PromptText, blockWords } from "@/lib/prompt-marks";
+import { BLOCK_WORD_LIMIT, PromptText, blockWords, type PromptChange } from "@/lib/prompt-marks";
 import { clockTime } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 
@@ -55,6 +55,9 @@ export function PromptPanel({
   onCopy,
   onEditBlocks,
   onSaveText,
+  changes,
+  onClickChange,
+  className,
   wide = false,
 }: {
   index: number;
@@ -75,6 +78,9 @@ export function PromptPanel({
   onCopy: (button: HTMLElement) => void;
   onEditBlocks?: () => void;
   onSaveText?: (text: string) => Promise<void>;
+  changes?: PromptChange[];
+  onClickChange?: (part: string) => void;
+  className?: string;
 }) {
   // The draft remembers the text it started from, so it is dropped (not saved into
   // the wrong job) when the panel starts showing another prompt.
@@ -128,7 +134,7 @@ export function PromptPanel({
   const clamped = long && !expanded;
 
   return (
-    <article className={cn("flex flex-col overflow-hidden rounded-[18px] bg-card", wide && "@3xl:grid @3xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)] @3xl:grid-rows-[1fr_auto]")}>
+    <article className={cn("flex flex-col overflow-hidden rounded-[18px] bg-card", wide && "@3xl:grid @3xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)] @3xl:grid-rows-[1fr_auto]", className)}>
       <div className={cn("relative m-2 mb-0 flex min-h-36 gap-2 rounded-[14px] bg-frame p-3", wide && "@3xl:row-span-2 @3xl:mb-2 @3xl:flex-col")}>
         <ol className={cn("flex flex-wrap content-start gap-2", attachments.length > 2 && "mr-16 gap-1.5")} aria-label="Lampiran">
           {attachments.map((a) => (
@@ -172,7 +178,7 @@ export function PromptPanel({
               className="overflow-hidden text-[15px] leading-[1.6] whitespace-pre-line text-pretty"
               style={clamped ? { maxHeight: COLLAPSED_PX, maskImage: "linear-gradient(to bottom, #000 70%, transparent)" } : undefined}
             >
-              <PromptText text={text} litLabel={litLabel} onHoverLabel={onHoverLabel} />
+              <PromptText text={text} litLabel={litLabel} onHoverLabel={onHoverLabel} changes={changes} onClickChange={onClickChange} />
             </p>
             {long && (
               <button

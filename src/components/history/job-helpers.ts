@@ -28,9 +28,10 @@ export const REPLACE_LABELS: Record<reverse.Replaceable, string> = {
   text: "Teks",
 };
 
-/** Replika, then Template gaya. No word meters: D17 exempts Reverse from the 80-word block limit. */
+/** Replika, Template gaya, then Instruksi edit (when parts changed). No word meters: D17 exempts Reverse from the 80-word block limit. */
 export function reversePanelMeta(panelIndex: number): { title: string; blocks: PanelBlock[] } {
-  return { title: panelIndex === 0 ? "REPLIKA" : "TEMPLATE GAYA", blocks: [] };
+  const title = panelIndex === 0 ? "REPLIKA" : panelIndex === 1 ? "TEMPLATE GAYA" : "INSTRUKSI EDIT";
+  return { title, blocks: [] };
 }
 
 export const PRESET_LABELS: Record<composer.Preset, string> = {
@@ -249,10 +250,18 @@ export function jobInputChips(job: Job): string[] {
 
   if (job.input.menu === "reverse") {
     const opts = job.input.options;
-    const replace = opts.replace ?? ["outfit", "text"];
-    const chips = [`Diganti: subjek${replace.map((r) => `, ${REPLACE_LABELS[r].toLowerCase()}`).join("")}`];
+    const customCount = Object.keys(opts.parts ?? {}).length;
+    const chips: string[] = [];
+    if (customCount > 0) {
+      chips.push(`${customCount} bagian diubah`);
+    } else if (opts.replace) {
+      chips.push(`Diganti: subjek${opts.replace.map((r) => `, ${REPLACE_LABELS[r].toLowerCase()}`).join("")}`);
+    } else {
+      chips.push("Bagian: default");
+    }
     if (job.input.savedCharacterId) chips.push("Subjek: Karakter tersimpan");
     if (opts.ownBrand) chips.push("Merek milik saya");
+    if (opts.agentNotes?.trim()) chips.push(`Arahan agent: ${opts.agentNotes.trim()}`);
     return chips;
   }
 

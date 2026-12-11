@@ -7,25 +7,23 @@ import { cn } from "@/lib/utils";
 
 const MARK = /(locked|copied) from (@(?:image|video)_\d+)|(@(?:image|video)_\d+)/g;
 
-export function PromptText({
-  text,
-  onHoverLabel,
-  litLabel,
-}: {
-  text: string;
-  onHoverLabel?: (label: string | null) => void;
-  litLabel?: string | null;
-}) {
+export interface PromptChange {
+  start: number;
+  end: number;
+  part: string;
+}
+
+function renderMarked(text: string, keyPrefix: string, litLabel?: string | null, onHoverLabel?: (label: string | null) => void) {
   const out: React.ReactNode[] = [];
   let last = 0;
   for (const m of text.matchAll(MARK)) {
     const i = m.index ?? 0;
-    if (i > last) out.push(<Fragment key={`t${i}`}>{text.slice(last, i)}</Fragment>);
+    if (i > last) out.push(<Fragment key={`${keyPrefix}t${i}`}>{text.slice(last, i)}</Fragment>);
     const label = (m[2] ?? m[3])!;
     const kind = m[1] === "locked" ? "lock" : m[1] === "copied" ? "copy" : "ref";
     out.push(
       <span
-        key={`m${i}`}
+        key={`${keyPrefix}m${i}`}
         onMouseEnter={() => onHoverLabel?.(label)}
         onMouseLeave={() => onHoverLabel?.(null)}
         className={cn(
@@ -41,7 +39,72 @@ export function PromptText({
     );
     last = i + m[0].length;
   }
-  if (last < text.length) out.push(<Fragment key="end">{text.slice(last)}</Fragment>);
+  if (last < text.length) out.push(<Fragment key={`${keyPrefix}end`}>{text.slice(last)}</Fragment>);
+  return out;
+}
+
+export function PromptText({
+  text,
+  onHoverLabel,
+  litLabel,
+  changes,
+  onClickChange,
+}: {
+  text: string;
+  onHoverLabel?: (label: string | null) => void;
+  litLabel?: string | null;
+  changes?: PromptChange[];
+  onClickChange?: (part: string) => void;
+}) {
+  if (!changes?.length) {
+    return <>{renderMarked(text, "", litLabel, onHoverLabel)}</>;
+  }
+
+  const sorted = [...changes]
+    .filter((c) => c.start >= 0 && c.end > c.start && c.end <= text.length)
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+
+  const spans: PromptChange[] = [];
+  let cursor = 0;
+  for (const c of sorted) {
+    if (c.start < cursor) continue;
+    spans.push(c);
+    cursor = c.end;
+  }
+
+  if (!spans.length) {
+    return <>{renderMarked(text, "", litLabel, onHoverLabel)}</>;
+  }
+
+  const out: React.ReactNode[] = [];
+  let last = 0;
+  for (const span of spans) {
+    if (span.start > last) {
+      out.push(...renderMarked(text.slice(last, span.start), `s${last}-`, litLabel, onHoverLabel));
+    }
+    const slice = text.slice(span.start, span.end);
+    out.push(
+      onClickChange ? (
+        <button
+          key={`chg-${span.start}`}
+          type="button"
+          title="Klik untuk membuka bagian ini"
+          onClick={() => onClickChange(span.part)}
+          className="inline cursor-pointer rounded-[4px] bg-sodium/25 px-0.5 text-left text-inherit underline decoration-sodium/70 decoration-2 underline-offset-3 transition-colors hover:bg-sodium/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          {slice}
+        </button>
+      ) : (
+        <mark key={`chg-${span.start}`} className="rounded-[4px] bg-sodium/25 px-0.5 text-inherit">
+          {slice}
+        </mark>
+      ),
+    );
+    last = span.end;
+  }
+  if (last < text.length) {
+    out.push(...renderMarked(text.slice(last), `s${last}-`, litLabel, onHoverLabel));
+  }
   return <>{out}</>;
 }
 

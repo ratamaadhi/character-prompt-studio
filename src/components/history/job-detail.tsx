@@ -113,6 +113,7 @@ export function JobDetail({
           <div className="grid gap-4 @3xl:grid-cols-2">
             {job.panels.map((p) => {
               const meta = jobPanelMeta(job, p.index);
+              const panelChanges = job.menu === "reverse" && !p.edited ? result?.changes?.filter((c) => c.panel === p.index) : undefined;
               return (
                 <PromptPanel warnings={result?.warnings}
                   key={`${job.id}-${p.index}`}
@@ -124,6 +125,8 @@ export function JobDetail({
                   attachments={attachments}
                   {...(meta.camera ? { camera: meta.camera } : {})}
                   blocks={meta.blocks}
+                  {...(job.menu === "reverse" && p.index === 2 ? { className: "@3xl:col-span-2" } : {})}
+                  {...(panelChanges?.length ? { changes: panelChanges } : {})}
                   litLabel={lit}
                   onHoverLabel={setLit}
                   onCopy={(btn) => void onCopy(p.index, p.text, btn)}
