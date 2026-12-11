@@ -366,7 +366,7 @@ function ComposerPage() {
   return (
     <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:pr-6 lg:pl-0 lg:pt-4">
       {overlay}
-      <aside ref={railRef} className="flex min-w-0 flex-col gap-1.5 self-start rounded-[18px] [&>*]:shrink-0 bg-card px-5 py-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:scroll-pb-28">
+      <aside ref={railRef} className="flex min-w-0 flex-col gap-3 self-start rounded-[18px] [&>*]:shrink-0 bg-card px-5 py-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:scroll-pb-28">
         <div className="flex min-h-8 items-center justify-between gap-2">
           <h1 className="text-sm font-bold">Composer</h1>
           {inputChanged && jobInput && <button type="button" aria-label="Kembalikan input job" className="min-h-8 rounded-full px-2 text-xs font-semibold text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={() => {
@@ -403,10 +403,13 @@ function ComposerPage() {
             </button>
           ))}
         </GooSegments>
-        <p className="text-xs leading-4 text-muted-foreground">{presetSummary(preset, savedCharacterId ? mapping.identity : undefined, mapping)}</p>
+        {/* The slot rows below already spell out the preset; only say so when the mapping departs from it. */}
+        {presetSummary(preset, savedCharacterId ? mapping.identity : undefined, mapping) !== presetSummary(preset, savedCharacterId ? mapping.identity : undefined) && (
+          <p className="text-xs leading-4 text-muted-foreground">{presetSummary(preset, savedCharacterId ? mapping.identity : undefined, mapping)}</p>
+        )}
         </div>
 
-        <section aria-label="Gambar referensi" title="Tempel ke kotak kosong dengan ⌘V atau Ctrl+V.">
+        <section aria-label="Gambar referensi" className="space-y-1.5">
           <div className="grid grid-cols-4 gap-2 max-[359px]:grid-cols-2">
             {LABELS.map((label, i) => {
               const plate = label === mapping.identity ? savedCharacter?.name : undefined;
@@ -417,7 +420,7 @@ function ComposerPage() {
                     upload={uploads[i]}
                     pasteFallback={i === pasteSlot}
                     lit={lit === label || reasonImage === label}
-                    className="aspect-[3/4] max-w-[60px]"
+                    className="aspect-[3/4]"
                     {...(plate ? { emptyText: "Foto/sheet", nameplate: plate } : {})}
                     onHover={(h) => setLit(h && uploads[i] ? label : null)}
                     onUploaded={(u) => setUploads((prev) => prev.map((x, k) => (k === i ? u : x)))}
@@ -432,10 +435,11 @@ function ComposerPage() {
               );
             })}
           </div>
+          <p className="text-xs text-muted-foreground">Tempel ke kotak kosong dengan ⌘V atau Ctrl+V.</p>
         </section>
 
         <section aria-label="Pemetaan slot">
-          <div className="mb-0.5 flex items-baseline justify-between gap-1 text-xs text-muted-foreground"><h2 className="font-bold">Pemetaan slot</h2><span>KUNCI: sama · SALIN: dari gambar</span></div>
+          <h2 className="mb-1 text-xs font-bold text-muted-foreground">Pemetaan slot</h2>
           <div className="flex flex-col gap-1.5">
             {SLOTS.map((s) => {
               const value = mapping[s.key] ?? mapping.identity;
@@ -447,7 +451,8 @@ function ComposerPage() {
               const slotHole = slotEmpty && LABELS.indexOf(value as (typeof LABELS)[number]) < Math.max(...present.map((l) => LABELS.indexOf(l as (typeof LABELS)[number])));
               return (
                 <div key={s.key} className="flex items-center gap-2">
-                  <span className="w-[5.625rem] shrink-0 whitespace-nowrap text-xs text-muted-foreground">{s.label}</span>
+                  {/* "Cahaya" keeps the label column narrow enough for "@image_2 kosong" and "Nama · @image_1" at full size. */}
+                  <span className="w-20 shrink-0 whitespace-nowrap text-sm text-muted-foreground" title={s.label}>{s.key === "light" ? "Cahaya" : s.label}</span>
                   <Select
                     {...(isIdentity ? { open: identityOpen, onOpenChange: setIdentityOpen } : {})}
                     value={isIdentity && savedCharacterId ? `${SAVED_PREFIX}${savedCharacterId}` : value}
@@ -468,7 +473,7 @@ function ComposerPage() {
                       aria-label={isIdentity && savedCharacter ? `${s.label}, ${savedCharacter.name}, ${value}` : s.label}
                       title={isIdentity && savedCharacter ? `${savedCharacter.name} · ${value}` : undefined}
                       aria-description={`Gambar sumber slot ini: ${value}${present.includes(value as (typeof LABELS)[number]) ? "" : ", kosong"}.`}
-                      className="data-[size=sm]:h-8 min-w-0 flex-1 text-xs [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:flex-1 [&_[data-slot=select-value]]:gap-1 rounded-full border-0 bg-chip shadow-none hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] dark:bg-chip dark:hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] sm:min-w-[6.75rem]"
+                      className="data-[size=sm]:h-9 min-w-0 flex-1 text-[13px] [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:flex-1 [&_[data-slot=select-value]]:gap-1 rounded-full border-0 bg-chip shadow-none hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] dark:bg-chip dark:hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] sm:min-w-[6.75rem]"
                       onMouseEnter={() => setLit(value)}
                       onMouseLeave={() => setLit(null)}
                       onFocus={() => setLit(value)}
@@ -489,6 +494,7 @@ function ComposerPage() {
                     </SelectContent>
                   </Select>
                   <span
+                    title={locked ? "KUNCI: identitas dibuat sama persis dengan gambar ini" : "SALIN: bagian ini disalin dari gambar sumber"}
                     className={cn(
                       "w-[2.875rem] shrink-0 rounded-full py-0.5 text-center text-[11px] font-bold tracking-wide",
                       locked ? "bg-sodium text-on-sodium" : "text-muted-foreground",
@@ -508,9 +514,36 @@ function ComposerPage() {
           )}
         </section>
 
+        <div className="flex gap-2">
+          <Select value={String(variants)} onValueChange={(v) => setVariants(Number(v) as VariantCount)}>
+            <SelectTrigger aria-label="Jumlah varian" className="data-[size=default]:h-9 rounded-full border-0 bg-chip dark:bg-chip dark:hover:bg-chip shadow-none">
+              <SelectValue>{variants} varian</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {[1, 2, 3, 4].map((n) => (
+                <SelectItem key={n} value={String(n)}>
+                  {n} varian
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={style} onValueChange={(v) => setStyle(v as Style)}>
+            <SelectTrigger aria-label="Gaya" title={STYLES.find((s) => s.id === style)?.description} className="data-[size=default]:h-9 flex-1 rounded-full border-0 bg-chip dark:bg-chip dark:hover:bg-chip shadow-none">
+              <SelectValue>{STYLES.find((s) => s.id === style)?.label}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {STYLES.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  <span className="flex flex-col items-start gap-0"><span>{s.label}</span><span className="text-xs font-normal text-muted-foreground">{s.description}</span></span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
         <section>
           <label htmlFor="notes" className="mb-1 block text-xs font-bold text-muted-foreground">
-            Catatan <span className="font-normal">· masuk ke arahan hasil</span>
+            Catatan
           </label>
           <Textarea
             ref={notesRef}
@@ -519,7 +552,7 @@ function ComposerPage() {
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="mis. tas dari @image_3, dekat jendela"
-            className="min-h-10 h-10 resize-y py-2 rounded-[12px] border-0 bg-chip dark:bg-chip shadow-none"
+            className="min-h-16 h-16 resize-y py-2 rounded-[12px] border-0 bg-chip dark:bg-chip shadow-none"
           />
           {present.length > 0 && (
             <div className="mt-1 grid grid-cols-4 gap-1">
@@ -552,33 +585,6 @@ function ComposerPage() {
           )}
         </section>
 
-        <div className="flex gap-2">
-          <Select value={String(variants)} onValueChange={(v) => setVariants(Number(v) as VariantCount)}>
-            <SelectTrigger aria-label="Jumlah varian" className="data-[size=default]:h-9 rounded-full border-0 bg-chip dark:bg-chip dark:hover:bg-chip shadow-none">
-              <SelectValue>{variants} varian</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {[1, 2, 3, 4].map((n) => (
-                <SelectItem key={n} value={String(n)}>
-                  {n} varian
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={style} onValueChange={(v) => setStyle(v as Style)}>
-            <SelectTrigger aria-label="Gaya" className="data-[size=default]:h-9 flex-1 rounded-full border-0 bg-chip dark:bg-chip dark:hover:bg-chip shadow-none">
-              <SelectValue>{STYLES.find((s) => s.id === style)?.label}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {STYLES.map((s) => (
-                <SelectItem key={s.id} value={s.id}>
-                  <span className="flex flex-col items-start gap-0"><span>{s.label}</span><span className="text-xs font-normal text-muted-foreground">{s.description}</span></span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <p className="truncate text-xs text-muted-foreground" title={STYLES.find((s) => s.id === style)?.description}>{STYLES.find((s) => s.id === style)?.description}</p>
         {/* Stays at the foot of the rail when the controls are taller than the window. */}
         <div className={cn("flex shrink-0 flex-col gap-2 bg-card lg:sticky lg:-bottom-4 lg:-mx-5 lg:-mt-1 lg:-mb-4 lg:px-5 lg:pt-1 lg:pb-4", railHasMore && "lg:before:pointer-events-none lg:before:absolute lg:before:inset-x-0 lg:before:bottom-full lg:before:h-8 lg:before:bg-gradient-to-t lg:before:from-card lg:before:to-transparent")} >
           <Button size="lg" disabled={!canRun} onClick={run} aria-describedby={runReason ? "composer-run-reason" : undefined} aria-keyshortcuts="Meta+Enter Control+Enter" title={job ? "⌘/Ctrl+Enter: analisis ulang" : "⌘/Ctrl+Enter: analisis"}>
@@ -607,10 +613,7 @@ function ComposerPage() {
             {result && !result.refusal && (
               <>
                 <div role="status" className="sr-only">{inputChanged ? "Input berubah · hasil belum diperbarui" : ""}</div>
-                <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                  {warningItems.length > 0 ? <a href="#composer-warnings" className="inline-flex min-h-8 items-center rounded-full text-sm font-semibold underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring">{warningItems.length} perlu dicek</a> : <span />}
-                  <p className="text-xs text-muted-foreground"><kbd>G</kbd> ke hasil · <kbd>C</kbd> salin {job.panels.length > 1 ? "panel yang difokus" : "prompt"}</p>
-                </div>
+                {warningItems.length > 0 && <a href="#composer-warnings" className="inline-flex min-h-8 items-center self-start rounded-full text-sm font-semibold underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring">{warningItems.length} perlu dicek</a>}
                 <section ref={resultRef} tabIndex={-1} aria-label="Hasil Composer" aria-keyshortcuts="g" className={cn("grid gap-4 outline-none focus-visible:ring-2 focus-visible:ring-ring", job.panels.length > 1 && "@3xl:grid-cols-2")}>
                   {job.panels.map((p) => {
                     const variant = analysis?.variants[p.index];
