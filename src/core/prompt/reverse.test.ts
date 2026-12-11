@@ -167,9 +167,19 @@ describe("reverse", () => {
   });
 
   it("adds the user's direction to the template only", () => {
-    const [replica, template] = assemble({ ...crosswalk, direction: "make the subject wear a red hijab" }, input).prompts;
+    const [replica, template] = assemble({ ...crosswalk, direction: "make the subject wear a red hijab" }, { ...input, notes: "pakai hijab merah" }).prompts;
     expect(template).toContain("Direction: make the subject wear a red hijab.");
     expect(replica).not.toContain("Direction");
+  });
+
+  it("ignores a direction the model wrote without template notes, such as one copied from agent notes", () => {
+    const analysis = { ...crosswalk, direction: "focus on analyzing the visual style" };
+    const result = assemble(analysis, { ...input, agentNotes: "fokus analisa gaya gambarnya" });
+    expect(result.prompts[1]).not.toContain("Direction");
+    expect(parts(analysis, input).find((p) => p.id === "direction")?.original).toBe("");
+    const request = buildAnalysisRequest({ ...input, agentNotes: "fokus analisa gaya gambarnya" });
+    expect(request.prompt).toContain("direction must be an empty string");
+    expect(request.prompt).toContain("never copy them into direction");
   });
 
   it("explains storyboards and character sheets in Indonesian instead of prompting them", () => {
@@ -203,7 +213,7 @@ describe("reverse parts v2",()=>{
   it('builds edit instructions and retains changed elements during summarization',()=>{
     const elements=Array.from({length:40},(_,i)=>({kind:'panel' as const,description:`panel ${i} with many visual details and objects in view`,locations:[]}));
     const a={...poster,elements}; const result=assemble(a,{...input,parts:{'element:0':{mode:'custom',text:'a red door'},'text:0':{mode:'custom',text:'New title'},scene:{mode:'remove'},direction:{mode:'custom',text:'Use warmer colors'}}});
-    expect(result.prompts[1]).toContain('a red door'); expect(result.prompts[1]).toContain('Also shown:'); expect(result.warnings).toContain('Beberapa bagian diringkas agar prompt tidak terlalu panjang.'); expect(result.prompts[2]).toContain('Change the headline to "New title"'); expect(result.prompts[2]).toContain('Remove a busy city crosswalk'); expect(result.prompts[2]).toContain('Use warmer colors.');
+    expect(result.prompts[1]).toContain('a red door'); expect(result.prompts[1]).toContain('Also shown:'); expect(result.warnings).toContain('Beberapa bagian diringkas agar prompt tidak terlalu panjang.'); expect(result.prompts[2]).toContain('Change the headline to "New title"'); expect(result.prompts[2]).toContain('Remove the setting.'); expect(result.prompts[2]).toContain('Use warmer colors.');
   });
   it('upgrades legacy analyses and builds a text-only refine request',async()=>{
     const {upgradeAnalysis,analysisSchemaV1,buildRefineRequest,parts}=await import('./reverse.ts'); const {elements:_,...rest}=crosswalk;
@@ -269,9 +279,9 @@ it('renders each part mode and its edit instruction consistently',async()=>{
   [{'pose:0':{mode:'placeholder'}},'Subject: [SUBJECT], [POSE 1].','Change the pose of the subject in center to [POSE 1].'],
   [{'outfit:0':{mode:'custom',text:'jacket'}},'Wearing jacket.','Replace the subject\'s outfit with jacket.'],
   [{'outfit:0':{mode:'remove'}},'Setting: street.','Remove the subject\'s outfit.'],
-  [{scene:{mode:'placeholder'}},'Setting: [SCENE].','Replace street with [SCENE].'],
-  [{scene:{mode:'custom',text:'beach'}},'Setting: beach.','Replace street with beach.'],
-  [{scene:{mode:'remove'}},'Composition:','Remove street.'],
+  [{scene:{mode:'placeholder'}},'Setting: [SCENE].','Replace the setting with [SCENE].'],
+  [{scene:{mode:'custom',text:'beach'}},'Setting: beach.','Replace the setting with beach.'],
+  [{scene:{mode:'remove'}},'Composition:','Remove the setting.'],
   [{'element:0':{mode:'placeholder'}},'Panel: [PANEL 1], left.','Replace city (left) with [PANEL 1].'],
   [{'element:0':{mode:'custom',text:'ocean'}},'Panel: ocean, left.','Replace city (left) with ocean.'],
   [{'element:0':{mode:'remove'}},'Graphic elements: tape, top.','Remove city (left).'],

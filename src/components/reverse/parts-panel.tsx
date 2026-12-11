@@ -223,8 +223,22 @@ export function PartsPanel({
   const buildNextSettingsMap = useCallback(
     (partId: ReversePartId, nextSetting: ReversePartSetting): Partial<Record<ReversePartId, ReversePartSetting>> => {
       const next: Partial<Record<ReversePartId, ReversePartSetting>> = {};
+      // Scenery elements describe the old setting, so replacing Latar drops them too and keeping it brings them back.
+      // Each one can still be restored on its own afterwards.
+      const scene = effectiveParts.find((p) => p.id === "scene");
+      const replacesScene = (mode: ReversePartSetting["mode"]) => mode === "placeholder" || mode === "custom";
+      const sceneCascade =
+        partId === "scene" && scene
+          ? replacesScene(nextSetting.mode) && !replacesScene(scene.setting.mode)
+            ? "remove"
+            : nextSetting.mode === "keep" && replacesScene(scene.setting.mode)
+              ? "restore"
+              : null
+          : null;
       for (const p of effectiveParts) {
-        const s = p.id === partId ? nextSetting : p.setting;
+        let s = p.id === partId ? nextSetting : p.setting;
+        if (p.kind === "scenery" && sceneCascade === "remove") s = { mode: "remove" };
+        if (p.kind === "scenery" && sceneCascade === "restore" && s.mode === "remove") s = { mode: p.defaultMode };
         if (isPartChanged(p, s)) next[p.id] = s;
       }
       return next;

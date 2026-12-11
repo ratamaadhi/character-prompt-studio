@@ -140,9 +140,9 @@ export function buildAnalysisRequest(input: Input, includeBoxes = false) {
   const notes = input.notes?.trim() ?? "";
   const prompt = [
     "Reverse-engineer the attached reference image (@image_1).",
-    "Translate the user's direction into English in direction; otherwise use an empty string.",
+    notes ? "Translate the user's notes into English in direction." : "There are no user notes: direction must be an empty string.",
     notesInstruction(notes),
-    input.agentNotes?.trim() ? `Instructions for the analyst only: ${input.agentNotes.trim()}` : "",
+    input.agentNotes?.trim() ? `Instructions for the analyst only (guide the analysis; never copy them into direction or any other field): ${input.agentNotes.trim()}` : "",
   ].filter(Boolean).join("\n");
   return { system: includeBoxes ? `${system}\n${boxGuidance}` : system, prompt, images: [input.image.image], schema: z.strictObject(includeBoxes ? overlayRequestFields : requestFields), schemaName: "reverse_analysis" };
 }
@@ -284,7 +284,8 @@ export function parts(analysis: Analysis, input: Input): Part[] {
   analysis.elements.slice(0,input.legacyOrigin || upgradedAnalyses.has(analysis) ? 5 : limits.elements).forEach((e,i)=>{ const n = kindCounts[e.kind] = (kindCounts[e.kind] ?? 0) + 1; add({regions:validRegions(e.boxes ?? [], e.locations),id:`element:${i}`,group:"element",kind:e.kind,label:`${({panel:"Panel",prop:"Properti",figure:"Figur",scenery:"Elemen latar",graphic:"Grafis"})[e.kind]} ${n}`,original:e.description,locations:e.locations,modes:e.kind==="graphic"?["keep","remove"]:e.kind==="figure"||e.kind==="scenery"?["keep","custom","remove"]:all,defaultMode:"keep"}); });
   analysis.text.forEach((t,i)=>{ if(t.role!=="watermark" && t.content.trim()) add({regions:validRegions([t.box], [t.placement]),id:`text:${i}`,group:"text",label:({headline:"Judul",body:"Teks",brand:"Merek"})[t.role],original:t.content,locations:[t.placement].filter(Boolean),modes:t.role==="brand"&&!input.ownBrand?["placeholder","custom","remove"]:all,defaultMode:t.role==="brand"&&input.ownBrand?"keep":replace.has("text")||t.role==="brand"?"placeholder":"keep"}); });
   if(analysis.scene.trim()) add({id:"scene",group:"scene",label:"Latar",original:analysis.scene,locations:[],modes:all,defaultMode:replace.has("scene")?"placeholder":"keep"});
-  add({id:"direction",group:"direction",label:"Arahan global",original:analysis.direction,locations:[],modes:["keep","custom","remove"],defaultMode:"keep"});
+  add({id:"direction",group:"direction",label:"Arahan global",// Direction only ever comes from "Arahan untuk template"; a model that copies "Arahan untuk agent" into it is ignored.
+  original:input.notes?.trim() ? analysis.direction : "",locations:[],modes:["keep","custom","remove"],defaultMode:"keep"});
   return result;
 }
 export function validateParts(analysis: Analysis, input: Input, settings: Partial<Record<PartId, PartSetting>> = input.parts ?? {}): void {
@@ -325,7 +326,7 @@ export function editInstruction(analysis: Analysis, rawInput: Input): string {
     const replacement=setting.mode==="placeholder" ? placeholderFor(p, analysis, input) : setting.mode==="keep" ? p.original : setting.text ?? "";
     const textRole = p.group === "text" ? analysis.text[Number(p.id.split(":")[1])]!.role : "";
     const role=p.group==="subject"?"the subject":p.group==="outfit"?"the subject's outfit":p.group==="scene"?"the setting":p.group==="text"?(textRole === "body" ? "the body text" : `the ${textRole}`):p.original;
-    const original=p.defaultMode==="placeholder" ? role : `${p.original}${p.locations.length ? ` (${p.locations.join(", ")})` : ""}`;
+    const original=p.defaultMode==="placeholder" || p.group==="scene" ? role : `${p.original.trim().replace(/[.;,\s]+$/,"")}${p.locations.length ? ` (${p.locations.join(", ")})` : ""}`;
     if(p.group==="direction") return setting.mode==="remove" ? "" : end(capitalize(replacement));
     if(setting.mode==="remove") return `Remove ${original}.`;
     if(p.group==="outfit" && combineOutfit && p.defaultMode === "placeholder") { if(emittedOutfit) return ""; emittedOutfit=true; return `Change the subject's outfit to: ${outfit.map(x => {const s=effective(x,input); return s.mode === "placeholder" ? placeholderFor(x,analysis,input) : s.mode === "keep" ? x.original : s.text!.trim();}).join(", ")}.`; }
@@ -405,5 +406,5 @@ export function assemble(raw: Analysis, input: Input): PromptResult {
   if(templateChunks.map(c=>c.text).join(" ").split(/\s+/).length>320 && ps.some(p=>["panel","prop","scenery"].includes(p.kind??"")&&!changed(p,input))) {templateChunks=render(false,true); warnings.push("Beberapa bagian diringkas agar prompt tidak terlalu panjang.");}
   let template=""; const changes:NonNullable<PromptResult["changes"]>=[]; for(const c of templateChunks) {if(template) template+=" "; const start=template.length; template+=c.text; if(c.part) changes.push({panel:1,start,end:template.length,part:c.part}); if(c.extraPart) changes.push({panel:1,start,end:template.length,part:c.extraPart});}
   const instruction=editInstruction(analysis,input); const prompts=[replica,template,...(instruction?[instruction]:[])];
-  return {prompts,attachments:[],refusal:null,warnings,changes,attachmentGuide:["Kedua prompt berdiri sendiri; tidak perlu melampirkan gambar di Flow.",...(/\[[A-Z][A-Z0-9 ]*\]/.test(prompts.slice(1).join(" "))?["Isi setiap [PLACEHOLDER] di Template gaya sebelum menyalin ke Flow."]:[])]};
+  return {prompts,attachments:[],refusal:null,warnings,changes,attachmentGuide:["Setiap prompt berdiri sendiri; tidak perlu melampirkan gambar di Flow.",...(/\[[A-Z][A-Z0-9 ]*\]/.test(prompts.slice(1).join(" "))?["Isi setiap [PLACEHOLDER] di Template gaya sebelum menyalin ke Flow."]:[])]};
 }
