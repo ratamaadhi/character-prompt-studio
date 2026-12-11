@@ -212,3 +212,15 @@ describe("reverse parts v2",()=>{
     const req=buildRefineRequest(parts(a,input)[0]!, 'a person',a,'focus'); expect(req.images).toEqual([]); expect(req.prompt).toContain('focus'); expect(()=>toStrictJsonSchema(req.schema)).not.toThrow();
   });
 });
+
+it('assembles each permitted mode and edit-instruction variant', async()=>{
+ const {parts,editInstruction}=await import('./reverse.ts');
+ const a:Analysis={...poster,elements:[{kind:'panel',description:'photo panel',locations:['left']},{kind:'prop',description:'coffee cup',locations:['desk']},{kind:'figure',description:'silhouette',locations:['street']},{kind:'scenery',description:'tree',locations:['right']},{kind:'graphic',description:'red circle',locations:[]}],direction:'original direction'};
+ for(const p of parts(a,input)) for(const mode of p.modes) {
+  const setting={mode,...(mode==='custom'?{text:'replacement'}:{})}; const configured={...input,parts:{[p.id]:setting}}; const result=assemble(a,configured);
+  expect(result.prompts).toHaveLength(mode==='custom'||mode!==p.defaultMode?3:2);
+  if(mode==='custom' && p.group!=='subject') expect(result.prompts[1]).toContain('replacement');
+ }
+ const configured={...input,parts:{'pose:0':{mode:'custom' as const,text:'jumping'},'element:0':{mode:'placeholder' as const},'element:4':{mode:'remove' as const},'text:0':{mode:'keep' as const},direction:{mode:'custom' as const,text:'Use warm light'}}};
+ const instruction=editInstruction(a,configured); expect(instruction).toContain('Change the pose of the subject to jumping.'); expect(instruction).toContain('Replace photo panel, left with [PANEL 1].'); expect(instruction).toContain('Remove red circle.'); expect(instruction).toContain('Change the headline to "MARIA"'); expect(instruction).toContain('Use warm light.'); expect(instruction).toContain('Keep everything else unchanged');
+});
