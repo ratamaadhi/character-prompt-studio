@@ -8,7 +8,7 @@ import { capitalize, inline, notesInstruction, refusalField, safety, type Labele
  * (classify first, layered metadata, verification gate). Inventory: docs/prompt-modules/reverse.md.
  */
 export const id = "reverse";
-export const version = "1.0.0";
+export const version = "2.0.0";
 
 /** Content the style template swaps for a placeholder. The subject is always swapped. */
 export type Replaceable = "outfit" | "scene" | "text";
@@ -26,6 +26,8 @@ export interface Input {
   ownBrand?: boolean;
   /** Direction for the style template, in any language. */
   notes?: string;
+  agentNotes?: string;
+  parts?: Partial<Record<PartId, PartSetting>>;
 }
 
 export const kinds = ["photo", "poster", "collage", "storyboard", "character-sheet"] as const;
@@ -66,7 +68,24 @@ const fields = {
   warnings: z.array(z.string()),
   refusal: refusalField,
 };
-export const analysisSchema = z.strictObject(fields);
+export const analysisSchemaV1 = z.strictObject(fields);
+const v2fields = { ...fields,
+  subject: z.strictObject({ description: z.string().describe("Non-identifying main subject, at most 25 words."), appearances: z.array(z.strictObject({location: z.string().describe("At most 10 words."), pose: z.string().describe("At most 30 words."), expression: z.string().describe("At most 12 words.")})).min(1) }).nullable(),
+  outfit: z.array(z.strictObject({description: z.string().describe("At most 12 words."), locations: z.array(z.string())})).max(12),
+  elements: z.array(z.strictObject({kind: z.enum(["panel", "prop", "figure", "scenery", "graphic"]), description: z.string().describe("At most 15 words."), locations: z.array(z.string())})).max(40),
+};
+const { graphics: _graphics, ...analysisFields } = v2fields;
+export const analysisSchema = z.strictObject(analysisFields);
+export type AnalysisV1 = z.infer<typeof analysisSchemaV1>;
+export function upgradeAnalysis(old: AnalysisV1): Analysis {
+  const { graphics, subject, outfit, ...rest } = old;
+  return { ...rest, subject: [subject.description, subject.pose, subject.expression].some(s => s.trim()) ? {description: subject.description, appearances: [{location: "", pose: subject.pose, expression: subject.expression}]} : null, outfit: outfit.map(description => ({description, locations: []})), elements: graphics.map(description => ({kind: "graphic" as const, description, locations: []})) };
+}
+export type PartId = "subject" | "scene" | "direction" | `pose:${number}` | `outfit:${number}` | `element:${number}` | `text:${number}`;
+export type PartMode = "keep" | "placeholder" | "custom" | "remove";
+export interface PartSetting { mode: PartMode; text?: string }
+export interface Part { id: PartId; group: "subject" | "pose" | "outfit" | "element" | "text" | "scene" | "direction"; kind?: Analysis["elements"][number]["kind"]; label: string; original: string; locations: string[]; modes: PartMode[]; defaultMode: PartMode }
+
 export type Analysis = z.infer<typeof analysisSchema>;
 export type Slot = Exclude<keyof Analysis, "refusal" | "kind">;
 
@@ -76,7 +95,7 @@ First classify the image kind, then fill every field from visible evidence. Leav
 Keep style and content apart. anchors and every style field describe how the image looks: composition, viewpoint,
 light, color, texture, effects such as motion blur, and how type and graphics are treated. Refer to the subject only
 as "the subject" there; never name its outfit, the setting or what the text says, so the style can be reused with new content.
-Content fields record what is shown: subject, pose, expression, outfit, scene, text and graphics.
+Content fields record what is shown: subject, appearances, outfit, scene, text and elements. Set subject to null when there is no main person, animal or product. Tiny silhouettes and POV hands or feet are figure elements, never the main subject. Each collage photo panel is a panel element. Lighting, texture and line style are never elements. Record shared outfit and element locations together; group similar small icons.
 Describe people by visible, non-identifying traits; never name or guess who they are, even if they look famous.
 Read outfits top to bottom, with color, material and fit; list each accessory separately.
 Transcribe readable text exactly, letter for letter, in its original language; skip text you cannot read and say so in warnings.
@@ -98,6 +117,7 @@ export function buildAnalysisRequest(input: Input) {
     "Reverse-engineer the attached reference image (@image_1).",
     "Translate the user's direction into English in direction; otherwise use an empty string.",
     notesInstruction(notes),
+    input.agentNotes?.trim() ? `Instructions for the analyst only: ${input.agentNotes.trim()}` : "",
   ].filter(Boolean).join("\n");
   return { system, prompt, images: [input.image.image], schema: analysisSchema, schemaName: "reverse_analysis" };
 }
@@ -107,7 +127,7 @@ export function buildSlotRequest(slot: Slot, input: Input, currentAnalysis: Anal
   return {
     ...request,
     prompt: `${request.prompt}\nRegenerate only ${slot}; retain other fields as context: ${JSON.stringify(currentAnalysis)}.`,
-    schema: z.strictObject({ [slot]: fields[slot], refusal: refusalField }),
+    schema: z.strictObject({ [slot]: analysisFields[slot], refusal: refusalField }),
     schemaName: `reverse_${slot}`,
   };
 }
@@ -131,7 +151,7 @@ function exact(text: string): string {
   return text.trim().replace(/[;,\s]+$/, "");
 }
 /** Caps on list fields, in case the model ignores the schema's counts. */
-const limits = { anchors: 3, outfit: 8, graphics: 5, avoid: 4 } as const;
+const limits = { anchors: 3, outfit: 12, elements: 40, avoid: 4 } as const;
 /** Word budgets from the schema descriptions; models overrun them, so the app enforces them. */
 const budgets = {
   medium: 10, anchor: 15, composition: 35, camera: 25, lighting: 25, color: 25, texture: 25, mood: 8,
@@ -168,11 +188,11 @@ function fitted(analysis: Analysis, onTrim: () => void): Analysis {
       lighting: f(style.lighting, budgets.lighting), color: f(style.color, budgets.color),
       texture: f(style.texture, budgets.texture), mood: f(style.mood, budgets.mood),
     },
-    subject: { description: f(subject.description, budgets.description), pose: f(subject.pose, budgets.pose), expression: f(subject.expression, budgets.expression) },
-    outfit: analysis.outfit.map((o) => f(o, budgets.outfit)),
+    subject: subject && { description: f(subject.description, budgets.description), appearances: subject.appearances.map(a => ({location: f(a.location, 10), pose: f(a.pose, budgets.pose), expression: f(a.expression, budgets.expression)})) },
+    outfit: analysis.outfit.slice(0, limits.outfit).map((o) => ({...o, description: f(o.description, budgets.outfit), locations: o.locations.map(x => f(x, 10))})),
     scene: f(analysis.scene, budgets.scene),
     text: analysis.text.map((t) => ({ ...t, placement: f(t.placement, budgets.placement), typography: f(t.typography, budgets.typography) })),
-    graphics: analysis.graphics.map((g) => f(g, budgets.graphic)),
+    elements: analysis.elements.slice(0, limits.elements).map((g) => ({...g, description: f(g.description, budgets.graphic), locations: g.locations.map(x => f(x, 10))})),
     layout: f(analysis.layout, budgets.layout),
     avoid: analysis.avoid.map((a) => f(a, budgets.avoid)),
     direction: f(analysis.direction, budgets.direction),
@@ -215,76 +235,111 @@ function placeholders(items: TextItem[], ownBrand: boolean): string[] {
   });
 }
 
-function styleSentences(analysis: Analysis): string[] {
-  const { style } = analysis;
-  return [
-    sentence("Composition", style.composition),
-    sentence("Camera", style.camera),
-    sentence("Lighting", style.lighting),
-    sentence("Color", style.color),
-    sentence("Texture", style.texture),
-    sentence("Mood", style.mood),
-    sentence("Layout", analysis.layout),
-    sentence("Graphic elements", list(analysis.graphics, limits.graphics)),
-  ];
-}
 
-function subjectSentence(subject: string, analysis: Analysis): string {
-  const parts = [subject.trim(), clean(analysis.subject.pose), clean(analysis.subject.expression)].filter(Boolean);
-  return parts.length ? `Subject: ${parts.join(", ")}.` : "";
+export function parts(analysis: Analysis, input: Input): Part[] {
+  const replace = new Set(input.replace ?? defaultReplace);
+  const all: PartMode[] = ["keep", "placeholder", "custom", "remove"];
+  const result: Part[] = [];
+  const add = (p: Part) => result.push(p);
+  if (analysis.subject) {
+    add({id:"subject",group:"subject",label:"Subjek",original:analysis.subject.description,locations:analysis.subject.appearances.map(a=>a.location).filter(Boolean),modes:["keep","placeholder","custom"],defaultMode:"placeholder"});
+    analysis.subject.appearances.forEach((a,i)=>add({id:`pose:${i}`,group:"pose",label:`Pose ${i+1}`,original:[a.pose,a.expression].map(clean).filter(Boolean).join(", "),locations:[a.location].filter(Boolean),modes:["keep","placeholder","custom"],defaultMode:"keep"}));
+  }
+  analysis.outfit.slice(0,limits.outfit).forEach((o,i)=>add({id:`outfit:${i}`,group:"outfit",label:`Outfit ${i+1}`,original:o.description,locations:o.locations,modes:all,defaultMode:replace.has("outfit")?"placeholder":"keep"}));
+  analysis.elements.slice(0,limits.elements).forEach((e,i)=>add({id:`element:${i}`,group:"element",kind:e.kind,label:`${({panel:"Panel",prop:"Properti",figure:"Figur",scenery:"Elemen latar",graphic:"Grafis"})[e.kind]} ${i+1}`,original:e.description,locations:e.locations,modes:e.kind==="graphic"?["keep","remove"]:e.kind==="figure"||e.kind==="scenery"?["keep","custom","remove"]:all,defaultMode:"keep"}));
+  analysis.text.forEach((t,i)=>{ if(t.role!=="watermark" && t.content.trim()) add({id:`text:${i}`,group:"text",label:({headline:"Judul",body:"Teks",brand:"Merek"})[t.role],original:t.content,locations:[t.placement].filter(Boolean),modes:all,defaultMode:t.role==="brand"&&input.ownBrand?"keep":replace.has("text")||t.role==="brand"?"placeholder":"keep"}); });
+  if(analysis.scene.trim()) add({id:"scene",group:"scene",label:"Latar",original:analysis.scene,locations:[],modes:all,defaultMode:replace.has("scene")?"placeholder":"keep"});
+  add({id:"direction",group:"direction",label:"Arahan global",original:analysis.direction,locations:[],modes:["keep","custom","remove"],defaultMode:"keep"});
+  return result;
 }
-
+export function validateParts(analysis: Analysis, input: Input, settings: Partial<Record<PartId, PartSetting>> = input.parts ?? {}): void {
+  const known = new Map(parts(analysis,input).map(p=>[p.id,p]));
+  for(const [id, setting] of Object.entries(settings)) {
+    const part=known.get(id as PartId);
+    if(!part) throw new Error(`Bagian tidak dikenal: ${id}.`);
+    if(!setting || !part.modes.includes(setting.mode)) throw new Error(`Mode tidak diizinkan untuk ${part.label}.`);
+    if(setting.mode==="custom" && (typeof setting.text!=="string" || !setting.text.trim())) throw new Error(`Teks untuk ${part.label} wajib diisi.`);
+  }
+}
+const effective = (p: Part, input: Input): PartSetting => input.parts?.[p.id] ?? {mode:p.defaultMode};
+const changed = (p: Part, input: Input) => {const s=effective(p,input); return s.mode==="custom" || s.mode!==p.defaultMode;};
+const located = (description:string, locations:string[]) => [description,...locations.filter(Boolean)].join(", ");
+const end = (s:string) => `${s.trim().replace(/[.\s]+$/,"")}.`;
+export function editInstruction(analysis: Analysis, input: Input): string {
+  const edits=parts(analysis,input).filter(p=>changed(p,input));
+  const lines=edits.map(p=>{
+    const setting=effective(p,input);
+    const replacement=setting.mode==="placeholder" ? placeholderFor(p, analysis, input) : setting.mode==="keep" ? p.original : setting.text ?? "";
+    const role=p.group==="subject"?"the subject":p.group==="outfit"?"the subject's outfit":p.group==="text"?`the ${analysis.text[Number(p.id.split(":")[1])]!.role}`:p.original;
+    const original=p.defaultMode==="placeholder" ? role : located(p.original,p.locations);
+    if(p.group==="direction") return setting.mode==="remove" ? "Remove the global direction." : end(replacement);
+    if(setting.mode==="remove") return `Remove ${original}.`;
+    if(p.group==="pose") return `Change the pose of the subject${p.locations[0]?` in ${p.locations[0]}`:""} to ${replacement}.`;
+    if(p.group==="text") return p.defaultMode==="placeholder" ? `Change ${role} to "${replacement}", keeping its lettering and position.` : `Change the text "${p.original}" to "${replacement}", keeping its lettering and position.`;
+    return `Replace ${original} with ${replacement}.`;
+  });
+  return lines.length ? [...lines,"Keep everything else unchanged: composition, lighting, colors, style and all other elements."].join(" ") : "";
+}
+function placeholderFor(p:Part, analysis:Analysis, input:Input):string {
+  if(p.group==="subject") return "[SUBJECT]";
+  if(p.group==="scene") return "[SCENE]";
+  if(p.group==="pose") return `[POSE ${Number(p.id.split(":")[1])+1}]`;
+  if(p.group==="outfit") return `[OUTFIT ${Number(p.id.split(":")[1])+1}]`;
+  if(p.group==="element") {const index=Number(p.id.split(":")[1]); const n=analysis.elements.slice(0,index+1).filter(e=>e.kind===p.kind).length; return `[${p.kind!.toUpperCase()} ${n}]`;}
+  if(p.group==="text") {const index=Number(p.id.split(":")[1]); const items=analysis.text.filter(t=>t.role!=="watermark" && t.content.trim()); return placeholders(items,false)[items.indexOf(analysis.text[index]!)]!;}
+  return "";
+}
+export const refineSchema = z.strictObject({text:z.string(),warnings:z.array(z.string())});
+export function buildRefineRequest(part: Part, userText: string, analysis: Analysis, agentNotes?: string) {
+  const wordBudget: Record<Part["group"],number> = {subject:25,pose:30,outfit:12,element:15,text:35,scene:40,direction:35};
+  return {system:`Rewrite the user's wording as a concise English phrase in at most ${wordBudget[part.group]} words, matching the analysis style without changing its meaning. Write warnings in Indonesian (Bahasa Indonesia).`,prompt:`Part: ${JSON.stringify(part)}\nAnalysis: ${JSON.stringify(analysis)}\nUser text: ${userText}\n${agentNotes?.trim()?`Analyst instructions: ${agentNotes.trim()}`:""}`,images:[],schema:refineSchema,schemaName:"reverse_refine"};
+}
 export function assemble(raw: Analysis, input: Input): PromptResult {
   validateInput(input);
-  let trimmed = false;
-  const analysis = fitted(raw, () => { trimmed = true; });
-  if (analysis.refusal !== null) return { prompts: [], attachments: [], refusal: analysis.refusal };
-  const blocked = unsupported[analysis.kind];
-  if (blocked) return { prompts: [], attachments: [], refusal: blocked };
-
-  const replace = new Set(input.replace ?? defaultReplace);
-  const ownBrand = input.ownBrand ?? false;
-  const warnings = [...analysis.warnings];
-  if (trimmed) warnings.push("Beberapa deskripsi melebihi anggaran kata dan dipangkas; detail sekunder dibuang.");
-  const texts = analysis.text.filter((item) => item.role !== "watermark" && exact(item.content));
-  const dropped = analysis.text.filter((item) => item.role === "watermark").map((item) => exact(item.content)).filter(Boolean);
-  if (dropped.length) warnings.push(`Watermark dan handle dibuang dari prompt: ${dropped.join(", ")}.`);
-  const brands = texts.filter((item) => item.role === "brand").map((item) => exact(item.content));
-  if (brands.length && !ownBrand) warnings.push(`Merek diganti [BRAND]: ${brands.join(", ")}. Aktifkan "Merek milik saya" bila aset ini milikmu.`);
-
-  const opening = `Create a ${clean(analysis.format)} ${clean(analysis.medium)}.`;
-  const anchors = analysis.anchors.map(clean).filter(Boolean).slice(0, limits.anchors);
-  const keyFeatures = anchors.length ? `Key features: ${anchors.join("; ")}.` : "";
-  const avoid = analysis.avoid.map(clean).filter(Boolean).slice(0, limits.avoid);
-  const closing = avoid.length ? `Avoid: ${avoid.join("; ")}.` : "";
-  const outfit = list(analysis.outfit, limits.outfit);
-
-  const replica = [
-    opening, keyFeatures,
-    subjectSentence(clean(analysis.subject.description), analysis),
-    outfit ? `Wearing ${outfit}.` : "",
-    sentence("Setting", analysis.scene),
-    ...styleSentences(analysis),
-    ...textSentences(texts, (item) => replicaText(item, ownBrand)),
-    closing,
-  ];
-
-  const names = placeholders(texts, ownBrand);
-  const template = [
-    opening, keyFeatures,
-    subjectSentence(input.savedCharacter?.identity ?? "[SUBJECT]", analysis),
-    outfit ? (replace.has("outfit") ? "Wearing [OUTFIT]." : `Wearing ${outfit}.`) : "",
-    analysis.scene.trim() ? (replace.has("scene") ? "Setting: [SCENE]." : sentence("Setting", analysis.scene)) : "",
-    ...styleSentences(analysis),
-    ...textSentences(texts, (item, i) => replace.has("text") ? names[i]! : replicaText(item, ownBrand)),
-    sentence("Direction", analysis.direction),
-    closing,
-  ];
-
-  const prompts = [replica, template].map((parts) => parts.filter(Boolean).map(capitalize).join(" "));
-  const attachmentGuide = [
-    "Kedua prompt berdiri sendiri; tidak perlu melampirkan gambar di Flow.",
-    ...(/\[[A-Z][A-Z0-9 ]*\]/.test(prompts[1]!) ? ["Isi setiap [PLACEHOLDER] di Template gaya sebelum menyalin ke Flow."] : []),
-  ];
-  return { prompts, attachments: [], refusal: null, warnings, attachmentGuide };
+  let trimmed=false;
+  const analysis=fitted(raw,()=>{trimmed=true;});
+  if(analysis.refusal!==null) return {prompts:[],attachments:[],refusal:analysis.refusal};
+  const blocked=unsupported[analysis.kind]; if(blocked) return {prompts:[],attachments:[],refusal:blocked};
+  validateParts(analysis,input);
+  const ps=parts(analysis,input), byId=new Map(ps.map(p=>[p.id,p]));
+  const warnings=[...analysis.warnings];
+  if(trimmed) warnings.push("Beberapa deskripsi melebihi anggaran kata dan dipangkas; detail sekunder dibuang.");
+  const dropped=analysis.text.filter(t=>t.role==="watermark").map(t=>exact(t.content)).filter(Boolean);
+  if(dropped.length) warnings.push(`Watermark dan handle dibuang dari prompt: ${dropped.join(", ")}.`);
+  const brands=analysis.text.filter(t=>t.role==="brand").map(t=>exact(t.content));
+  if(brands.length&&!input.ownBrand) warnings.push(`Merek diganti [BRAND]: ${brands.join(", ")}. Aktifkan "Merek milik saya" bila aset ini milikmu.`);
+  type Chunk={text:string; part?:PartId; extraPart?:PartId; summarize?:boolean};
+  const value=(p:Part, replica:boolean) => {if(replica) return p.original; const s=effective(p,input); return s.mode==="remove"?"":s.mode==="custom"?s.text!.trim():s.mode==="placeholder"?placeholderFor(p,analysis,input):p.original;};
+  const render=(replica:boolean, summarize=false):Chunk[]=>{
+    const chunks:Chunk[]=[];
+    const add=(text:string,p?:Part,summarizable=false)=>{if(text) chunks.push({text:capitalize(text),...(p&&!replica&&changed(p,input)?{part:p.id}:{}),...(summarizable?{summarize:true}:{})});};
+    add(`Create a ${clean(analysis.format)} ${clean(analysis.medium)}.`);
+    const anchors=analysis.anchors.map(clean).filter(Boolean).slice(0,limits.anchors); if(anchors.length) add(`Key features: ${anchors.join("; ")}.`);
+    const subject=byId.get("subject");
+    if(subject && analysis.subject) {
+      const name=!replica&&input.savedCharacter&&!input.parts?.subject?input.savedCharacter.identity:value(subject,replica);
+      const appearances=analysis.subject.appearances;
+      if(appearances.length===1) {const pose=byId.get("pose:0")!; const poseValue=value(pose,replica); add(`Subject: ${[clean(name),clean(poseValue)].filter(Boolean).join(", ")}.`, changed(pose,input)&&!changed(subject,input)?pose:subject); if(!replica&&changed(pose,input)&&changed(subject,input)) chunks[chunks.length-1]!.extraPart=pose.id;}
+      else {add(`Subject: ${clean(name)}.`,subject); add(`Shown ${appearances.length} times:`); appearances.forEach((a,i)=>{const p=byId.get(`pose:${i}`)!; add(`${a.location?`${clean(a.location)}, `:""}${clean(value(p,replica))}${i===appearances.length-1?".":";"}`,p);});}
+    }
+    const outfits=ps.filter(p=>p.group==="outfit");
+    if(!replica && outfits.length && outfits.every(p=>effective(p,input).mode==="placeholder")) add("Wearing [OUTFIT].",outfits.find(p=>changed(p,input)));
+    else if(replica || outfits.every(p=>!changed(p,input)) && outfits.every(p=>effective(p,input).mode==="keep")) {const values=outfits.map(p=>located(value(p,replica),p.locations)); if(values.length) add(`Wearing ${list(values)}.`);}
+    else outfits.forEach(p=>{const v=value(p,replica); if(v) add(`Wearing ${located(clean(v),p.locations)}.`,p);});
+    const scene=byId.get("scene"); if(scene) {const v=value(scene,replica); if(v) add(sentence("Setting",v),scene);}
+    const summarizeItems: string[]=[];
+    for(const kind of ["panel","prop","figure","scenery"] as const) for(const p of ps.filter(x=>x.kind===kind)) {const v=value(p,replica); if(!v) continue; if(summarize&&!replica&&!changed(p,input)&&kind!=="figure") summarizeItems.push(clean(v).split(/[,;—]/)[0]!); else add(`${capitalize(kind)}: ${located(clean(v),p.locations)}.`,p);}
+    if(summarizeItems.length) add(`Also shown: ${list(summarizeItems)}.`);
+    for(const [label,fragment] of Object.entries({Composition:analysis.style.composition,Camera:analysis.style.camera,Lighting:analysis.style.lighting,Color:analysis.style.color,Texture:analysis.style.texture,Mood:analysis.style.mood,Layout:analysis.layout})) add(sentence(label,fragment));
+    const graphics=ps.filter(p=>p.kind==="graphic" && value(p,replica)); if(graphics.length) {const changedGraphics=graphics.some(p=>changed(p,input)); if(changedGraphics&&!replica) graphics.forEach(p=>add(sentence("Graphic elements",located(value(p,replica),p.locations)),p)); else add(sentence("Graphic elements",list(graphics.map(p=>located(value(p,replica),p.locations)))));}
+    analysis.text.forEach((t,i)=>{const p=byId.get(`text:${i}`); if(!p) return; const content=replica?replicaText(t,input.ownBrand??false):t.role==="brand"&&!input.ownBrand&&effective(p,input).mode==="keep"?"[BRAND]":value(p,false); if(content) add(textSentences([t],()=>content)[0]!,p);});
+    const direction=byId.get("direction")!; if(!replica) add(sentence("Direction",value(direction,false)),direction);
+    const avoid=analysis.avoid.map(clean).filter(Boolean).slice(0,limits.avoid); if(avoid.length) add(`Avoid: ${avoid.join("; ")}.`);
+    return chunks;
+  };
+  const replica=render(true).map(c=>c.text).join(" "); let templateChunks=render(false);
+  if(templateChunks.map(c=>c.text).join(" ").split(/\s+/).length>320 && ps.some(p=>["panel","prop","scenery"].includes(p.kind??"")&&!changed(p,input))) {templateChunks=render(false,true); warnings.push("Beberapa bagian diringkas agar prompt tidak terlalu panjang.");}
+  let template=""; const changes:NonNullable<PromptResult["changes"]>=[]; for(const c of templateChunks) {if(template) template+=" "; const start=template.length; template+=c.text; if(c.part) changes.push({panel:1,start,end:template.length,part:c.part}); if(c.extraPart) changes.push({panel:1,start,end:template.length,part:c.extraPart});}
+  const instruction=editInstruction(analysis,input); const prompts=[replica,template,...(instruction?[instruction]:[])];
+  return {prompts,attachments:[],refusal:null,warnings,changes,attachmentGuide:["Kedua prompt berdiri sendiri; tidak perlu melampirkan gambar di Flow.",...(/\[[A-Z][A-Z0-9 ]*\]/.test(prompts.slice(1).join(" "))?["Isi setiap [PLACEHOLDER] di Template gaya sebelum menyalin ke Flow."]:[])]};
 }

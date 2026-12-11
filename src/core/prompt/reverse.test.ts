@@ -22,14 +22,14 @@ const crosswalk: Analysis = {
     texture: "accurate motion blur on moving people, crisp fabric texture",
     mood: "calm stillness against rush",
   },
-  subject: { description: "a young adult man with short swept light-brown hair", pose: "standing with hands in pockets, facing the camera", expression: "calm, neutral expression" },
-  outfit: ["an oversized olive-green jacket", "a white shirt", "loose cargo pants", "white sneakers"],
+  subject: { description: "a young adult man with short swept light-brown hair", appearances: [{location:"", pose: "standing with hands in pockets, facing the camera", expression: "calm, neutral expression" }] },
+  outfit: ["an oversized olive-green jacket", "a white shirt", "loose cargo pants", "white sneakers"].map(description=>({description,locations:[]})),
   scene: "a busy city crosswalk with a crowd of pedestrians rushing past",
   text: [
     { content: "PROMPT", role: "headline", placement: "top center", typography: "wide white sans-serif" },
     { content: "t.me/agency_27", role: "watermark", placement: "top right", typography: "small white" },
   ],
-  graphics: [],
+  elements: [],
   layout: "",
   avoid: ["added text, logos or elements"],
   direction: "",
@@ -47,7 +47,7 @@ const poster: Analysis = {
     { content: "NIKE", role: "brand", placement: "on the sneakers", typography: "white" },
     { content: "SATURDAY 01", role: "headline", placement: "lower left", typography: "heavy numerals" },
   ],
-  graphics: ["floating newspaper clippings around the subject"],
+  elements: [{kind:"graphic",description:"floating newspaper clippings around the subject",locations:[]}],
   layout: "giant title behind the seated subject, information grid along the bottom",
   avoid: [],
 };
@@ -134,8 +134,8 @@ describe("reverse", () => {
   it("fits sentence-cased fragments mid-sentence but keeps transcribed text exact", () => {
     const shouty: Analysis = {
       ...poster,
-      subject: { description: "Young adult man", pose: "Standing upright", expression: "Calm gaze" },
-      outfit: ["Oversized olive jacket", "White sneakers"],
+      subject: { description: "Young adult man", appearances: [{location:"",pose: "Standing upright", expression: "Calm gaze" }] },
+      outfit: ["Oversized olive jacket", "White sneakers"].map(description=>({description,locations:[]})),
       text: [{ content: "Hello World.", role: "headline", placement: "Centered", typography: "Bold serif" }],
     };
     const [replica] = assemble(shouty, input).prompts;
@@ -159,10 +159,10 @@ describe("reverse", () => {
   });
 
   it("caps long lists the model returns", () => {
-    const busy: Analysis = { ...poster, graphics: Array.from({ length: 9 }, (_, i) => `shape ${i + 1}`), avoid: Array.from({ length: 8 }, (_, i) => `risk ${i + 1}`) };
+    const busy: Analysis = { ...poster, elements: Array.from({ length: 40 }, (_, i) => ({kind:"graphic" as const,description:`shape ${i + 1}`,locations:[]})), avoid: Array.from({ length: 8 }, (_, i) => `risk ${i + 1}`) };
     const [replica] = assemble(busy, input).prompts;
-    expect(replica).toContain("and shape 5.");
-    expect(replica).not.toContain("shape 6");
+    expect(replica).toContain("and shape 40.");
+    expect(replica).not.toContain("shape 41");
     expect(replica).not.toContain("risk 5");
   });
 
@@ -181,5 +181,34 @@ describe("reverse", () => {
   it("rejects a wrong label or unknown replaceable content", () => {
     expect(() => assemble(crosswalk, { ...input, image: { ...input.image, label: "@image_2" } })).toThrow();
     expect(() => assemble(crosswalk, { ...input, replace: ["pose" as never] })).toThrow();
+  });
+});
+
+describe("reverse parts v2",()=>{
+  it("handles a collage with multiple appearances and a shared flat-lay outfit",()=>{
+    const a:Analysis={...crosswalk,kind:"collage",subject:{description:"an adult",appearances:[{location:"center",pose:"standing",expression:"smiling"},{location:"left panel",pose:"sitting",expression:"calm"},{location:"right panel",pose:"walking",expression:""}]},outfit:[{description:"blue jeans",locations:["worn by the subject","flat-lay lower right"]}],elements:[{kind:"panel",description:"night city",locations:["left"]}]};
+    const result=assemble(a,{...input,parts:{"outfit:0":{mode:"custom",text:"red trousers"},"pose:1":{mode:"placeholder"}}});
+    expect(result.prompts[1]).toContain("Shown 3 times:"); expect(result.prompts[1]).toContain("red trousers, worn by the subject, flat-lay lower right"); expect(result.prompts[1]).toContain("[POSE 2]"); expect(result.prompts[2]).toContain("subject's outfit");
+    for(const c of result.changes!) expect(result.prompts[c.panel]!.slice(c.start,c.end)).toBeTruthy();
+  });
+  it.each([['cityscape',[{kind:'figure' as const,description:'tiny silhouettes',locations:['street']}]],['empty alley',[]],['POV coffee',[{kind:'figure' as const,description:'hand holding coffee',locations:['foreground']}]]])('omits a subject for %s',(_name,elements)=>{
+    const result=assemble({...crosswalk,subject:null,outfit:[],elements},input); expect(result.prompts.join(' ')).not.toContain('[SUBJECT]'); expect(result.prompts.join(' ')).not.toContain('Subject:');
+  });
+  it('validates allowed modes, custom text, watermark, and brand defaults',async()=>{
+    const {parts,validateParts}=await import('./reverse.ts'); const a={...poster,elements:[{kind:'figure' as const,description:'hand',locations:[]}]}; const all=parts(a,input);
+    expect(all.find(p=>p.id==='element:0')?.modes).not.toContain('placeholder'); expect(all.some(p=>p.original.includes('agency_27'))).toBe(false);
+    expect(()=>validateParts(a,input,{'element:0':{mode:'placeholder'}})).toThrow(/Mode/); expect(()=>validateParts(a,input,{'outfit:0':{mode:'custom',text:' '}})).toThrow(/wajib/); expect(()=>validateParts(a,input,{'pose:99':{mode:'keep'}})).toThrow(/dikenal/);
+    expect(parts(a,{...input,ownBrand:true}).find(p=>p.id==='text:2')?.defaultMode).toBe('keep');
+  });
+  it('builds edit instructions and retains changed elements during summarization',()=>{
+    const elements=Array.from({length:40},(_,i)=>({kind:'panel' as const,description:`panel ${i} with many visual details and objects in view`,locations:[]}));
+    const a={...poster,elements}; const result=assemble(a,{...input,parts:{'element:0':{mode:'custom',text:'a red door'},'text:0':{mode:'custom',text:'New title'},scene:{mode:'remove'},direction:{mode:'custom',text:'Use warmer colors'}}});
+    expect(result.prompts[1]).toContain('a red door'); expect(result.prompts[1]).toContain('Also shown:'); expect(result.warnings).toContain('Beberapa bagian diringkas agar prompt tidak terlalu panjang.'); expect(result.prompts[2]).toContain('Change the headline to "New title"'); expect(result.prompts[2]).toContain('Remove a busy city crosswalk'); expect(result.prompts[2]).toContain('Use warmer colors.');
+  });
+  it('upgrades legacy analyses and builds a text-only refine request',async()=>{
+    const {upgradeAnalysis,analysisSchemaV1,buildRefineRequest,parts}=await import('./reverse.ts'); const {elements:_,...rest}=crosswalk;
+    const v1=analysisSchemaV1.parse({...rest,subject:{description:'adult',pose:'standing',expression:''},outfit:['shirt'],graphics:['paper']}); const a=upgradeAnalysis(v1);
+    expect(a.subject?.appearances[0]?.pose).toBe('standing'); expect(a.elements[0]?.kind).toBe('graphic'); expect(assemble(a,{...input,replace:[]}).prompts[1]).toContain('Wearing shirt.');
+    const req=buildRefineRequest(parts(a,input)[0]!, 'a person',a,'focus'); expect(req.images).toEqual([]); expect(req.prompt).toContain('focus'); expect(()=>toStrictJsonSchema(req.schema)).not.toThrow();
   });
 });
