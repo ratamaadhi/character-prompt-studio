@@ -123,7 +123,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <Link
       key="brand"
       to="/composer"
-      className="-mx-2 inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-2 text-[15px] font-bold tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:order-1"
+      className="-mx-2 inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-2 text-[15px] font-bold tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:order-1 lg:justify-self-start"
     >
       <Logo className="h-5 w-auto" />
       <span className="sr-only sm:not-sr-only">Character Prompt Studio</span>
@@ -132,7 +132,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const controls = (
     <div
       key="controls"
-      className="flex min-w-0 flex-1 items-center justify-end gap-2 lg:order-3 lg:flex-initial lg:shrink-0"
+      className="flex min-w-0 flex-1 items-center justify-end gap-2 lg:order-3 lg:justify-self-end"
     >
       <RunnerPicker showTooltip={isDesktop} />
       <HeaderMenu showTooltip={isDesktop} isSettings={pathname.startsWith("/settings")} />
@@ -143,7 +143,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh">
       <GooDefs />
-      <header ref={headerRef} className="sticky top-0 z-40 flex flex-wrap items-center gap-x-4 gap-y-2 bg-background/90 px-4 py-2 backdrop-blur lg:h-16 lg:flex-nowrap lg:px-6 lg:py-0">
+      <header ref={headerRef} className="sticky top-0 z-40 flex flex-wrap items-center gap-x-4 gap-y-2 bg-background/90 px-4 py-2 backdrop-blur lg:grid lg:h-16 lg:grid-cols-[minmax(max-content,1fr)_minmax(0,min(28rem,calc(100vw-39rem)))_minmax(max-content,1fr)] lg:px-6 lg:py-0">
         {brand}
         {isDesktop ? [search, controls] : [controls, search]}
         <nav
@@ -319,7 +319,7 @@ function HeaderSearch() {
   return (
     <form
       role="search"
-      className="relative w-full min-w-0 basis-full lg:order-2 lg:mx-auto lg:w-auto lg:max-w-md lg:flex-1"
+      className="relative w-full min-w-0 basis-full lg:order-2 lg:w-full"
       onSubmit={(e) => {
         e.preventDefault();
         const term = value.trim();
