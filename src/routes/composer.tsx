@@ -376,12 +376,12 @@ function ComposerPage() {
               );
             })}
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">Maks 4 gambar. Tempel gambar ke kotak kosong dengan ⌘V atau Ctrl+V.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Tempel ke kotak kosong dengan ⌘V atau Ctrl+V.</p>
         </section>
 
         <section aria-label="Pemetaan slot">
           <h2 className="mb-1 text-xs font-bold text-muted-foreground">Pemetaan slot</h2>
-          <p className="mb-1 text-xs text-muted-foreground">KUNCI = sama persis · SALIN = disalin dari gambar</p>
+          <p className="mb-1 text-xs text-muted-foreground">KUNCI: sama persis · SALIN: dari gambar</p>
           <div className="flex flex-col gap-0.5">
             {SLOTS.map((s) => {
               const value = mapping[s.key] ?? mapping.identity;
@@ -515,8 +515,8 @@ function ComposerPage() {
           <Button size="lg" disabled={!canRun} onClick={run} aria-describedby={runReason ? "composer-run-reason" : undefined} aria-keyshortcuts="Meta+Enter Control+Enter" title="⌘/Ctrl+Enter">
             {starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}
           </Button>
-          <p className="text-center text-xs text-muted-foreground">⌘/Ctrl+Enter untuk analisis{result && !result.refusal ? " · G untuk fokus ke hasil" : ""}</p>
           {runReason && <p id="composer-run-reason" className={cn("text-center text-xs", runBlocked ? "font-semibold text-destructive" : "text-muted-foreground")}>{runReason}</p>}
+          <p className="text-center text-xs text-muted-foreground">⌘/Ctrl+Enter: analisis{result && !result.refusal ? " · G: hasil" : ""}</p>
         </div>
       </aside>
 
@@ -538,7 +538,7 @@ function ComposerPage() {
             {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint="Periksa runner, gambar, dan pemetaan slot." />}
             {result && !result.refusal && (
               <>
-                <div role="status" className={cn("text-sm text-muted-foreground", !inputChanged && "sr-only")}>{inputChanged ? "Input berubah · hasil belum diperbarui" : ""}</div>
+                <div role="status" className={cn("text-xs font-semibold text-muted-foreground", !inputChanged && "sr-only")}>{inputChanged ? "Input berubah · hasil belum diperbarui" : ""}</div>
                 {warningItems.length > 0 && <a href="#composer-warnings" className="self-start rounded-full text-sm font-semibold underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring">{warningItems.length} perlu dicek</a>}
                 <section ref={resultRef} tabIndex={-1} aria-label="Hasil Composer" className={cn("grid gap-4 outline-none focus-visible:ring-2 focus-visible:ring-ring", job.panels.length > 1 && "@3xl:grid-cols-2")}>
                   {job.panels.map((p) => {

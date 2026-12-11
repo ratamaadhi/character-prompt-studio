@@ -369,7 +369,7 @@ export function PromptPanel({
             </span>
           )}
         </span>
-        {inputChanged && <span className="w-full text-xs text-muted-foreground">Input berubah · hasil belum diperbarui</span>}
+        {inputChanged && <span aria-hidden="true" className="w-full text-xs font-semibold text-muted-foreground">Input berubah · hasil belum diperbarui</span>}
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {raw === null ? (
             <>

@@ -122,7 +122,7 @@ export function ComposerBlockEditor({
             Edit blok <span className="font-numeral text-lg">{String(variantIndex + 1).padStart(2, "0")}</span>
           </SheetTitle>
           <SheetDescription>
-            Identitas, outfit, latar dan cahaya dipakai semua panel. Pose dan kamera hanya untuk panel ini.
+            Identitas, outfit, latar dan cahaya dipakai semua panel. Pose dan kamera hanya untuk panel ini. Ulang memakai runner {job.runner.label}; hasil baru tersimpan setelah Simpan & rakit ulang.
           </SheetDescription>
         </SheetHeader>
 
@@ -130,7 +130,7 @@ export function ComposerBlockEditor({
           <Block
             title="Identitas"
             slot="identity"
-            runner={job.runner.label} busy={busySlot}
+            busy={busySlot}
             {...(frozen ? {} : { onRegenerate: regenerate })}
             text={frozen ? (frozenText ?? "") : draft.identity.identityString}
           >
@@ -149,23 +149,23 @@ export function ComposerBlockEditor({
             )}
           </Block>
           {v && (
-            <Block title="Pose & kamera" slot="variants" runner={job.runner.label} busy={busySlot} onRegenerate={regenerate} text={`${v.poseLead} ${v.poseDetail}`}>
+            <Block title="Pose & kamera" slot="variants" busy={busySlot} onRegenerate={regenerate} text={`${v.poseLead} ${v.poseDetail}`}>
               <Field label="Pose (singkat)" value={v.poseLead} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.poseLead = s))} rows={1} />
               <Field label="Detail pose" value={v.poseDetail} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.poseDetail = s))} />
               <Field label="Kamera" value={v.camera} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.camera = s))} rows={2} />
             </Block>
           )}
-          <Block title="Outfit" slot="outfit" runner={job.runner.label} busy={busySlot} onRegenerate={regenerate} text={draft.outfit.join(" ")}>
+          <Block title="Outfit" slot="outfit" busy={busySlot} onRegenerate={regenerate} text={draft.outfit.join(" ")}>
             <Field label="Satu item per baris" value={lines(draft.outfit)} onChange={(s) => patch((a) => void (a.outfit = unlines(s)))} rows={4} />
           </Block>
-          <Block title="Latar" slot="scene" runner={job.runner.label} busy={busySlot} onRegenerate={regenerate} text={draft.scene.objects.join(" ")}>
+          <Block title="Latar" slot="scene" busy={busySlot} onRegenerate={regenerate} text={draft.scene.objects.join(" ")}>
             <Field label="Satu objek per baris" value={lines(draft.scene.objects)} onChange={(s) => patch((a) => void (a.scene.objects = unlines(s)))} rows={4} />
           </Block>
-          <Block title="Cahaya & grade" slot="light" runner={job.runner.label} busy={busySlot} onRegenerate={regenerate} text={`${draft.light.description} ${draft.light.grade}`}>
+          <Block title="Cahaya & grade" slot="light" busy={busySlot} onRegenerate={regenerate} text={`${draft.light.description} ${draft.light.grade}`}>
             <Field label="Cahaya" value={draft.light.description} onChange={(s) => patch((a) => void (a.light.description = s))} rows={2} />
             <Field label="Grade" value={draft.light.grade} onChange={(s) => patch((a) => void (a.light.grade = s))} rows={1} />
           </Block>
-          <Block title="Arahan" slot="direction" runner={job.runner.label} busy={busySlot} onRegenerate={regenerate} text={draft.direction}>
+          <Block title="Arahan" slot="direction" busy={busySlot} onRegenerate={regenerate} text={draft.direction}>
             <Field label="Arahan tambahan" value={draft.direction} onChange={(s) => patch((a) => void (a.direction = s))} rows={2} />
           </Block>
         </fieldset>
@@ -189,7 +189,6 @@ function Block({
   slot,
   text,
   busy,
-  runner,
   onRegenerate,
   children,
 }: {
@@ -197,16 +196,15 @@ function Block({
   slot: Slot;
   text: string;
   busy: Slot | null;
-  runner: string;
   onRegenerate?: (slot: Slot) => void;
   children: React.ReactNode;
 }) {
   const words = wordCount(text);
   return (
     <section className="rounded-[18px] bg-card p-4">
-      <div className="mb-2 flex items-center gap-2">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-bold">{title}</h3>
-        <span className={cn("text-xs tabular-nums", words > BLOCK_WORD_LIMIT ? "font-bold text-destructive" : "text-muted-foreground")}>
+        <span className={cn("text-xs whitespace-nowrap tabular-nums", words > BLOCK_WORD_LIMIT ? "font-bold text-destructive" : "text-muted-foreground")}>
           {words}/{BLOCK_WORD_LIMIT} kata
         </span>
         {onRegenerate && (
@@ -215,7 +213,7 @@ function Block({
           </Button>
         )}
       </div>
-      {onRegenerate && <p className="mb-2 text-xs text-muted-foreground">Memakai runner {runner}.{slot === "variants" ? " Ulang mengganti pose dan kamera di semua panel." : ""}</p>}
+      {slot === "variants" && <p className="mb-2 text-xs text-muted-foreground">Ulang mengganti pose dan kamera di semua panel.</p>}
       <div className="flex flex-col gap-2.5">{children}</div>
     </section>
   );

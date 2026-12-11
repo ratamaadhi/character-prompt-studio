@@ -63,13 +63,13 @@ export function JobStatusLine({ job, onCancel, showNumber = false }: { job: Job;
       {job.status === "running" ? (
         <>
           <span className="text-sm font-semibold tabular-nums">Menganalisis · {formatDuration(Math.max(0, now - Date.parse(job.createdAt)))}</span>
-          <span className="text-sm text-muted-foreground">Dijalankan dengan {job.runner.label}{job.runner.model ? ` · ${job.runner.model}` : ""}</span>
+          <span className="min-w-0 text-sm [overflow-wrap:anywhere] text-muted-foreground">Dijalankan dengan {job.runner.label}{job.runner.model ? ` · ${job.runner.model}` : ""}</span>
           <Button variant="secondary" size="sm" onClick={() => void cancel()} disabled={cancelling} className="ml-auto">
             {cancelling ? "Membatalkan…" : "Batalkan"}
           </Button>
         </>
       ) : (
-        <span className="text-sm text-muted-foreground">
+        <span className="min-w-0 text-sm [overflow-wrap:anywhere] text-muted-foreground">
           {job.status === "done" ? `Selesai ${formatDuration(job.durationMs)}` : state}
           {tokens.length > 0 && ` · ${tokens.join(" / ")}`}
           {job.attempts === 2 && " · diulang 1×"}
