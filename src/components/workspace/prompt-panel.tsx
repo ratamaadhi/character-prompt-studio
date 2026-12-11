@@ -65,8 +65,10 @@ export function PromptPanel({
   collapsedPx = COLLAPSED_PX,
   className,
   wide = false,
+  reverseManualHint = false,
 }: {
   index: number;
+  reverseManualHint?: boolean;
   /** A lone panel: frame on the left, caption on the right once its container is wide enough. */
   wide?: boolean;
   /** The job's warnings; "Blok … dipotong" entries mark trimmed blocks on the meter. */
@@ -334,7 +336,7 @@ export function PromptPanel({
             </p>
           </>
         )}
-        {edited && raw === null && <p className="mt-2 text-xs font-semibold text-muted-foreground">Diedit manual · sinkron blok dilepas</p>}
+        {edited && raw === null && <p className="mt-2 text-xs font-semibold text-muted-foreground">{reverseManualHint ? "Diedit manual. Perubahan bagian berikutnya akan meminta konfirmasi untuk mengganti edit ini." : "Diedit manual · sinkron blok dilepas"}</p>}
       </div>
 
       <footer className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 pb-4">
@@ -368,7 +370,7 @@ export function PromptPanel({
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {raw === null ? (
             <>
-              <Button ref={copyBtn} className="flex-1 sm:flex-none" onClick={() => copyBtn.current && onCopy(copyBtn.current)}>
+              <Button ref={copyBtn} aria-label={title ? `Salin prompt ${title}` : `Salin prompt ${index + 1}`} className="flex-1 sm:flex-none" onClick={() => copyBtn.current && onCopy(copyBtn.current)}>
                 Salin prompt
               </Button>
               {onEditBlocks && (

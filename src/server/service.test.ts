@@ -82,7 +82,9 @@ describe('reverse parts service',()=>{
    const legacy={kind:'photo',format:'vertical',medium:'photo',anchors:[],style:{composition:'',camera:'',lighting:'',color:'',texture:'',mood:''},subject:{description:'adult',pose:'standing',expression:''},outfit:['shirt'],scene:'street',text:[],graphics:[],layout:'',avoid:[],direction:'',warnings:[],refusal:null};
    db.createJob({id:'old',menu:'reverse',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'reverse',uploadId:'image',options:{}},uploads:[],analysis:legacy,panels:[{index:0,text:'old',edited:true,copiedAt:'then'},{index:1,text:'manual',edited:true}],rawEdited:true});
    let images:unknown; const adapter:RunnerAdapter={id:'codex',invoke:async req=>{images=req.images;return {output:{text:'red shirt',warnings:[]}};}}; const s=new Service(db,()=>adapter);
-   expect((await s.reverseParts('old')).upgraded).toBe(true);
+   const listed = await s.reverseParts('old'); expect(listed.upgraded).toBe(true);
+   expect(listed.parts.find(p=>p.id==='scene')?.placeholder).toBe('[SCENE]');
+   expect(listed.parts.find(p=>p.id==='outfit:0')?.placeholder).toBe('[OUTFIT 1]');
    await expect(s.setReverseParts('old',{'element:7':{mode:'keep'}})).rejects.toThrow(/dikenal/);
    const saved=await s.setReverseParts('old',{'outfit:0':{mode:'custom',text:'red shirt'}}); expect(saved.panels[1]?.text).toContain('red shirt'); expect(saved.panels[0]?.copiedAt).toBe('then'); expect(saved.rawEdited).toBe(false); expect(saved.panels[2]?.text).toContain('subject\'s outfit'); expect((await s.reverseParts('old')).upgraded).toBe(true);
    expect(await s.refineReversePart('old','outfit:0','baju merah')).toEqual({text:'red shirt',warnings:[]}); expect(images).toEqual([]);

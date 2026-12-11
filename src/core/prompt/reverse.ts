@@ -338,7 +338,7 @@ export function editInstruction(analysis: Analysis, rawInput: Input): string {
   }).filter(Boolean);
   return lines.length ? [...lines,"Keep everything else unchanged: composition, lighting, colors, style and all other elements."].join(" ") : "";
 }
-function placeholderFor(p:Part, analysis:Analysis, input:Input):string {
+export function placeholderFor(p:Part, analysis:Analysis, input:Input):string {
   if(p.group==="subject") return "[SUBJECT]";
   if(p.group==="scene") return "[SCENE]";
   if(p.group==="pose") return `[POSE ${Number(p.id.split(":")[1])+1}]`;

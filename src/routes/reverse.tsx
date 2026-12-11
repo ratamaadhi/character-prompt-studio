@@ -276,6 +276,7 @@ function ReversePage() {
         </section>
         <section className="flex flex-col gap-3">
           <Toggle label="Merek di gambar milik saya" checked={ownBrand} onChange={setOwnBrand} />
+          <p className="text-xs text-muted-foreground">Aktifkan untuk mempertahankan teks merek pada Replika dan mengizinkannya di Template gaya.</p>
         </section>
         <section className="flex flex-col gap-3">
           <button
@@ -301,12 +302,13 @@ function ReversePage() {
             <div id="reverse-arahan-fields" className="flex flex-col gap-3">
               <div>
                 <label htmlFor="reverse-agent-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Arahan untuk agent</label>
+                <p className="mb-1 text-xs text-muted-foreground">Memandu analisis; setelah hasil ada, perubahan berlaku saat Analisis ulang.</p>
                 <Textarea id="reverse-agent-notes" value={agentNotes} onChange={(e) => setAgentNotes(e.target.value)} placeholder="mis. fokus ke outfit, abaikan teks kecil di koran" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none" />
               </div>
               {hasResult ? (
                 <div className="flex flex-col items-start gap-2 rounded-[12px] bg-background/60 px-3 py-2.5 text-xs">
                   <p className="text-pretty text-muted-foreground">
-                    Arahan untuk template diatur di Bagian → Arahan global
+                    Arahan template diatur di Bagian → Arahan template
                   </p>
                   <Button
                     type="button"
@@ -314,12 +316,12 @@ function ReversePage() {
                     size="xs"
                     onClick={() => selectAndRevealPart("direction", true)}
                   >
-                    Buka Arahan global
+                    Buka Arahan template
                   </Button>
                 </div>
               ) : (
                 <div>
-                  <label htmlFor="reverse-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Arahan untuk template</label>
+                  <label htmlFor="reverse-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Arahan template</label>
                   <Textarea id="reverse-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="mis. subjek wanita berhijab merah, suasana senja" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none" />
                 </div>
               )}
@@ -360,6 +362,7 @@ function ReversePage() {
                       className={p.index === 1 ? "scroll-mt-20" : undefined}
                     >
                       <PromptPanel
+                        reverseManualHint
                         warnings={result.warnings}
                         index={p.index}
                         title={meta.title}

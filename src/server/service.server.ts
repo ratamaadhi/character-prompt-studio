@@ -147,7 +147,7 @@ export class Service {
   const parsed=parseReverse(job.analysis); const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error('Input tidak valid.');
   const upgraded=parsed.upgraded || !!job.input.options.legacyOrigin; const value={...input.value,legacyOrigin:upgraded};
   const settings=reverse.pruneParts(parsed.analysis,value).settings;
-  const parts=reverse.parts(parsed.analysis,value).map(p=>({...p,setting:settings[p.id] ?? (p.id==='subject' && value.savedCharacter ? {mode:'custom' as const,text:value.savedCharacter.identity} : {mode:p.defaultMode})}));
+  const parts=reverse.parts(parsed.analysis,value).map(p=>({...p,...(p.id === "direction" ? {label:"Arahan template"} : {}),...(p.modes.includes("placeholder") ? {placeholder:reverse.placeholderFor(p,parsed.analysis,value)} : {}),setting:settings[p.id] ?? (p.id==='subject' && value.savedCharacter ? {mode:'custom' as const,text:value.savedCharacter.identity} : {mode:p.defaultMode})}));
   return {parts,upgraded,overlay:reverse.overlayRunners.has(job.runner.runnerId) && parts.some(p=>!!p.regions?.length)};
  }
  async setReverseParts(id:string,settings:Partial<Record<reverse.PartId,reverse.PartSetting>>) {

@@ -32,7 +32,7 @@ const GROUPS: Array<{ id: GroupId; label: string }> = [
   { id: "scene", label: "Latar" },
   { id: "element", label: "Elemen" },
   { id: "text", label: "Teks" },
-  { id: "direction", label: "Arahan global" },
+  { id: "direction", label: "Arahan template" },
 ];
 
 const ELEMENT_KIND_ORDER: ElementKind[] = ["panel", "prop", "figure", "scenery", "graphic"];
@@ -102,6 +102,7 @@ export function PartsPanel({
   const [saving, setSaving] = useState(false);
   const [litPartId, setLitPartId] = useState<ReversePartId | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const [undoReset, setUndoReset] = useState<Partial<Record<ReversePartId, ReversePartSetting>> | null>(null);
 
   const [pendingConfirm, setPendingConfirm] = useState<(() => Promise<void>) | null>(null);
   const rowRefs = useRef(new Map<ReversePartId, HTMLElement>());
@@ -136,6 +137,7 @@ export function PartsPanel({
     setPendingConfirm(null);
     setLitPartId(null);
     setAnnouncement("");
+    setUndoReset(null);
   }, [job.id]);
 
   useEffect(() => {
@@ -203,6 +205,7 @@ export function PartsPanel({
       if (!partsData) return;
       const part = partsData.parts.find((p) => p.id === partId);
       if (!part) return;
+      onSelectPart(partId);
       const groupId = groupForPart(part);
       setOpenGroups((prev) => (prev[groupId] ? prev : { ...prev, [groupId]: true }));
 
@@ -222,7 +225,7 @@ export function PartsPanel({
         if (timer) clearTimeout(timer);
       };
     },
-    [focusRowControl, partsData],
+    [focusRowControl, partsData, onSelectPart],
   );
 
   // Scroll to and open the clicked part from Template gaya highlights or the rail image overlay.
@@ -276,6 +279,7 @@ export function PartsPanel({
           dialogOpenerRef.current = null;
           if (postFocus) pendingFocusRef.current = postFocus;
           onJobUpdated(updated);
+          setUndoReset(null);
           onDone?.();
           const changedCount = Object.keys(nextParts).length;
           const hasEditPanel = updated.panels.length > 2;
@@ -403,9 +407,10 @@ export function PartsPanel({
     const previous = { ...currentSettingsMap };
     await commitSettings({}, () => {
       closeEditor();
+      setUndoReset(previous);
       toast.success("Semua bagian dikembalikan", {
         position: "bottom-center", duration: 10000,
-        action: { label: "Urungkan", onClick: () => void commitSettings(previous) },
+        action: { label: "Urungkan", onClick: () => void commitSettings(previous, undefined, { type: "heading" }) },
       });
     }, { type: "heading" }, opener);
   }
@@ -451,7 +456,9 @@ export function PartsPanel({
           else rowRefs.current.delete(part.id);
         }}
         lit={litPartId === part.id}
-        selected={hasLink && (selectedPartId === part.id || hoveredPartId === part.id)}
+        selected={selectedPartId === part.id}
+        hovered={hoveredPartId === part.id}
+        linkedScenery={part.id === "scene" ? effectiveParts.filter((p) => p.kind === "scenery") : []}
         hasLink={hasLink}
         isEditing={editingPartId === part.id}
         draftText={editingPartId === part.id ? draftText : ""}
@@ -466,6 +473,7 @@ export function PartsPanel({
         }
         saving={saving}
         onSelect={() => onSelectPart(part.id)}
+        onExpand={(keyboard) => { onSelectPart(part.id); if (keyboard) requestAnimationFrame(() => focusRowControl(part.id)); }}
         onHover={(hovering) => onHoverPart(part.id, hovering)}
         onModeClick={(m, opener) => void handleModeClick(part, m, opener)}
         onReset={(opener) => {
@@ -512,6 +520,8 @@ export function PartsPanel({
         >
           Bagian
         </h2>
+        <div className="flex flex-wrap justify-end gap-2">
+        {undoReset && <Button variant="secondary" size="sm" disabled={saving || refining} onClick={() => void commitSettings(undoReset, undefined, { type: "heading" })}>Urungkan</Button>}
         <Button
           variant="secondary"
           size="sm"
@@ -521,6 +531,7 @@ export function PartsPanel({
         >
           <RotateCcwIcon /> Kembalikan semua
         </Button>
+        </div>
       </div>
       <p className="-mt-2 text-xs text-pretty text-muted-foreground">
         Ubah tiap bagian untuk merakit ulang Template gaya dan Instruksi edit.{" "}
@@ -654,6 +665,8 @@ function PartRow({
   registerRef,
   lit,
   selected,
+  hovered,
+  linkedScenery,
   hasLink,
   isEditing,
   draftText,
@@ -662,6 +675,7 @@ function PartRow({
   refinePreview,
   saving,
   onSelect,
+  onExpand,
   onHover,
   onModeClick,
   onReset,
@@ -677,6 +691,8 @@ function PartRow({
   registerRef: (el: HTMLElement | null) => void;
   lit: boolean;
   selected: boolean;
+  hovered: boolean;
+  linkedScenery: EffectiveReversePart[];
   hasLink: boolean;
   isEditing: boolean;
   draftText: string;
@@ -685,6 +701,7 @@ function PartRow({
   refinePreview: RefinePreview | null;
   saving: boolean;
   onSelect: () => void;
+  onExpand: (keyboard: boolean) => void;
   onHover: (hovering: boolean) => void;
   onModeClick: (mode: PartMode, opener: HTMLElement) => void;
   onReset: (opener: HTMLElement) => void;
@@ -695,7 +712,7 @@ function PartRow({
   onConfirmCustom: (text: string, opener: HTMLElement) => void;
 }) {
   const changed = isPartChanged(part, part.setting);
-  const activeMode: PartMode = isEditing ? "custom" : part.setting.mode;
+  const activeMode: PartMode = part.setting.mode;
   const multiLocation = part.locations.length > 1;
   const poseLocation = part.group === "pose" && part.locations.length === 1 ? part.locations[0] : undefined;
   const emptyDirection = part.group === "direction" && !part.original.trim();
@@ -708,17 +725,18 @@ function PartRow({
       onClick={onSelect}
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}
-      onFocusCapture={(e) => {
-        if (e.target instanceof HTMLElement && e.target.matches(":focus-visible")) {
-          onSelect();
-        }
-      }}
       className={cn(
         "flex scroll-mt-20 flex-col gap-2.5 rounded-[14px] bg-background/60 p-3 transition-shadow",
         hasLink && "cursor-pointer hover:ring-1 hover:ring-foreground/25",
-        lit ? "ring-2 ring-foreground/60" : selected && "ring-2 ring-foreground/35",
+        lit ? "ring-2 ring-foreground/60" : (selected || (hasLink && hovered)) && "ring-2 ring-foreground/35",
       )}
     >
+      {!selected ? (
+        <button type="button" aria-expanded={false} onClick={(event) => { event.stopPropagation(); onExpand(event.detail === 0); }} className="flex w-full items-center justify-between gap-2 rounded-full text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <span className="min-w-0 truncate font-semibold">{part.group === "direction" ? "Arahan template" : part.label}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{MODE_LABELS[part.setting.mode]}{changed ? " · diubah" : ""}</span>
+        </button>
+      ) : <>
       <div className="flex flex-col gap-2.5">
         <div className="min-w-0 flex-1">
           {(!labelInHeader || changed) && (
@@ -840,8 +858,13 @@ function PartRow({
         )}
       </div>
 
+      {part.placeholder && part.modes.includes("placeholder") && <p className="text-xs text-muted-foreground">{part.placeholder.startsWith("[") ? `Menyisipkan ${part.placeholder} untuk diisi di Flow.` : `Menyisipkan teks merek: ${part.placeholder}.`}</p>}
+      {part.id === "scene" && linkedScenery.length > 0 && <p className="text-xs text-muted-foreground">{part.setting.mode === "placeholder" || part.setting.mode === "custom"
+        ? `Memilih Pertahankan akan memulihkan elemen latar yang dihapus: ${linkedScenery.filter((p) => p.setting.mode === "remove").map((p) => p.label).join(", ") || "tidak ada"}.`
+        : `Memilih Placeholder atau menyimpan Tulis sendiri akan menghapus elemen latar: ${linkedScenery.filter((p) => p.setting.mode !== "remove").map((p) => p.label).join(", ") || "tidak ada"}.`}</p>}
       {isEditing && (
         <div className="flex flex-col gap-2">
+          <p className="text-xs font-semibold text-muted-foreground">Draf belum disimpan · mode yang berlaku: {MODE_LABELS[part.setting.mode]}.</p>
           <Textarea
             autoFocus
             rows={2}
@@ -974,6 +997,7 @@ function PartRow({
           )}
         </div>
       )}
+      </>}
     </div>
   );
 }

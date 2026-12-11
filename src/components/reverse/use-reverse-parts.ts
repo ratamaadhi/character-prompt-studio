@@ -3,7 +3,7 @@ import type { OverlayPart } from "@/components/reverse/image-parts-overlay";
 import { reverseParts } from "@/server/api";
 import type { Job, ReversePart, ReversePartId, ReversePartSetting, ReversePartsResult } from "@/server/contract";
 
-export type DisplayPart = ReversePart & { defaultText?: string };
+export type DisplayPart = ReversePart & { defaultText?: string; placeholder?: string };
 export type EffectiveReversePart = DisplayPart & { setting: ReversePartSetting };
 
 export function isPartChanged(part: DisplayPart, setting: ReversePartSetting): boolean {
