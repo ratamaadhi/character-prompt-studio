@@ -99,3 +99,32 @@ describe('reverse parts service',()=>{
   } finally {db.db.close();rmSync(dir,{recursive:true,force:true});}
  });
 });
+
+describe('reverse stale settings regressions',()=>{
+ const base={kind:'photo',format:'vertical',medium:'photo',anchors:[],style:{composition:'',camera:'',lighting:'',color:'',texture:'',mood:''},subject:null,outfit:[],scene:'street',text:[{content:'HELLO',role:'headline',placement:'',typography:''}],elements:[{kind:'prop',description:'chair',locations:[]}],layout:'',avoid:[],direction:'',warnings:[],refusal:null};
+ function setup(parts:Record<string,unknown>,out:unknown,analysis:unknown=base,savedIdentity?:string) {
+  const dir=mkdtempSync(join(tmpdir(),'reverse-stale-')); const db=new Store(dir);
+  db.putUpload({view:{id:'image',kind:'image',name:'i.jpg',url:'/api/media/image'},original:'/tmp/i.jpg',mime:'image/jpeg',prepared:{path:'/tmp/i.jpg',mimeType:'image/jpeg'}});
+  db.createJob({id:'job',menu:'reverse',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'reverse',uploadId:'image',options:{parts},savedIdentity},uploads:[],analysis,panels:[],rawEdited:false} as never);
+  let requestPrompt=''; const s=new Service(db,()=>({id:'codex',invoke:async(req)=>{requestPrompt=req.prompt;return {output:out};}}));
+  return {db,s,dir,prompt:()=>requestPrompt,close:()=>{db.db.close();rmSync(dir,{recursive:true,force:true});}};
+ }
+ it.each([
+  ['scene', {scene:{mode:'custom',text:'beach'}}, {scene:'',refusal:null}],
+  ['elements', {'element:0':{mode:'placeholder'}}, {elements:[{kind:'graphic',description:'tape',locations:[]}],refusal:null}],
+  ['text', {'text:0':{mode:'custom',text:'bye'}}, {text:[{content:'@me',role:'watermark',placement:'',typography:''}],refusal:null}],
+ ])('prunes invalid settings after regenerating %s',async(slot,settings,out)=>{
+  const t=setup(settings,out); try {const job=await t.s.regenerate('job',slot); expect(job.status).toBe('done'); expect(job.input.menu==='reverse'&&job.input.options.parts).toEqual({}); expect(job.result?.warnings).toContain('Beberapa pengaturan bagian tidak cocok lagi dengan analisis dan diabaikan.'); expect((job.analysis as typeof base).warnings).toEqual([]); expect((await t.s.setReverseParts('job',{})).result?.warnings).not.toContain('Beberapa pengaturan bagian tidak cocok lagi dengan analisis dan diabaikan.');} finally {t.close();}
+ });
+ it('keeps valid settings on unchanged counts and prunes them after a block edit',async()=>{
+  const t=setup({'element:0':{mode:'remove'}},{elements:[{kind:'prop',description:'table',locations:[]}],refusal:null}); try {const job=await t.s.regenerate('job','elements'); expect(job.input.menu==='reverse'&&job.input.options.parts).toEqual({'element:0':{mode:'remove'}}); const edited=await t.s.update('job',{...base,elements:[]}); expect(edited.input.menu==='reverse'&&edited.input.options.parts).toEqual({}); expect(edited.result?.warnings).toContain('Beberapa pengaturan bagian tidak cocok lagi dengan analisis dan diabaikan.');} finally {t.close();}
+ });
+ it('prunes stale settings on duplicate execution and retains the new analysis',async()=>{
+  const t=setup({'element:0':{mode:'remove'}},{...base,elements:[]}); try {const old=t.db.job('job'); const {jobId}=t.s.start({runner:old.runner,input:old.input}); await viWait(()=>t.db.job(jobId).status!=='running'); const job=t.db.job(jobId); expect(job.status).toBe('done'); expect((job.analysis as typeof base).elements).toEqual([]); expect(job.input.menu==='reverse'&&job.input.options.parts).toEqual({}); expect(job.result?.warnings).toContain('Beberapa pengaturan bagian tidak cocok lagi dengan analisis dan diabaikan.');} finally {t.close();}
+ });
+ it('does not send regenerate warnings to the model and preserves legacy origin and saved identity',async()=>{
+  const {elements:_,...rest}=base; const legacy={...rest,subject:{description:'adult',pose:'standing',expression:''},outfit:['shirt'],graphics:['shape']};
+  const t=setup({'element:0':{mode:'remove'}},{elements:[{kind:'graphic',description:'one',locations:[]},{kind:'graphic',description:'two',locations:[]}],refusal:null},legacy,'Dr. Nala');
+  try {const before=await t.s.reverseParts('job'); expect(before.parts.find(p=>p.id==='subject')?.setting).toEqual({mode:'custom',text:'Dr. Nala'}); const job=await t.s.regenerate('job','elements'); expect(job.result?.warnings).toContain('Pengaturan bagian yang jumlahnya berubah telah dihapus.'); expect((job.analysis as typeof base).warnings).toEqual([]); expect((await t.s.reverseParts('job')).upgraded).toBe(true); expect(job.panels[1]?.text).toContain('Dr. Nala'); await t.s.regenerate('job','elements'); expect(t.prompt()).not.toContain('Pengaturan bagian yang jumlahnya berubah telah dihapus.');} finally {t.close();}
+ });
+});

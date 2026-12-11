@@ -188,7 +188,7 @@ describe("reverse parts v2",()=>{
   it("handles a collage with multiple appearances and a shared flat-lay outfit",()=>{
     const a:Analysis={...crosswalk,kind:"collage",subject:{description:"an adult",appearances:[{location:"center",pose:"standing",expression:"smiling"},{location:"left panel",pose:"sitting",expression:"calm"},{location:"right panel",pose:"walking",expression:""}]},outfit:[{description:"blue jeans",locations:["worn by the subject","flat-lay lower right"]}],elements:[{kind:"panel",description:"night city",locations:["left"]}]};
     const result=assemble(a,{...input,parts:{"outfit:0":{mode:"custom",text:"red trousers"},"pose:1":{mode:"placeholder"}}});
-    expect(result.prompts[1]).toContain("Shown 3 times:"); expect(result.prompts[1]).toContain("red trousers, worn by the subject, flat-lay lower right"); expect(result.prompts[1]).toContain("[POSE 2]"); expect(result.prompts[2]).toContain("subject's outfit");
+    expect(result.prompts[1]).toContain("Shown 3 times:"); expect(result.prompts[1]).toContain("red trousers, also shown as flat-lay lower right"); expect(result.prompts[1]).toContain("[POSE 2]"); expect(result.prompts[2]).toContain("subject's outfit");
     for(const c of result.changes!) expect(result.prompts[c.panel]!.slice(c.start,c.end)).toBeTruthy();
   });
   it.each([['cityscape',[{kind:'figure' as const,description:'tiny silhouettes',locations:['street']}]],['empty alley',[]],['POV coffee',[{kind:'figure' as const,description:'hand holding coffee',locations:['foreground']}]]])('omits a subject for %s',(_name,elements)=>{
@@ -218,9 +218,73 @@ it('assembles each permitted mode and edit-instruction variant', async()=>{
  const a:Analysis={...poster,elements:[{kind:'panel',description:'photo panel',locations:['left']},{kind:'prop',description:'coffee cup',locations:['desk']},{kind:'figure',description:'silhouette',locations:['street']},{kind:'scenery',description:'tree',locations:['right']},{kind:'graphic',description:'red circle',locations:[]}],direction:'original direction'};
  for(const p of parts(a,input)) for(const mode of p.modes) {
   const setting={mode,...(mode==='custom'?{text:'replacement'}:{})}; const configured={...input,parts:{[p.id]:setting}}; const result=assemble(a,configured);
-  expect(result.prompts).toHaveLength(mode==='custom'||mode!==p.defaultMode?3:2);
+  expect(result.prompts).toHaveLength(p.group==='direction' && mode==='remove'?2:mode==='custom'||mode!==p.defaultMode?3:2);
   if(mode==='custom' && p.group!=='subject') expect(result.prompts[1]).toContain('replacement');
  }
  const configured={...input,parts:{'pose:0':{mode:'custom' as const,text:'jumping'},'element:0':{mode:'placeholder' as const},'element:4':{mode:'remove' as const},'text:0':{mode:'keep' as const},direction:{mode:'custom' as const,text:'Use warm light'}}};
- const instruction=editInstruction(a,configured); expect(instruction).toContain('Change the pose of the subject to jumping.'); expect(instruction).toContain('Replace photo panel, left with [PANEL 1].'); expect(instruction).toContain('Remove red circle.'); expect(instruction).toContain('Change the headline to "MARIA"'); expect(instruction).toContain('Use warm light.'); expect(instruction).toContain('Keep everything else unchanged');
+ const instruction=editInstruction(a,configured); expect(instruction).toContain('Change the pose of the subject to jumping.'); expect(instruction).toContain('Replace photo panel (left) with [PANEL 1].'); expect(instruction).toContain('Remove red circle.'); expect(instruction).toContain('Change the headline to "MARIA"'); expect(instruction).toContain('Use warm light.'); expect(instruction).toContain('Keep everything else unchanged');
+});
+
+describe('reverse regressions', () => {
+ it('matches the original v1 assembler for legacy default options', async()=>{
+  // Load the archived revision directly: the task restricts committed files to the six existing files.
+  const {execFileSync}=await import('node:child_process'); const {stripTypeScriptTypes}=await import('node:module');
+  const shared=await import('./shared.ts'); const zod=await import('zod'); const current=await import('./reverse.ts');
+  const source=execFileSync('git',['show','81a6ebc:src/core/prompt/reverse.ts'],{encoding:'utf8'});
+  const compiled=stripTypeScriptTypes(source,{mode:'strip'}).replace(/^import .*;$/gm,'').replace(/\bexport /g,'');
+  const old=new Function('z','shared',`const {capitalize,inline,notesInstruction,refusalField,safety}=shared; ${compiled}; return assemble;`)(zod,shared) as (a:unknown,i:Input)=>{prompts:string[]};
+  const v1={...crosswalk,subject:{description:'Adult',pose:'Standing',expression:'Calm'},outfit:Array.from({length:10},(_,i)=>`garment ${i+1}`),graphics:Array.from({length:7},(_,i)=>`shape ${i+1}`),text:[{content:'SALE, ',role:'headline',placement:'top',typography:'bold'},{content:'FIRST',role:'brand',placement:'bottom',typography:'sans'},{content:'SECOND',role:'brand',placement:'bottom',typography:'sans'}]};
+  const {elements:_,...legacy}=v1;
+  for(const options of [{},{replace:[]},{replace:['outfit','scene','text']},{ownBrand:true},{savedCharacter:{identity:'Dr. Nala, CEO'}}] as Partial<Input>[]) {
+   expect(current.assemble(current.upgradeAnalysis(current.analysisSchemaV1.parse(legacy)),{...input,...options}).prompts.slice(0,2)).toEqual(old(legacy,{...input,...options}).prompts);
+  }
+  expect(current.assemble(current.upgradeAnalysis(current.analysisSchemaV1.parse(legacy)),{...input,replace:[]}).prompts[0]).not.toContain('shape 6');
+  expect(current.assemble({...crosswalk,elements:Array.from({length:7},(_,i)=>({kind:'graphic' as const,description:`shape ${i+1}`,locations:[]}))},input).prompts[0]).toContain('shape 6');
+ });
+ it('ignores stale settings, protects brands, and reports precise changed spans',async()=>{
+  const {parts,editInstruction,validateParts,stalePartsWarning}=await import('./reverse.ts');
+  const a:Analysis={...crosswalk,scene:'',elements:[{kind:'graphic',description:'tape',locations:[]}],text:[{content:'BRAND',role:'brand',placement:'top',typography:'bold'}]};
+  const stale={...input,parts:{scene:{mode:'custom' as const,text:'beach'},'element:0':{mode:'placeholder' as const},'text:0':{mode:'keep' as const}}};
+  expect(()=>validateParts(a,input,stale.parts)).toThrow(); expect(assemble(a,stale).warnings?.filter(x=>x===stalePartsWarning)).toHaveLength(1); expect(editInstruction(a,stale)).toBe('');
+  expect(parts(a,input).find(p=>p.id==='text:0')?.modes).not.toContain('keep'); expect(parts(a,{...input,ownBrand:true}).find(p=>p.id==='text:0')?.modes).toContain('keep');
+  const result=assemble(a,{...input,parts:{'text:0':{mode:'custom',text:'ACME'}}});
+  expect(result.changes?.map(c=>[c.part,result.prompts[c.panel]!.slice(c.start,c.end)])).toEqual([['text:0','Render the text "ACME" in bold, top.']]);
+ });
+ it('formats roles, shared locations, element numbering, directions and grouped summaries',async()=>{
+  const {editInstruction,parts}=await import('./reverse.ts');
+  const a:Analysis={...crosswalk,subject:{description:'adult',appearances:[{location:'Center',pose:'Standing',expression:''},{location:'Left',pose:'Sitting',expression:''}]},outfit:[{description:'shirt',locations:['worn by the subject','flat-lay']},{description:'pants',locations:[]}],scene:'street',text:[{content:'old',role:'body',placement:'top',typography:''}],elements:[{kind:'prop',description:'cup',locations:[]},{kind:'panel',description:'city',locations:['left','right']},{kind:'panel',description:'alley',locations:[]}],direction:'original'};
+  expect(parts(a,input).find(p=>p.id==='element:2')?.label).toBe('Panel 2');
+  const configured:Input={...input,replace:['outfit','scene','text'],parts:{subject:{mode:'custom',text:'robot'},'outfit:0':{mode:'custom',text:'jacket'},'outfit:1':{mode:'keep'},scene:{mode:'custom',text:'beach'},'text:0':{mode:'custom',text:'new'},'element:1':{mode:'placeholder'},direction:{mode:'custom',text:'use warm light'}}};
+  const r=assemble(a,configured); const edit=editInstruction(a,configured);
+  for(const fragment of ['Replace the subject with robot.','Change the subject\'s outfit to: jacket, pants.','Replace the setting with beach.','Change the body text to "new"','Replace city (left, right) with [PANEL 1].','Use warm light.']) expect(edit).toContain(fragment);
+  expect(r.prompts[0]).toContain('Panel: city, left, also shown as right.'); expect(r.prompts[1]).toContain('Wearing jacket, also shown as flat-lay.'); expect(r.prompts[1]).toContain('Shown 2 times: center, standing; left, sitting.');
+  expect(editInstruction(a,{...input,replace:[],parts:{'text:0':{mode:'custom',text:'new'}}})).toContain('Change the text "old" to "new"');
+  expect(editInstruction(a,{...input,parts:{direction:{mode:'remove'}}})).toBe('');
+  const long={...a,elements:Array.from({length:30},(_,i)=>({kind:(i%2?'prop':'panel') as 'prop'|'panel',description:`item ${i} with multiple visual details and more objects surrounding it`,locations:[]}))};
+  const summary=assemble(long,input).prompts[1]!; expect(summary).toMatch(/Also shown: 15 photo panels — .*; 15 props — /);
+ });
+ it('includes shared safety in refinement',async()=>{const {parts,buildRefineRequest}=await import('./reverse.ts'); const {safety}=await import('./shared.ts'); expect(buildRefineRequest(parts(crosswalk,input)[0]!,'person',crosswalk).system).toContain(safety);});
+});
+
+it('renders each part mode and its edit instruction consistently',async()=>{
+ const {editInstruction}=await import('./reverse.ts');
+ const a:Analysis={...crosswalk,subject:{description:'person',appearances:[{location:'center',pose:'standing',expression:''}]},outfit:[{description:'shirt',locations:[]}],scene:'street',elements:[{kind:'panel',description:'city',locations:['left']},{kind:'graphic',description:'tape',locations:['top']}],text:[{content:'Old, ',role:'headline',placement:'top',typography:'bold'}],direction:'original'};
+ const cases:Array<[Input['parts'],string,string]>=[
+  [{subject:{mode:'custom',text:'robot'}},'Subject: robot, standing.','Replace the subject with robot.'],
+  [{'pose:0':{mode:'placeholder'}},'Subject: [SUBJECT], [POSE 1].','Change the pose of the subject in center to [POSE 1].'],
+  [{'outfit:0':{mode:'custom',text:'jacket'}},'Wearing jacket.','Replace the subject\'s outfit with jacket.'],
+  [{'outfit:0':{mode:'remove'}},'Setting: street.','Remove the subject\'s outfit.'],
+  [{scene:{mode:'placeholder'}},'Setting: [SCENE].','Replace street with [SCENE].'],
+  [{scene:{mode:'custom',text:'beach'}},'Setting: beach.','Replace street with beach.'],
+  [{scene:{mode:'remove'}},'Composition:','Remove street.'],
+  [{'element:0':{mode:'placeholder'}},'Panel: [PANEL 1], left.','Replace city (left) with [PANEL 1].'],
+  [{'element:0':{mode:'custom',text:'ocean'}},'Panel: ocean, left.','Replace city (left) with ocean.'],
+  [{'element:0':{mode:'remove'}},'Graphic elements: tape, top.','Remove city (left).'],
+  [{'element:1':{mode:'remove'}},'Panel: city, left.','Remove tape (top).'],
+  [{'text:0':{mode:'keep'}},'Render the text "Old" in bold, top.','Change the headline to "Old, "'],
+  [{'text:0':{mode:'custom',text:'New'}},'Render the text "New" in bold, top.','Change the headline to "New"'],
+  [{'text:0':{mode:'remove'}},'Avoid:','Remove the headline.'],
+  [{direction:{mode:'custom',text:'use blue'}},'Direction: use blue.','Use blue.'],
+ ];
+ for(const [parts,template,edit] of cases) {const options={...input,parts}; const result=assemble(a,options); expect(result.prompts[1],JSON.stringify(parts)).toContain(template); expect(editInstruction(a,options),JSON.stringify(parts)).toContain(edit);}
 });
