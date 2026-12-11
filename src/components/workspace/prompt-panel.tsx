@@ -113,13 +113,19 @@ export function PromptPanel({
   className?: string;
 }) {
   const storageKey = draftKey ? `prompt-studio:composer-raw-draft:v1:${draftKey}:${index}` : null;
-  const [draft, setDraft] = useState<{ key: string | null; base: string; value: string } | null>(null);
+  const [draft, setDraft] = useState<{ key: string | null; base: string; value: string; restoredStale?: boolean } | null>(null);
+  const [draftUnsaved, setDraftUnsaved] = useState(false);
   const raw = draft && draft.key === storageKey && (storageKey !== null || draft.base === text) ? draft.value : null;
   useEffect(() => {
     if (!storageKey) return;
     try {
-      const value = sessionStorage.getItem(storageKey);
-      setDraft(value === null ? null : { key: storageKey, base: text, value });
+      const stored = sessionStorage.getItem(storageKey);
+      // v1 drafts stored the bare value; newer ones keep the text they were based on.
+      let saved: { base?: string; value: string } | null = null;
+      if (stored !== null) {
+        try { const parsed = JSON.parse(stored) as unknown; saved = parsed && typeof parsed === "object" && typeof (parsed as { value?: unknown }).value === "string" ? parsed as { base?: string; value: string } : { value: stored }; } catch { saved = { value: stored }; }
+      }
+      setDraft(saved === null ? null : { key: storageKey, base: text, value: saved.value, restoredStale: saved.base !== undefined && saved.base !== text });
     } catch {
       // Storage can be unavailable; editing still works for the current panel.
     }
@@ -127,9 +133,9 @@ export function PromptPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
   const setRaw = (value: string) => {
-    setDraft({ key: storageKey, base: text, value });
+    setDraft((current) => ({ key: storageKey, base: current?.key === storageKey ? current.base : text, value, restoredStale: current?.key === storageKey ? current.restoredStale : false }));
     if (storageKey) {
-      try { sessionStorage.setItem(storageKey, value); } catch { /* Keep the in-memory draft. */ }
+      try { sessionStorage.setItem(storageKey, JSON.stringify({ base: draft?.key === storageKey ? draft.base : text, value })); setDraftUnsaved(false); } catch { setDraftUnsaved(true); }
     }
   };
   const [saving, setSaving] = useState(false);
@@ -363,6 +369,8 @@ export function PromptPanel({
         ) : (
           <>
             <p className="mb-2 text-xs text-muted-foreground">{reverseManualHint ? "Setelah disimpan, teks tidak lagi mengikuti bagian. Perubahan bagian berikutnya akan meminta konfirmasi untuk menggantinya." : "Setelah disimpan, teks tidak lagi mengikuti blok. Edit blok atau analisis ulang berikutnya akan menggantinya."}</p>
+            {draft?.key === storageKey && draft?.restoredStale && <p role="status" className="mb-2 text-xs font-semibold text-foreground">Draf dipulihkan, tetapi hasil sudah berubah sejak draf ini dibuat. Periksa sebelum menyimpan, atau Batal untuk memakai hasil terbaru.</p>}
+            {draftUnsaved && <p role="status" className="mb-2 text-xs font-semibold text-foreground">Draf tidak bisa disimpan di browser ini; draf hilang bila berpindah job sebelum disimpan.</p>}
             <Textarea
               autoFocus
               value={raw}

@@ -436,13 +436,18 @@ export function ComposerBlockEditor({
                   <span>{section.label}</span>
                   {changed && (
                     <>
-                      <span aria-hidden className="size-1.5 rounded-full bg-foreground/70" />
+                      <span aria-hidden title="Diubah" className="size-1.5 rounded-full bg-foreground/70" />
                       <span className="sr-only">(diubah)</span>
                     </>
                   )}
                 </button>
               );
             })}
+            {sections.some((section) => section.slot && isSlotModified(draft, analysis, section.slot, variantIndex)) && (
+              <span aria-hidden className="ml-auto inline-flex items-center gap-1 px-2 text-[11px] text-muted-foreground">
+                <span className="size-1.5 rounded-full bg-foreground/70" /> diubah
+              </span>
+            )}
           </nav>
         </div>
 
