@@ -16,9 +16,9 @@ import {
   XIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { GooDefs, GooTabs, type GooTabItem } from "@/components/goo";
+import { GooDefs, GooTabs, prefersReducedMotion, type GooTabItem } from "@/components/goo";
 import { Logo } from "@/components/logo";
-import { ModelPicker } from "@/components/model-picker";
+import { ModelPicker, usePickerTooltip } from "@/components/model-picker";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
@@ -49,50 +49,101 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [override, setOverride] = useState<boolean | null>(null);
   useEffect(() => setOverride(null), [active]);
   const open = override ?? (active === "/history" || active === "/archive");
+  const [isDesktop, setIsDesktop] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 64rem)");
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
   const navRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    const nav = navRef.current;
-    if (!nav || nav.getClientRects().length === 0 || !active) return;
-    nav.querySelector<HTMLElement>(`[data-nav-key="${active}"]`)?.scrollIntoView({ inline: "nearest", block: "nearest" });
+    const scrollActive = () => {
+      const nav = navRef.current;
+      if (!nav || nav.getClientRects().length === 0 || !active) return;
+      nav.querySelector<HTMLElement>(`[data-nav-key="${active}"]`)?.scrollIntoView({
+        inline: "nearest",
+        block: "nearest",
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+      });
+    };
+    scrollActive();
+    const mq = window.matchMedia("(min-width: 64rem)");
+    const onChange = () => {
+      if (!mq.matches) requestAnimationFrame(scrollActive);
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
   }, [active]);
 
   const stripItems: GooTabItem[] = ALL_NAV.map((n) => ({
     key: n.to,
     label: n.label,
     render: ({ className, children }) => (
-      <Link to={n.to} data-nav-key={n.to} className={cn(className, "scroll-mx-4")}>
+      <Link
+        to={n.to}
+        data-nav-key={n.to}
+        className={cn(className, "scroll-mx-4")}
+        onFocus={(e) =>
+          e.currentTarget.scrollIntoView({
+            inline: "nearest",
+            block: "nearest",
+            behavior: prefersReducedMotion() ? "auto" : "smooth",
+          })
+        }
+      >
         {children}
       </Link>
     ),
   }));
 
-  return (
-    <div className="min-h-dvh">
-      <GooDefs />
-      <header className="sticky top-0 z-40 flex flex-wrap items-center gap-x-4 gap-y-2 bg-background/90 px-4 py-2 backdrop-blur lg:h-16 lg:flex-nowrap lg:px-6 lg:py-0">
-        <Link
-          to="/composer"
-          className="order-1 -mx-2 inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-2 text-[15px] font-bold tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:order-none"
-        >
-          <Logo className="h-5 w-auto" />
-          <span className="sr-only sm:not-sr-only">Character Prompt Studio</span>
-        </Link>
-        <HeaderSearch />
-        <div className="order-2 flex min-w-0 flex-1 items-center justify-end gap-2 lg:order-none lg:flex-initial lg:shrink-0">
-          <RunnerPicker />
-          <ThemeToggle />
+  const brand = (
+    <Link
+      key="brand"
+      to="/composer"
+      className="-mx-2 inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-2 text-[15px] font-bold tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:order-1"
+    >
+      <Logo className="h-5 w-auto" />
+      <span className="sr-only sm:not-sr-only">Character Prompt Studio</span>
+    </Link>
+  );
+  const controls = (
+    <div
+      key="controls"
+      className="flex flex-1 items-center justify-end gap-2 min-[360px]:min-w-0 lg:order-3 lg:flex-initial lg:shrink-0"
+    >
+      <RunnerPicker />
+      <ThemeToggle />
+      <Tooltip>
+        <TooltipTrigger asChild>
           <Button asChild variant="ghost" size="icon" aria-label="Pengaturan">
             <Link to="/settings" className={cn(pathname.startsWith("/settings") && "bg-chip")}>
               <SettingsIcon />
             </Link>
           </Button>
-        </div>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" collisionPadding={8}>Pengaturan</TooltipContent>
+      </Tooltip>
+    </div>
+  );
+  const search = <HeaderSearch key="search" />;
+
+  return (
+    <div className="min-h-dvh">
+      <GooDefs />
+      <header className="sticky top-0 z-40 flex flex-wrap items-center gap-x-4 gap-y-2 bg-background/90 px-4 py-2 backdrop-blur lg:h-16 lg:flex-nowrap lg:px-6 lg:py-0">
+        {brand}
+        {isDesktop ? [search, controls] : [controls, search]}
         <nav
           ref={navRef}
           aria-label="Menu"
-          className="order-4 -mx-4 -my-2 w-[calc(100%+2rem)] overflow-x-auto px-4 py-2 [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden"
+          className="-mx-4 -my-2 w-[calc(100%+2rem)] overflow-x-auto py-2 pl-4 [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden"
         >
-          <GooTabs items={stripItems} activeKey={active} />
+          <div className="w-max pr-4">
+            <GooTabs items={stripItems} activeKey={active} />
+          </div>
         </nav>
       </header>
       <UpdateBanner />
@@ -258,7 +309,7 @@ function HeaderSearch() {
   return (
     <form
       role="search"
-      className="relative order-3 w-full min-w-0 basis-full lg:order-none lg:mx-auto lg:w-auto lg:max-w-md lg:flex-1"
+      className="relative w-full min-w-0 basis-full lg:order-2 lg:mx-auto lg:w-auto lg:max-w-md lg:flex-1"
       onSubmit={(e) => {
         e.preventDefault();
         const term = value.trim();
@@ -281,14 +332,14 @@ function HeaderSearch() {
         }}
         aria-label={inArchive ? "Cari di arsip" : "Cari di riwayat"}
         placeholder="Cari prompt atau nomor job…"
-        className="h-9 w-full rounded-full bg-chip pr-10 pl-10 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
+        className="h-9 w-full rounded-full bg-chip pr-11 pl-10 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
       />
       {value ? (
         <button
           type="button"
           aria-label="Hapus pencarian"
           onClick={clearSearch}
-          className="absolute top-1/2 right-1.5 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors outline-none hover:bg-card hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute top-1/2 right-0.5 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors outline-none hover:bg-card hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <XIcon className="size-3.5" aria-hidden />
         </button>
@@ -303,6 +354,8 @@ function HeaderSearch() {
 
 function RunnerPicker() {
   const { choices, choice, selection, setChoiceKey, setModel } = useRunner();
+  const [runnerOpen, setRunnerOpen] = useState(false);
+  const { onMenuOpenChange, tooltipProps, triggerProps } = usePickerTooltip(runnerOpen);
   const installed = choices?.filter((c) => c.installed) ?? [];
 
   if (choices === null) return <span className="truncate text-sm text-muted-foreground">Memeriksa runner…</span>;
@@ -314,17 +367,32 @@ function RunnerPicker() {
     );
 
   return (
-    <div className="flex min-w-0 items-center gap-1 rounded-full bg-chip p-1">
-      <Select value={choice.key} onValueChange={setChoiceKey}>
-        <SelectTrigger
-          aria-label="Runner berikutnya"
-          title={choice.version ? `Runner: ${choice.label} (${choice.version})` : `Runner: ${choice.label}`}
-          className="h-8 min-w-0 max-w-28 rounded-full border-0 bg-card px-3 text-sm font-semibold shadow-none *:data-[slot=select-value]:min-w-0 min-[360px]:max-w-36 min-[360px]:shrink-0 sm:max-w-44 dark:bg-card dark:hover:bg-card"
-        >
-          <SelectValue>
-            <span className="truncate">{choice.label}</span>
-          </SelectValue>
-        </SelectTrigger>
+    <div className="flex items-center gap-1 rounded-full bg-chip p-1 min-[360px]:min-w-0">
+      <Select
+        value={choice.key}
+        open={runnerOpen}
+        onOpenChange={(next) => {
+          onMenuOpenChange(next);
+          setRunnerOpen(next);
+        }}
+        onValueChange={setChoiceKey}
+      >
+        <Tooltip {...tooltipProps}>
+          <TooltipTrigger asChild>
+            <SelectTrigger
+              aria-label={`Runner berikutnya: ${choice.label}`}
+              {...triggerProps}
+              className="h-8 max-w-[calc(100vw-11rem)] shrink-0 rounded-full border-0 bg-card pr-2 pl-3 text-sm font-semibold shadow-none *:data-[slot=select-value]:min-w-0 min-[360px]:max-w-44 dark:bg-card dark:hover:bg-card"
+            >
+              <SelectValue>
+                <span className="truncate">{choice.label}</span>
+              </SelectValue>
+            </SelectTrigger>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" collisionPadding={8}>
+            Runner berikutnya: {choice.label}
+          </TooltipContent>
+        </Tooltip>
         <SelectContent motion="goo" position="popper" align="start" sideOffset={8}>
           <SelectGroup>
             <SelectLabel>Runner</SelectLabel>
@@ -338,6 +406,7 @@ function RunnerPicker() {
         </SelectContent>
       </Select>
       <ModelPicker
+        compact
         models={choice.models}
         value={selection?.model ?? ""}
         label="Model"
@@ -394,7 +463,7 @@ function ThemeToggle() {
           <Icon />
         </Button>
       </TooltipTrigger>
-      <TooltipContent side="bottom">{hint[pref]}</TooltipContent>
+      <TooltipContent side="bottom" collisionPadding={8}>{hint[pref]}</TooltipContent>
     </Tooltip>
   );
 }

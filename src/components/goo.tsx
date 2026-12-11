@@ -57,7 +57,7 @@ export function GooTabs({ items, activeKey, vertical = false, itemClassName }: {
     const parent = wrap.current;
     const measure = () => {
       const el = activeKey ? refs.current.get(activeKey) : undefined;
-      if (!el || !parent) return setBox(null);
+      if (!el || !parent || el.getClientRects().length === 0 || parent.getClientRects().length === 0) return setBox(null);
       const a = el.getBoundingClientRect();
       const p = parent.getBoundingClientRect();
       setBox({ left: a.left - p.left, top: a.top - p.top, width: a.width, height: a.height });

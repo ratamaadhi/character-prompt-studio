@@ -1,9 +1,50 @@
-import { CheckIcon, ChevronDownIcon, SearchIcon } from "lucide-react";
+import { BoxIcon, CheckIcon, ChevronDownIcon, SearchIcon } from "lucide-react";
 import { Popover } from "radix-ui";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { RunnerModel } from "@/server/contract";
+
+/** Keeps a trigger tooltip hidden while its menu is open and when focus returns on close. */
+export function usePickerTooltip(open: boolean) {
+  const [tipOpen, setTipOpen] = useState(false);
+  const suppressTip = useRef(false);
+  const closedAt = useRef(0);
+
+  const onMenuOpenChange = (next: boolean) => {
+    if (next) {
+      setTipOpen(false);
+    } else {
+      closedAt.current = Date.now();
+      suppressTip.current = true;
+      setTipOpen(false);
+    }
+  };
+
+  return {
+    onMenuOpenChange,
+    tooltipProps: {
+      open: open ? false : tipOpen,
+      onOpenChange: (next: boolean) => {
+        if (open || (next && suppressTip.current)) return;
+        setTipOpen(next);
+      },
+    },
+    triggerProps: {
+      onPointerEnter: () => {
+        if (!open && Date.now() - closedAt.current > 120) suppressTip.current = false;
+      },
+      onPointerLeave: () => {
+        if (!open) suppressTip.current = false;
+        setTipOpen(false);
+      },
+      onBlur: () => {
+        suppressTip.current = false;
+        setTipOpen(false);
+      },
+    },
+  };
+}
 
 /** Model select with a search box: some runners list hundreds of models. */
 export function ModelPicker({
@@ -14,6 +55,7 @@ export function ModelPicker({
   note,
   isDisabled,
   disabled,
+  compact = false,
   align = "start",
   className,
 }: {
@@ -26,10 +68,13 @@ export function ModelPicker({
   note: (model: RunnerModel) => string | null;
   isDisabled?: (model: RunnerModel) => boolean;
   disabled?: boolean;
+  /** Render icon-only below 360px when used in a tight header capsule. */
+  compact?: boolean;
   align?: "start" | "end";
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const { onMenuOpenChange, tooltipProps, triggerProps } = usePickerTooltip(open);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const listId = useId();
@@ -40,7 +85,8 @@ export function ModelPicker({
     return terms.every((t) => text.includes(t));
   });
   const selected = models.find((m) => m.id === value);
-  const displayLabel = selected?.label ?? (value || "Bawaan runner");
+  const fullLabel = selected?.label ?? (value || "Bawaan runner");
+  const triggerLabel = value ? fullLabel : "Bawaan";
 
   useEffect(() => {
     if (open) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: "nearest" });
@@ -51,32 +97,38 @@ export function ModelPicker({
       setQuery("");
       setActive(Math.max(0, models.findIndex((m) => m.id === value)));
     }
+    onMenuOpenChange(next);
     setOpen(next);
   }
 
   function pick(model: RunnerModel | undefined) {
     if (!model || isDisabled?.(model)) return;
     onChange(model.id);
-    setOpen(false);
+    toggle(false);
   }
 
   return (
     <Popover.Root open={open} onOpenChange={toggle}>
-      <Tooltip open={open ? false : undefined}>
+      <Tooltip {...tooltipProps}>
         <TooltipTrigger asChild>
           <Popover.Trigger
-            aria-label={label}
+            aria-label={`${label}: ${fullLabel}`}
             disabled={disabled}
+            {...triggerProps}
             className={cn(
-              "flex h-9 items-center justify-between gap-1.5 rounded-full pr-2 pl-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+              "flex h-9 items-center justify-between rounded-full text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+              compact ? "gap-1 px-2 min-[360px]:gap-1.5 min-[360px]:pr-2 min-[360px]:pl-3" : "gap-1.5 pr-2 pl-3",
               className,
             )}
           >
-            <span className="truncate">{displayLabel}</span>
+            {compact && <BoxIcon className="size-4 shrink-0 min-[360px]:hidden" aria-hidden />}
+            <span className={cn("min-w-0 truncate", compact && "hidden min-[360px]:block")}>{triggerLabel}</span>
             <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           </Popover.Trigger>
         </TooltipTrigger>
-        <TooltipContent side="bottom">Model: {displayLabel}</TooltipContent>
+        <TooltipContent side="bottom" collisionPadding={8} className="max-w-[min(20rem,calc(100vw-1rem))]">
+          Model: {fullLabel}
+        </TooltipContent>
       </Tooltip>
       <Popover.Portal>
         <Popover.Content
