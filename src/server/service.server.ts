@@ -36,7 +36,14 @@ export const defaultAdapter: AdapterFactory = async (s, db) => {
 };
 type PreparedInput = Awaited<ReturnType<Service['input']>>;
 function assembleFor(input: PreparedInput, data: unknown) {
- switch(input.menu) { case 'character': return character.assemble(character.analysisSchema.parse(data),input.value); case 'composer': return composer.assemble(composer.analysisSchema.parse(data),input.value); case 'reverse': return reverse.assemble(reverse.analysisSchema.parse(data),input.value); case 'motion': return motion.assemble(motion.analysisSchema.parse(data),input.value); }
+ try {
+  switch(input.menu) { case 'character': return character.assemble(character.analysisSchema.parse(data),input.value); case 'composer': return composer.assemble(composer.analysisSchema.parse(data),input.value); case 'reverse': return reverse.assemble(reverse.analysisSchema.parse(data),input.value); case 'motion': return motion.assemble(motion.analysisSchema.parse(data),input.value); }
+ } catch(e) {
+  if(e instanceof Error && e.message.startsWith('Unknown image mention: ')) {
+   throw new Error(`Lampiran tidak dikenal: ${e.message.slice('Unknown image mention: '.length)}`);
+  }
+  throw e;
+ }
 }
 export class Service {
  private running = new Map<string, AbortController>();
@@ -154,10 +161,28 @@ export class Service {
   const input=await this.input(job.input); if(input.menu!=='composer') throw new Error('Input tidak valid.');
   const draft=composer.analysisSchema.parse(analysis);
   const request=composer.buildSlotRequest(slot as composer.Slot,input.value,draft);
-  const output=await runStructured<z.ZodType>(await this.adapter(job.runner,this.db),{...request,model:job.runner.model || undefined});
+  let output;
+  try {
+   output=await runStructured<z.ZodType>(await this.adapter(job.runner,this.db),{...request,model:job.runner.model || undefined});
+  } catch(e) {
+   if(e instanceof RunnerError) {
+    const messages: Record<RunnerError['kind'],string>={unavailable:'Runner tidak tersedia.',auth:'Autentikasi runner gagal.',timeout:'Waktu analisis habis.',aborted:'Permintaan dibatalkan.','runner-failed':`Runner gagal menjalankan analisis: ${e.message}`,refused:`Permintaan ditolak: ${e.message}`,'invalid-output':'Hasil runner tidak valid.'};
+    throw new Error(messages[e.kind]);
+   }
+   throw e;
+  }
   const merged=composer.analysisSchema.parse({...draft,...(output.data as object)});
   // Same checks as saving (refusal, variant count, @image references), so a bad regeneration never reaches the draft.
-  const check=composer.assemble(merged,input.value); if(check.refusal) throw new Error(check.refusal);
+  let check;
+  try {
+   check=composer.assemble(merged,input.value);
+  } catch(e) {
+   if(e instanceof Error && e.message.startsWith('Unknown image mention: ')) {
+    throw new Error(`Lampiran tidak dikenal: ${e.message.slice('Unknown image mention: '.length)}`);
+   }
+   throw e;
+  }
+  if(check.refusal) throw new Error(`Permintaan ditolak: ${check.refusal}`);
   return merged;
  }
  async availableUploads(ids:string[]):Promise<Upload[]> {

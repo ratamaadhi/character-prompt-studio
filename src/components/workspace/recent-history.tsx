@@ -77,7 +77,7 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
     <section aria-labelledby="recent-history-heading" className="mt-2 flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="recent-history-heading" className="text-sm font-bold">Riwayat {TITLES[menu]}</h2>
-        <Link to="/history" search={{}} className="inline-flex items-center gap-1 rounded-full text-sm font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+        <Link to="/history" search={{}} className="inline-flex min-h-8 items-center gap-1 rounded-full text-sm font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
           Lihat semua <ArrowUpRightIcon className="size-4" />
         </Link>
       </div>

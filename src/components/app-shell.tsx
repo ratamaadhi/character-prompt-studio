@@ -183,8 +183,6 @@ function SavedCharacters({ open }: { open: boolean }) {
       <h2 id="sidebar-characters" className={cn("mb-1 px-1 text-[11px] font-bold tracking-wide text-muted-foreground", !open && "sr-only")}>
         KARAKTER TERSIMPAN
       </h2>
-      {/* Collapsed, the group is set off by a rule; each photo's tooltip carries the name. */}
-      {!open && <hr aria-hidden className="mx-auto mb-2 w-6 border-border" />}
       <ul className="flex flex-col gap-1">
         {characters.map((c) => {
           const link = (

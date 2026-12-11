@@ -283,7 +283,21 @@ it('previews Composer draft assembly without saving the job or invoking the runn
   expect(db.job('job')).toEqual(before);
 
   await expect(s.composerPreview('job',{...sample,direction:'Use @image_9'})).rejects.toThrow(/Lampiran tidak dikenal: @image_9/);
+  await expect(s.update('job',{...sample,direction:'Use @image_9'})).rejects.toThrow(/Lampiran tidak dikenal: @image_9/);
   expect(db.job('job')).toEqual(before);
+  db.db.close();
+ } finally { rmSync(dir,{recursive:true,force:true}); }
+});
+
+it('maps RunnerError failures cleanly on Composer draft regeneration', async () => {
+ const dir=mkdtempSync(join(tmpdir(),'studio-draft-error-'));
+ try {
+  const db=new Store(dir);
+  const {RunnerError}=await import('../core/runner/types.ts');
+  db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}});
+  db.createJob({id:'job',menu:'composer',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'composer',images:[{label:'@image_1',uploadId:'image'}],preset:'matching',mapping:{identity:'@image_1'}},uploads:[],analysis:sample,panels:[{index:0,text:'p',edited:false}],rawEdited:false});
+  const s=new Service(db,()=>({id:'codex',invoke:async()=>{throw new RunnerError('codex','auth','Codex is not logged in.');}}));
+  await expect(s.composerDraftRegenerate('job','outfit',sample)).rejects.toThrow('Autentikasi runner gagal.');
   db.db.close();
  } finally { rmSync(dir,{recursive:true,force:true}); }
 });

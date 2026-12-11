@@ -7,6 +7,7 @@ export type ConfirmRequest = {
   description: string;
   confirmLabel: string;
   cancelLabel?: string;
+  tone?: "default" | "destructive";
   onConfirm: () => void;
 };
 
@@ -41,6 +42,7 @@ export function ConfirmDialog({ request, onCancel }: { request: ConfirmRequest |
               {request?.cancelLabel ?? "Batal"}
             </Button>
             <Button
+              variant={request?.tone === "destructive" ? "destructive" : "default"}
               onClick={() => {
                 const action = request?.onConfirm;
                 onCancel();

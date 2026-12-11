@@ -200,9 +200,9 @@ export function MediaTile({
           {busy ? "Mengunggah…" : emptyText}
         </button>
       )}
+      {nameplate && <span title={nameplate} aria-label={`Karakter tersimpan: ${nameplate}`} className="pointer-events-none absolute top-1 left-1 z-20 max-w-[calc(100%-2.25rem)] truncate rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">{nameplate}</span>}
       {label && (
         <span className="pointer-events-none absolute bottom-1 left-0.5 z-10 rounded-full bg-card px-1 py-0.5 text-[11px] font-semibold whitespace-nowrap @min-[6rem]:left-1.5 @min-[6rem]:px-2">
-          {nameplate && <span className="block max-w-[3.5rem] truncate text-[11px] leading-3">{nameplate}</span>}
           {label}
         </span>
       )}

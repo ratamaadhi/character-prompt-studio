@@ -323,7 +323,7 @@ export function PromptPanel({
                   }
                   setExpanded(!expanded);
                 }}
-                className="mt-2 inline-flex scroll-mt-36 items-center gap-1 rounded-full text-sm font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring lg:scroll-mt-20"
+                className="mt-2 inline-flex min-h-8 scroll-mt-36 items-center gap-1 rounded-full text-sm font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring lg:scroll-mt-20"
               >
                 {expanded ? "Ringkas" : "Tampilkan semua"}
                 <ChevronDownIcon className={cn("size-4 transition-transform", expanded && "rotate-180")} />
@@ -347,7 +347,7 @@ export function PromptPanel({
               }}
               aria-invalid={empty || undefined}
               aria-describedby={`panel-${index}-editor-hint`}
-              className="max-h-[60dvh] min-h-48 rounded-[12px] border-0 bg-frame text-[15px] leading-[1.6] shadow-none"
+              className="max-h-[60dvh] min-h-48 rounded-[12px] border-0 bg-frame text-[15px] leading-[1.6] shadow-none dark:bg-frame"
               aria-label="Teks prompt"
             />
             <p id={`panel-${index}-editor-hint`} className={cn("mt-1.5 text-xs", empty ? "font-semibold text-destructive" : "text-muted-foreground")}>
@@ -373,7 +373,7 @@ export function PromptPanel({
             </span>
           ))}
         </div>
-        <span role="status" className="contents">
+        <span role="status" className={cn("inline-flex items-center", !(copiedAt && raw === null) && "sr-only")}>
           {copiedAt && raw === null && (
             <span
               className={cn(
@@ -424,6 +424,7 @@ export function PromptPanel({
                 description: "Edit teks di panel ini belum disimpan dan akan hilang.",
                 confirmLabel: "Buang",
                 cancelLabel: "Lanjut edit",
+                tone: "destructive",
                 onConfirm: closeEditor,
               }
             : null

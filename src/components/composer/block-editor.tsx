@@ -5,11 +5,14 @@ import type { Analysis, Slot } from "@/core/prompt/composer";
 import type { Job } from "@/server/contract";
 import { previewComposerAnalysis, regenerateComposerDraft, updateAnalysis } from "@/server/api";
 import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog";
+import { prefersReducedMotion } from "@/components/goo";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { BLOCK_WORD_LIMIT, PromptText, wordCount } from "@/lib/prompt-marks";
 import { cn } from "@/lib/utils";
+import { formatBlockEditorError } from "./block-editor-error";
 
 const BLOCK_NAMES: Partial<Record<Slot, string>> = {
   identity: "Identitas",
@@ -64,20 +67,33 @@ export function ComposerBlockEditor({
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewData, setPreviewData] = useState<{ prompt: string; warnings: string[]; refusal: string | null } | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewForKey, setPreviewForKey] = useState<string | null>(null);
   const previewReqId = useRef(0);
+  const wasPreviewOpen = useRef(false);
+  const scrollAfterOpenRef = useRef(false);
+  const previewSectionRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const fieldsetRef = useRef<HTMLFieldSetElement>(null);
   const v = draft.variants[variantIndex];
   const dirty = regenerated || JSON.stringify(draft) !== JSON.stringify(analysis);
   const cleanedDraftKey = JSON.stringify(cleanAnalysisDraft(draft));
   const prevDraftKey = useRef(cleanedDraftKey);
+  const previewHasContent = previewData !== null || previewError !== null;
+  const previewStale = previewLoading || (previewHasContent && previewForKey !== cleanedDraftKey);
 
   useEffect(() => {
-    if (!previewOpen) return;
+    if (!previewOpen) {
+      wasPreviewOpen.current = false;
+      previewReqId.current++;
+      setPreviewLoading(false);
+      return;
+    }
+    const opening = !wasPreviewOpen.current;
+    wasPreviewOpen.current = true;
     const reqId = ++previewReqId.current;
     const draftChanged = prevDraftKey.current !== cleanedDraftKey;
     prevDraftKey.current = cleanedDraftKey;
-    const delay = draftChanged && (previewData !== null || previewError !== null) ? 250 : 0;
+    const delay = !opening && draftChanged && (previewData !== null || previewError !== null) ? 250 : 0;
     const timer = setTimeout(() => {
       setPreviewLoading(true);
       previewComposerAnalysis({ data: { jobId: job.id, analysis: JSON.parse(cleanedDraftKey) as Analysis } })
@@ -89,10 +105,12 @@ export function ComposerBlockEditor({
             refusal: res.refusal,
           });
           setPreviewError(null);
+          setPreviewForKey(cleanedDraftKey);
         })
         .catch((e) => {
           if (previewReqId.current !== reqId) return;
-          setPreviewError(e instanceof Error ? e.message : "Pratinjau tidak bisa dibuat.");
+          setPreviewError(formatBlockEditorError(e, "Pratinjau tidak bisa dibuat."));
+          setPreviewForKey(cleanedDraftKey);
         })
         .finally(() => {
           if (previewReqId.current === reqId) setPreviewLoading(false);
@@ -100,6 +118,29 @@ export function ComposerBlockEditor({
     }, delay);
     return () => clearTimeout(timer);
   }, [previewOpen, cleanedDraftKey, previewNonce, job.id, variantIndex]);
+
+  useEffect(() => {
+    if (!previewOpen) return;
+    const raf = requestAnimationFrame(() => {
+      previewSectionRef.current?.scrollIntoView({
+        block: "nearest",
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+      });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [previewOpen]);
+
+  useEffect(() => {
+    if (!previewOpen || !previewHasContent || previewStale || !scrollAfterOpenRef.current) return;
+    scrollAfterOpenRef.current = false;
+    const raf = requestAnimationFrame(() => {
+      previewSectionRef.current?.scrollIntoView({
+        block: "nearest",
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+      });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [previewOpen, previewHasContent, previewStale, previewForKey]);
 
   function close() {
     if (saving || busySlot !== null) return;
@@ -111,6 +152,7 @@ export function ComposerBlockEditor({
         : "Edit di editor ini belum disimpan dan akan hilang.",
       confirmLabel: "Buang",
       cancelLabel: "Lanjut edit",
+      tone: "destructive",
       onConfirm: onClose,
     });
   }
@@ -137,7 +179,8 @@ export function ComposerBlockEditor({
       case "outfit":
         return JSON.stringify(draft.outfit) !== JSON.stringify(slotBaseline.outfit);
       case "scene":
-        return JSON.stringify(draft.scene.objects) !== JSON.stringify(slotBaseline.scene.objects);
+        return draft.scene.verb !== slotBaseline.scene.verb
+          || JSON.stringify(draft.scene.objects) !== JSON.stringify(slotBaseline.scene.objects);
       case "light":
         return draft.light.description !== slotBaseline.light.description || draft.light.grade !== slotBaseline.light.grade;
       case "direction":
@@ -167,6 +210,7 @@ export function ComposerBlockEditor({
         ? `Edit di blok ${name} serta pose dan kamera di semua panel akan diganti hasil baru dari ${job.runner.label}. Hasilnya baru tersimpan setelah Simpan & rakit ulang.`
         : `Edit di blok ${name} akan diganti hasil baru dari ${job.runner.label}. Hasilnya baru tersimpan setelah Simpan & rakit ulang.`,
       confirmLabel: crossPanel ? "Ganti & ulang pose" : "Ganti & ulang",
+      tone: "destructive",
       onConfirm: () => void runRegenerate(slot),
     });
   }
@@ -179,7 +223,7 @@ export function ComposerBlockEditor({
       setSlotBaseline((b) => ({ ...b, [slot]: structuredClone(fresh[slot]) }));
       setRegenerated(true);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal membuat ulang blok.");
+      toast.error(formatBlockEditorError(e, "Gagal membuat ulang blok."));
     } finally {
       setBusySlot(null);
     }
@@ -191,6 +235,7 @@ export function ComposerBlockEditor({
       title: "Ganti teks manual?",
       description: "Teks prompt yang kamu edit manual akan diganti hasil rakitan blok.",
       confirmLabel: "Ganti & simpan",
+      tone: "destructive",
       onConfirm: () => void persist(),
     });
   }
@@ -202,7 +247,7 @@ export function ComposerBlockEditor({
       onSaved(await updateAnalysis({ data: { jobId: job.id, analysis: cleaned } }));
       onClose();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Blok tidak bisa disimpan.");
+      toast.error(formatBlockEditorError(e, "Blok tidak bisa disimpan."));
     } finally {
       setSaving(false);
     }
@@ -269,7 +314,9 @@ export function ComposerBlockEditor({
               busy={busySlot}
               onRegenerate={regenerate}
               text={`${v.poseLead} ${v.poseDetail}`}
-              {...(multiPanel ? { note: "Ulang mengganti pose dan kamera di semua panel." } : {})}
+              note={multiPanel
+                ? "Batas 80 kata menghitung Pose dan Detail pose (Kamera tidak dihitung). Ulang mengganti pose dan kamera di semua panel."
+                : "Batas 80 kata menghitung Pose dan Detail pose (Kamera tidak dihitung)."}
             >
               <Field label="Pose (singkat)" value={v.poseLead} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.poseLead = s))} rows={1} />
               <Field label="Detail pose" value={v.poseDetail} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.poseDetail = s))} />
@@ -279,7 +326,29 @@ export function ComposerBlockEditor({
           <Block title="Outfit" slot="outfit" busy={busySlot} onRegenerate={regenerate} text={draft.outfit.join(" ")}>
             <Field label="Satu item per baris" value={lines(draft.outfit)} onChange={(s) => patch((a) => void (a.outfit = unlines(s)))} rows={4} />
           </Block>
-          <Block title="Latar" slot="scene" busy={busySlot} onRegenerate={regenerate} text={draft.scene.objects.join(" ")}>
+          <Block title="Latar" slot="scene" busy={busySlot} onRegenerate={regenerate} text={`${draft.scene.verb} ${draft.scene.objects.join(" ")}`}>
+            <div>
+              <span id="composer-scene-verb-label" className="mb-1 block text-xs font-semibold text-muted-foreground">
+                Kata sambung latar (Inggris)
+              </span>
+              <Select
+                value={draft.scene.verb}
+                disabled={saving || busySlot !== null}
+                onValueChange={(value) => patch((a) => void (a.scene.verb = value as Analysis["scene"]["verb"]))}
+              >
+                <SelectTrigger
+                  aria-labelledby="composer-scene-verb-label"
+                  className="h-9 w-full rounded-full border-0 bg-chip px-3 text-sm shadow-none dark:bg-chip dark:hover:bg-chip"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="features">features</SelectItem>
+                  <SelectItem value="perfectly matches">perfectly matches</SelectItem>
+                  <SelectItem value="shows">shows</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <Field label="Satu objek per baris" value={lines(draft.scene.objects)} onChange={(s) => patch((a) => void (a.scene.objects = unlines(s)))} rows={4} />
           </Block>
           <Block title="Cahaya & grade" slot="light" busy={busySlot} onRegenerate={regenerate} text={`${draft.light.description} ${draft.light.grade}`}>
@@ -292,14 +361,17 @@ export function ComposerBlockEditor({
         </fieldset>
 
         <div className="px-4 pb-4">
-          <section className="rounded-[18px] bg-card p-4">
+          <section ref={previewSectionRef} className="scroll-mb-20 rounded-[18px] bg-card p-4">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 aria-expanded={previewOpen}
                 aria-controls="block-editor-preview"
-                onClick={() => setPreviewOpen((o) => !o)}
-                className="flex flex-1 items-center justify-between gap-2 rounded-full text-left text-sm font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => {
+                  if (!previewOpen) scrollAfterOpenRef.current = true;
+                  setPreviewOpen((o) => !o);
+                }}
+                className="flex min-h-8 flex-1 items-center justify-between gap-2 rounded-full text-left text-sm font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span>Pratinjau hasil</span>
                 <ChevronDownIcon className={cn("size-4 text-muted-foreground transition-transform", previewOpen && "rotate-180")} />
@@ -308,6 +380,7 @@ export function ComposerBlockEditor({
                 <Button
                   variant="ghost"
                   size="sm"
+                  className="h-8"
                   disabled={previewLoading}
                   onClick={() => setPreviewNonce((n) => n + 1)}
                 >
@@ -317,12 +390,22 @@ export function ComposerBlockEditor({
             </div>
             {previewOpen && (
               <div id="block-editor-preview" className="mt-2.5">
+                {previewStale && previewHasContent && (
+                  <p role="status" className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                    <Loader2Icon className="size-3.5 animate-spin" aria-hidden />
+                    Memperbarui pratinjau…
+                  </p>
+                )}
                 {previewError ? (
-                  <p role="alert" className="text-xs font-semibold text-destructive">{previewError}</p>
+                  <p role="alert" className={cn("text-xs font-semibold text-destructive transition-opacity", previewStale && "opacity-50")}>
+                    {previewError}
+                  </p>
                 ) : previewData?.refusal ? (
-                  <p role="alert" className="text-xs font-semibold text-destructive">{previewData.refusal}</p>
+                  <p role="alert" className={cn("text-xs font-semibold text-destructive transition-opacity", previewStale && "opacity-50")}>
+                    {previewData.refusal}
+                  </p>
                 ) : previewData ? (
-                  <>
+                  <div className={cn("transition-opacity", previewStale && "opacity-50")}>
                     <div className="rounded-[12px] bg-chip p-3 text-sm leading-[1.6] whitespace-pre-line text-pretty">
                       <PromptText text={previewData.prompt} />
                     </div>
@@ -331,9 +414,9 @@ export function ComposerBlockEditor({
                         {trimWarnings.map((w, i) => <li key={i}>{w}</li>)}
                       </ul>
                     )}
-                  </>
+                  </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground">Merakit pratinjau…</p>
+                  <p role="status" className="text-xs text-muted-foreground">Merakit pratinjau…</p>
                 )}
               </div>
             )}
@@ -380,7 +463,7 @@ function Block({
           {words}/{BLOCK_WORD_LIMIT} kata
         </span>
         {onRegenerate && (
-          <Button variant="ghost" size="sm" className="ml-auto" disabled={busy !== null} onClick={() => onRegenerate(slot)}>
+          <Button variant="ghost" size="sm" className="ml-auto h-8" aria-label={`Ulang ${title}`} disabled={busy !== null} onClick={() => onRegenerate(slot)}>
             {busy === slot ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />} Ulang
           </Button>
         )}
@@ -399,7 +482,7 @@ function Field({ label, value, onChange, rows = 3 }: { label: string; value: str
         value={value}
         rows={rows}
         onChange={(e) => onChange(e.target.value)}
-        className="min-h-0 rounded-[12px] border-0 bg-chip text-sm shadow-none"
+        className="min-h-0 rounded-[12px] border-0 bg-chip text-sm shadow-none dark:bg-chip"
       />
     </label>
   );
