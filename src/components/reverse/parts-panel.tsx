@@ -240,6 +240,31 @@ export function PartsPanel({
     [job.id, onJobUpdated],
   );
 
+  function cascadeNotice(partId: ReversePartId, nextMap: Partial<Record<ReversePartId, ReversePartSetting>>) {
+    if (partId !== "scene") return undefined;
+    const scene = effectiveParts.find((p) => p.id === "scene");
+    if (!scene) return undefined;
+    const nextMode = nextMap.scene?.mode ?? scene.defaultMode;
+    const replaces = (mode: PartMode) => mode === "placeholder" || mode === "custom";
+    const removing = !replaces(scene.setting.mode) && replaces(nextMode);
+    const restoring = replaces(scene.setting.mode) && nextMode === "keep";
+    if (!removing && !restoring) return undefined;
+    const count = effectiveParts.filter((p) => {
+      if (p.kind !== "scenery") return false;
+      const after = nextMap[p.id]?.mode ?? p.defaultMode;
+      return removing ? p.setting.mode !== "remove" && after === "remove" : p.setting.mode === "remove" && after !== "remove";
+    }).length;
+    if (!count) return undefined;
+    const previous = { ...currentSettingsMap };
+    return () => {
+      if (removing) toast.success(`Latar diganti; ${count} elemen latar ikut dihapus`, {
+        position: "bottom-center", duration: 10000,
+        action: { label: "Urungkan", onClick: () => void commitSettings(previous) },
+      });
+      else toast.success(`${count} elemen latar dikembalikan`, { position: "bottom-center" });
+    };
+  }
+
   function closeEditor() {
     setEditingPartId(null);
     setDraftText("");
@@ -263,7 +288,7 @@ export function PartsPanel({
     if (editingPartId === part.id) closeEditor();
     if (part.setting.mode === mode) return;
     const nextMap = buildNextSettingsMap(part.id, { mode });
-    await commitSettings(nextMap);
+    await commitSettings(nextMap, cascadeNotice(part.id, nextMap));
   }
 
   async function handleSaveDraft(part: DisplayPart & { setting: ReversePartSetting }) {
@@ -298,7 +323,8 @@ export function PartsPanel({
     const trimmed = text.trim();
     if (!trimmed || saving || refining) return;
     const nextMap = buildNextSettingsMap(part.id, { mode: "custom", text: trimmed });
-    await commitSettings(nextMap, closeEditor);
+    const notice = cascadeNotice(part.id, nextMap);
+    await commitSettings(nextMap, () => { closeEditor(); notice?.(); });
   }
 
   async function handleResetAll() {
@@ -307,6 +333,7 @@ export function PartsPanel({
     await commitSettings({}, () => {
       closeEditor();
       toast.success("Semua bagian dikembalikan", {
+        position: "bottom-center", duration: 10000,
         action: { label: "Urungkan", onClick: () => void commitSettings(previous) },
       });
     });
@@ -371,7 +398,16 @@ export function PartsPanel({
       onReset={() => {
         const next = buildNextSettingsMap(part.id, { mode: part.defaultMode, ...(part.defaultText ? { text: part.defaultText } : {}) });
         delete next[part.id];
-        void commitSettings(next, closeEditor);
+        const previous = { ...currentSettingsMap };
+        const notice = cascadeNotice(part.id, next);
+        void commitSettings(next, () => {
+          closeEditor();
+          if (part.setting.mode === "custom") toast.success(`${part.label} dikembalikan`, {
+            position: "bottom-center", duration: 10000,
+            action: { label: "Urungkan", onClick: () => void commitSettings(previous) },
+          });
+          notice?.();
+        });
       }}
       onOpenEdit={() => openEditor(part)}
       onCancelEdit={closeEditor}

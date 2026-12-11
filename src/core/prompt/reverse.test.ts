@@ -174,8 +174,8 @@ describe("reverse", () => {
 
   it("does not double the period when a description ends with one", () => {
     const analysis = { ...crosswalk, subject: { ...crosswalk.subject!, description: "a young adult with rosy cheeks." } };
-    const instruction = assemble(analysis, { ...input, parts: { subject: { mode: "keep" } } }).prompts[2]!;
-    expect(instruction).toContain("Replace the subject with a young adult with rosy cheeks. Keep");
+    const instruction = assemble(analysis, { ...input, parts: { subject: { mode: "custom", text: "a young adult with rosy cheeks." } } }).prompts[2]!;
+    expect(instruction).toContain("Replace the subject with a young adult with rosy cheeks.");
   });
 
   it("ignores a direction the model wrote without template notes, such as one copied from agent notes", () => {
@@ -234,11 +234,11 @@ it('assembles each permitted mode and edit-instruction variant', async()=>{
  const a:Analysis={...poster,elements:[{kind:'panel',description:'photo panel',locations:['left']},{kind:'prop',description:'coffee cup',locations:['desk']},{kind:'figure',description:'silhouette',locations:['street']},{kind:'scenery',description:'tree',locations:['right']},{kind:'graphic',description:'red circle',locations:[]}],direction:'original direction'};
  for(const p of parts(a,input)) for(const mode of p.modes) {
   const setting={mode,...(mode==='custom'?{text:'replacement'}:{})}; const configured={...input,parts:{[p.id]:setting}}; const result=assemble(a,configured);
-  expect(result.prompts).toHaveLength(p.group==='direction' && mode==='remove'?2:mode==='custom'||mode!==p.defaultMode?3:2);
+  expect(result.prompts).toHaveLength(editInstruction(a,configured) ? 3 : 2);
   if(mode==='custom' && p.group!=='subject') expect(result.prompts[1]).toContain('replacement');
  }
  const configured={...input,parts:{'pose:0':{mode:'custom' as const,text:'jumping'},'element:0':{mode:'placeholder' as const},'element:4':{mode:'remove' as const},'text:0':{mode:'keep' as const},direction:{mode:'custom' as const,text:'Use warm light'}}};
- const instruction=editInstruction(a,configured); expect(instruction).toContain('Change the pose of the subject to jumping.'); expect(instruction).toContain('Replace photo panel (left) with [PANEL 1].'); expect(instruction).toContain('Remove red circle.'); expect(instruction).toContain('Change the headline to "MARIA"'); expect(instruction).toContain('Use warm light.'); expect(instruction).toContain('Keep everything else unchanged');
+ const instruction=editInstruction(a,configured); expect(instruction).toContain('Change the pose of the subject to jumping.'); expect(instruction).toContain('Replace photo panel (left) with [PANEL 1].'); expect(instruction).toContain('Remove red circle.'); expect(instruction).not.toContain('Change the headline to "MARIA"'); expect(instruction).toContain('Use warm light.'); expect(instruction).toContain('Keep everything else unchanged');
 });
 
 describe('reverse regressions', () => {
@@ -256,7 +256,7 @@ describe('reverse regressions', () => {
   const {parts,editInstruction,validateParts,stalePartsWarning}=await import('./reverse.ts');
   const a:Analysis={...crosswalk,scene:'',elements:[{kind:'graphic',description:'tape',locations:[]}],text:[{content:'BRAND',role:'brand',placement:'top',typography:'bold'}]};
   const stale={...input,parts:{scene:{mode:'custom' as const,text:'beach'},'element:0':{mode:'placeholder' as const},'text:0':{mode:'keep' as const}}};
-  expect(()=>validateParts(a,input,stale.parts)).toThrow(); expect(assemble(a,stale).warnings?.filter(x=>x===stalePartsWarning)).toHaveLength(1); expect(editInstruction(a,stale)).toBe('');
+  expect(()=>validateParts(a,input,stale.parts)).toThrow(); expect(assemble(a,stale).warnings?.filter(x=>x===stalePartsWarning)).toHaveLength(1); expect(editInstruction(a,stale)).toBe(editInstruction(a,{...input,parts:{}}));
   expect(parts(a,input).find(p=>p.id==='text:0')?.modes).not.toContain('keep'); expect(parts(a,{...input,ownBrand:true}).find(p=>p.id==='text:0')?.modes).toContain('keep');
   const result=assemble(a,{...input,parts:{'text:0':{mode:'custom',text:'ACME'}}});
   expect(result.changes?.map(c=>[c.part,result.prompts[c.panel]!.slice(c.start,c.end)])).toEqual([['text:0','Render the text "ACME" in bold, top.']]);
@@ -267,10 +267,10 @@ describe('reverse regressions', () => {
   expect(parts(a,input).find(p=>p.id==='element:2')?.label).toBe('Panel 2');
   const configured:Input={...input,replace:['outfit','scene','text'],parts:{subject:{mode:'custom',text:'robot'},'outfit:0':{mode:'custom',text:'jacket'},'outfit:1':{mode:'keep'},scene:{mode:'custom',text:'beach'},'text:0':{mode:'custom',text:'new'},'element:1':{mode:'placeholder'},direction:{mode:'custom',text:'use warm light'}}};
   const r=assemble(a,configured); const edit=editInstruction(a,configured);
-  for(const fragment of ['Replace the subject with robot.','Change the subject\'s outfit to: jacket, pants.','Replace the setting with beach.','Change the body text to "new"','Replace city (left, right) with [PANEL 1].','Use warm light.']) expect(edit).toContain(fragment);
+  for(const fragment of ['Replace the subject with robot.','Replace the subject\'s outfit with jacket.','Replace the setting with beach.','Change the body text to "new"','Replace city (left, right) with [PANEL 1].','Use warm light.']) expect(edit).toContain(fragment);
   expect(r.prompts[0]).toContain('Panel: city, left, also shown as right.'); expect(r.prompts[1]).toContain('Wearing jacket, also shown as flat-lay.'); expect(r.prompts[1]).toContain('Shown 2 times: center, standing; left, sitting.');
   expect(editInstruction(a,{...input,replace:[],parts:{'text:0':{mode:'custom',text:'new'}}})).toContain('Change the text "old" to "new"');
-  expect(editInstruction(a,{...input,parts:{direction:{mode:'remove'}}})).toBe('');
+  expect(editInstruction(a,{...input,parts:{direction:{mode:'remove'}}})).not.toContain('original');
   const long={...a,elements:Array.from({length:30},(_,i)=>({kind:(i%2?'prop':'panel') as 'prop'|'panel',description:`item ${i} with multiple visual details and more objects surrounding it`,locations:[]}))};
   const summary=assemble(long,input).prompts[1]!; expect(summary).toMatch(/Also shown: 15 photo panels — .*; 15 props — /);
  });
@@ -292,7 +292,6 @@ it('renders each part mode and its edit instruction consistently',async()=>{
   [{'element:0':{mode:'custom',text:'ocean'}},'Panel: ocean, left.','Replace city (left) with ocean.'],
   [{'element:0':{mode:'remove'}},'Graphic elements: tape, top.','Remove city (left).'],
   [{'element:1':{mode:'remove'}},'Panel: city, left.','Remove tape (top).'],
-  [{'text:0':{mode:'keep'}},'Render the text "Old" in bold, top.','Change the headline to "Old, "'],
   [{'text:0':{mode:'custom',text:'New'}},'Render the text "New" in bold, top.','Change the headline to "New"'],
   [{'text:0':{mode:'remove'}},'Avoid:','Remove the headline.'],
   [{direction:{mode:'custom',text:'use blue'}},'Direction: use blue.','Use blue.'],
@@ -300,6 +299,23 @@ it('renders each part mode and its edit instruction consistently',async()=>{
  for(const [parts,template,edit] of cases) {const options={...input,parts}; const result=assemble(a,options); expect(result.prompts[1],JSON.stringify(parts)).toContain(template); expect(editInstruction(a,options),JSON.stringify(parts)).toContain(edit);}
 });
 
+
+
+it('builds edit instructions against the original image, independently of template highlights', async()=>{
+ const {editInstruction}=await import('./reverse.ts');
+ const a:Analysis={...crosswalk,outfit:[],text:[]};
+ const options:Input={...input,parts:{subject:{mode:'keep'}}};
+ const result=assemble(a,options);
+ expect(editInstruction(a,options)).toBe('');
+ expect(result.prompts).toHaveLength(2);
+ expect(result.changes?.some(c=>c.part==='subject')).toBe(true);
+ const outfits:Analysis={...a,outfit:[{description:'shirt',locations:[]},{description:'pants',locations:[]},{description:'hat',locations:[]}]};
+ const edit=editInstruction(outfits,{...input,parts:{subject:{mode:'keep'},'outfit:0':{mode:'custom',text:'jacket'},'outfit:1':{mode:'keep'},'outfit:2':{mode:'custom',text:'cap'}}});
+ expect(edit).toContain("Change the subject's outfit to: jacket, cap.");
+ expect(edit).not.toContain('pants');
+ const text:Analysis={...a,text:[{content:'Old',role:'headline',placement:'top',typography:'bold'}]};
+ expect(editInstruction(text,{...input,parts:{subject:{mode:'keep'},'text:0':{mode:'keep'}}})).toBe('');
+});
 
 describe("bounding boxes", () => {
   it("accepts old analyses and validates coordinate arrays", () => {

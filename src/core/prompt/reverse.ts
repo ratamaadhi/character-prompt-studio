@@ -317,9 +317,9 @@ const end = (s:string) => `${s.trim().replace(/[.\s]+$/,"")}.`;
 export function editInstruction(analysis: Analysis, rawInput: Input): string {
   const input = {...rawInput, parts:pruneParts(analysis,rawInput).settings};
   const all = parts(analysis,input);
-  const edits=all.filter(p=>changed(p,input));
-  const outfit = all.filter(p=>p.group === "outfit" && p.defaultMode === "placeholder" && effective(p,input).mode !== "remove");
-  const combineOutfit = outfit.length > 1 && outfit.some(p=>changed(p,input));
+  const edits=all.filter(p=>effective(p,input).mode !== "keep");
+  const outfit = all.filter(p=>p.group === "outfit" && p.defaultMode === "placeholder" && !["keep", "remove"].includes(effective(p,input).mode));
+  const combineOutfit = outfit.length > 1;
   let emittedOutfit = false;
   const lines=edits.map(p=>{
     const setting=effective(p,input);

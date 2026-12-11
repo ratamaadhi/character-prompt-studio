@@ -50,3 +50,5 @@ length tracks real detail, mostly transcribed poster text.
 Version 2 supports absent subjects, multiple appearances and shared locations, upgrades v1 analyses, and stores per-part settings on the job. Unchanged elements may be summarized when the template exceeds its word budget; changed parts are retained and marked for highlighting.
 
 Version 2.1 adds normalized bounding boxes for subject appearances, outfit and element locations, and text. Boxes support image selection and never enter assembled prompt text; older analyses remain valid.
+
+Edit instructions compare effective part modes with the original image: kept parts produce no edit line; placeholder, custom, and remove modes produce lines where applicable. The third prompt appears only when at least one line exists. Template highlights continue to compare settings with template defaults.
