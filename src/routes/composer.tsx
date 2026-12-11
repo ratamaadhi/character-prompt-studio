@@ -359,11 +359,16 @@ function ComposerPage() {
         <div className="flex min-h-8 items-center justify-between gap-2">
           <h1 className="text-sm font-bold">Composer</h1>
           {inputChanged && jobInput && <button type="button" className="min-h-8 text-xs font-semibold underline underline-offset-2" onClick={() => {
+            const before = { uploads, preset, mapping, notes, variants, style, savedCharacterId, unverified };
             const byId = new Map(job!.uploads.map((upload) => [upload.id, upload]));
             setUploads(LABELS.map((label) => byId.get(jobInput.images.find((image) => image.label === label)?.uploadId ?? "")));
             setPreset(jobInput.preset); setMapping(jobInput.mapping); setNotes(jobInput.notes ?? "");
             setVariants(jobInput.variants ?? 1); setStyle(jobInput.style ?? "raw-mobile");
             setSavedCharacterId(jobInput.savedCharacterId); setUnverified([]);
+            toast.info("Input dikembalikan ke isi job.", { action: { label: "Urungkan", onClick: () => {
+              setUploads(before.uploads); setPreset(before.preset); setMapping(before.mapping); setNotes(before.notes);
+              setVariants(before.variants); setStyle(before.style); setSavedCharacterId(before.savedCharacterId); setUnverified(before.unverified);
+            } } });
           }}>Kembalikan input job</button>}
           <span className="font-numeral text-lg">JOB {jobNumber(job?.number)}</span>
         </div>

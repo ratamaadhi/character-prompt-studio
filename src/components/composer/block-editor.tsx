@@ -101,7 +101,7 @@ export function ComposerBlockEditor({
           if (previewReqId.current !== reqId) return;
           setPreviewData({
             prompt: res.prompts[variantIndex] ?? "",
-            warnings: res.warnings,
+            warnings: [...res.warnings, ...(res.policySwaps.length ? [`Kata diganti agar lolos filter Flow: ${res.policySwaps.join("; ")}`] : [])],
             refusal: res.refusal,
           });
           setPreviewError(null);
