@@ -2,11 +2,10 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { defaultReplace, replaceableOptions, type Replaceable } from "@/core/prompt/reverse";
-import type { ReverseJobInput, SavedCharacter, Upload } from "@/server/contract";
-import { cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
+import type { Analysis } from "@/core/prompt/reverse";
+import type { ReverseJobInput, ReversePartId, Upload } from "@/server/contract";
+import { cancelJob, markCopied, setPanelText, startJob } from "@/server/api";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useCopyDrip } from "@/components/goo";
@@ -15,20 +14,16 @@ import { RecentHistory } from "@/components/workspace/recent-history";
 import { GettingStarted } from "@/components/workspace/getting-started";
 import { PromptPanel, ReverseGuide } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
-import { REPLACE_LABELS, REVERSE_KIND_LABELS, reversePanelMeta } from "@/components/history/job-helpers";
+import { REVERSE_KIND_LABELS, reversePanelMeta } from "@/components/history/job-helpers";
+import { PartsPanel } from "@/components/reverse/parts-panel";
 import { useRunner } from "@/lib/runner-context";
-import { SAVED_CHARACTERS_EVENT } from "@/lib/saved-characters";
 import { jobNumber, useJob } from "@/lib/use-job";
-import type { Analysis } from "@/core/prompt/reverse";
 
 export const Route = createFileRoute("/reverse")({
   validateSearch: z.object({ job: z.string().optional() }),
   head: () => ({ meta: [{ title: "Reverse · Character Prompt Studio" }] }),
   component: ReversePage,
 });
-
-/** Select value for "no saved character": the template keeps a [SUBJECT] placeholder. */
-const PLACEHOLDER = "placeholder";
 
 function ReversePage() {
   const { job: jobId } = Route.useSearch();
@@ -38,48 +33,45 @@ function ReversePage() {
   const job = loaded?.menu === "reverse" ? loaded : null;
   const [image, setImage] = useState<Upload>();
   const [uploadError, setUploadError] = useState<string>();
-  const [replace, setReplace] = useState<Replaceable[]>(defaultReplace);
   const [ownBrand, setOwnBrand] = useState(false);
-  const [savedCharacterId, setSavedCharacterId] = useState<string>();
-  const [saved, setSaved] = useState<SavedCharacter[]>();
+  const [agentNotes, setAgentNotes] = useState("");
   const [notes, setNotes] = useState("");
   const [starting, setStarting] = useState(false);
   const [seededFrom, setSeededFrom] = useState<string>();
+  const [focusPart, setFocusPart] = useState<{ id: ReversePartId; seq: number } | null>(null);
   const imageUploaded = useCallback((u: Upload) => { setImage(u); setUploadError(undefined); }, []);
 
   useEffect(() => {
-    const load = () => void listSavedCharacters().then(setSaved, () => setSaved([]));
-    load();
-    window.addEventListener(SAVED_CHARACTERS_EVENT, load);
-    return () => window.removeEventListener(SAVED_CHARACTERS_EVENT, load);
-  }, []);
+    setFocusPart(null);
+  }, [jobId]);
 
   // Reopening a job restores its inputs so it can be re-run or tweaked.
   useEffect(() => {
     if (!job || job.input.menu !== "reverse" || seededFrom === job.id) return;
     const { input } = job;
     setImage(job.uploads.find((u) => u.id === input.uploadId));
-    setReplace(input.options.replace ?? defaultReplace);
     setOwnBrand(input.options.ownBrand ?? false);
-    setSavedCharacterId(input.savedCharacterId);
+    setAgentNotes(input.options.agentNotes ?? "");
     setNotes(input.options.notes ?? "");
     setSeededFrom(job.id);
   }, [job, seededFrom]);
 
-  const characterGone = !!savedCharacterId && !!saved && !saved.some((c) => c.id === savedCharacterId);
   const blocker = job?.status === "running" ? "Analisis sedang berjalan."
     : !selection ? (choice === undefined ? "Pilih runner di bar atas dulu." : undefined)
     : !image ? "Tambah gambar referensi."
-    : characterGone ? "Karakter tersimpan ini sudah dihapus. Pilih subjek lain."
     : undefined;
   const canRun = !blocker && !!selection && !starting;
 
   async function run() {
     if (!selection || !image || !canRun) return;
     const input: ReverseJobInput = {
-      menu: "reverse", uploadId: image.id,
-      ...(savedCharacterId ? { savedCharacterId } : {}),
-      options: { replace, ownBrand, ...(notes.trim() ? { notes: notes.trim() } : {}) },
+      menu: "reverse",
+      uploadId: image.id,
+      options: {
+        ownBrand,
+        ...(agentNotes.trim() ? { agentNotes: agentNotes.trim() } : {}),
+        ...(notes.trim() ? { notes: notes.trim() } : {}),
+      },
     };
     setStarting(true);
     try {
@@ -102,7 +94,6 @@ function ReversePage() {
       setJob((shown) => (shown?.id === updated.id ? updated : shown));
     } catch { toast.error("Prompt tersalin, tetapi tanda salin gagal disimpan."); }
   }
-  const toggle = (item: Replaceable, on: boolean) => setReplace((r) => replaceableOptions.filter((x) => x === item ? on : r.includes(x)));
   const result = job?.status === "done" ? job.result : undefined;
   const kind = (job?.analysis as Analysis | undefined)?.kind;
 
@@ -117,20 +108,16 @@ function ReversePage() {
           <p className="mt-2 text-xs text-pretty text-muted-foreground">Foto, poster, atau kolase. Tempel dengan ⌘V atau Ctrl+V.</p>
         </section>
         <section className="flex flex-col gap-3">
-          <p className="text-xs font-bold text-muted-foreground">Template gaya</p>
-          <Select value={savedCharacterId ?? PLACEHOLDER} onValueChange={(v) => setSavedCharacterId(v === PLACEHOLDER ? undefined : v)}>
-            <SelectTrigger aria-label="Subjek template" className="h-11 w-full min-w-0 rounded-full border-0 bg-chip shadow-none"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value={PLACEHOLDER}>Subjek: [SUBJECT]</SelectItem>
-              {characterGone && savedCharacterId && <SelectItem value={savedCharacterId} disabled>Karakter terhapus</SelectItem>}
-              {saved?.map((c) => <SelectItem key={c.id} value={c.id}>Subjek: {c.name}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          <p className="text-xs text-muted-foreground">Ganti juga dengan placeholder:</p>
-          {replaceableOptions.map((item) => <Toggle key={item} label={REPLACE_LABELS[item]} checked={replace.includes(item)} onChange={(on) => toggle(item, on)} />)}
           <Toggle label="Merek di gambar milik saya" checked={ownBrand} onChange={setOwnBrand} />
         </section>
-        <section><label htmlFor="reverse-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Arahan untuk template</label><Textarea id="reverse-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="mis. subjek wanita berhijab merah, suasana senja" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none" /></section>
+        <section>
+          <label htmlFor="reverse-agent-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Arahan untuk agent</label>
+          <Textarea id="reverse-agent-notes" value={agentNotes} onChange={(e) => setAgentNotes(e.target.value)} placeholder="mis. fokus ke outfit, abaikan teks kecil di koran" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none" />
+        </section>
+        <section>
+          <label htmlFor="reverse-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Arahan untuk template</label>
+          <Textarea id="reverse-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="mis. subjek wanita berhijab merah, suasana senja" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none" />
+        </section>
         <div className="flex flex-col gap-2 bg-card lg:sticky lg:-bottom-5 lg:-mx-5 lg:-mt-2 lg:-mb-5 lg:px-5 lg:pt-2 lg:pb-5">
           <Button size="lg" disabled={!canRun} onClick={run}>{starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}</Button>
           {blocker && <p className="text-center text-xs text-muted-foreground">{blocker}</p>}
@@ -148,8 +135,29 @@ function ReversePage() {
             {kind && <p className="text-sm text-muted-foreground">Terbaca sebagai <strong className="text-foreground">{REVERSE_KIND_LABELS[kind]}</strong></p>}
             <div className="grid gap-4 @3xl:grid-cols-2">{job.panels.map((p) => {
               const meta = reversePanelMeta(p.index);
-              return <PromptPanel warnings={result.warnings} key={`${job.id}-${p.index}`} index={p.index} title={meta.title} text={p.text} edited={p.edited} {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})} attachments={[]} blocks={meta.blocks} onCopy={(button) => void copy(p.index, p.text, button)} onSaveText={async (text) => setJob(await setPanelText({ data: { jobId: job.id, index: p.index, text } }))} />;
+              const panelChanges = !p.edited ? result.changes?.filter((c) => c.panel === p.index) : undefined;
+              return (
+                <PromptPanel
+                  warnings={result.warnings}
+                  key={`${job.id}-${p.index}`}
+                  index={p.index}
+                  title={meta.title}
+                  text={p.text}
+                  edited={p.edited}
+                  {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})}
+                  attachments={[]}
+                  blocks={meta.blocks}
+                  {...(p.index === 2 ? { className: "@3xl:col-span-2" } : {})}
+                  {...(panelChanges?.length ? {
+                    changes: panelChanges,
+                    onClickChange: (partId) => setFocusPart((prev) => ({ id: partId as ReversePartId, seq: (prev?.seq ?? 0) + 1 })),
+                  } : {})}
+                  onCopy={(button) => void copy(p.index, p.text, button)}
+                  onSaveText={async (text) => setJob(await setPanelText({ data: { jobId: job.id, index: p.index, text } }))}
+                />
+              );
             })}</div>
+            <PartsPanel job={job} onJobUpdated={setJob} focusPart={focusPart} />
             <ReverseGuide items={result.attachmentGuide} />
             <Warnings items={result.warnings} />
           </>}
@@ -172,8 +180,8 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
 function EmptyState() {
   const steps = [
     ["Unggah", "Satu foto, poster, atau kolase yang gayanya ingin kamu tiru."],
-    ["Atur", "Pilih subjek template dan bagian yang diganti placeholder. Gaya, cahaya, dan komposisi tetap terkunci."],
     ["Analisis", "Runner memisahkan gaya dari isi, lalu app menulis prompt Replika dan Template gaya."],
+    ["Ubah bagian", "Atur tiap subjek, outfit, elemen, teks, atau latar setelah prompt jadi untuk merakit ulang template dan instruksi edit."],
   ];
   return <div className="grid gap-4 lg:grid-cols-3">{steps.map(([title, description], i) => <div key={title} className="flex min-h-56 flex-col rounded-[18px] bg-card p-2"><div className="flex h-24 items-start justify-end rounded-[14px] bg-frame p-3"><span className="font-numeral text-[44px] leading-none text-muted-foreground">{String(i + 1).padStart(2, "0")}</span></div><div className="px-3 pt-4 pb-2"><p className="font-bold">{title}</p><p className="mt-1 text-sm text-pretty text-muted-foreground">{description}</p></div></div>)}</div>;
 }
