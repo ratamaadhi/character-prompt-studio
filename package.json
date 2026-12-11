@@ -31,6 +31,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "cross-spawn": "7.1.2",
+    "electron-updater": "6.8.12",
     "lucide-react": "^1.88.0",
     "radix-ui": "^1.8.2",
     "react": "^19.3.1",

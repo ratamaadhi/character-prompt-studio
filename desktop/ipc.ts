@@ -5,7 +5,28 @@ export const IPC = {
   openLogFolder: "desktop:open-log-folder",
   ffmpegLicense: "desktop:ffmpeg-license",
   navigate: "desktop:navigate",
+  updateState: "desktop:update-state",
+  updateCheck: "desktop:update-check",
+  updateInstall: "desktop:update-install",
+  updateSetPrerelease: "desktop:update-set-prerelease",
+  /** main -> renderer: the update state changed. */
+  updateChanged: "desktop:update-changed",
 } as const;
+
+export type UpdateStatus =
+  | { state: "unsupported"; reason: string }
+  | { state: "idle"; lastChecked: string | null }
+  | { state: "checking" }
+  | { state: "downloading"; version: string; percent: number }
+  | { state: "ready"; version: string; notesUrl: string }
+  | { state: "manual"; version: string; url: string; reason: string }
+  | { state: "error"; message: string; lastChecked: string | null };
+
+export interface UpdateState {
+  current: string;
+  allowPrerelease: boolean;
+  status: UpdateStatus;
+}
 
 export interface DesktopInfo {
   electron: string;
@@ -28,4 +49,11 @@ export interface DesktopApi {
   getFfmpegLicense(): Promise<string | null>;
   /** Called when the app menu asks to open an in-app path (e.g. "/about"). Returns an unsubscribe. */
   onNavigate(listener: (path: string) => void): () => void;
+  /** In-app updater (D18). */
+  getUpdateState(): Promise<UpdateState | null>;
+  checkForUpdates(): Promise<UpdateState | null>;
+  /** Quits and installs a downloaded update. False when none is ready. */
+  installUpdate(): Promise<boolean>;
+  setAllowPrerelease(value: boolean): Promise<UpdateState | null>;
+  onUpdateState(listener: (state: UpdateState) => void): () => void;
 }
