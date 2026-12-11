@@ -73,3 +73,29 @@ describe('media files',()=>{
   } finally {db.db.close(); rmSync(dir,{recursive:true,force:true});}
  });
 });
+
+describe('reverse parts service',()=>{
+ it('upgrades old jobs, saves settings and refines without images',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'reverse-test-')); const db=new Store(dir);
+  try {
+   db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}});
+   const legacy={kind:'photo',format:'vertical',medium:'photo',anchors:[],style:{composition:'',camera:'',lighting:'',color:'',texture:'',mood:''},subject:{description:'adult',pose:'standing',expression:''},outfit:['shirt'],scene:'street',text:[],graphics:[],layout:'',avoid:[],direction:'',warnings:[],refusal:null};
+   db.createJob({id:'old',menu:'reverse',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'reverse',uploadId:'image',options:{}},uploads:[],analysis:legacy,panels:[{index:0,text:'old',edited:true,copiedAt:'then'},{index:1,text:'manual',edited:true}],rawEdited:true});
+   let images:unknown; const adapter:RunnerAdapter={id:'codex',invoke:async req=>{images=req.images;return {output:{text:'red shirt',warnings:[]}};}}; const s=new Service(db,()=>adapter);
+   expect((await s.reverseParts('old')).upgraded).toBe(true);
+   await expect(s.setReverseParts('old',{'element:7':{mode:'keep'}})).rejects.toThrow(/dikenal/);
+   const saved=await s.setReverseParts('old',{'outfit:0':{mode:'custom',text:'red shirt'}}); expect(saved.panels[1]?.text).toContain('red shirt'); expect(saved.panels[0]?.copiedAt).toBe('then'); expect(saved.rawEdited).toBe(false); expect(saved.panels[2]?.text).toContain('subject\'s outfit'); expect((await s.reverseParts('old')).upgraded).toBe(true);
+   expect(await s.refineReversePart('old','outfit:0','baju merah')).toEqual({text:'red shirt',warnings:[]}); expect(images).toEqual([]);
+  } finally {db.db.close();rmSync(dir,{recursive:true,force:true});}
+ });
+ it('drops indexed settings and warns when regeneration changes a group count',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'reverse-test-')); const db=new Store(dir);
+  try {
+   db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}});
+   const analysis={kind:'photo',format:'vertical',medium:'photo',anchors:[],style:{composition:'',camera:'',lighting:'',color:'',texture:'',mood:''},subject:null,outfit:[],scene:'street',text:[],elements:[{kind:'prop',description:'chair',locations:[]}],layout:'',avoid:[],direction:'',warnings:[],refusal:null};
+   db.createJob({id:'job',menu:'reverse',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'reverse',uploadId:'image',options:{parts:{'element:0':{mode:'remove'}}}},uploads:[],analysis,panels:[],rawEdited:false});
+   const adapter:RunnerAdapter={id:'codex',invoke:async()=>({output:{elements:[...analysis.elements,{kind:'prop',description:'table',locations:[]}],refusal:null}})}; const s=new Service(db,()=>adapter);
+   const job=await s.regenerate('job','elements'); expect(job.input.menu==='reverse'&&job.input.options.parts).toEqual({}); expect(job.result?.warnings).toContain('Pengaturan bagian yang jumlahnya berubah telah dihapus.');
+  } finally {db.db.close();rmSync(dir,{recursive:true,force:true});}
+ });
+});

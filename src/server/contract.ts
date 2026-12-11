@@ -128,6 +128,11 @@ export interface MotionJobInput {
   options: Omit<motion.Input, "photo" | "frameGrid" | "videoName">;
 }
 
+export type ReversePart = reverse.Part;
+export type ReversePartId = reverse.PartId;
+export type ReversePartSetting = reverse.PartSetting;
+export type ReversePartsResult = { parts: Array<ReversePart & { setting: ReversePartSetting }>; upgraded: boolean };
+
 export interface ReverseJobInput {
   menu: "reverse";
   uploadId: string;

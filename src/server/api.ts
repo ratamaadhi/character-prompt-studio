@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start';
-import type { ConnectionInput, RunnerSelection, StartJobRequest, Job } from './contract.ts';
+import type { ConnectionInput, RunnerSelection, StartJobRequest, Job, ReversePartId, ReversePartSetting } from './contract.ts';
 import type { CliRunnerId } from '../core/runner/detect.ts';
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
@@ -29,3 +29,7 @@ export const renameCharacter = createServerFn({method:'POST'}).validator((data:{
 export const deleteCharacter = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>(await import('./store.server.ts')).store().deleteCharacter(data.id));
 
 export const getAboutInfo = createServerFn().handler(async ()=>({dataDir:(await import('./store.server.ts')).store().dir, nodeVersion:process.versions.node}));
+
+export const reverseParts = createServerFn().validator((data:{jobId:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().reverseParts(data.jobId));
+export const setReverseParts = createServerFn({method:'POST'}).validator((data:{jobId:string;parts:Partial<Record<ReversePartId,ReversePartSetting>>})=>data).handler(async ({data})=>serializableJob(await (await import('./service.server.ts')).service().setReverseParts(data.jobId,data.parts)));
+export const refineReversePart = createServerFn({method:'POST'}).validator((data:{jobId:string;partId:ReversePartId;text:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().refineReversePart(data.jobId,data.partId,data.text));
