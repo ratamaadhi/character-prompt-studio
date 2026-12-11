@@ -3,6 +3,7 @@ import { Dialog } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { GooSegments, prefersReducedMotion } from "@/components/goo";
+import { ReverseImageOverlay, type OverlayPart } from "@/components/reverse/image-parts-overlay";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -77,9 +78,12 @@ export function PartsPanel({
   const [refinePreview, setRefinePreview] = useState<RefinePreview | null>(null);
   const [saving, setSaving] = useState(false);
   const [litPartId, setLitPartId] = useState<ReversePartId | null>(null);
+  const [selectedPartId, setSelectedPartId] = useState<ReversePartId | null>(null);
+  const [hoveredPartId, setHoveredPartId] = useState<ReversePartId | null>(null);
 
   const [pendingConfirm, setPendingConfirm] = useState<(() => Promise<void>) | null>(null);
   const rowRefs = useRef(new Map<ReversePartId, HTMLElement>());
+  const revealCleanupRef = useRef<() => void>(() => {});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -111,8 +115,13 @@ export function PartsPanel({
     setRefinePreview(null);
     setRefineError(null);
     setPendingConfirm(null);
+    setLitPartId(null);
+    setSelectedPartId(null);
+    setHoveredPartId(null);
     void load();
   }, [load]);
+
+  useEffect(() => () => revealCleanupRef.current(), []);
 
   // Derive current effective setting from job.input.options.parts so updates stay synced without refetching.
   const currentSettingsMap = useMemo<Partial<Record<ReversePartId, ReversePartSetting>>>(
@@ -144,28 +153,70 @@ export function PartsPanel({
     return GROUPS.map((g) => ({ ...g, items: byGroup.get(g.id) ?? [] })).filter((g) => g.items.length > 0);
   }, [effectiveParts]);
 
+  const referenceUpload = useMemo(() => {
+    if (job.input.menu !== "reverse") return undefined;
+    const uploadId = job.input.uploadId;
+    return job.uploads.find((u) => u.id === uploadId && u.kind === "image");
+  }, [job]);
+
+  const showOverlay = !!data?.overlay && !!referenceUpload;
+
+  const overlayParts = useMemo<OverlayPart[]>(
+    () =>
+      effectiveParts.map((p) => ({
+        id: p.id,
+        label: p.label,
+        locations: p.locations,
+        ...(p.boxes ? { boxes: p.boxes } : {}),
+        changed: isPartChanged(p, p.setting),
+      })),
+    [effectiveParts],
+  );
+
+  const revealPart = useCallback(
+    (partId: ReversePartId) => {
+      if (!data) return;
+      const part = data.parts.find((p) => p.id === partId);
+      if (!part) return;
+      const groupId = groupForPart(part);
+      setOpenGroups((prev) => (prev[groupId] ? prev : { ...prev, [groupId]: true }));
+
+      revealCleanupRef.current();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const raf = requestAnimationFrame(() => {
+        const el = rowRefs.current.get(partId);
+        if (el) {
+          el.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
+        }
+        setLitPartId(partId);
+        timer = setTimeout(() => setLitPartId((cur) => (cur === partId ? null : cur)), 1800);
+      });
+      revealCleanupRef.current = () => {
+        cancelAnimationFrame(raf);
+        if (timer) clearTimeout(timer);
+      };
+    },
+    [data],
+  );
+
   // Scroll to and open the clicked part from Template gaya highlights.
   useEffect(() => {
     if (!focusPart || !data) return;
-    const part = data.parts.find((p) => p.id === focusPart.id);
-    if (!part) return;
-    const groupId = groupForPart(part);
-    setOpenGroups((prev) => (prev[groupId] ? prev : { ...prev, [groupId]: true }));
+    setSelectedPartId(focusPart.id);
+    revealPart(focusPart.id);
+  }, [focusPart, data, revealPart]);
 
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const raf = requestAnimationFrame(() => {
-      const el = rowRefs.current.get(focusPart.id);
-      if (el) {
-        el.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
-      }
-      setLitPartId(focusPart.id);
-      timer = setTimeout(() => setLitPartId((cur) => (cur === focusPart.id ? null : cur)), 1800);
-    });
-    return () => {
-      cancelAnimationFrame(raf);
-      if (timer) clearTimeout(timer);
-    };
-  }, [focusPart, data]);
+  const handleSelectFromImage = useCallback(
+    (partId: ReversePartId) => {
+      setSelectedPartId(partId);
+      revealPart(partId);
+    },
+    [revealPart],
+  );
+
+  const handleHoverPart = useCallback((partId: ReversePartId, hovering: boolean) => {
+    setHoveredPartId((cur) => (hovering ? partId : cur === partId ? null : cur));
+  }, []);
 
   const anyPanelEdited = job.panels.some((p) => p.edited);
 
@@ -300,8 +351,48 @@ export function PartsPanel({
 
   if (!data || effectiveParts.length === 0) return null;
 
-  return (
-    <section aria-labelledby="reverse-parts-heading" className="flex flex-col gap-4 rounded-[18px] bg-card p-5">
+  const renderPartRow = (part: ReversePart & { setting: ReversePartSetting }) => (
+    <PartRow
+      key={part.id}
+      part={part}
+      registerRef={(el) => {
+        if (el) rowRefs.current.set(part.id, el);
+        else rowRefs.current.delete(part.id);
+      }}
+      lit={litPartId === part.id}
+      selected={showOverlay && selectedPartId === part.id}
+      interactiveWithImage={showOverlay}
+      isEditing={editingPartId === part.id}
+      draftText={editingPartId === part.id ? draftText : ""}
+      refining={editingPartId === part.id && refining}
+      refineError={editingPartId === part.id ? refineError : null}
+      refinePreview={
+        refinePreview &&
+        refinePreview.partId === part.id &&
+        refinePreview.input === draftText.trim()
+          ? refinePreview
+          : null
+      }
+      saving={saving}
+      onSelect={() => setSelectedPartId(part.id)}
+      onHover={(hovering) => handleHoverPart(part.id, hovering)}
+      onModeClick={(m) => void handleModeClick(part, m)}
+      onOpenEdit={() => openEditor(part)}
+      onCancelEdit={closeEditor}
+      onDraftChange={(val) => {
+        setDraftText(val);
+        if (refineError) setRefineError(null);
+      }}
+      onSaveDraft={() => void handleSaveDraft(part)}
+      onConfirmCustom={(text) => void handleConfirmCustom(part, text)}
+    />
+  );
+
+  const partsSection = (
+    <section
+      aria-labelledby="reverse-parts-heading"
+      className="@container flex min-w-0 flex-col gap-4 rounded-[18px] bg-card p-5"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="reverse-parts-heading" className="text-sm font-bold">
@@ -368,73 +459,11 @@ export function PartsPanel({
                             <h3 className="px-1 pt-1 text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
                               {ELEMENT_KIND_LABELS[kind]}
                             </h3>
-                            {kindItems.map((part) => (
-                              <PartRow
-                                key={part.id}
-                                part={part}
-                                registerRef={(el) => {
-                                  if (el) rowRefs.current.set(part.id, el);
-                                  else rowRefs.current.delete(part.id);
-                                }}
-                                lit={litPartId === part.id}
-                                isEditing={editingPartId === part.id}
-                                draftText={editingPartId === part.id ? draftText : ""}
-                                refining={editingPartId === part.id && refining}
-                                refineError={editingPartId === part.id ? refineError : null}
-                                refinePreview={
-                                  refinePreview &&
-                                  refinePreview.partId === part.id &&
-                                  refinePreview.input === draftText.trim()
-                                    ? refinePreview
-                                    : null
-                                }
-                                saving={saving}
-                                onModeClick={(m) => void handleModeClick(part, m)}
-                                onOpenEdit={() => openEditor(part)}
-                                onCancelEdit={closeEditor}
-                                onDraftChange={(val) => {
-                                  setDraftText(val);
-                                  if (refineError) setRefineError(null);
-                                }}
-                                onSaveDraft={() => void handleSaveDraft(part)}
-                                onConfirmCustom={(text) => void handleConfirmCustom(part, text)}
-                              />
-                            ))}
+                            {kindItems.map(renderPartRow)}
                           </div>
                         );
                       })
-                    : group.items.map((part) => (
-                        <PartRow
-                          key={part.id}
-                          part={part}
-                          registerRef={(el) => {
-                            if (el) rowRefs.current.set(part.id, el);
-                            else rowRefs.current.delete(part.id);
-                          }}
-                          lit={litPartId === part.id}
-                          isEditing={editingPartId === part.id}
-                          draftText={editingPartId === part.id ? draftText : ""}
-                          refining={editingPartId === part.id && refining}
-                          refineError={editingPartId === part.id ? refineError : null}
-                          refinePreview={
-                            refinePreview &&
-                            refinePreview.partId === part.id &&
-                            refinePreview.input === draftText.trim()
-                              ? refinePreview
-                              : null
-                          }
-                          saving={saving}
-                          onModeClick={(m) => void handleModeClick(part, m)}
-                          onOpenEdit={() => openEditor(part)}
-                          onCancelEdit={closeEditor}
-                          onDraftChange={(val) => {
-                            setDraftText(val);
-                            if (refineError) setRefineError(null);
-                          }}
-                          onSaveDraft={() => void handleSaveDraft(part)}
-                          onConfirmCustom={(text) => void handleConfirmCustom(part, text)}
-                        />
-                      ))}
+                    : group.items.map(renderPartRow)}
                 </div>
               )}
             </div>
@@ -475,18 +504,41 @@ export function PartsPanel({
       </Dialog.Root>
     </section>
   );
+
+  if (!showOverlay || !referenceUpload) {
+    return partsSection;
+  }
+
+  return (
+    <div className="grid items-start gap-4 @3xl:grid-cols-[minmax(280px,38%)_minmax(0,1fr)]">
+      <ReverseImageOverlay
+        upload={referenceUpload}
+        parts={overlayParts}
+        selectedPartId={selectedPartId}
+        hoveredPartId={hoveredPartId}
+        onSelectPart={handleSelectFromImage}
+        onHoverPart={handleHoverPart}
+        onClearSelection={() => setSelectedPartId(null)}
+      />
+      {partsSection}
+    </div>
+  );
 }
 
 function PartRow({
   part,
   registerRef,
   lit,
+  selected,
+  interactiveWithImage,
   isEditing,
   draftText,
   refining,
   refineError,
   refinePreview,
   saving,
+  onSelect,
+  onHover,
   onModeClick,
   onOpenEdit,
   onCancelEdit,
@@ -497,12 +549,16 @@ function PartRow({
   part: ReversePart & { setting: ReversePartSetting };
   registerRef: (el: HTMLElement | null) => void;
   lit: boolean;
+  selected: boolean;
+  interactiveWithImage: boolean;
   isEditing: boolean;
   draftText: string;
   refining: boolean;
   refineError: string | null;
   refinePreview: RefinePreview | null;
   saving: boolean;
+  onSelect: () => void;
+  onHover: (hovering: boolean) => void;
   onModeClick: (mode: PartMode) => void;
   onOpenEdit: () => void;
   onCancelEdit: () => void;
@@ -518,9 +574,22 @@ function PartRow({
   return (
     <div
       ref={registerRef}
+      onClick={interactiveWithImage ? onSelect : undefined}
+      onMouseEnter={interactiveWithImage ? () => onHover(true) : undefined}
+      onMouseLeave={interactiveWithImage ? () => onHover(false) : undefined}
+      onFocusCapture={
+        interactiveWithImage
+          ? (e) => {
+              if (e.target instanceof HTMLElement && e.target.matches(":focus-visible")) {
+                onSelect();
+              }
+            }
+          : undefined
+      }
       className={cn(
         "flex flex-col gap-3 rounded-[12px] bg-card p-3.5 transition-shadow",
-        lit && "ring-2 ring-sodium",
+        interactiveWithImage && "cursor-pointer hover:ring-1 hover:ring-foreground/20",
+        lit ? "ring-2 ring-sodium" : selected && "ring-1 ring-foreground/30",
       )}
     >
       <div className="flex flex-col gap-2.5 @2xl:flex-row @2xl:items-start @2xl:justify-between">
