@@ -81,11 +81,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!nav) return;
     const scrollActive = () => {
       if (nav.getClientRects().length === 0 || !active) return;
-      nav.querySelector<HTMLElement>(`[data-nav-key="${active}"]`)?.scrollIntoView({
-        inline: "nearest",
-        block: "nearest",
-        behavior: prefersReducedMotion() ? "auto" : "smooth",
-      });
+      const item = nav.querySelector<HTMLElement>(`[data-nav-key="${active}"]`);
+      if (!item) return;
+      // Scroll the strip itself: scrollIntoView would move the browser's sequential-focus
+      // starting point to the tab, so the first Tab on load would skip the header controls.
+      const box = nav.getBoundingClientRect();
+      const rect = item.getBoundingClientRect();
+      const pad = 16;
+      const delta =
+        rect.left < box.left + pad ? rect.left - box.left - pad : rect.right > box.right - pad ? rect.right - box.right + pad : 0;
+      if (delta) nav.scrollBy({ left: delta, behavior: prefersReducedMotion() ? "auto" : "smooth" });
     };
     scrollActive();
     const ro = new ResizeObserver(scrollActive);

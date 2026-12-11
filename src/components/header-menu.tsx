@@ -71,10 +71,10 @@ export function HeaderMenu({ showTooltip, isSettings }: { showTooltip: boolean; 
           align="end"
           sideOffset={8}
           collisionPadding={8}
-          className="z-50 flex w-max max-w-[calc(100vw-1rem)] origin-(--radix-popover-content-transform-origin) flex-col rounded-[14px] bg-card p-1.5 text-popover-foreground shadow-[0_12px_32px_-8px_rgb(0_0_0/0.28)] duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+          className="z-50 flex w-max max-w-[calc(100vw-1rem)] origin-(--radix-popover-content-transform-origin) flex-col rounded-[14px] bg-card p-1 text-popover-foreground shadow-[0_12px_32px_-8px_rgb(0_0_0/0.28)] duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
         >
           <span className="px-2 pt-1 pb-1.5 text-xs font-semibold text-muted-foreground">Tema</span>
-          <GooSegments label="Tema" value={pref} className="grid grid-cols-3 gap-1 rounded-[16px] bg-chip p-1">
+          <GooSegments label="Tema" value={pref} className="grid grid-cols-3 gap-1 rounded-full bg-chip p-1">
             {THEME_OPTIONS.map((opt) => {
               const active = pref === opt.id;
               const Icon = opt.icon;
@@ -87,7 +87,7 @@ export function HeaderMenu({ showTooltip, isSettings }: { showTooltip: boolean; 
                   tabIndex={active ? 0 : -1}
                   onClick={() => applyTheme(opt.id)}
                   className={cn(
-                    "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap transition-[color] outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                    "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                     active ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -102,7 +102,7 @@ export function HeaderMenu({ showTooltip, isSettings }: { showTooltip: boolean; 
             to="/settings"
             onClick={() => toggle(false)}
             className={cn(
-              "flex min-h-9 items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-sm font-medium transition-colors outline-none hover:bg-chip focus-visible:ring-3 focus-visible:ring-ring/50",
+              "flex min-h-9 items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-sm font-medium transition-[background-color] outline-none hover:bg-chip focus-visible:ring-3 focus-visible:ring-ring/50",
               isSettings && "bg-chip font-semibold",
             )}
           >

@@ -149,7 +149,7 @@ export function ModelPicker({
           align={align}
           sideOffset={8}
           collisionPadding={8}
-          className="z-50 flex max-h-[min(22rem,var(--radix-popover-content-available-height))] w-80 max-w-[calc(100vw-1rem)] flex-col rounded-[14px] bg-card p-1 text-popover-foreground shadow-[0_12px_32px_-8px_rgb(0_0_0/0.28)] data-open:animate-in data-open:fade-in-0"
+          className="z-50 flex max-h-[min(22rem,var(--radix-popover-content-available-height))] w-80 max-w-[calc(100vw-1rem)] flex-col rounded-[14px] bg-card p-1 text-popover-foreground shadow-[0_12px_32px_-8px_rgb(0_0_0/0.28)] origin-(--radix-popover-content-transform-origin) duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
         >
           <div className="relative m-1 shrink-0">
             <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -175,7 +175,7 @@ export function ModelPicker({
                   pick(matches[active]);
                 }
               }}
-              className="h-9 w-full rounded-full bg-chip pr-3 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-9 w-full rounded-full bg-chip pr-3 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
             />
           </div>
           <ul id={listId} role="listbox" aria-label={label} className="min-h-0 overflow-y-auto">
