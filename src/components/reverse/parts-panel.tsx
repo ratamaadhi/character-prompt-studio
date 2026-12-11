@@ -930,7 +930,7 @@ function PartRow({
 
           {refinePreview && (
             <div className="flex flex-col gap-2 rounded-[10px] bg-card p-3">
-              <p className="text-sm text-pretty">
+              <p className="text-sm text-pretty break-words">
                 <span className="text-muted-foreground">Hasil rapian: </span>
                 <strong className="font-semibold text-foreground">{refinePreview.refined}</strong>
               </p>

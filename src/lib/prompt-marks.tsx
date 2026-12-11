@@ -119,7 +119,7 @@ export function PromptText({
           onMouseEnter={onHoverChange ? () => onHoverChange(span.part) : undefined}
           onMouseLeave={onHoverChange ? () => onHoverChange(null) : undefined}
           className={cn(
-            "ml-1 inline-flex size-5 align-middle items-center justify-center rounded-full text-muted-foreground transition-colors select-none",
+            "mx-1 inline-flex size-5 align-middle items-center justify-center rounded-full text-muted-foreground transition-colors select-none",
             onClickChange && "cursor-pointer hover:bg-foreground/18 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
             isLit
               ? "bg-foreground/22 text-foreground ring-1 ring-foreground/30"
