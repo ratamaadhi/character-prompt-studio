@@ -18,7 +18,7 @@ export function CardMenu({ job, selected, onSelect, onArchive, className }: {
     <div data-card-menu className={cn("absolute z-20", className)}>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label={`Aksi JOB ${jobNumber(job.number)}`} className="size-7 bg-card/80 backdrop-blur">
+          <Button variant="ghost" size="icon" aria-label={`Aksi JOB ${jobNumber(job.number)}`} className="size-8 bg-card/80 backdrop-blur">
             <EllipsisVerticalIcon />
           </Button>
         </DropdownMenuTrigger>

@@ -4,6 +4,16 @@ import type { Upload } from "@/server/contract";
 
 export const COMPOSER_DRAFT_KEY = "prompt-studio:composer-draft:v1";
 export const COMPOSER_JOB_DRAFT_PREFIX = "prompt-studio:composer-job-draft:v1:";
+export const COMPOSER_CHARACTER_DRAFT_PREFIX = "prompt-studio:composer-character-draft:v1:";
+export const COMPOSER_CHARACTER_DRAFT_INDEX = "prompt-studio:composer-character-draft-index:v1";
+export function composerDraftKey(characterId?: string): string {
+  return characterId ? COMPOSER_CHARACTER_DRAFT_PREFIX + characterId : COMPOSER_DRAFT_KEY;
+}
+export function characterDraftKeysAfterSave(keys: string[], characterId: string, limit = 20): { key: string; evict: string[] } {
+  const key = composerDraftKey(characterId);
+  const ordered = [key, ...keys.filter((item) => item.startsWith(COMPOSER_CHARACTER_DRAFT_PREFIX) && item !== key)];
+  return { key, evict: ordered.slice(limit) };
+}
 /** Most recently saved job drafts first, bounded independently of storage order. */
 export function jobDraftKeysAfterSave(keys: string[], jobId: string, limit = 20): { key: string; evict: string[] } {
   const key = COMPOSER_JOB_DRAFT_PREFIX + jobId;

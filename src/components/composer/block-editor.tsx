@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Textarea } from "@/components/ui/textarea";
 import { BLOCK_WORD_LIMIT, PromptText, wordCount } from "@/lib/prompt-marks";
 import { cn } from "@/lib/utils";
-import { formatBlockEditorError } from "./block-editor-error";
+import { formatBlockEditorError, type BlockEditorError } from "./block-editor-error";
 
 const BLOCK_NAMES: Partial<Record<Slot, string>> = {
   identity: "Identitas",
@@ -66,7 +66,7 @@ export function ComposerBlockEditor({
   const [previewNonce, setPreviewNonce] = useState(0);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewData, setPreviewData] = useState<{ prompt: string; warnings: string[]; refusal: string | null } | null>(null);
-  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<BlockEditorError | null>(null);
   const [previewForKey, setPreviewForKey] = useState<string | null>(null);
   const previewReqId = useRef(0);
   const wasPreviewOpen = useRef(false);
@@ -109,7 +109,7 @@ export function ComposerBlockEditor({
         })
         .catch((e) => {
           if (previewReqId.current !== reqId) return;
-          setPreviewError(formatBlockEditorError(e, "Pratinjau tidak bisa dibuat."));
+          setPreviewError(formatBlockEditorError(e, "Pratinjau tidak bisa dibuat.", "Coba lagi; jika berulang, muat ulang halaman."));
           setPreviewForKey(cleanedDraftKey);
         })
         .finally(() => {
@@ -223,7 +223,8 @@ export function ComposerBlockEditor({
       setSlotBaseline((b) => ({ ...b, [slot]: structuredClone(fresh[slot]) }));
       setRegenerated(true);
     } catch (e) {
-      toast.error(formatBlockEditorError(e, "Gagal membuat ulang blok."));
+      const err = formatBlockEditorError(e, "Gagal membuat ulang blok.");
+      toast.error(err.message, err.detail ? { description: err.detail } : undefined);
     } finally {
       setBusySlot(null);
     }
@@ -247,7 +248,8 @@ export function ComposerBlockEditor({
       onSaved(await updateAnalysis({ data: { jobId: job.id, analysis: cleaned } }));
       onClose();
     } catch (e) {
-      toast.error(formatBlockEditorError(e, "Blok tidak bisa disimpan."));
+      const err = formatBlockEditorError(e, "Blok tidak bisa disimpan.", "Coba lagi; jika berulang, muat ulang halaman.");
+      toast.error(err.message, err.detail ? { description: err.detail } : undefined);
     } finally {
       setSaving(false);
     }
@@ -255,7 +257,7 @@ export function ComposerBlockEditor({
 
   const lines = (xs: string[]) => xs.join("\n");
   const unlines = (s: string) => s.split("\n");
-  const trimWarnings = previewData?.warnings.filter((w) => /dipotong/i.test(w)) ?? [];
+  const previewWarnings = [...new Set(previewData?.warnings ?? [])];
 
   return (
     <Sheet open onOpenChange={(o) => { if (!o) close(); }}>
@@ -286,6 +288,7 @@ export function ComposerBlockEditor({
           <Block
             title="Identitas"
             slot="identity"
+            limit={frozen ? "none" : "hard"}
             busy={busySlot}
             {...(frozen ? {} : { onRegenerate: regenerate })}
             text={frozen ? (frozenText ?? "") : draft.identity.identityString}
@@ -311,6 +314,7 @@ export function ComposerBlockEditor({
             <Block
               title="Pose & kamera"
               slot="variants"
+              limit="hard"
               busy={busySlot}
               onRegenerate={regenerate}
               text={`${v.poseLead} ${v.poseDetail}`}
@@ -323,10 +327,10 @@ export function ComposerBlockEditor({
               <Field label="Kamera" value={v.camera} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.camera = s))} rows={2} />
             </Block>
           )}
-          <Block title="Outfit" slot="outfit" busy={busySlot} onRegenerate={regenerate} text={draft.outfit.join(" ")}>
+          <Block title="Outfit" slot="outfit" limit="hard" busy={busySlot} onRegenerate={regenerate} text={draft.outfit.join(" ")}>
             <Field label="Satu item per baris" value={lines(draft.outfit)} onChange={(s) => patch((a) => void (a.outfit = unlines(s)))} rows={4} />
           </Block>
-          <Block title="Latar" slot="scene" busy={busySlot} onRegenerate={regenerate} text={`${draft.scene.verb} ${draft.scene.objects.join(" ")}`}>
+          <Block title="Latar" slot="scene" limit="soft" busy={busySlot} onRegenerate={regenerate} text={`${draft.scene.verb} ${draft.scene.objects.join(" ")}`}>
             <div>
               <span id="composer-scene-verb-label" className="mb-1 block text-xs font-semibold text-muted-foreground">
                 Kata sambung latar (Inggris)
@@ -338,6 +342,7 @@ export function ComposerBlockEditor({
               >
                 <SelectTrigger
                   aria-labelledby="composer-scene-verb-label"
+                  aria-describedby="composer-scene-verb-hint"
                   className="h-9 w-full rounded-full border-0 bg-chip px-3 text-sm shadow-none dark:bg-chip dark:hover:bg-chip"
                 >
                   <SelectValue />
@@ -348,14 +353,25 @@ export function ComposerBlockEditor({
                   <SelectItem value="shows">shows</SelectItem>
                 </SelectContent>
               </Select>
+              <p id="composer-scene-verb-hint" className="mt-1 text-xs text-muted-foreground">
+                Menyambung keterangan sumber latar dengan daftar objek di prompt, mis. &ldquo;The background, …, features …&rdquo;.
+              </p>
             </div>
             <Field label="Satu objek per baris" value={lines(draft.scene.objects)} onChange={(s) => patch((a) => void (a.scene.objects = unlines(s)))} rows={4} />
           </Block>
-          <Block title="Cahaya & grade" slot="light" busy={busySlot} onRegenerate={regenerate} text={`${draft.light.description} ${draft.light.grade}`}>
+          <Block title="Cahaya & grade" slot="light" limit="soft" busy={busySlot} onRegenerate={regenerate} text={`${draft.light.description} ${draft.light.grade}`}>
             <Field label="Cahaya" value={draft.light.description} onChange={(s) => patch((a) => void (a.light.description = s))} rows={2} />
             <Field label="Grade" value={draft.light.grade} onChange={(s) => patch((a) => void (a.light.grade = s))} rows={1} />
           </Block>
-          <Block title="Arahan" slot="direction" busy={busySlot} onRegenerate={regenerate} text={draft.direction}>
+          <Block
+            title="Arahan"
+            slot="direction"
+            limit="soft"
+            busy={busySlot}
+            onRegenerate={regenerate}
+            text={draft.direction}
+            note="Terjemahan Catatan dari rail untuk job ini. Analisis ulang membaca Catatan di rail, bukan Arahan."
+          >
             <Field label="Arahan tambahan" value={draft.direction} onChange={(s) => patch((a) => void (a.direction = s))} rows={2} />
           </Block>
         </fieldset>
@@ -397,9 +413,10 @@ export function ComposerBlockEditor({
                   </p>
                 )}
                 {previewError ? (
-                  <p role="alert" className={cn("text-xs font-semibold text-destructive transition-opacity", previewStale && "opacity-50")}>
-                    {previewError}
-                  </p>
+                  <div role="alert" className={cn("text-xs transition-opacity", previewStale && "opacity-50")}>
+                    <p className="font-semibold text-destructive">{previewError.message}</p>
+                    {previewError.detail && <p className="mt-0.5 text-muted-foreground">{previewError.detail}</p>}
+                  </div>
                 ) : previewData?.refusal ? (
                   <p role="alert" className={cn("text-xs font-semibold text-destructive transition-opacity", previewStale && "opacity-50")}>
                     {previewData.refusal}
@@ -409,9 +426,13 @@ export function ComposerBlockEditor({
                     <div className="rounded-[12px] bg-chip p-3 text-sm leading-[1.6] whitespace-pre-line text-pretty">
                       <PromptText text={previewData.prompt} />
                     </div>
-                    {trimWarnings.length > 0 && (
-                      <ul className="mt-2 space-y-1 text-xs font-semibold text-destructive">
-                        {trimWarnings.map((w, i) => <li key={i}>{w}</li>)}
+                    {previewWarnings.length > 0 && (
+                      <ul className="mt-2 list-disc space-y-1 pl-4 text-xs">
+                        {previewWarnings.map((w) => (
+                          <li key={w} className={/dipotong/i.test(w) ? "font-semibold text-destructive" : "text-muted-foreground"}>
+                            {w}
+                          </li>
+                        ))}
                       </ul>
                     )}
                   </div>
@@ -442,6 +463,7 @@ function Block({
   slot,
   text,
   note,
+  limit = "soft",
   busy,
   onRegenerate,
   children,
@@ -450,17 +472,32 @@ function Block({
   slot: Slot;
   text: string;
   note?: string;
+  limit?: "hard" | "soft" | "none";
   busy: Slot | null;
   onRegenerate?: (slot: Slot) => void;
   children: React.ReactNode;
 }) {
   const words = wordCount(text);
+  const over = words > BLOCK_WORD_LIMIT;
   return (
     <section className="rounded-[18px] bg-card p-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-bold">{title}</h3>
-        <span className={cn("text-xs whitespace-nowrap tabular-nums", words > BLOCK_WORD_LIMIT ? "font-bold text-destructive" : "text-muted-foreground")}>
-          {words}/{BLOCK_WORD_LIMIT} kata
+        <span
+          className={cn(
+            "text-xs whitespace-nowrap tabular-nums",
+            limit === "hard" && over
+              ? "font-bold text-destructive"
+              : limit === "soft" && over
+                ? "font-semibold text-foreground"
+                : "text-muted-foreground",
+          )}
+        >
+          {limit === "hard"
+            ? `${words}/${BLOCK_WORD_LIMIT} kata${over ? " · dipotong saat dirakit" : ""}`
+            : limit === "soft"
+              ? `${words} kata · saran ≤${BLOCK_WORD_LIMIT}`
+              : `${words} kata`}
         </span>
         {onRegenerate && (
           <Button variant="ghost" size="sm" className="ml-auto h-8" aria-label={`Ulang ${title}`} disabled={busy !== null} onClick={() => onRegenerate(slot)}>

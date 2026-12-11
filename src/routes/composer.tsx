@@ -24,7 +24,7 @@ import { composerRunReason, presetMapping, presetSummary, sameComposerInput } fr
 import { thumbnailUrl } from "@/lib/media-url";
 import { jobNumber, useJob } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
-import { COMPOSER_DRAFT_KEY, COMPOSER_JOB_DRAFT_PREFIX, jobDraftKeysAfterSave, parseComposerDraft, reconcileComposerUploads, serializeComposerDraft } from "@/lib/composer-draft";
+import { COMPOSER_CHARACTER_DRAFT_INDEX, composerDraftKey, characterDraftKeysAfterSave, COMPOSER_JOB_DRAFT_PREFIX, jobDraftKeysAfterSave, parseComposerDraft, reconcileComposerUploads, serializeComposerDraft } from "@/lib/composer-draft";
 
 export const Route = createFileRoute("/composer")({
   // `character` preselects a Karakter Tersimpan as the identity; `job` wins when both are given.
@@ -112,7 +112,7 @@ function ComposerPage() {
     setUnverified([]);
     linkedCharacter.current = undefined;
     let draft;
-    try { draft = parseComposerDraft(localStorage.getItem(jobId ? COMPOSER_JOB_DRAFT_PREFIX + jobId : COMPOSER_DRAFT_KEY)); } catch { /* Storage may be unavailable. */ }
+    try { draft = parseComposerDraft(localStorage.getItem(jobId ? COMPOSER_JOB_DRAFT_PREFIX + jobId : composerDraftKey(characterParam))); } catch { /* Storage may be unavailable. */ }
     if (!draft && job && jobId && job.input.menu === "composer") {
       const input = job.input;
       const byId = new Map(job.uploads.map((u) => [u.id, u]));
@@ -141,7 +141,17 @@ function ComposerPage() {
     const current: ComposerJobInput = { menu: "composer", images: LABELS.flatMap((label, i) => uploads[i] ? [{ label, uploadId: uploads[i]!.id }] : []), preset, mapping, notes, variants, style, ...(savedCharacterId ? { savedCharacterId } : {}) };
     try {
       const value = serializeComposerDraft({ version: 1, uploads: uploads.map((u) => u?.kind === "image" ? u : null), mapping, preset, notes, variants, style, ...(savedCharacterId ? { savedCharacterId } : {}) });
-      if (!jobId) localStorage.setItem(COMPOSER_DRAFT_KEY, value);
+      if (!jobId) {
+        const key = composerDraftKey(characterParam);
+        localStorage.setItem(key, value);
+        if (characterParam) {
+          let keys: string[] = [];
+          try { const parsed: unknown = JSON.parse(localStorage.getItem(COMPOSER_CHARACTER_DRAFT_INDEX) ?? "[]"); if (Array.isArray(parsed)) keys = parsed.filter((item): item is string => typeof item === "string"); } catch { /* Ignore invalid index. */ }
+          const next = characterDraftKeysAfterSave(keys, characterParam);
+          next.evict.forEach((item) => localStorage.removeItem(item));
+          localStorage.setItem(COMPOSER_CHARACTER_DRAFT_INDEX, JSON.stringify([key, ...keys.filter((item) => item !== key && !next.evict.includes(item))]));
+        }
+      }
       else if (job?.id === jobId && job.input.menu === "composer") {
         const key = COMPOSER_JOB_DRAFT_PREFIX + jobId;
         const indexKey = "prompt-studio:composer-job-draft-index:v1";
@@ -154,7 +164,7 @@ function ComposerPage() {
     } catch {
       if (!draftSaveWarningShown) { draftSaveWarningShown = true; toast.error("Draf tidak bisa disimpan di browser ini"); }
     }
-  }, [draftReady, jobId, job, uploads, mapping, preset, notes, variants, style, savedCharacterId]);
+  }, [draftReady, jobId, characterParam, job, uploads, mapping, preset, notes, variants, style, savedCharacterId]);
 
   const loadSaved = useCallback(async () => {
     setSavedError(false);
@@ -345,9 +355,16 @@ function ComposerPage() {
   return (
     <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:pr-6 lg:pl-0 lg:pt-4">
       {overlay}
-      <aside ref={railRef} className="flex min-w-0 flex-col gap-1 self-start rounded-[18px] bg-card px-5 py-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:scroll-pb-28">
-        <div className="flex items-baseline justify-between gap-3">
+      <aside ref={railRef} className="flex min-w-0 flex-col gap-1 self-start rounded-[18px] [&>*]:shrink-0 bg-card px-5 py-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:scroll-pb-28">
+        <div className="flex min-h-8 items-center justify-between gap-2">
           <h1 className="text-sm font-bold">Composer</h1>
+          {inputChanged && jobInput && <button type="button" className="min-h-8 text-xs font-semibold underline underline-offset-2" onClick={() => {
+            const byId = new Map(job!.uploads.map((upload) => [upload.id, upload]));
+            setUploads(LABELS.map((label) => byId.get(jobInput.images.find((image) => image.label === label)?.uploadId ?? "")));
+            setPreset(jobInput.preset); setMapping(jobInput.mapping); setNotes(jobInput.notes ?? "");
+            setVariants(jobInput.variants ?? 1); setStyle(jobInput.style ?? "raw-mobile");
+            setSavedCharacterId(jobInput.savedCharacterId); setUnverified([]);
+          }}>Kembalikan input job</button>}
           <span className="font-numeral text-lg">JOB {jobNumber(job?.number)}</span>
         </div>
 
@@ -362,7 +379,7 @@ function ComposerPage() {
               tabIndex={preset === p.id ? 0 : -1}
               onClick={() => choosePreset(p.id)}
               className={cn(
-                "rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "min-h-8 rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 preset === p.id ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -370,10 +387,10 @@ function ComposerPage() {
             </button>
           ))}
         </GooSegments>
-        <p className="text-xs text-muted-foreground">{presetSummary(preset, savedCharacterId ? mapping.identity : undefined)}</p>
+        <p className="truncate text-xs text-muted-foreground" title={presetSummary(preset, savedCharacterId ? mapping.identity : undefined)}>{presetSummary(preset, savedCharacterId ? mapping.identity : undefined)}</p>
         </div>
 
-        <section aria-label="Gambar referensi">
+        <section aria-label="Gambar referensi" title="Tempel ke kotak kosong dengan ⌘V atau Ctrl+V.">
           <div className="grid grid-cols-4 gap-2 max-[359px]:grid-cols-2">
             {LABELS.map((label, i) => {
               const plate = label === mapping.identity ? savedCharacter?.name : undefined;
@@ -395,19 +412,18 @@ function ComposerPage() {
               );
             })}
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">Tempel ke kotak kosong dengan ⌘V atau Ctrl+V.</p>
         </section>
 
         <section aria-label="Pemetaan slot">
-          <div className="mb-1 flex items-baseline justify-between gap-1 text-xs text-muted-foreground"><h2 className="font-bold">Pemetaan slot</h2><span>KUNCI: sama · SALIN: dari gambar</span></div>
-          <div className="flex flex-col gap-1">
+          <div className="mb-1 flex items-baseline justify-between gap-1 text-xs text-muted-foreground"><h2 className="font-bold">Pemetaan slot</h2><span>{savedCharacter ? "Identitas terkunci · foto bisa diganti" : "KUNCI: sama · SALIN: dari gambar"}</span></div>
+          <div className="flex flex-col">
             {SLOTS.map((s) => {
               const value = mapping[s.key] ?? mapping.identity;
               const isIdentity = s.key === "identity";
               const locked = isIdentity || value === mapping.identity;
               return (
-                <div key={s.key} className="flex items-center gap-2">
-                  <span className="w-20 shrink-0 text-sm text-muted-foreground">{s.label}</span>
+                <div key={s.key} className="flex items-center gap-1">
+                  <span className="w-[5.5rem] shrink-0 whitespace-nowrap text-xs text-muted-foreground">{s.label}</span>
                   <Select
                     {...(isIdentity ? { open: identityOpen, onOpenChange: setIdentityOpen } : {})}
                     value={isIdentity && savedCharacterId ? `${SAVED_PREFIX}${savedCharacterId}` : value}
@@ -428,13 +444,13 @@ function ComposerPage() {
                       aria-label={isIdentity && savedCharacter ? `${s.label}, ${savedCharacter.name}, ${value}` : s.label}
                       title={isIdentity && savedCharacter ? `${savedCharacter.name} · ${value}` : undefined}
                       aria-description={`Gambar sumber slot ini: ${value}.`}
-                      className="data-[size=sm]:h-7 min-w-0 flex-1 rounded-full border-0 bg-chip dark:bg-chip dark:hover:bg-chip shadow-none sm:min-w-[6.75rem]"
+                      className="data-[size=sm]:h-8 min-w-0 flex-1 text-xs [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:flex-1 rounded-full border-0 bg-chip dark:bg-chip dark:hover:bg-chip shadow-none sm:min-w-[6.75rem]"
                       onMouseEnter={() => setLit(value)}
                       onMouseLeave={() => setLit(null)}
                       onFocus={() => setLit(value)}
                       onBlur={() => setLit(null)}
                     >
-                      <SelectValue>{isIdentity && characterGone ? "Terhapus" : isIdentity && savedCharacter ? `${savedCharacter.name} · ${value}` : value}</SelectValue>
+                      <SelectValue>{isIdentity && characterGone ? "Terhapus" : isIdentity && savedCharacter ? <><span className="min-w-0 truncate">{savedCharacter.name}</span><span className="shrink-0">· {value}</span></> : value}</SelectValue>
                     </SelectTrigger>
                     <SelectContent {...(isIdentity ? { onCloseAutoFocus: finishIdentitySelect } : {})}>
                       {LABELS.map((l, i) => (
@@ -460,11 +476,6 @@ function ComposerPage() {
               );
             })}
           </div>
-          {savedCharacter && (
-            <p className="mt-1 text-xs text-pretty text-muted-foreground">
-              Identitas terkunci · gambar {mapping.identity} bisa diganti.
-            </p>
-          )}
           {savedError && (
             <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs text-destructive">
               <span>Karakter Tersimpan tidak bisa dimuat.</span>
@@ -482,7 +493,7 @@ function ComposerPage() {
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="mis. tas dari @image_3, duduk dekat jendela"
-            className="min-h-12 rounded-[12px] border-0 bg-chip dark:bg-chip shadow-none"
+            className="min-h-8 h-8 resize-y rounded-[12px] border-0 bg-chip dark:bg-chip shadow-none"
           />
           {present.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
@@ -528,6 +539,7 @@ function ComposerPage() {
             </SelectContent>
           </Select>
         </div>
+        <p className="truncate text-xs text-muted-foreground" title={STYLES.find((s) => s.id === style)?.description}>{STYLES.find((s) => s.id === style)?.description}</p>
         {/* Stays at the foot of the rail when the controls are taller than the window. */}
         <div className={cn("flex shrink-0 flex-col gap-2 bg-card lg:sticky lg:-bottom-4 lg:-mx-5 lg:-mt-1 lg:-mb-4 lg:px-5 lg:pt-1 lg:pb-4", railHasMore && "lg:before:pointer-events-none lg:before:absolute lg:before:inset-x-0 lg:before:bottom-full lg:before:h-8 lg:before:bg-gradient-to-t lg:before:from-card lg:before:to-transparent")} >
           <Button size="lg" disabled={!canRun} onClick={run} aria-describedby={runReason ? "composer-run-reason" : undefined} aria-keyshortcuts="Meta+Enter Control+Enter" title={job ? "⌘/Ctrl+Enter: analisis ulang" : "⌘/Ctrl+Enter: analisis"}>
@@ -557,11 +569,11 @@ function ComposerPage() {
               <>
                 <div role="status" className="sr-only">{inputChanged ? "Input berubah · hasil belum diperbarui" : ""}</div>
                 {warningItems.length > 0 && <a href="#composer-warnings" className="inline-flex min-h-8 items-center self-start rounded-full text-sm font-semibold underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring">{warningItems.length} perlu dicek</a>}
-                <section ref={resultRef} tabIndex={-1} aria-label="Hasil Composer" className={cn("grid gap-4 outline-none focus-visible:ring-2 focus-visible:ring-ring", job.panels.length > 1 && "@3xl:grid-cols-2")}>
+                <section ref={resultRef} tabIndex={-1} aria-label="Hasil Composer" aria-keyshortcuts="G" title="G: lompat ke hasil" className={cn("grid gap-4 outline-none focus-visible:ring-2 focus-visible:ring-ring", job.panels.length > 1 && "@3xl:grid-cols-2")}>
                   {job.panels.map((p) => {
                     const variant = analysis?.variants[p.index];
                     return (
-                      <PromptPanel warnings={result?.warnings} inputChanged={inputChanged}
+                      <PromptPanel copyShortcut warnings={result?.warnings} inputChanged={inputChanged}
                         key={p.index}
                         index={p.index}
                         wide={job.panels.length === 1}

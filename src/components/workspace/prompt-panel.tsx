@@ -70,9 +70,12 @@ export function PromptPanel({
   className,
   wide = false,
   reverseManualHint = false,
+  copyShortcut,
 }: {
   index: number;
   reverseManualHint?: boolean;
+  /** Optional keyboard shortcut active in the host view (e.g. "c" or true for "C"). */
+  copyShortcut?: boolean | string;
   /** A lone panel: frame on the left, caption on the right once its container is wide enough. */
   wide?: boolean;
   /** The job's warnings; "Blok … dipotong" entries mark trimmed blocks on the meter. */
@@ -226,6 +229,8 @@ export function PromptPanel({
   }, [selectedPart, raw, expanded]);
 
   const hasFrame = attachments.length > 0 || !!camera;
+  const shortcutKey = typeof copyShortcut === "string" ? copyShortcut.trim().toLowerCase() : copyShortcut ? "c" : "";
+  const shortcutLabel = shortcutKey ? shortcutKey.toUpperCase() : "";
 
   return (
     <article className={cn("flex flex-col overflow-hidden rounded-[18px] bg-card", wide && hasFrame && "@3xl:grid @3xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)] @3xl:grid-rows-[1fr_auto]", className)}>
@@ -390,7 +395,13 @@ export function PromptPanel({
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {raw === null ? (
             <>
-              <Button ref={copyBtn} aria-label={title ? `Salin prompt ${title.charAt(0)}${title.slice(1).toLowerCase()}` : `Salin prompt ${index + 1}`} className="flex-1 sm:flex-none" onClick={() => copyBtn.current && onCopy(copyBtn.current)}>
+              <Button
+                ref={copyBtn}
+                aria-label={title ? `Salin prompt ${title.charAt(0)}${title.slice(1).toLowerCase()}` : `Salin prompt ${index + 1}`}
+                {...(shortcutKey ? { "aria-keyshortcuts": shortcutKey, title: `${shortcutLabel}: salin prompt` } : {})}
+                className="flex-1 sm:flex-none"
+                onClick={() => copyBtn.current && onCopy(copyBtn.current)}
+              >
                 Salin prompt
               </Button>
               {onEditBlocks && (
