@@ -75,6 +75,10 @@ describe("downloadVerified", () => {
   it("rejects an HTTP error", async () => {
     await expect(downloadVerified("u", join(tempDir(), "u.zip"), expected, async () => responseOf(body, 404))).rejects.toBeInstanceOf(InstallFailed);
   });
+
+  it("rejects (does not hang) when the file cannot be written", async () => {
+    await expect(downloadVerified("u", join(tempDir(), "missing", "u.zip"), expected, async () => responseOf(body))).rejects.toBeInstanceOf(InstallFailed);
+  });
 });
 
 describe.skipIf(!darwin)("stageMacUpdate (macOS)", () => {
@@ -131,14 +135,15 @@ describe.skipIf(!darwin)("swap helper script (macOS)", () => {
     const fakeOpen = join(dir, "fake-open.sh");
     writeFileSync(fakeOpen, `#!/bin/sh\necho "$@" > "${opened}"\n`, { mode: 0o700 });
     const log = join(dir, "swap.log");
-    return { app, stage, staged, script, opened, fakeOpen, log };
+    const result = join(dir, "updater-result.json");
+    return { app, stage, staged, script, opened, fakeOpen, log, result };
   }
 
   async function runSwap(s: ReturnType<typeof setup>, pid: number) {
-    await exec("/bin/sh", [s.script, ...swapArgs({ pid, bundlePath: s.app, stagedBundlePath: s.staged, stagingDir: s.stage, expectedVersion: "0.2.0", logFile: s.log })], {
-      env: { ...process.env, SWAP_OPEN: s.fakeOpen, SWAP_SETTLE: "0" },
-    });
+    const args = swapArgs({ pid, bundlePath: s.app, stagedBundlePath: s.staged, stagingDir: s.stage, expectedVersion: "0.2.0", logFile: s.log, resultFile: s.result });
+    await exec("/bin/sh", [s.script, ...args], { env: { ...process.env, SWAP_OPEN: s.fakeOpen, SWAP_SETTLE: "0" } }).catch(() => undefined);
   }
+  const outcomeOf = (s: ReturnType<typeof setup>) => (JSON.parse(readFileSync(s.result, "utf8")) as { outcome: string }).outcome;
 
   it("waits for the app to exit, swaps, relaunches and cleans up", async () => {
     const s = setup("0.2.0");
@@ -150,6 +155,7 @@ describe.skipIf(!darwin)("swap helper script (macOS)", () => {
     expect(existsSync(s.stage)).toBe(false);
     expect(readFileSync(s.opened, "utf8").trim()).toBe(`-n ${s.app}`);
     expect(readFileSync(s.log, "utf8")).toContain("swap ok");
+    expect(outcomeOf(s)).toBe("installed");
   });
 
   it.each([
@@ -163,6 +169,19 @@ describe.skipIf(!darwin)("swap helper script (macOS)", () => {
     expect(existsSync(s.stage)).toBe(false);
     expect(readFileSync(s.opened, "utf8").trim()).toBe(`-n ${s.app}`);
     expect(readFileSync(s.log, "utf8")).toContain("restoring");
+    expect(outcomeOf(s)).toBe("rolled-back");
+  });
+
+  it("keeps the previous app and does not relaunch when restoring fails", async () => {
+    const s = setup("0.3.0");
+    // A file where the rejected bundle would go makes the restore sequence fail midway.
+    writeFileSync(join(s.stage, "rejected.app"), "");
+    await runSwap(s, 999999);
+    expect(outcomeOf(s)).toBe("restore-failed");
+    expect(existsSync(join(s.stage, "KEEP"))).toBe(true);
+    expect(readFileSync(join(s.stage, "previous.app", "Contents", "marker"), "utf8")).toBe("old");
+    expect(existsSync(s.opened)).toBe(false);
+    expect(readFileSync(s.log, "utf8")).toContain("RESTORE FAILED");
   });
 
   it("keeps paths with spaces and quotes intact", async () => {

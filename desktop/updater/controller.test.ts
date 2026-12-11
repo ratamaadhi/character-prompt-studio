@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createKey } from "../../scripts/release-keygen.ts";
 import { signDetached } from "../../scripts/release-sign.ts";
-import { RELEASES_URL, UpdaterController, type NativeUpdater, type UpdaterDeps } from "./controller.ts";
+import { RELEASE_DOWNLOAD_BASE, RELEASES_URL, UpdaterController, type NativeUpdater, type UpdaterDeps } from "./controller.ts";
 import { APP_ID, buildManifest, classify, serializeManifest, type ManifestFile } from "./manifest.ts";
 import { loadSettings, saveSettings } from "./settings.ts";
 
@@ -98,6 +98,10 @@ function setup(overrides: Partial<UpdaterDeps> = {}) {
   return { deps, apps, dataDir, launch, quit, run, gh, controller: new UpdaterController(deps) };
 }
 
+// The macOS path logic is POSIX; it only ever runs on a Mac.
+const posix = process.platform !== "win32";
+const old = (path: string) => utimesSync(path, new Date(0), new Date(0));
+
 describe("UpdaterController", () => {
   it("does nothing outside a packaged app", async () => {
     const { controller, gh } = setup({ packaged: false });
@@ -111,7 +115,7 @@ describe("UpdaterController", () => {
     expect(state.status).toMatchObject({ state: "idle" });
   });
 
-  it("macOS: downloads, verifies and stages the zip next to the bundle, then installs on request", async () => {
+  it.runIf(posix)("macOS: downloads, verifies and stages the zip next to the bundle, then installs on request", async () => {
     const s = setup();
     const seen: string[] = [];
     s.controller.onChange((st) => seen.push(st.status.state));
@@ -132,6 +136,20 @@ describe("UpdaterController", () => {
     );
     expect(s.quit).toHaveBeenCalled();
     expect(loadSettings(s.dataDir).pending?.version).toBe(V);
+    expect(s.launch.mock.calls[0]).toEqual([expect.objectContaining({ resultFile: join(s.dataDir, "updater-result.json") })]);
+
+    // Single flight: a second click while installing starts nothing.
+    expect(await s.controller.install()).toBe(false);
+    expect(s.launch).toHaveBeenCalledTimes(1);
+  });
+
+  it.runIf(posix)("macOS: clears the pending install when the helper cannot be launched", async () => {
+    const s = setup({ launch: vi.fn(async () => Promise.reject(new Error("spawn failed"))) });
+    await s.controller.check();
+    expect(await s.controller.install()).toBe(false);
+    expect(s.quit).not.toHaveBeenCalled();
+    expect(loadSettings(s.dataDir).pending).toBeNull();
+    expect(s.controller.state().status).toMatchObject({ state: "error" });
   });
 
   it("refuses a release signed by an untrusted key", async () => {
@@ -143,7 +161,7 @@ describe("UpdaterController", () => {
     expect(await s.controller.install()).toBe(false);
   });
 
-  it("macOS: falls back to manual when the app folder is not writable", async () => {
+  it.runIf(posix)("macOS: falls back to manual when the app folder is not writable", async () => {
     const s = setup({ isWritable: () => false });
     const state = await s.controller.check();
     expect(state.status).toMatchObject({ state: "manual", version: V, url: `https://example.test/releases/v${V}` });
@@ -166,7 +184,7 @@ describe("UpdaterController", () => {
   describe("Windows / AppImage via electron-updater", () => {
     function nativeServing(bytes: Buffer, dir: string) {
       return {
-        download: vi.fn<NativeUpdater["download"]>(async (_v, _pre, progress) => {
+        download: vi.fn<NativeUpdater["download"]>(async (_v, _feed, progress) => {
           progress(50);
           const file = join(dir, "setup.exe");
           writeFileSync(file, bytes);
@@ -183,9 +201,36 @@ describe("UpdaterController", () => {
       const native = nativeServing(payload(exe), dir);
       const s = setup({ platform: "win32", arch: "x64", exePath: "C:\\\\x\\\\app.exe", native: async () => native });
       expect((await s.controller.check()).status).toMatchObject({ state: "ready", version: V });
-      expect(native.download).toHaveBeenCalledWith(V, true, expect.any(Function));
+      expect(native.download).toHaveBeenCalledWith(V, `${RELEASE_DOWNLOAD_BASE}/v${V}`, expect.any(Function));
       expect(await s.controller.install()).toBe(true);
       expect(native.install).toHaveBeenCalled();
+    });
+
+    it("re-checks the installer before running it", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "native-"));
+      dirs.push(dir);
+      const native = nativeServing(payload(exe), dir);
+      const s = setup({ platform: "win32", arch: "x64", exePath: "C:\\x\\app.exe", native: async () => native });
+      await s.controller.check();
+      writeFileSync(join(dir, "setup.exe"), Buffer.from("swapped after download"));
+      expect(await s.controller.install()).toBe(false);
+      expect(native.install).not.toHaveBeenCalled();
+      expect(s.controller.state().status).toMatchObject({ state: "error", message: expect.stringContaining("berubah") });
+      expect(loadSettings(s.dataDir).pending).toBeNull();
+    });
+
+    it("AppImage: manual when its folder is not writable", async () => {
+      const native = { download: vi.fn<NativeUpdater["download"]>(), install: vi.fn<() => void>() };
+      const s = setup({
+        platform: "linux",
+        arch: "x64",
+        exePath: "/tmp/.mount_x/prompt-studio",
+        env: { APPIMAGE: "/opt/apps/Character-Prompt-Studio.AppImage" },
+        isWritable: (p) => p !== "/opt/apps",
+        native: async () => native,
+      });
+      expect((await s.controller.check()).status).toMatchObject({ state: "manual", reason: expect.stringContaining("AppImage") });
+      expect(native.download).not.toHaveBeenCalled();
     });
 
     it("refuses a downloaded file that differs from the manifest", async () => {
@@ -198,32 +243,50 @@ describe("UpdaterController", () => {
     });
   });
 
-  it("on start, skips a version whose install did not take and cleans stale staging folders", async () => {
-    const s = setup();
-    saveSettings(s.dataDir, { allowPrerelease: null, failedVersions: [], pending: { version: V, at: "2026-12-11T00:00:00Z" } });
-    mkdirSync(join(s.apps, ".cps-update-old"));
-    vi.useFakeTimers();
+  async function started(s: ReturnType<typeof setup>) {
+    vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
     try {
       await s.controller.start();
     } finally {
       s.controller.stop();
       vi.useRealTimers();
     }
+  }
+  const pendingV = { allowPrerelease: null, failedVersions: [], pending: { version: V, at: "2026-12-11T00:00:00Z" } };
+
+  it.runIf(posix)("on start, skips a version the swap helper rolled back", async () => {
+    const s = setup();
+    saveSettings(s.dataDir, pendingV);
+    writeFileSync(join(s.dataDir, "updater-result.json"), JSON.stringify({ version: V, outcome: "rolled-back" }));
+    await started(s);
     expect(loadSettings(s.dataDir)).toMatchObject({ pending: null, failedVersions: [V] });
-    expect(existsSync(join(s.apps, ".cps-update-old"))).toBe(false);
+    expect(existsSync(join(s.dataDir, "updater-result.json"))).toBe(false);
     expect((await s.controller.check()).status).toMatchObject({ state: "idle" });
+  });
+
+  it("on start, offers the version again when the install never ran", async () => {
+    const s = setup();
+    saveSettings(s.dataDir, pendingV);
+    await started(s);
+    expect(loadSettings(s.dataDir)).toMatchObject({ pending: null, failedVersions: [] });
+  });
+
+  it.runIf(posix)("on start, removes only old, unmarked staging folders", async () => {
+    const s = setup();
+    for (const name of [".cps-update-old", ".cps-update-fresh", ".cps-update-keep"]) mkdirSync(join(s.apps, name));
+    writeFileSync(join(s.apps, ".cps-update-keep", "KEEP"), "");
+    old(join(s.apps, ".cps-update-old"));
+    old(join(s.apps, ".cps-update-keep"));
+    await started(s);
+    expect(existsSync(join(s.apps, ".cps-update-old"))).toBe(false);
+    expect(existsSync(join(s.apps, ".cps-update-fresh"))).toBe(true);
+    expect(existsSync(join(s.apps, ".cps-update-keep"))).toBe(true);
   });
 
   it("on start, records a successful install", async () => {
     const s = setup({ current: V });
-    saveSettings(s.dataDir, { allowPrerelease: null, failedVersions: [], pending: { version: V, at: "2026-12-11T00:00:00Z" } });
-    vi.useFakeTimers();
-    try {
-      await s.controller.start();
-    } finally {
-      s.controller.stop();
-      vi.useRealTimers();
-    }
+    saveSettings(s.dataDir, pendingV);
+    await started(s);
     expect(loadSettings(s.dataDir)).toMatchObject({ pending: null, failedVersions: [] });
     expect(readFileSync(join(s.dataDir, "updater.json"), "utf8")).toContain('"pending": null');
   });

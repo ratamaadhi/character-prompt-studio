@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { Readable, Writable } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { APP_ID } from "./manifest.ts";
 import { SWAP_SCRIPT, swapArgs } from "./mac-swap.ts";
@@ -37,9 +37,8 @@ export async function downloadVerified(
   const hash = createHash("sha256");
   let received = 0;
   let lastPercent = -1;
-  const out = createWriteStream(dest, { mode: 0o600 });
-  const counter = new Writable({
-    write(chunk: Buffer, _enc, done) {
+  const meter = new Transform({
+    transform(chunk: Buffer, _enc, done) {
       received += chunk.length;
       if (received > expected.size) {
         done(new InstallFailed("Unduhan pembaruan lebih besar dari yang tercantum di manifest."));
@@ -51,21 +50,21 @@ export async function downloadVerified(
         lastPercent = percent;
         onProgress?.(percent);
       }
-      if (!out.write(chunk)) out.once("drain", () => done());
-      else done();
-    },
-    final(done) {
-      out.end(done);
+      done(null, chunk);
     },
   });
   try {
-    await pipeline(Readable.fromWeb(res.body as import("node:stream/web").ReadableStream<Uint8Array>), counter);
+    // One pipeline: a write error (disk full, permissions) rejects instead of hanging.
+    await pipeline(
+      Readable.fromWeb(res.body as import("node:stream/web").ReadableStream<Uint8Array>),
+      meter,
+      createWriteStream(dest, { mode: 0o600 }),
+    );
     if (received !== expected.size) throw new InstallFailed("Ukuran unduhan pembaruan tidak cocok dengan manifest.");
     if (hash.digest("hex") !== expected.sha256) throw new InstallFailed("Isi unduhan pembaruan tidak cocok dengan manifest.");
   } catch (err) {
-    out.destroy();
     await rm(dest, { force: true });
-    throw err instanceof InstallFailed ? err : new InstallFailed(`Unduhan pembaruan terputus: ${String(err)}`);
+    throw err instanceof InstallFailed ? err : new InstallFailed(`Unduhan pembaruan gagal: ${String(err)}`);
   }
 }
 
@@ -119,6 +118,7 @@ export async function launchSwap(input: {
   stagingDir: string;
   expectedVersion: string;
   logFile: string;
+  resultFile: string;
 }): Promise<void> {
   const script = join(input.stagingDir, "swap.sh");
   await writeFile(script, SWAP_SCRIPT, { mode: 0o700 });

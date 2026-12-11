@@ -47,14 +47,28 @@ export function effectiveAllowPrerelease(settings: UpdaterSettings, current: str
   return (parseVersion(current)?.major ?? 1) === 0;
 }
 
+export type SwapOutcome = "installed" | "rolled-back" | "skipped" | "restore-failed";
+
 /**
- * Resolves an install that was in flight when the app last quit. Same version now running = it worked;
- * otherwise the swap rolled back and the version is skipped from now on.
+ * Resolves an install that was in flight when the app last quit. The new version running means it
+ * worked. A version is only marked failed when the macOS swap helper reported that it rolled back
+ * (`swapResult`); anything else (helper skipped or never ran, quit cancelled, Windows/Linux installer closed)
+ * just clears the pending entry, so a valid update is never skipped by accident. Installs are
+ * user-triggered, so an unresolved failure cannot loop on its own.
  */
-export function resolvePending(settings: UpdaterSettings, current: string): { settings: UpdaterSettings; outcome: "none" | "installed" | "failed"; version?: string } {
+export function resolvePending(
+  settings: UpdaterSettings,
+  current: string,
+  swapResult: { version: string; outcome: SwapOutcome } | null,
+): { settings: UpdaterSettings; outcome: "none" | "installed" | "failed" | "unknown"; version?: string; detail?: string } {
   if (!settings.pending) return { settings, outcome: "none" };
   const version = settings.pending.version;
-  if (version === current) return { settings: { ...settings, pending: null }, outcome: "installed", version };
-  const failedVersions = [...settings.failedVersions.filter((v) => v !== version), version];
-  return { settings: { ...settings, pending: null, failedVersions }, outcome: "failed", version };
+  const cleared = { ...settings, pending: null };
+  if (version === current) return { settings: cleared, outcome: "installed", version };
+  const rolledBack = swapResult?.outcome === "rolled-back" || swapResult?.outcome === "restore-failed";
+  if (swapResult?.version === version && rolledBack) {
+    const failedVersions = [...settings.failedVersions.filter((v) => v !== version), version];
+    return { settings: { ...cleared, failedVersions }, outcome: "failed", version, detail: swapResult.outcome };
+  }
+  return { settings: cleared, outcome: "unknown", version };
 }

@@ -101,15 +101,26 @@ Semua di `desktop/updater/`, dengan test untuk tiap modul:
   - mengunduh zip dengan batas ukuran, lalu mencocokkan SHA-256-nya;
   - mengekstrak dengan `ditto` ke `.cps-update-*` di sebelah bundle;
   - mengecek bundle ID, versi, dan `codesign --verify`, lalu menghapus karantina;
-  - skrip pembantu (path dikirim sebagai argumen) menunggu PID app keluar, menukar bundle, mengecek ulang, rollback bila gagal, membuka ulang app, dan membersihkan.
+  - skrip pembantu (path dikirim sebagai argumen) menunggu PID app keluar, menukar bundle, mengecek ulang, rollback bila gagal, membuka ulang app, dan membersihkan;
+  - hasilnya (`installed`, `rolled-back`, `skipped`, `restore-failed`) ditulis ke `updater-result.json` di folder data;
+  - bila memulihkan app lama pun gagal, folder staging berisi `previous.app` disimpan dengan penanda `KEEP` dan app tidak dibuka ulang.
   - Skrip ini diuji sungguhan di macOS dengan bundle palsu.
-- **Windows/AppImage** (`native.ts`): `electron-updater` 6.8.12 tanpa unduh otomatis dan tanpa memasang saat app ditutup. Versi yang ditawarkan feed harus sama dengan versi bertanda tangan, dan SHA-256 file hasil unduhan harus cocok dengan manifest sebelum `quitAndInstall` diizinkan.
+- **Windows/AppImage** (`native.ts`): `electron-updater` 6.8.12 tanpa unduh otomatis, tanpa unduhan diferensial, dan tanpa memasang saat app ditutup.
+  - Feed-nya dikunci ke rilis yang sudah diverifikasi (provider `generic` ke `releases/download/vX.Y.Z`), jadi tidak bisa memilih rilis lain.
+  - Versi yang ditawarkan feed harus sama dengan versi bertanda tangan.
+  - SHA-256 file hasil unduhan dicocokkan dengan manifest setelah unduh, lalu sekali lagi tepat sebelum `quitAndInstall`.
+  - AppImage hanya diperbarui otomatis bila foldernya bisa ditulis; selain itu `manual`.
 - **`.deb` dan lokasi yang tidak bisa diperbarui:** status `manual` berisi tautan ke halaman rilis dan alasannya.
 - **`controller.ts`:**
   - cek pertama 30 detik setelah app dibuka, lalu tiap 24 jam;
-  - pemanggilan cek yang bersamaan digabung jadi satu;
+  - pemanggilan cek yang bersamaan digabung jadi satu; klik pasang kedua saat pemasangan berjalan diabaikan;
+  - bila skrip pembantu gagal dijalankan, pemasangan tertunda dihapus dan status menjadi `error`;
   - status `unsupported` di mode dev;
-  - saat start: pemasangan tertunda diselesaikan (versinya berjalan = sukses; selain itu versi dicatat gagal dan dilewati), dan folder staging sisa dibersihkan;
+  - saat start, pemasangan tertunda diselesaikan:
+    - versinya berjalan = sukses;
+    - skrip pembantu melaporkan rollback = versi dicatat gagal dan dilewati;
+    - selain itu (pemasangan tidak pernah terjadi) versi itu ditawarkan lagi;
+  - folder staging sisa dibersihkan, kecuali yang berumur kurang dari 1 jam atau bertanda `KEEP`;
   - kegagalan dicatat di log tanpa dialog.
 - **IPC** (`ipc.ts`, `preload.ts`): `getUpdateState`, `checkForUpdates`, `installUpdate`, `setAllowPrerelease`, `onUpdateState`. Semua handler memeriksa asal halaman.
 - **Diuji di app terpaket** (macOS arm64): 30 detik setelah start, app memanggil API GitHub dan mencatat `updater: no signed release newer than 0.1.1`.

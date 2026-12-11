@@ -6,14 +6,14 @@
 // Everything Electron-specific is injected (UpdaterDeps), so the flow is testable in plain Node.
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { checkMacBundleLocation, linuxUpdateKind } from "./install-location.ts";
 import { InstallFailed, bundleNameOf, downloadVerified, launchSwap, stageMacUpdate, type Fetch, type Runner } from "./mac-install.ts";
 import type { TrustedKey } from "./keys.ts";
 import { MANIFEST_FILE, SIGNATURE_FILE, type Arch } from "./manifest.ts";
 import { parseReleases, pickUpdate, type FeedRelease } from "./release-feed.ts";
-import { effectiveAllowPrerelease, loadSettings, resolvePending, saveSettings, type UpdaterSettings } from "./settings.ts";
+import { effectiveAllowPrerelease, loadSettings, resolvePending, saveSettings, type SwapOutcome, type UpdaterSettings } from "./settings.ts";
 import { UpdateRejected, verifyRelease, type UpdateTarget, type VerifiedUpdate } from "./verify-release.ts";
 import type { UpdateState, UpdateStatus } from "../ipc.ts";
 
@@ -27,8 +27,11 @@ export type { UpdateState, UpdateStatus } from "../ipc.ts";
 
 /** electron-updater, reduced to what the controller needs (see native.ts). */
 export interface NativeUpdater {
-  /** Downloads `version` through the update feed; returns the downloaded file. */
-  download(version: string, allowPrerelease: boolean, onProgress: (percent: number) => void): Promise<string>;
+  /**
+   * Downloads `version` from exactly the release at `feedUrl` (its latest.yml / latest-linux.yml),
+   * never from whatever electron-updater would pick on its own. Returns the downloaded file.
+   */
+  download(version: string, feedUrl: string, onProgress: (percent: number) => void): Promise<string>;
   /** Quits and runs the downloaded installer. */
   install(): void;
 }
@@ -57,13 +60,19 @@ export interface UpdaterDeps {
 
 type Prepared =
   | { kind: "mac"; version: string; bundlePath: string; stagedBundlePath: string; stagingDir: string }
-  | { kind: "native"; version: string; updater: NativeUpdater };
+  | { kind: "native"; version: string; updater: NativeUpdater; file: string; size: number; sha256: string };
+
+export const RELEASE_DOWNLOAD_BASE = "https://github.com/ratamaadhi/character-prompt-studio/releases/download";
+/** Staging folders younger than this are left alone at start-up: a swap may still be using them. */
+const STAGING_MIN_AGE_MS = 60 * 60 * 1000;
 
 export class UpdaterController {
   private settings: UpdaterSettings;
   private status: UpdateStatus;
   private prepared: Prepared | null = null;
   private running: Promise<UpdateState> | null = null;
+  private installing = false;
+  private nativeUpdater: Promise<NativeUpdater> | null = null;
   private timers: ReturnType<typeof setTimeout>[] = [];
   private listeners = new Set<(state: UpdateState) => void>();
 
@@ -76,12 +85,13 @@ export class UpdaterController {
   /** Resolves a pending install, cleans leftovers, and schedules checks (30 s after start, then daily). */
   async start(): Promise<void> {
     this.settings = loadSettings(this.deps.dataDir);
-    const pending = resolvePending(this.settings, this.deps.current);
+    const pending = resolvePending(this.settings, this.deps.current, await this.takeSwapResult());
     if (pending.outcome !== "none") {
       this.settings = pending.settings;
       saveSettings(this.deps.dataDir, this.settings);
       if (pending.outcome === "installed") this.deps.log.info(`updater: installed ${pending.version}`);
-      else this.deps.log.warn(`updater: install of ${pending.version} did not complete; skipping that version`);
+      else if (pending.outcome === "failed") this.deps.log.warn(`updater: install of ${pending.version} ${pending.detail}; skipping that version`);
+      else this.deps.log.warn(`updater: install of ${pending.version} did not happen; it will be offered again`);
     }
     if (this.status.state === "unsupported") return;
     await this.cleanStaging();
@@ -124,27 +134,70 @@ export class UpdaterController {
     return this.running;
   }
 
-  /** Installs the prepared update; returns false when there is none. The app quits on success. */
+  /**
+   * Installs the prepared update; returns false when there is none or one is already being
+   * installed (single flight: a second click never starts a second helper). The app quits.
+   */
   async install(): Promise<boolean> {
     const p = this.prepared;
-    if (!p) return false;
-    this.settings = { ...this.settings, pending: { version: p.version, at: this.now().toISOString() } };
-    saveSettings(this.deps.dataDir, this.settings);
-    this.deps.log.info(`updater: installing ${p.version}`);
-    if (p.kind === "mac") {
-      await (this.deps.launch ?? launchSwap)({
-        pid: this.deps.pid,
-        bundlePath: p.bundlePath,
-        stagedBundlePath: p.stagedBundlePath,
-        stagingDir: p.stagingDir,
-        expectedVersion: p.version,
-        logFile: join(this.deps.dataDir, "logs", "update-swap.log"),
-      });
-      this.deps.quit();
-    } else {
-      p.updater.install();
+    if (!p || this.installing) return false;
+    this.installing = true;
+    try {
+      if (p.kind === "native") {
+        // Re-check the installer right before handing it over: it sat in a cache since download.
+        const { size } = await stat(p.file);
+        if (size !== p.size || (await sha256Of(p.file)) !== p.sha256) {
+          this.prepared = null;
+          throw new InstallFailed("Installer pembaruan berubah setelah diunduh; tidak dipasang.");
+        }
+      }
+      this.settings = { ...this.settings, pending: { version: p.version, at: this.now().toISOString() } };
+      saveSettings(this.deps.dataDir, this.settings);
+      this.deps.log.info(`updater: installing ${p.version}`);
+      if (p.kind === "mac") {
+        await (this.deps.launch ?? launchSwap)({
+          pid: this.deps.pid,
+          bundlePath: p.bundlePath,
+          stagedBundlePath: p.stagedBundlePath,
+          stagingDir: p.stagingDir,
+          expectedVersion: p.version,
+          logFile: join(this.deps.dataDir, "logs", "update-swap.log"),
+          resultFile: this.swapResultPath(),
+        });
+        this.deps.quit();
+      } else {
+        p.updater.install();
+      }
+      return true;
+    } catch (err) {
+      this.installing = false;
+      this.settings = { ...this.settings, pending: null };
+      saveSettings(this.deps.dataDir, this.settings);
+      const message = err instanceof InstallFailed ? err.message : "Pembaruan gagal dipasang. Coba lagi nanti.";
+      this.deps.log.error(`updater: install failed: ${err instanceof Error ? err.message : String(err)}`);
+      this.set({ state: "error", message, lastChecked: null });
+      return false;
     }
-    return true;
+  }
+
+  private swapResultPath(): string {
+    return join(this.deps.dataDir, "updater-result.json");
+  }
+
+  /** Reads and removes the macOS swap helper's result from the previous run, if any. */
+  private async takeSwapResult(): Promise<{ version: string; outcome: SwapOutcome } | null> {
+    try {
+      const raw = JSON.parse(await readFile(this.swapResultPath(), "utf8")) as { version?: unknown; outcome?: unknown };
+      await rm(this.swapResultPath(), { force: true });
+      const outcomes: SwapOutcome[] = ["installed", "rolled-back", "skipped", "restore-failed"];
+      if (typeof raw.version === "string" && outcomes.includes(raw.outcome as SwapOutcome)) {
+        if (raw.outcome === "restore-failed") this.deps.log.error(`updater: swap to ${raw.version} could not restore the previous app; see logs/update-swap.log`);
+        return { version: raw.version, outcome: raw.outcome as SwapOutcome };
+      }
+    } catch {
+      // No result: no macOS swap ran since the last start.
+    }
+    return null;
   }
 
   private now(): Date {
@@ -254,9 +307,17 @@ export class UpdaterController {
         throw err;
       }
     } else {
+      if (kind === "appimage") {
+        const appImage = this.deps.env.APPIMAGE ?? "";
+        if (!this.deps.isWritable(dirname(appImage))) {
+          this.set({ state: "manual", version: v.version, url: release.htmlUrl, reason: "Folder AppImage tidak bisa ditulis oleh akun ini. Unduh versi baru dari halaman rilis." });
+          return;
+        }
+      }
       this.set({ state: "downloading", version: v.version, percent: 0 });
-      const updater = await this.deps.native();
-      const file = await updater.download(v.version, effectiveAllowPrerelease(this.settings, this.deps.current), (percent) =>
+      this.nativeUpdater ??= this.deps.native();
+      const updater = await this.nativeUpdater;
+      const file = await updater.download(v.version, `${RELEASE_DOWNLOAD_BASE}/${release.tag}`, (percent) =>
         this.set({ state: "downloading", version: v.version, percent }),
       );
       const { size } = await stat(file);
@@ -264,7 +325,7 @@ export class UpdaterController {
       if (size !== v.file.size || sha256 !== v.file.sha256) {
         throw new InstallFailed("Installer yang diunduh tidak cocok dengan manifest bertanda tangan; tidak dipasang.");
       }
-      this.prepared = { kind: "native", version: v.version, updater };
+      this.prepared = { kind: "native", version: v.version, updater, file, size, sha256 };
     }
     this.deps.log.info(`updater: ${v.version} ready (checked ${checkedAt})`);
     this.set({ state: "ready", version: v.version, notesUrl: release.htmlUrl });
@@ -278,7 +339,13 @@ export class UpdaterController {
     const parent = dirname(location.bundlePath);
     try {
       for (const name of await readdir(parent)) {
-        if (name.startsWith(STAGING_PREFIX)) await rm(join(parent, name), { recursive: true, force: true });
+        if (!name.startsWith(STAGING_PREFIX)) continue;
+        const dir = join(parent, name);
+        // Keep folders a swap marked for recovery, and recent ones a running swap may still own.
+        const info = await stat(dir);
+        const keep = await stat(join(dir, "KEEP")).then(() => true, () => false);
+        if (keep || this.now().getTime() - info.mtimeMs < STAGING_MIN_AGE_MS) continue;
+        await rm(dir, { recursive: true, force: true });
       }
     } catch (err) {
       this.deps.log.warn(`updater: could not clean staging folders: ${String(err)}`);
