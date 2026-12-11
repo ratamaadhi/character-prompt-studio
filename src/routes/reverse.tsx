@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import type { Analysis } from "@/core/prompt/reverse";
@@ -8,7 +8,7 @@ import { cancelJob, markCopied, setPanelText, startJob } from "@/server/api";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { useCopyDrip } from "@/components/goo";
+import { prefersReducedMotion, useCopyDrip } from "@/components/goo";
 import { MediaTile } from "@/components/workspace/media-tile";
 import { RecentHistory } from "@/components/workspace/recent-history";
 import { GettingStarted } from "@/components/workspace/getting-started";
@@ -17,7 +17,7 @@ import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } fro
 import { REVERSE_KIND_LABELS, reversePanelMeta } from "@/components/history/job-helpers";
 import { ReverseImageOverlay } from "@/components/reverse/image-parts-overlay";
 import { PartsPanel } from "@/components/reverse/parts-panel";
-import { useReverseParts } from "@/components/reverse/use-reverse-parts";
+import { isPartChanged, useReverseParts } from "@/components/reverse/use-reverse-parts";
 import { useRunner } from "@/lib/runner-context";
 import { jobNumber, useJob } from "@/lib/use-job";
 
@@ -143,6 +143,71 @@ function ReversePage() {
     setHoveredPartId((cur) => (hovering ? partId : cur === partId ? null : cur));
   }, []);
 
+  const anyEffectiveChanged = useMemo(
+    () => effectiveParts.some((p) => isPartChanged(p, p.setting)),
+    [effectiveParts],
+  );
+  const hasChangedParts = useMemo(() => {
+    if (!job || job.input.menu !== "reverse") return false;
+    if (effectiveParts.length > 0) return anyEffectiveChanged;
+    return job.panels.length > 2 || Object.keys(job.input.options.parts ?? {}).length > 0;
+  }, [anyEffectiveChanged, effectiveParts.length, job]);
+
+  const orderedPanels = useMemo(() => {
+    if (!job) return [];
+    if (!hasChangedParts) return job.panels;
+    const byIndex = new Map(job.panels.map((p) => [p.index, p]));
+    return [1, 2, 0].map((idx) => byIndex.get(idx)).filter((p): p is NonNullable<typeof p> => !!p);
+  }, [hasChangedParts, job]);
+
+  const changedPartIds = useMemo(() => {
+    const ids = new Set<ReversePartId>();
+    const panel02 = job?.panels.find((p) => p.index === 1);
+    if (panel02 && !panel02.edited) {
+      for (const c of result?.changes ?? []) {
+        if (c.panel === 1) ids.add(c.part as ReversePartId);
+      }
+    }
+    return ids;
+  }, [job?.panels, result?.changes]);
+
+  const panel02WrapRef = useRef<HTMLDivElement>(null);
+  const prevChangedStateRef = useRef<{ jobId: string | undefined; changed: boolean }>({
+    jobId: undefined,
+    changed: false,
+  });
+
+  useEffect(() => {
+    const currentJobId = job?.id;
+    const prev = prevChangedStateRef.current;
+    if (prev.jobId !== currentJobId) {
+      prevChangedStateRef.current = { jobId: currentJobId, changed: hasChangedParts };
+      return;
+    }
+    const becameChanged = !prev.changed && hasChangedParts;
+    prevChangedStateRef.current = { jobId: currentJobId, changed: hasChangedParts };
+    if (!becameChanged) return;
+    const raf = requestAnimationFrame(() => {
+      const el = panel02WrapRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.top < 80 || rect.top > window.innerHeight * 0.55) {
+        el.scrollIntoView({
+          block: "start",
+          behavior: prefersReducedMotion() ? "auto" : "smooth",
+        });
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [hasChangedParts, job?.id]);
+
+  const reanalyzeDirty = !!job && job.input.menu === "reverse" && (
+    ownBrand !== (job.input.options.ownBrand ?? false) ||
+    agentNotes.trim() !== (job.input.options.agentNotes ?? "").trim() ||
+    notes.trim() !== (job.input.options.notes ?? "").trim()
+  );
+  const hasResult = !!result && !result.refusal;
+
   return (
     <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:pr-6 lg:pl-0 lg:pt-4">
       {overlay}
@@ -178,7 +243,7 @@ function ReversePage() {
               <p className="mt-2 text-xs text-pretty text-muted-foreground">Klik atau Tab ke bagian untuk memilih di daftar. Buka pratinjau untuk mengganti gambar.</p>
               {anyOverlayChanged && (
                 <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span className="h-2.5 w-4 shrink-0 rounded-[3px] border-[1.5px] border-dashed border-muted-foreground" aria-hidden />
+                  <span className="h-2.5 w-4 shrink-0 rounded-[3px] border-[1.5px] border-dashed border-foreground/70" aria-hidden />
                   <span>Garis putus-putus menandai bagian yang diubah.</span>
                 </p>
               )}
@@ -198,8 +263,15 @@ function ReversePage() {
           <label htmlFor="reverse-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Arahan untuk template</label>
           <Textarea id="reverse-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="mis. subjek wanita berhijab merah, suasana senja" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none" />
         </section>
+        {job && (
+          <p className={reanalyzeDirty ? "-mt-2 text-xs font-semibold text-pretty text-foreground" : "-mt-2 text-xs text-pretty text-muted-foreground"}>
+            {reanalyzeDirty
+              ? "Diubah · jalankan Analisis ulang untuk menerapkan"
+              : "Berlaku saat Analisis ulang."}
+          </p>
+        )}
         <div className="relative flex flex-col gap-2 bg-card lg:sticky lg:-bottom-5 lg:-mx-5 lg:-mt-2 lg:-mb-5 lg:px-5 lg:pt-2 lg:pb-5 lg:before:pointer-events-none lg:before:absolute lg:before:inset-x-0 lg:before:-top-5 lg:before:h-5 lg:before:bg-gradient-to-t lg:before:from-card lg:before:to-transparent">
-          <Button size="lg" disabled={!canRun} onClick={run}>{starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}</Button>
+          <Button size="lg" variant={hasResult ? "secondary" : "default"} disabled={!canRun} onClick={run}>{starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}</Button>
           {blocker && <p className="text-center text-xs text-muted-foreground">{blocker}</p>}
         </div>
       </aside>
@@ -214,28 +286,37 @@ function ReversePage() {
           {result && !result.refusal && <>
             {kind && <p className="text-sm text-muted-foreground">Terbaca sebagai <strong className="text-foreground">{REVERSE_KIND_LABELS[kind]}</strong></p>}
             <div className="grid items-start gap-4 @3xl:grid-cols-[minmax(0,1.06fr)_minmax(24.75rem,0.94fr)]">
-              <div className="flex min-w-0 flex-col gap-4">
-                {job.panels.map((p) => {
+              <div className="flex min-w-0 flex-col gap-4 [overflow-anchor:none]">
+                {orderedPanels.map((p) => {
                   const meta = reversePanelMeta(p.index);
                   const panelChanges = !p.edited ? result.changes?.filter((c) => c.panel === p.index) : undefined;
                   return (
-                    <PromptPanel
-                      warnings={result.warnings}
+                    <div
                       key={`${job.id}-${p.index}`}
-                      index={p.index}
-                      title={meta.title}
-                      text={p.text}
-                      edited={p.edited}
-                      {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})}
-                      attachments={[]}
-                      blocks={meta.blocks}
-                      {...(panelChanges?.length ? {
-                        changes: panelChanges,
-                        onClickChange: (partId) => selectAndRevealPart(partId as ReversePartId),
-                      } : {})}
-                      onCopy={(button) => void copy(p.index, p.text, button)}
-                      onSaveText={async (text) => setJob(await setPanelText({ data: { jobId: job.id, index: p.index, text } }))}
-                    />
+                      ref={p.index === 1 ? panel02WrapRef : undefined}
+                      className={p.index === 1 ? "scroll-mt-20" : undefined}
+                    >
+                      <PromptPanel
+                        warnings={result.warnings}
+                        index={p.index}
+                        title={meta.title}
+                        text={p.text}
+                        edited={p.edited}
+                        {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})}
+                        attachments={[]}
+                        blocks={meta.blocks}
+                        {...(hasChangedParts && p.index === 0 ? { collapsedPx: 72 } : {})}
+                        {...(panelChanges?.length ? {
+                          changes: panelChanges,
+                          litPart: hoveredPartId ?? selectedPartId,
+                          selectedPart: selectedPartId,
+                          onClickChange: (partId) => selectAndRevealPart(partId as ReversePartId),
+                          onHoverChange: (partId) => setHoveredPartId(partId as ReversePartId | null),
+                        } : {})}
+                        onCopy={(button) => void copy(p.index, p.text, button)}
+                        onSaveText={async (text) => setJob(await setPanelText({ data: { jobId: job.id, index: p.index, text } }))}
+                      />
+                    </div>
                   );
                 })}
                 <ReverseGuide items={result.attachmentGuide} />
@@ -255,6 +336,7 @@ function ReversePage() {
                 onSelectPart={setSelectedPartId}
                 onHoverPart={hoverPart}
                 onClearSelection={() => setSelectedPartId(null)}
+                changedPartIds={changedPartIds}
                 focusPart={focusPart}
                 className="self-start @3xl:lg:sticky @3xl:lg:top-20 @3xl:lg:max-h-[calc(100dvh-6rem)] @3xl:lg:overflow-y-auto"
               />

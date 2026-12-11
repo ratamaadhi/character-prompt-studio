@@ -115,7 +115,7 @@ export function ReverseImageOverlay({
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [activePillRegion?.key]);
+  }, [activePillRegion?.key, activePillRegion?.description, activePillRegion?.changed]);
 
   const activePartId = activePillRegion?.partId ?? null;
 
@@ -136,7 +136,7 @@ export function ReverseImageOverlay({
         style={{
           aspectRatio: naturalSize ? `${naturalSize.width} / ${naturalSize.height}` : "4 / 5",
         }}
-        className="relative flex max-h-[50dvh] w-full items-center justify-center overflow-hidden rounded-[inherit] bg-chip"
+        className="group/overlay relative flex max-h-[50dvh] w-full items-center justify-center overflow-hidden rounded-[inherit] bg-chip"
       >
         {imgError ? (
           <p role="status" className="px-4 text-center text-xs text-muted-foreground">
@@ -177,15 +177,23 @@ export function ReverseImageOverlay({
                   {regions.map((region) => {
                     const isPrimaryActive = activePartId === region.partId;
                     const isSecondarySelected = selectedPartId === region.partId && !isPrimaryActive;
-                    const ariaLabel = `Pilih ${region.label}${region.location ? ` (${region.location})` : ""}${region.changed ? " — diubah" : ""}`;
+                    const isSelected = selectedPartId === region.partId;
+                    const insetClass = region.nearFullFrame || (region.widthPct >= 95 && region.heightPct >= 95) ? "inset-[6px]" : "inset-0";
+                    const ariaLabel = `Pilih ${region.label}${region.description ? `: ${region.description}` : ""}${region.location ? ` (${region.location})` : ""}${region.changed ? " — diubah" : ""}`;
 
                     return (
                       <button
                         key={region.key}
                         type="button"
                         aria-label={ariaLabel}
-                        aria-pressed={selectedPartId === region.partId}
-                        onClick={(event) => onSelectPart(region.partId, event.detail === 0)}
+                        aria-pressed={isSelected}
+                        onClick={(event) => {
+                          if (region.nearFullFrame && isSelected) {
+                            onClearSelection?.();
+                            return;
+                          }
+                          onSelectPart(region.partId, event.detail === 0);
+                        }}
                         onMouseEnter={() => {
                           setHoveredBoxKey(region.key);
                           onHoverPart(region.partId, true);
@@ -213,21 +221,43 @@ export function ReverseImageOverlay({
                           "pointer-events-auto absolute cursor-pointer rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-1 focus-visible:ring-offset-black/75",
                         )}
                       >
-                        <span aria-hidden className={cn(
-                          "pointer-events-none absolute rounded-[8px] transition-[border-color,background-color,box-shadow] duration-150",
-                          region.widthPct >= 95 && region.heightPct >= 95 ? "inset-[6px]" : "inset-0",
-                          isPrimaryActive
-                            ? region.changed
-                              ? "border-2 border-dashed border-white bg-white/12 shadow-[0_0_0_1px_rgb(0_0_0/0.6),0_2px_10px_rgb(0_0_0/0.3)]"
-                              : "border-2 border-white bg-white/12 shadow-[0_0_0_1px_rgb(0_0_0/0.6),0_2px_10px_rgb(0_0_0/0.3)]"
-                            : isSecondarySelected
-                              ? region.changed
-                                ? "border-[1.5px] border-dashed border-white/85 bg-white/8 shadow-[0_0_0_1px_rgb(0_0_0/0.45)]"
-                                : "border-[1.5px] border-white/75 bg-white/8 shadow-[0_0_0_1px_rgb(0_0_0/0.45)]"
-                              : region.changed
-                                ? "border-[1.5px] border-dashed border-white/80 shadow-[0_0_0_1px_rgb(0_0_0/0.35)]"
-                                : "border border-transparent",
-                        )} />
+                        {region.changed ? (
+                          <>
+                            <span
+                              aria-hidden
+                              className={cn(
+                                "pointer-events-none absolute rounded-[8px] transition-[border-color,background-color,box-shadow] duration-150",
+                                insetClass,
+                                isPrimaryActive
+                                  ? "border-2 border-black/80 bg-white/12 shadow-[0_2px_10px_rgb(0_0_0/0.3)]"
+                                  : isSecondarySelected
+                                    ? "border-[1.5px] border-black/75 bg-white/8"
+                                    : "border-[1.5px] border-black/75",
+                              )}
+                            />
+                            <span
+                              aria-hidden
+                              className={cn(
+                                "pointer-events-none absolute rounded-[8px] border-dashed transition-[border-color] duration-150",
+                                insetClass,
+                                isPrimaryActive ? "border-2 border-white" : "border-[1.5px] border-white/95",
+                              )}
+                            />
+                          </>
+                        ) : (
+                          <span
+                            aria-hidden
+                            className={cn(
+                              "pointer-events-none absolute rounded-[8px] transition-[border-color,background-color,box-shadow] duration-150",
+                              insetClass,
+                              isPrimaryActive
+                                ? "border-2 border-white bg-white/12 shadow-[0_0_0_1px_rgb(0_0_0/0.6),0_2px_10px_rgb(0_0_0/0.3)]"
+                                : isSecondarySelected
+                                  ? "border-[1.5px] border-white/75 bg-white/8 shadow-[0_0_0_1px_rgb(0_0_0/0.45)]"
+                                  : "border border-transparent group-hover/overlay:border-white/50 group-hover/overlay:shadow-[0_0_0_1px_rgb(0_0_0/0.35)] group-focus-within/overlay:border-white/50 group-focus-within/overlay:shadow-[0_0_0_1px_rgb(0_0_0/0.35)]",
+                            )}
+                          />
+                        )}
                       </button>
                     );
                   })}
@@ -244,12 +274,12 @@ export function ReverseImageOverlay({
                       ref={pillRef}
                       aria-hidden
                       style={pillStyle}
-                      className="pointer-events-none absolute z-20 flex max-w-[calc(100%-12px)] items-center gap-1.5 rounded-full bg-[#121212]/90 px-2.5 py-1 text-[11px] leading-none font-semibold whitespace-nowrap text-white shadow-[0_4px_12px_rgb(0_0_0/0.35)] backdrop-blur-[2px]"
+                      className="pointer-events-none absolute z-20 flex max-w-[min(calc(100%-12px),260px)] items-center gap-1.5 rounded-full bg-[#121212]/90 px-2.5 py-1 text-[11px] leading-none font-semibold whitespace-nowrap text-white shadow-[0_4px_12px_rgb(0_0_0/0.35)] backdrop-blur-[2px]"
                     >
                       {activePillRegion.changed && (
                         <span className="shrink-0 font-normal text-white/70">diubah ·</span>
                       )}
-                      <span className="truncate">{activePillRegion.label}</span>
+                      <span className="truncate">{activePillRegion.description?.trim() || activePillRegion.label}</span>
                     </div>
                   );
                 })()}

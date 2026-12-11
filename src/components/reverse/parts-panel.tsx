@@ -71,6 +71,7 @@ export function PartsPanel({
   onSelectPart,
   onHoverPart,
   onClearSelection,
+  changedPartIds,
   focusPart,
   className,
 }: {
@@ -87,6 +88,7 @@ export function PartsPanel({
   onSelectPart: (partId: ReversePartId) => void;
   onHoverPart: (partId: ReversePartId, hovering: boolean) => void;
   onClearSelection: () => void;
+  changedPartIds?: Set<ReversePartId>;
   focusPart?: { id: ReversePartId; seq: number; keyboard?: boolean } | null;
   className?: string;
 }) {
@@ -98,19 +100,36 @@ export function PartsPanel({
   const [refinePreview, setRefinePreview] = useState<RefinePreview | null>(null);
   const [saving, setSaving] = useState(false);
   const [litPartId, setLitPartId] = useState<ReversePartId | null>(null);
+  const [announcement, setAnnouncement] = useState("");
 
   const [pendingConfirm, setPendingConfirm] = useState<(() => Promise<void>) | null>(null);
   const rowRefs = useRef(new Map<ReversePartId, HTMLElement>());
   const revealCleanupRef = useRef<() => void>(() => {});
+  const refocusRowRef = useRef<ReversePartId | null>(null);
+  const hadEditPanelRef = useRef(job.panels.length > 2);
+  hadEditPanelRef.current = job.panels.length > 2;
 
   useEffect(() => {
+    refocusRowRef.current = null;
     setEditingPartId(null);
     setDraftText("");
     setRefinePreview(null);
     setRefineError(null);
     setPendingConfirm(null);
     setLitPartId(null);
+    setAnnouncement("");
   }, [job.id]);
+
+  useEffect(() => {
+    if (editingPartId !== null || !refocusRowRef.current) return;
+    const partId = refocusRowRef.current;
+    refocusRowRef.current = null;
+    const row = rowRefs.current.get(partId);
+    const radio =
+      row?.querySelector<HTMLButtonElement>('button[role="radio"][aria-checked="true"]') ??
+      row?.querySelector<HTMLButtonElement>('button[role="radio"]');
+    radio?.focus({ preventScroll: true });
+  }, [editingPartId]);
 
   useEffect(() => {
     if (!partsData) {
@@ -219,11 +238,23 @@ export function PartsPanel({
   const commitSettings = useCallback(
     async (nextParts: Partial<Record<ReversePartId, ReversePartSetting>>, onDone?: () => void) => {
       const execute = async () => {
+        const hadEditPanel = hadEditPanelRef.current;
         setSaving(true);
         try {
           const updated = await setReverseParts({ data: { jobId: job.id, parts: nextParts } });
           onJobUpdated(updated);
           onDone?.();
+          const changedCount = Object.keys(nextParts).length;
+          const hasEditPanel = updated.panels.length > 2;
+          const partsPhrase = changedCount > 0 ? `${changedCount} bagian diubah` : "semua bagian dikembalikan";
+          const panelPhrase =
+            !hadEditPanel && hasEditPanel
+              ? ". Panel 03 Instruksi edit ditampilkan"
+              : hadEditPanel && !hasEditPanel
+                ? ". Panel 03 Instruksi edit disembunyikan"
+                : "";
+          const msg = `Template gaya dan Instruksi edit diperbarui · ${partsPhrase}${panelPhrase}.`;
+          setAnnouncement((prev) => (prev === msg ? `${msg}\u00A0` : msg));
         } catch (e) {
           toast.error(e instanceof Error ? e.message : "Pengaturan bagian tidak bisa disimpan.");
         } finally {
@@ -265,7 +296,8 @@ export function PartsPanel({
     };
   }
 
-  function closeEditor() {
+  function closeEditor(restoreFocus = false) {
+    if (restoreFocus && editingPartId) refocusRowRef.current = editingPartId;
     setEditingPartId(null);
     setDraftText("");
     setRefinePreview(null);
@@ -297,7 +329,7 @@ export function PartsPanel({
 
     if (part.group === "text") {
       const nextMap = buildNextSettingsMap(part.id, { mode: "custom", text: trimmed });
-      await commitSettings(nextMap, closeEditor);
+      await commitSettings(nextMap, () => closeEditor(true));
       return;
     }
 
@@ -324,7 +356,7 @@ export function PartsPanel({
     if (!trimmed || saving || refining) return;
     const nextMap = buildNextSettingsMap(part.id, { mode: "custom", text: trimmed });
     const notice = cascadeNotice(part.id, nextMap);
-    await commitSettings(nextMap, () => { closeEditor(); notice?.(); });
+    await commitSettings(nextMap, () => { closeEditor(true); notice?.(); });
   }
 
   async function handleResetAll() {
@@ -368,57 +400,60 @@ export function PartsPanel({
 
   if (!partsData || effectiveParts.length === 0) return null;
 
-  const renderPartRow = (part: EffectiveReversePart, labelInHeader = false) => (
-    <PartRow
-      key={part.id}
-      part={part}
-      labelInHeader={labelInHeader}
-      registerRef={(el) => {
-        if (el) rowRefs.current.set(part.id, el);
-        else rowRefs.current.delete(part.id);
-      }}
-      lit={litPartId === part.id}
-      selected={interactiveWithImage && (selectedPartId === part.id || hoveredPartId === part.id)}
-      interactiveWithImage={interactiveWithImage}
-      isEditing={editingPartId === part.id}
-      draftText={editingPartId === part.id ? draftText : ""}
-      refining={editingPartId === part.id && refining}
-      refineError={editingPartId === part.id ? refineError : null}
-      refinePreview={
-        refinePreview &&
-        refinePreview.partId === part.id &&
-        refinePreview.input === draftText.trim()
-          ? refinePreview
-          : null
-      }
-      saving={saving}
-      onSelect={() => onSelectPart(part.id)}
-      onHover={(hovering) => onHoverPart(part.id, hovering)}
-      onModeClick={(m) => void handleModeClick(part, m)}
-      onReset={() => {
-        const next = buildNextSettingsMap(part.id, { mode: part.defaultMode, ...(part.defaultText ? { text: part.defaultText } : {}) });
-        delete next[part.id];
-        const previous = { ...currentSettingsMap };
-        const notice = cascadeNotice(part.id, next);
-        void commitSettings(next, () => {
-          closeEditor();
-          if (part.setting.mode === "custom") toast.success(`${part.label} dikembalikan`, {
-            position: "bottom-center", duration: 10000,
-            action: { label: "Urungkan", onClick: () => void commitSettings(previous) },
+  const renderPartRow = (part: EffectiveReversePart, labelInHeader = false) => {
+    const hasLink = interactiveWithImage || (changedPartIds?.has(part.id) ?? false);
+    return (
+      <PartRow
+        key={part.id}
+        part={part}
+        labelInHeader={labelInHeader}
+        registerRef={(el) => {
+          if (el) rowRefs.current.set(part.id, el);
+          else rowRefs.current.delete(part.id);
+        }}
+        lit={litPartId === part.id}
+        selected={hasLink && (selectedPartId === part.id || hoveredPartId === part.id)}
+        hasLink={hasLink}
+        isEditing={editingPartId === part.id}
+        draftText={editingPartId === part.id ? draftText : ""}
+        refining={editingPartId === part.id && refining}
+        refineError={editingPartId === part.id ? refineError : null}
+        refinePreview={
+          refinePreview &&
+          refinePreview.partId === part.id &&
+          refinePreview.input === draftText.trim()
+            ? refinePreview
+            : null
+        }
+        saving={saving}
+        onSelect={() => onSelectPart(part.id)}
+        onHover={(hovering) => onHoverPart(part.id, hovering)}
+        onModeClick={(m) => void handleModeClick(part, m)}
+        onReset={() => {
+          const next = buildNextSettingsMap(part.id, { mode: part.defaultMode, ...(part.defaultText ? { text: part.defaultText } : {}) });
+          delete next[part.id];
+          const previous = { ...currentSettingsMap };
+          const notice = cascadeNotice(part.id, next);
+          void commitSettings(next, () => {
+            closeEditor();
+            if (part.setting.mode === "custom") toast.success(`${part.label} dikembalikan`, {
+              position: "bottom-center", duration: 10000,
+              action: { label: "Urungkan", onClick: () => void commitSettings(previous) },
+            });
+            notice?.();
           });
-          notice?.();
-        });
-      }}
-      onOpenEdit={() => openEditor(part)}
-      onCancelEdit={closeEditor}
-      onDraftChange={(val) => {
-        setDraftText(val);
-        if (refineError) setRefineError(null);
-      }}
-      onSaveDraft={() => void handleSaveDraft(part)}
-      onConfirmCustom={(text) => void handleConfirmCustom(part, text)}
-    />
-  );
+        }}
+        onOpenEdit={() => openEditor(part)}
+        onCancelEdit={() => closeEditor(true)}
+        onDraftChange={(val) => {
+          setDraftText(val);
+          if (refineError) setRefineError(null);
+        }}
+        onSaveDraft={() => void handleSaveDraft(part)}
+        onConfirmCustom={(text) => void handleConfirmCustom(part, text)}
+      />
+    );
+  };
 
   return (
     <section
@@ -426,6 +461,9 @@ export function PartsPanel({
       onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) onClearSelection(); }}
       className={cn("flex min-w-0 flex-col gap-4 rounded-[18px] bg-card p-5 scroll-pb-4", className)}
     >
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {announcement}
+      </div>
       <div className="flex items-center justify-between gap-3 @3xl:lg:sticky @3xl:lg:-top-5 @3xl:lg:z-10 @3xl:lg:-mx-5 @3xl:lg:-mt-5 @3xl:lg:bg-card @3xl:lg:px-5 @3xl:lg:pt-5 @3xl:lg:pb-3 @3xl:lg:after:pointer-events-none @3xl:lg:after:absolute @3xl:lg:after:inset-x-0 @3xl:lg:after:top-full @3xl:lg:after:h-4 @3xl:lg:after:bg-gradient-to-b @3xl:lg:after:from-card @3xl:lg:after:to-transparent">
         <h2 id="reverse-parts-heading" className="text-sm font-bold">
           Bagian
@@ -546,7 +584,7 @@ function PartRow({
   registerRef,
   lit,
   selected,
-  interactiveWithImage,
+  hasLink,
   isEditing,
   draftText,
   refining,
@@ -569,7 +607,7 @@ function PartRow({
   registerRef: (el: HTMLElement | null) => void;
   lit: boolean;
   selected: boolean;
-  interactiveWithImage: boolean;
+  hasLink: boolean;
   isEditing: boolean;
   draftText: string;
   refining: boolean;
@@ -590,25 +628,22 @@ function PartRow({
   const activeMode: PartMode = isEditing ? "custom" : part.setting.mode;
   const multiLocation = part.locations.length > 1;
   const poseLocation = part.group === "pose" && part.locations.length === 1 ? part.locations[0] : undefined;
+  const initialDraft = part.setting.mode === "custom" ? (part.setting.text ?? "") : "";
 
   return (
     <div
       ref={registerRef}
-      onClick={interactiveWithImage ? onSelect : undefined}
-      onMouseEnter={interactiveWithImage ? () => onHover(true) : undefined}
-      onMouseLeave={interactiveWithImage ? () => onHover(false) : undefined}
-      onFocusCapture={
-        interactiveWithImage
-          ? (e) => {
-              if (e.target instanceof HTMLElement && e.target.matches(":focus-visible")) {
-                onSelect();
-              }
-            }
-          : undefined
-      }
+      onClick={onSelect}
+      onMouseEnter={() => onHover(true)}
+      onMouseLeave={() => onHover(false)}
+      onFocusCapture={(e) => {
+        if (e.target instanceof HTMLElement && e.target.matches(":focus-visible")) {
+          onSelect();
+        }
+      }}
       className={cn(
         "flex scroll-mt-20 flex-col gap-2.5 rounded-[14px] bg-background/60 p-3 transition-shadow",
-        interactiveWithImage && "cursor-pointer hover:ring-1 hover:ring-foreground/25",
+        hasLink && "cursor-pointer hover:ring-1 hover:ring-foreground/25",
         lit ? "ring-2 ring-foreground/60" : selected && "ring-2 ring-foreground/35",
       )}
     >
@@ -616,9 +651,9 @@ function PartRow({
         <div className="min-w-0 flex-1">
           {(!labelInHeader || changed) && (
             <div className="mb-1 flex items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                {!labelInHeader && <span className="text-sm font-bold">{part.label}</span>}
-                {!labelInHeader && poseLocation && <span className="text-xs text-muted-foreground">({poseLocation})</span>}
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                {!labelInHeader && <span className="text-xs font-semibold text-muted-foreground">{part.label}</span>}
+                {!labelInHeader && poseLocation && <span className="text-xs text-muted-foreground">· {poseLocation}</span>}
                 {changed && (
                   <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground">
                     {part.defaultMode === "custom" && part.setting.mode === "custom" ? "diubah" : `diubah dari ${MODE_LABELS[part.defaultMode]}`}
@@ -645,9 +680,11 @@ function PartRow({
             </div>
           )}
           {part.original.trim() ? (
-            <p className="text-sm text-pretty text-muted-foreground">{part.original}</p>
+            <p title={part.original} className="line-clamp-2 text-sm font-semibold text-pretty text-foreground">
+              {part.original}
+            </p>
           ) : (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-pretty text-muted-foreground">
               {part.group === "direction" ? "Belum ada arahan. Pilih Tulis sendiri untuk menambahkannya." : "Kosong"}
             </p>
           )}
@@ -674,6 +711,7 @@ function PartRow({
         <GooSegments
           label={`Mode untuk ${part.label}`}
           value={activeMode}
+          activation="manual"
           className="inline-flex max-w-full shrink-0 flex-wrap gap-0.5 self-start rounded-[16px] bg-chip p-1"
         >
           {part.modes.map((m) => (
@@ -682,12 +720,12 @@ function PartRow({
               type="button"
               role="radio"
               aria-checked={activeMode === m}
+              aria-disabled={saving || refining || undefined}
               tabIndex={activeMode === m ? 0 : -1}
-              disabled={saving || refining}
               title={m === part.defaultMode ? "Mode bawaan" : undefined}
               onClick={() => onModeClick(m)}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold whitespace-nowrap transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                "inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold whitespace-nowrap transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:pointer-events-none aria-disabled:opacity-50",
                 activeMode === m ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -707,12 +745,28 @@ function PartRow({
       </div>
 
       {isEditing && (
-        <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-2">
           <Textarea
             autoFocus
             rows={2}
             value={draftText}
             onChange={(e) => onDraftChange(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                e.preventDefault();
+                if (part.group !== "text" && refinePreview) {
+                  onConfirmCustom(refinePreview.refined);
+                } else {
+                  onSaveDraft();
+                }
+              } else if (e.key === "Escape") {
+                e.stopPropagation();
+                if (draftText === initialDraft) {
+                  e.preventDefault();
+                  onCancelEdit();
+                }
+              }
+            }}
             disabled={saving || refining}
             aria-label={`Teks pengganti untuk ${part.label}`}
             placeholder={
@@ -722,10 +776,26 @@ function PartRow({
             }
             className="min-h-14 rounded-[12px] border-0 bg-card text-sm shadow-none"
           />
+          <p className="text-[11px] text-muted-foreground">
+            {part.group === "text"
+              ? "⌘+Enter atau Ctrl+Enter untuk menyimpan."
+              : "⌘+Enter atau Ctrl+Enter untuk merapikan & simpan."}
+          </p>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button type="button" variant="secondary" size="sm" disabled={saving || refining} onClick={onCancelEdit}>
               Batal
             </Button>
+            {part.group !== "text" && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={!draftText.trim() || saving || refining}
+                onClick={() => onConfirmCustom(draftText)}
+              >
+                Pakai apa adanya
+              </Button>
+            )}
             <Button
               type="button"
               size="sm"
@@ -738,8 +808,10 @@ function PartRow({
                 </>
               ) : saving && part.group === "text" ? (
                 "Menyimpan…"
-              ) : (
+              ) : part.group === "text" ? (
                 "Simpan"
+              ) : (
+                "Rapikan & simpan"
               )}
             </Button>
           </div>
@@ -754,7 +826,7 @@ function PartRow({
                 disabled={!draftText.trim() || saving}
                 onClick={() => onConfirmCustom(draftText)}
               >
-                Pakai teks saya apa adanya
+                Pakai apa adanya
               </Button>
             </div>
           )}
@@ -762,7 +834,7 @@ function PartRow({
           {refinePreview && (
             <div className="flex flex-col gap-2 rounded-[10px] bg-card p-3">
               <p className="text-sm text-pretty">
-                <span className="text-muted-foreground">Disimpan sebagai: </span>
+                <span className="text-muted-foreground">Hasil rapian: </span>
                 <strong className="font-semibold text-foreground">{refinePreview.refined}</strong>
               </p>
               {refinePreview.warnings.length > 0 && (
@@ -780,7 +852,7 @@ function PartRow({
                   disabled={saving}
                   onClick={() => onConfirmCustom(draftText)}
                 >
-                  Pakai teks saya apa adanya
+                  Pakai apa adanya
                 </Button>
                 <Button
                   type="button"

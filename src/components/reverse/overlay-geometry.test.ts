@@ -88,21 +88,34 @@ describe("buildOverlayRegions", () => {
     }
   });
 
-  it("computes percent coordinates and location metadata", () => {
+  it("computes percent coordinates, description, and location metadata", () => {
     const [region] = buildOverlayRegions([
-      { id: "text:0", label: "Judul", regions: [{location: "top center", box: [200, 50, 800, 150]}], changed: true },
+      { id: "text:0", label: "Judul", description: "SOLO DEV LIFE", regions: [{location: "top center", box: [200, 50, 800, 150]}], changed: true },
     ]);
     expect(region).toMatchObject({
       key: "text:0:0",
       partId: "text:0",
       label: "Judul",
+      description: "SOLO DEV LIFE",
       location: "top center",
       changed: true,
+      nearFullFrame: false,
       leftPct: 20,
       topPct: 5,
       widthPct: 60,
       heightPct: 10,
     });
+  });
+
+  it("marks near-full-frame boxes and places them below all other regions", () => {
+    const regions = buildOverlayRegions([
+      { id: "element:0", label: "Panel 1", regions: [{ location: "center", box: [100, 100, 900, 950] }], changed: false },
+      { id: "element:1", label: "Elemen latar 1", regions: [{ location: "full frame", box: [20, 20, 960, 960] }], changed: false },
+    ]);
+    const byKey = new Map(regions.map((r) => [r.key, r]));
+    expect(byKey.get("element:1:0")?.nearFullFrame).toBe(true);
+    expect(byKey.get("element:0:0")?.nearFullFrame).toBe(false);
+    expect(byKey.get("element:1:0")!.zIndex).toBeLessThan(byKey.get("element:0:0")!.zIndex);
   });
 });
 

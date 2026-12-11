@@ -11,8 +11,10 @@ export interface OverlayRegion {
   key: string;
   partId: ReversePartId;
   label: string;
+  description?: string | undefined;
   location: string | undefined;
   changed: boolean;
+  nearFullFrame: boolean;
   box: ReverseBox;
   area: number;
   leftPct: number;
@@ -25,6 +27,7 @@ export interface OverlayRegion {
 export interface OverlayPartInput {
   id: ReversePartId;
   label: string;
+  description?: string | undefined;
   regions?: ReverseRegion[];
   changed: boolean;
 }
@@ -81,10 +84,15 @@ export function normalizeBox(box: ReverseBox): ReverseBox | null {
   return [x0, y0, x1, y1];
 }
 
+/** Whether a box covers almost the entire 0–1000 frame and should sit beneath interior regions. */
+export function isNearFullFrameBox(width: number, height: number): boolean {
+  return width * height >= 800_000 || (width >= 900 && height >= 900);
+}
+
 /**
  * Flatten parts into clickable regions in logical part order (for keyboard Tab order),
  * while assigning `zIndex` inversely by box area so the smallest box under the pointer
- * always wins hit-testing. Ties favor later, more specific parts.
+ * always wins hit-testing, and near-full-frame boxes sit below all others.
  */
 export function buildOverlayRegions(parts: OverlayPartInput[]): OverlayRegion[] {
   const entries: Array<Omit<OverlayRegion, "zIndex"> & { order: number }> = [];
@@ -102,8 +110,10 @@ export function buildOverlayRegions(parts: OverlayPartInput[]): OverlayRegion[] 
         key: `${part.id}:${i}`,
         partId: part.id,
         label: part.label,
+        ...(part.description ? { description: part.description } : {}),
         location: part.regions[i]!.location || undefined,
         changed: part.changed,
+        nearFullFrame: isNearFullFrameBox(width, height),
         box: normalized,
         area: width * height,
         leftPct: (x0 / 1000) * 100,
@@ -115,8 +125,9 @@ export function buildOverlayRegions(parts: OverlayPartInput[]): OverlayRegion[] 
     }
   }
 
-  // Largest area (and later order on exact tie) gets lowest zIndex; smallest gets highest.
+  // Near-full-frame regions sit lowest; otherwise largest area gets lowest zIndex and smallest gets highest.
   const ranked = [...entries].sort((a, b) => {
+    if (a.nearFullFrame !== b.nearFullFrame) return a.nearFullFrame ? -1 : 1;
     if (b.area !== a.area) return b.area - a.area;
     return a.order - b.order;
   });

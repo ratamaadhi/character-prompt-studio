@@ -56,7 +56,11 @@ export function PromptPanel({
   onEditBlocks,
   onSaveText,
   changes,
+  litPart,
+  selectedPart,
   onClickChange,
+  onHoverChange,
+  collapsedPx = COLLAPSED_PX,
   className,
   wide = false,
 }: {
@@ -79,7 +83,11 @@ export function PromptPanel({
   onEditBlocks?: () => void;
   onSaveText?: (text: string) => Promise<void>;
   changes?: PromptChange[];
+  litPart?: string | null;
+  selectedPart?: string | null;
   onClickChange?: (part: string) => void;
+  onHoverChange?: (part: string | null) => void;
+  collapsedPx?: number;
   className?: string;
 }) {
   // The draft remembers the text it started from, so it is dropped (not saved into
@@ -119,19 +127,65 @@ export function PromptPanel({
   const caption = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [long, setLong] = useState(false);
+  const prevCollapsedPx = useRef(collapsedPx);
+
+  useEffect(() => {
+    if (collapsedPx < prevCollapsedPx.current) setExpanded(false);
+    prevCollapsedPx.current = collapsedPx;
+  }, [collapsedPx]);
 
   // Collapse only captions that are actually taller than the clamp, and re-check
   // when the panel resizes (column width changes the line count).
   useLayoutEffect(() => {
     const el = caption.current;
     if (!el) return;
-    const check = () => setLong(el.scrollHeight > COLLAPSED_PX + 24);
+    const slack = collapsedPx < 150 ? 12 : 24;
+    const check = () => setLong(el.scrollHeight > collapsedPx + slack);
     check();
     const ro = new ResizeObserver(check);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [text, raw]);
+  }, [text, raw, collapsedPx]);
   const clamped = long && !expanded;
+
+  // Expand collapsed caption when a hovered/selected part's span is under the clamp,
+  // and scroll into view when selected.
+  useEffect(() => {
+    const active = litPart ?? selectedPart;
+    if (!active || raw !== null) return;
+    const container = caption.current;
+    if (!container) return;
+    const span = Array.from(container.querySelectorAll<HTMLElement>("[data-part]")).find(
+      (el) => el.dataset.part === active,
+    );
+    if (!span) return;
+    if (clamped) {
+      const containerRect = container.getBoundingClientRect();
+      const spanRect = span.getBoundingClientRect();
+      const relativeBottom = spanRect.bottom - containerRect.top;
+      if (relativeBottom > collapsedPx * 0.7) {
+        setExpanded(true);
+      }
+    }
+  }, [litPart, selectedPart, raw, clamped, collapsedPx]);
+
+  useEffect(() => {
+    if (!selectedPart || raw !== null) return;
+    const raf = requestAnimationFrame(() => {
+      const container = caption.current;
+      if (!container) return;
+      const span = Array.from(container.querySelectorAll<HTMLElement>("[data-part]")).find(
+        (el) => el.dataset.part === selectedPart,
+      );
+      if (!span) return;
+      const rect = span.getBoundingClientRect();
+      if (rect.top < 80 || rect.bottom > window.innerHeight - 24) {
+        span.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [selectedPart, raw, expanded]);
+
   const hasFrame = attachments.length > 0 || !!camera;
 
   return (
@@ -167,13 +221,13 @@ export function PromptPanel({
           )}
           <div className="absolute top-2.5 right-3 flex flex-col items-end">
             <span className="font-numeral text-[44px] leading-none">{String(index + 1).padStart(2, "0")}</span>
-            {title && <span className="mt-1 text-[11px] font-bold tracking-wide text-muted-foreground">{title}</span>}
+            {title && <h2 className="mt-1 text-[11px] font-bold tracking-wide text-muted-foreground">{title}</h2>}
           </div>
         </div>
       ) : (
         /* Nothing to attach and no camera note: drop the empty frame and stamp the panel number in a compact header row. */
         <div className="flex items-baseline justify-between gap-3 px-5 pt-4">
-          {title ? <span className="text-[11px] font-bold tracking-wide text-muted-foreground">{title}</span> : <span />}
+          {title ? <h2 className="text-[11px] font-bold tracking-wide text-muted-foreground">{title}</h2> : <span />}
           <span className="font-numeral text-[44px] leading-none">{String(index + 1).padStart(2, "0")}</span>
         </div>
       )}
@@ -186,9 +240,9 @@ export function PromptPanel({
               id={`panel-${index}-caption`}
               onFocusCapture={(event) => { if (clamped && event.target instanceof HTMLButtonElement) setExpanded(true); }}
               className="max-w-[56ch] overflow-clip text-[15px] leading-[1.6] whitespace-pre-line text-pretty"
-              style={clamped ? { maxHeight: COLLAPSED_PX, maskImage: "linear-gradient(to bottom, rgb(0 0 0) 70%, transparent)" } : undefined}
+              style={clamped ? { maxHeight: collapsedPx, maskImage: "linear-gradient(to bottom, rgb(0 0 0) 70%, transparent)" } : undefined}
             >
-              <PromptText text={text} litLabel={litLabel} onHoverLabel={onHoverLabel} changes={changes} onClickChange={onClickChange} />
+              <PromptText text={text} litLabel={litLabel} onHoverLabel={onHoverLabel} changes={changes} litPart={litPart} onClickChange={onClickChange} onHoverChange={onHoverChange} />
             </p>
             {long && (
               <button

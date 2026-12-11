@@ -48,13 +48,17 @@ export function PromptText({
   onHoverLabel,
   litLabel,
   changes,
+  litPart,
   onClickChange,
+  onHoverChange,
 }: {
   text: string;
   onHoverLabel?: (label: string | null) => void;
   litLabel?: string | null;
   changes?: PromptChange[];
+  litPart?: string | null;
   onClickChange?: (part: string) => void;
+  onHoverChange?: (part: string | null) => void;
 }) {
   const changeHintId = useId();
   if (!changes?.length) {
@@ -84,20 +88,39 @@ export function PromptText({
       out.push(...renderMarked(text.slice(last, span.start), `s${last}-`, litLabel, onHoverLabel));
     }
     const slice = text.slice(span.start, span.end);
+    const isLit = litPart === span.part;
+    const changeClass = cn(
+      "rounded-[4px] px-0.5 text-inherit underline decoration-dashed decoration-1 underline-offset-4 transition-colors",
+      isLit
+        ? "bg-foreground/22 decoration-foreground/75 ring-1 ring-foreground/30"
+        : "bg-foreground/10 decoration-foreground/35",
+    );
     out.push(
       onClickChange ? (
         <button
           key={`chg-${span.start}`}
           type="button"
+          data-part={span.part}
           title="Klik untuk membuka bagian ini"
           aria-describedby={changeHintId}
           onClick={() => onClickChange(span.part)}
-          className="inline cursor-pointer rounded-[4px] bg-foreground/10 px-0.5 text-left text-inherit underline decoration-foreground/35 decoration-dashed decoration-1 underline-offset-4 transition-colors hover:bg-foreground/18 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          onMouseEnter={onHoverChange ? () => onHoverChange(span.part) : undefined}
+          onMouseLeave={onHoverChange ? () => onHoverChange(null) : undefined}
+          className={cn(
+            "inline cursor-pointer text-left hover:bg-foreground/18 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+            changeClass,
+          )}
         >
           {slice}
         </button>
       ) : (
-        <mark key={`chg-${span.start}`} className="rounded-[4px] bg-foreground/10 px-0.5 text-inherit underline decoration-foreground/35 decoration-dashed decoration-1 underline-offset-4">
+        <mark
+          key={`chg-${span.start}`}
+          data-part={span.part}
+          onMouseEnter={onHoverChange ? () => onHoverChange(span.part) : undefined}
+          onMouseLeave={onHoverChange ? () => onHoverChange(null) : undefined}
+          className={changeClass}
+        >
           {slice}
         </mark>
       ),

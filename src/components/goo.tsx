@@ -132,13 +132,14 @@ export function GooTabs({ items, activeKey, vertical = false, itemClassName }: {
 }
 
 /** Animates the fill between radio buttons (or tabs) that sit in one row or a grid. */
-export function GooSegments({ label, value, className, children, kind = "radio" }: {
+export function GooSegments({ label, value, className, children, kind = "radio", activation = "auto" }: {
   label: string;
   value: string | number;
   className: string;
   children: ReactNode;
   /** "tab" renders a tablist and follows the `aria-selected` tab instead of the checked radio. */
   kind?: "radio" | "tab";
+  activation?: "auto" | "manual";
 }) {
   const track = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLSpanElement>(null);
@@ -200,7 +201,7 @@ export function GooSegments({ label, value, className, children, kind = "radio" 
   }, [stop]);
 
   return (
-    <div ref={track} role={kind === "tab" ? "tablist" : "radiogroup"} aria-label={label} onKeyDown={(event) => handleSelectionKeys(event, kind)} className={cn(
+    <div ref={track} role={kind === "tab" ? "tablist" : "radiogroup"} aria-label={label} onKeyDown={(event) => handleSelectionKeys(event, kind, activation)} className={cn(
       "group/goo relative isolate motion-safe:data-[goo-moving]:[&>[aria-checked=true]]:bg-transparent motion-safe:data-[goo-moving]:[&>[aria-selected=true]]:bg-transparent motion-safe:data-[goo-moving]:[&>[aria-selected=true]]:shadow-none",
       className,
     )}>

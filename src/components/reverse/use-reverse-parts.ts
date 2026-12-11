@@ -89,6 +89,7 @@ export function useReverseParts(job: Job | null) {
       effectiveParts.map((p) => ({
         id: p.id,
         label: p.label,
+        ...(p.original.trim() ? { description: p.original } : {}),
         ...(p.regions ? { regions: p.regions } : {}),
         changed: isPartChanged(p, p.setting),
       })),
