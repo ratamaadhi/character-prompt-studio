@@ -199,8 +199,9 @@ export function ComposerBlockEditor({
     if (!container) return;
     const keys = sections.map((s) => s.key);
     // At the bottom, the last section wins only when it is open; a folded preview should not steal "active" from Arahan.
-    if (previewOpen && container.scrollTop + container.clientHeight >= container.scrollHeight - 8) {
-      const last = keys.at(-1);
+    if (container.scrollTop + container.clientHeight >= container.scrollHeight - 8) {
+      // At the bottom the last section is in view; a folded preview leaves that to the block above it (Arahan).
+      const last = previewOpen ? keys.at(-1) : keys.at(-2);
       if (last) setActiveSection(last);
       return;
     }
