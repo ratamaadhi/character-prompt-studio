@@ -5,11 +5,18 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 import type { RunnerModel } from "@/server/contract";
 
-/** Keeps a trigger tooltip hidden while its menu is open and when focus returns on close. */
-export function usePickerTooltip(open: boolean) {
+/** Keeps a trigger tooltip hidden while its menu is open, disabled, or when focus returns on close. */
+export function usePickerTooltip(open: boolean, enabled = true) {
   const [tipOpen, setTipOpen] = useState(false);
   const suppressTip = useRef(false);
   const closedAt = useRef(0);
+
+  useEffect(() => {
+    if (!enabled) {
+      suppressTip.current = false;
+      setTipOpen(false);
+    }
+  }, [enabled]);
 
   const onMenuOpenChange = (next: boolean) => {
     if (next) {
@@ -24,15 +31,15 @@ export function usePickerTooltip(open: boolean) {
   return {
     onMenuOpenChange,
     tooltipProps: {
-      open: open ? false : tipOpen,
+      open: enabled && !open ? tipOpen : false,
       onOpenChange: (next: boolean) => {
-        if (open || (next && suppressTip.current)) return;
+        if (!enabled || open || (next && suppressTip.current)) return;
         setTipOpen(next);
       },
     },
     triggerProps: {
       onPointerEnter: () => {
-        if (!open && Date.now() - closedAt.current > 120) suppressTip.current = false;
+        if (enabled && !open && Date.now() - closedAt.current > 120) suppressTip.current = false;
       },
       onPointerLeave: () => {
         if (!open) suppressTip.current = false;
@@ -69,7 +76,7 @@ export function ModelPicker({
   note: (model: RunnerModel) => string | null;
   isDisabled?: (model: RunnerModel) => boolean;
   disabled?: boolean;
-  /** Render icon-only below 400px when used in a tight header capsule. */
+  /** Render icon-only below 390px when used in a tight header capsule. */
   compact?: boolean;
   /** Disable tooltip on touch/mobile headers where it would overlap the search bar. */
   showTooltip?: boolean;
@@ -77,7 +84,7 @@ export function ModelPicker({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const { onMenuOpenChange, tooltipProps, triggerProps } = usePickerTooltip(open);
+  const { onMenuOpenChange, tooltipProps, triggerProps } = usePickerTooltip(open, showTooltip);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const listId = useId();
@@ -114,33 +121,29 @@ export function ModelPicker({
     <Popover.Trigger
       aria-label={`${label}: ${fullLabel}`}
       disabled={disabled}
-      {...(showTooltip ? triggerProps : undefined)}
+      {...triggerProps}
       className={cn(
         "flex h-9 items-center justify-between rounded-full text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
         compact
-          ? "shrink-0 gap-1 px-2 min-[400px]:shrink min-[400px]:gap-1.5 min-[400px]:pr-2 min-[400px]:pl-3"
+          ? "shrink-0 gap-1 px-2 min-[390px]:shrink min-[390px]:gap-1.5 min-[390px]:pr-2 min-[390px]:pl-3"
           : "gap-1.5 pr-2 pl-3",
         className,
       )}
     >
-      {compact && <BoxIcon className="size-4 shrink-0 min-[400px]:hidden" aria-hidden />}
-      <span className={cn("min-w-0 truncate", compact && "hidden min-[400px]:block")}>{triggerLabel}</span>
+      {compact && <BoxIcon className="size-4 shrink-0 min-[390px]:hidden" aria-hidden />}
+      <span className={cn("min-w-0 truncate", compact && "hidden min-[390px]:block")}>{triggerLabel}</span>
       <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
     </Popover.Trigger>
   );
 
   return (
     <Popover.Root open={open} onOpenChange={toggle}>
-      {showTooltip ? (
-        <Tooltip {...tooltipProps}>
-          <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-          <TooltipContent side="bottom" collisionPadding={8} className="max-w-[min(20rem,calc(100vw-1rem))]">
-            Model: {fullLabel}
-          </TooltipContent>
-        </Tooltip>
-      ) : (
-        trigger
-      )}
+      <Tooltip {...tooltipProps}>
+        <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+        <TooltipContent side="bottom" collisionPadding={8} className="max-w-[min(20rem,calc(100vw-1rem))]">
+          Model: {fullLabel}
+        </TooltipContent>
+      </Tooltip>
       <Popover.Portal>
         <Popover.Content
           align={align}
