@@ -82,11 +82,12 @@ Ditambahkan 2026-12-09 (D17).
 
 - Input: 1 gambar (foto, poster, atau kolase). Runner mengklasifikasi jenisnya dulu.
 - Analisis memisahkan **gaya** (jangkar visual, komposisi, kamera, cahaya, warna, tekstur, mood, layout, elemen grafis) dari **isi** (subjek, pose, ekspresi, outfit, latar, teks).
-- Output 2 prompt yang berdiri sendiri, tanpa lampiran di Flow:
+- Output prompt yang berdiri sendiri, tanpa lampiran di Flow:
   - **Replika**: membuat ulang gambar sesetia mungkin; teks utama ditulis persis dalam tanda kutip.
-  - **Template gaya**: gaya dikunci; subjek selalu jadi `[SUBJECT]` atau diisi dari Karakter Tersimpan. Outfit, latar, dan teks bisa ikut diganti placeholder (`[OUTFIT]`, `[SCENE]`, `[HEADLINE]`, `[BODY TEXT]`, `[BRAND]`); default outfit dan teks.
+  - **Template gaya**: gaya dikunci. Setelah prompt jadi, tiap bagian (subjek, pose per kemunculan, tiap item outfit, latar, tiap elemen, tiap teks, arahan global) bisa diubah dengan mode Pertahankan, Placeholder, Tulis sendiri, atau Hapus. Mode awalnya: subjek, outfit, dan teks sebagai placeholder (`[SUBJECT]`, `[OUTFIT]`, `[HEADLINE]`, `[BODY TEXT]`, `[BRAND]`); sisanya dipertahankan. Gambar tanpa subjek tidak diberi `[SUBJECT]` (D19).
+  - **Instruksi edit**: muncul bila ada bagian yang diubah. Berisi perubahan saja, untuk tombol Edit di Flow.
 - Watermark, handle, dan tanda kreator selalu dibuang. Nama merek menjadi `[BRAND]` kecuali user menandai "Merek di gambar milik saya".
-- Catatan bebas menjadi arahan tambahan untuk Template gaya saja.
+- **Arahan untuk agent** adalah instruksi analisis dan tidak masuk prompt. **Arahan untuk template** masuk ke Template gaya sebagai arahan global dan bisa diubah lagi lewat panel Bagian.
 - Storyboard menyusul; character sheet diarahkan ke menu Karakter. Keduanya dikenali dan dijelaskan, tidak diproses.
 
 Di luar v1: Cinematic Narrative (input naskah, bukan foto).
