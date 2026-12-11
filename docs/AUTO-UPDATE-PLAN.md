@@ -17,8 +17,8 @@ Electron main
  └─ desktop/updater/
      ├─ check      GitHub API (tanpa token, repo public) → rilis terbaru ≥ versi app, termasuk pra-rilis bila diizinkan
      ├─ manifest   unduh update-manifest.json + .sig → verifikasi Ed25519 dengan kunci publik bawaan
-     ├─ download   macOS: .zip per arsitektur → cek ukuran + SHA-512 manifest
-     │             Windows/AppImage: electron-updater mengunduh → SHA-512 dicocokkan lagi dengan manifest bertanda tangan
+     ├─ download   macOS: .zip per arsitektur → cek ukuran + SHA-256 manifest
+     │             Windows/AppImage: electron-updater mengunduh → SHA-256 dicocokkan lagi dengan manifest bertanda tangan
      ├─ stage      macOS: ditto -x -k ke folder sementara di volume yang sama dengan app, cek bundle ID/versi/arsitektur, hapus karantina
      └─ install    macOS: skrip pembantu menunggu app tertutup → tukar bundle (cadangan + rollback) → buka ulang
                    Windows/AppImage: autoUpdater.quitAndInstall()
@@ -29,7 +29,7 @@ Kode updater ada di `desktop/`, bukan `src/core`, karena memakai API Electron. L
 
 ## Keamanan
 
-- **Rantai kepercayaan:** kunci publik di app → tanda tangan `update-manifest.json` → SHA-512 tiap file. Mengganti installer di GitHub tanpa kunci privat tidak berhasil, karena app menolak SHA-512 yang tidak tercantum di manifest bertanda tangan.
+- **Rantai kepercayaan:** kunci publik di app → tanda tangan `update-manifest.json` → SHA-256 tiap file. Mengganti installer di GitHub tanpa kunci privat tidak berhasil, karena app menolak SHA-256 yang tidak tercantum di manifest bertanda tangan.
 - **Kunci privat:** dibuat di Mac pemilik dan disimpan di Keychain (`security add-generic-password`). Pemilik menyimpan satu salinan cadangan di password manager. Kunci tidak pernah masuk repo, CI, atau chat.
 - **Kunci hilang:** app yang terpasang tidak bisa lagi menerima pembaruan, dan pengguna harus memasang ulang manual. Karena itu app menyimpan **daftar** kunci publik tepercaya. Rotasi kunci dilakukan lewat satu rilis yang ditandatangani kunci lama dan menambahkan kunci baru.
 - **Tanpa downgrade:** app hanya memasang versi yang lebih tinggi dari versi yang berjalan, dan manifest mencantumkan versinya sendiri.
@@ -40,9 +40,9 @@ Kode updater ada di `desktop/`, bukan `src/core`, karena memakai API Electron. L
 1. PR naik versi `package.json` → merge.
 2. Push tag `vX.Y.Z` → CI membangun, menguji, smoke test, lalu membuat draft rilis. Isinya installer, `.zip` macOS, berkas `latest*.yml` untuk electron-updater, dan `update-manifest.json` **tanpa** `.sig`.
 3. Di Mac pemilik: `pnpm release:sign vX.Y.Z`. Skrip ini:
-   - mengunduh manifest dan semua file dari draft;
-   - menghitung ulang SHA-512 dan memastikannya cocok;
-   - menandatangani dengan kunci dari Keychain;
+   - membaca manifest dari draft;
+   - mencocokkan ukuran dan SHA-256 tiap file dengan digest yang dilaporkan GitHub untuk aset rilis, jadi tidak perlu mengunduh installer; aset tanpa digest diunduh dan di-hash;
+   - menandatangani byte manifest apa adanya dengan kunci dari Keychain, lalu memverifikasinya dengan kunci publik bawaan;
    - mengunggah `update-manifest.json.sig` ke draft.
 4. Pemilik menekan Publish. Draft tanpa `.sig` aman kalau terpublikasi tidak sengaja: app hanya akan menolak pembaruannya.
 
@@ -77,15 +77,17 @@ Prototipe ini juga mencatat apakah `electron-builder --publish never` tetap meng
 - `desktop/updater/keys.ts` memuat daftar kunci tepercaya dan `verifyDetached()`. Modul ini Node murni, dipakai bersama oleh app dan skrip rilis.
 - Pemilik mencadangkan kunci privat ke password manager.
 
-### Tahap 3 — Build dan workflow (±0,5 hari)
+### Tahap 3 — Build dan workflow (±0,5 hari) — selesai
 - `electron-builder.yml`:
   - macOS: target `dmg` + `zip`.
-  - Tambah `publish: github` supaya `app-update.yml` tertanam untuk electron-updater. CI tetap `--publish never`, karena unggahan dilakukan job rilis.
-- `scripts/update-manifest.mjs` membuat `update-manifest.json` dari `installers/`: versi, dan per platform/arsitektur nama file, ukuran, serta SHA-512.
-- `desktop.yml` job rilis:
-  - ikut mengunggah `.zip`, `.blockmap`, `latest*.yml`, dan manifest;
+  - `publish: github` supaya `app-update.yml` tertanam untuk electron-updater dan `latest*.yml` ditulis. Terbukti tetap ditulis dengan `--publish never`, karena unggahan dilakukan job rilis.
+- `desktop/updater/manifest.ts`: format manifest (`schema`, `app`, `version`, dan per file nama, platform, arch, jenis, ukuran, SHA-256 hex). SHA-256 menjadi satu-satunya hash yang dipercaya: itu digest yang dilaporkan GitHub per aset, jadi yang dicek saat penandatanganan sama persis dengan yang dicek app, validasi, dan pencocokan dengan aset rilis. Empat file wajib ada: zip macOS arm64 dan x64, NSIS, dan AppImage.
+- `scripts/update-manifest.ts` membuat `update-manifest.json` dari `installers/`.
+- `desktop.yml`:
+  - artefak build ikut membawa `.zip`, `latest.yml`, `latest-linux.yml`, dan `.exe.blockmap`. `latest-mac.yml` tidak dibawa, karena macOS memakai updater sendiri dan runner arm64 serta x64 masing-masing menulis versinya sendiri;
+  - job rilis menulis manifest lalu mengunggahnya bersama semua file;
   - template catatan rilis tetap mencantumkan installer saja.
-- `scripts/release-sign.mjs` (`pnpm release:sign`): unduh, verifikasi ulang, tanda tangan, lalu unggah `.sig` dengan `gh`.
+- `scripts/release-sign.ts` (`pnpm release:sign vX.Y.Z`): lihat alur rilis di atas. Skrip menolak rilis yang sudah dipublikasikan (kecuali `--allow-published`), menolak menimpa `.sig` yang sudah ada (kecuali `--resign`), menolak aset rilis yang tidak tercantum di manifest (hanya installer tercantum, `latest.yml`, `latest-linux.yml`, blockmap NSIS, manifest, dan `.sig` yang boleh ada), dan membaca ulang rilis sebelum serta sesudah unggah supaya perubahan di tengah jalan ketahuan.
 
 ### Tahap 4 — Updater di app (±1,5 hari)
 - **Modul murni + test:**
@@ -94,7 +96,7 @@ Prototipe ini juga mencatat apakah `electron-builder --publish never` tetap meng
   - deteksi lokasi yang tidak bisa diperbarui: dari dalam `.dmg`, *App Translocation*, atau folder tanpa izin tulis;
   - pembuatan skrip penukaran.
 - **macOS:** unduh, `ditto -x -k`, cek `Info.plist` (bundle ID, versi, arsitektur) dan `codesign --verify --deep --strict`, hapus karantina, lalu skrip pembantu (tunggu PID, cadangkan, pindahkan, cek ulang, rollback bila gagal, buka ulang, bersihkan). Versi yang gagal dicatat dan dilewati sampai ada versi lebih baru.
-- **Windows/AppImage:** `electron-updater` dengan `autoDownload`. Di `update-downloaded`, SHA-512 berkas dicocokkan dengan manifest bertanda tangan sebelum `quitAndInstall` diizinkan.
+- **Windows/AppImage:** `electron-updater` dengan `autoDownload`. Di `update-downloaded`, SHA-256 berkas dicocokkan dengan manifest bertanda tangan sebelum `quitAndInstall` diizinkan.
 - **`.deb`:** hanya notifikasi + tautan halaman rilis.
 - **Jadwal:** cek 30 detik setelah app dibuka, lalu tiap 24 jam. Kegagalan dicatat di log, tanpa dialog yang mengganggu.
 - **IPC:** status (`idle`/`checking`/`downloading` dengan persen/`ready`/`error`/`manual`), `check`, `install`, dan pengaturan pra-rilis.
