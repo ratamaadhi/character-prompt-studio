@@ -446,6 +446,7 @@ export function PromptPanel({
           {raw === null ? (
             <>
               <Button
+                key="copy"
                 ref={copyBtn}
                 aria-label={title ? `Salin prompt ${title.charAt(0)}${title.slice(1).toLowerCase()}` : `Salin prompt ${index + 1}`}
                 {...(shortcutKey ? { "aria-keyshortcuts": shortcutKey, title: `${shortcutLabel}: salin prompt` } : {})}
@@ -455,22 +456,22 @@ export function PromptPanel({
                 Salin prompt
               </Button>
               {onEditBlocks && (
-                <Button variant="secondary" onClick={onEditBlocks}>
+                <Button key="edit-blocks" variant="secondary" onClick={onEditBlocks}>
                   <SlidersHorizontalIcon /> Edit blok
                 </Button>
               )}
               {onSaveText && (
-                <Button ref={editBtn} variant="secondary" onClick={() => setRaw(text)}>
+                <Button key="edit-text" ref={editBtn} variant="secondary" onClick={() => setRaw(text)}>
                   <PencilLineIcon /> Edit teks
                 </Button>
               )}
             </>
           ) : (
             <>
-              <Button variant="secondary" onClick={requestCancel} disabled={saving}>
+              <Button key="cancel" variant="secondary" onClick={requestCancel} disabled={saving}>
                 Batal
               </Button>
-              <Button onClick={() => void save()} disabled={saving || empty}>
+              <Button key="save" onClick={() => void save()} disabled={saving || empty}>
                 {saving ? <Loader2Icon className="animate-spin" /> : <CheckIcon />} {saving ? "Menyimpan…" : "Simpan teks"}
               </Button>
             </>

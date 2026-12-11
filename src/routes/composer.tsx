@@ -443,6 +443,8 @@ function ComposerPage() {
               const locked = isIdentity || value === mapping.identity;
               // Only flag a missing source once the draft has loaded and some image exists; an empty Composer is not an error.
               const slotEmpty = draftReady && present.length > 0 && !present.includes(value as (typeof LABELS)[number]);
+              // The next box to fill is a normal step (muted); a slot pointing at a hole between filled boxes is an error.
+              const slotHole = slotEmpty && LABELS.indexOf(value as (typeof LABELS)[number]) < Math.max(...present.map((l) => LABELS.indexOf(l as (typeof LABELS)[number])));
               return (
                 <div key={s.key} className="flex items-center gap-2">
                   <span className="w-[5.625rem] shrink-0 whitespace-nowrap text-xs text-muted-foreground">{s.label}</span>
@@ -472,7 +474,7 @@ function ComposerPage() {
                       onFocus={() => setLit(value)}
                       onBlur={() => setLit(null)}
                     >
-                      <SelectValue>{isIdentity && characterGone ? "Terhapus" : isIdentity && savedCharacter ? <><span className="min-w-0 truncate">{savedCharacter.name}</span><span className="shrink-0">· {value}</span></> : <span className={cn(slotEmpty && "text-destructive")}>{value}{slotEmpty && " kosong"}</span>}</SelectValue>
+                      <SelectValue>{isIdentity && characterGone ? "Terhapus" : isIdentity && savedCharacter ? <><span className="min-w-0 truncate">{savedCharacter.name}</span><span className="shrink-0">· {value}</span></> : <span className={cn(slotHole ? "text-destructive" : slotEmpty && "text-muted-foreground")}>{value}{slotEmpty && " kosong"}</span>}</SelectValue>
                     </SelectTrigger>
                     <SelectContent {...(isIdentity ? { onCloseAutoFocus: finishIdentitySelect } : {})}>
                       {LABELS.map((l, i) => (

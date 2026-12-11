@@ -408,6 +408,13 @@ export function ComposerBlockEditor({
       <SheetContent
         ref={sheetContentRef}
         onScroll={handleSheetScroll}
+        onKeyDown={(event) => {
+          // ⌘/Ctrl+Enter saves, like Edit teks; open selects and the confirm dialog keep their own keys.
+          if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key !== "Enter" || event.repeat || event.nativeEvent.isComposing) return;
+          if (saving || busySlot !== null || confirm || document.querySelector('[role="listbox"]')) return;
+          event.preventDefault();
+          save();
+        }}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           const firstField = fieldsetRef.current?.querySelector<HTMLElement>("textarea:not(:disabled), input:not(:disabled)");
@@ -430,7 +437,7 @@ export function ComposerBlockEditor({
           </SheetDescription>
         </SheetHeader>
 
-        <div ref={navRef} className="sticky top-0 z-10 bg-background/95 px-4 pt-1 pb-2 backdrop-blur">
+        <div ref={navRef} className="sticky top-0 z-10 bg-background/95 px-4 pt-1 pb-2 backdrop-blur after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-4 after:bg-gradient-to-b after:from-background after:to-transparent">
           <nav aria-label="Navigasi blok" className="flex flex-wrap items-center gap-1 rounded-[16px] bg-card p-1">
             {sections.map((section) => {
               const active = activeSection === section.key;
@@ -738,7 +745,7 @@ function Block({
           {title}
         </h3>
         {source && (
-          <span className={cn("rounded-full px-2 py-0.5 text-xs whitespace-nowrap", source.startsWith("terkunci") ? "font-bold text-sodium-text" : "bg-chip font-medium text-muted-foreground")}>
+          <span className={cn("rounded-full py-0.5 text-xs whitespace-nowrap", source.startsWith("terkunci") ? "font-bold text-sodium-text" : "bg-chip px-2 font-medium text-muted-foreground")}>
             {source}
           </span>
         )}
