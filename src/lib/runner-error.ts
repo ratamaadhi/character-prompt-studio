@@ -90,3 +90,6 @@ export function formatBlockEditorError(
   if (detail === fallback.trim() || detail === message) return { message };
   return { message, detail };
 }
+
+/** Shared name for callers outside the block editor. */
+export const formatRunnerError = formatBlockEditorError;

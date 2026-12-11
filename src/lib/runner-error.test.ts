@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { formatBlockEditorError } from "./runner-error";
+import { formatBlockEditorError, formatRunnerError } from "./runner-error";
 
 describe("formatBlockEditorError", () => {
+  it("exposes the same formatter for other runner actions", () => {
+    expect(formatRunnerError(new Error("ECONNRESET"), "Gagal.")).toEqual(formatBlockEditorError(new Error("ECONNRESET"), "Gagal."));
+  });
   const fallback = "Gagal membuat ulang blok.";
   const defaultRecovery = "Coba lagi; jika berulang, periksa runner di Pengaturan.";
 

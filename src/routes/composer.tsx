@@ -611,7 +611,7 @@ function ComposerPage() {
                   {job.panels.map((p) => {
                     const variant = analysis?.variants[p.index];
                     return (
-                      <PromptPanel copyShortcut warnings={result?.warnings} inputChanged={inputChanged}
+                      <PromptPanel draftKey={job.id} copyShortcut warnings={result?.warnings} inputChanged={inputChanged}
                         key={p.index}
                         index={p.index}
                         wide={job.panels.length === 1}

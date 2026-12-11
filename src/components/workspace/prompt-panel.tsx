@@ -9,7 +9,7 @@ import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview
 import { promptTextHash } from "@/core/prompt/shared";
 import { BLOCK_WORD_LIMIT, PromptText, blockWords, type PromptChange } from "@/lib/prompt-marks";
 import { clockTime } from "@/lib/use-job";
-import { formatBlockEditorError as formatRunnerError } from "@/lib/runner-error";
+import { formatRunnerError } from "@/lib/runner-error";
 import { cn } from "@/lib/utils";
 
 export interface PanelAttachment {
@@ -74,8 +74,11 @@ export function PromptPanel({
   wide = false,
   reverseManualHint = false,
   copyShortcut,
+  draftKey,
 }: {
   index: number;
+  /** Job identity used to keep a raw-text draft for this panel in this browser session. */
+  draftKey?: string;
   reverseManualHint?: boolean;
   /** Optional keyboard shortcut active in the host view (e.g. "c" or true for "C"). */
   copyShortcut?: boolean | string;
@@ -109,11 +112,26 @@ export function PromptPanel({
   collapsedPx?: number;
   className?: string;
 }) {
-  // The draft remembers the text it started from, so it is dropped (not saved into
-  // the wrong job) when the panel starts showing another prompt.
-  const [draft, setDraft] = useState<{ base: string; value: string } | null>(null);
-  const raw = draft && draft.base === text ? draft.value : null;
-  const setRaw = (value: string | null) => setDraft(value === null ? null : { base: text, value });
+  const storageKey = draftKey ? `prompt-studio:composer-raw-draft:v1:${draftKey}:${index}` : null;
+  const [draft, setDraft] = useState<{ key: string | null; base: string; value: string } | null>(null);
+  const raw = draft && draft.key === storageKey && (storageKey !== null || draft.base === text) ? draft.value : null;
+  useEffect(() => {
+    if (!storageKey) return;
+    try {
+      const value = sessionStorage.getItem(storageKey);
+      setDraft(value === null ? null : { key: storageKey, base: text, value });
+    } catch {
+      // Storage can be unavailable; editing still works for the current panel.
+    }
+    // Only switching panels should restore a draft, not changes to its saved text.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageKey]);
+  const setRaw = (value: string) => {
+    setDraft({ key: storageKey, base: text, value });
+    if (storageKey) {
+      try { sessionStorage.setItem(storageKey, value); } catch { /* Keep the in-memory draft. */ }
+    }
+  };
   const [saving, setSaving] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const editBtn = useRef<HTMLButtonElement>(null);
@@ -130,7 +148,10 @@ export function PromptPanel({
   function closeEditor() {
     setConfirmDiscard(false);
     refocusEdit.current = true;
-    setDraft(null);
+    if (storageKey) {
+      try { sessionStorage.removeItem(storageKey); } catch { /* Storage may be unavailable. */ }
+    }
+    setDraft((current) => current?.key === storageKey ? null : current);
   }
   function requestCancel() {
     if (saving) return;
@@ -341,6 +362,7 @@ export function PromptPanel({
           </>
         ) : (
           <>
+            <p className="mb-2 text-xs text-muted-foreground">{reverseManualHint ? "Setelah disimpan, teks tidak lagi mengikuti bagian. Perubahan bagian berikutnya akan meminta konfirmasi untuk menggantinya." : "Setelah disimpan, teks tidak lagi mengikuti blok. Edit blok atau analisis ulang berikutnya akan menggantinya."}</p>
             <Textarea
               autoFocus
               value={raw}
@@ -365,12 +387,12 @@ export function PromptPanel({
             </p>
           </>
         )}
-        {edited && raw === null && <p className="mt-2 text-xs font-semibold text-muted-foreground">{reverseManualHint ? "Diedit manual. Perubahan bagian berikutnya akan meminta konfirmasi untuk mengganti edit ini." : "Diedit manual · sinkron blok dilepas"}</p>}
+        {edited && raw === null && <p className="mt-2 text-xs font-semibold text-muted-foreground">{reverseManualHint ? "Diedit manual. Perubahan bagian berikutnya akan meminta konfirmasi untuk mengganti edit ini." : "Diedit manual · tidak lagi mengikuti blok"}</p>}
       </div>
 
       <footer className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 pb-4">
         <div className="mr-auto flex flex-wrap gap-x-3 gap-y-1.5 text-xs text-muted-foreground tabular-nums">
-          {counted.map((b) => (
+          {raw === null && !edited && counted.map((b) => (
             <span
               key={b.name}
               className={cn(

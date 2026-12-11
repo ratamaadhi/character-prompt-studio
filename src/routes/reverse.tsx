@@ -362,6 +362,7 @@ function ReversePage() {
                       className={p.index === 1 ? "scroll-mt-20" : undefined}
                     >
                       <PromptPanel
+                        draftKey={job.id}
                         reverseManualHint
                         warnings={result.warnings}
                         index={p.index}

@@ -6,6 +6,7 @@ import type { Job } from "@/server/contract";
 import { GooLoader } from "@/components/goo";
 import { Button } from "@/components/ui/button";
 import { formatDuration, formatTokens, jobNumber } from "@/lib/use-job";
+import { formatRunnerError } from "@/lib/runner-error";
 
 /** A refusal arrives either as a result slot or as a runner error. */
 function isRefused(job: Job) {
@@ -41,7 +42,8 @@ export function JobStatusLine({ job, onCancel, showNumber = false }: { job: Job;
     try {
       await onCancel();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Analisis tidak bisa dibatalkan.");
+      const err = formatRunnerError(e, "Analisis tidak bisa dibatalkan.", "Coba batalkan lagi.");
+      toast.error(err.message, err.detail ? { description: err.detail } : undefined);
     } finally {
       // Offer the button again if the job is somehow still running.
       setCancellingId(undefined);

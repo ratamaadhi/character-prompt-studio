@@ -116,7 +116,7 @@ export function JobDetail({
               const meta = jobPanelMeta(job, p.index);
               const panelChanges = job.menu === "reverse" && !p.edited ? result?.changes?.filter((c) => c.panel === p.index) : undefined;
               return (
-                <PromptPanel reverseManualHint={job.menu === "reverse"} warnings={result?.warnings}
+                <PromptPanel draftKey={job.id} reverseManualHint={job.menu === "reverse"} warnings={result?.warnings}
                   key={`${job.id}-${p.index}`}
                   index={p.index}
                   {...(meta.title ? { title: meta.title } : {})}
