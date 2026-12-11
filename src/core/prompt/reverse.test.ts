@@ -227,16 +227,11 @@ it('assembles each permitted mode and edit-instruction variant', async()=>{
 
 describe('reverse regressions', () => {
  it('matches the original v1 assembler for legacy default options', async()=>{
-  // Load the archived revision directly: the task restricts committed files to the six existing files.
-  const {execFileSync}=await import('node:child_process'); const {stripTypeScriptTypes}=await import('node:module');
-  const shared=await import('./shared.ts'); const zod=await import('zod'); const current=await import('./reverse.ts');
-  const source=execFileSync('git',['show','81a6ebc:src/core/prompt/reverse.ts'],{encoding:'utf8'});
-  const compiled=stripTypeScriptTypes(source,{mode:'strip'}).replace(/^import .*;$/gm,'').replace(/\bexport /g,'');
-  const old=new Function('z','shared',`const {capitalize,inline,notesInstruction,refusalField,safety}=shared; ${compiled}; return assemble;`)(zod,shared) as (a:unknown,i:Input)=>{prompts:string[]};
+  const current=await import('./reverse.ts'); const {assemble:old}=await import('./__fixtures__/reverse-v1.ts');
   const v1={...crosswalk,subject:{description:'Adult',pose:'Standing',expression:'Calm'},outfit:Array.from({length:10},(_,i)=>`garment ${i+1}`),graphics:Array.from({length:7},(_,i)=>`shape ${i+1}`),text:[{content:'SALE, ',role:'headline',placement:'top',typography:'bold'},{content:'FIRST',role:'brand',placement:'bottom',typography:'sans'},{content:'SECOND',role:'brand',placement:'bottom',typography:'sans'}]};
   const {elements:_,...legacy}=v1;
   for(const options of [{},{replace:[]},{replace:['outfit','scene','text']},{ownBrand:true},{savedCharacter:{identity:'Dr. Nala, CEO'}}] as Partial<Input>[]) {
-   expect(current.assemble(current.upgradeAnalysis(current.analysisSchemaV1.parse(legacy)),{...input,...options}).prompts.slice(0,2)).toEqual(old(legacy,{...input,...options}).prompts);
+   expect(current.assemble(current.upgradeAnalysis(current.analysisSchemaV1.parse(legacy)),{...input,...options}).prompts.slice(0,2)).toEqual(old(legacy as never,{...input,...options} as never).prompts);
   }
   expect(current.assemble(current.upgradeAnalysis(current.analysisSchemaV1.parse(legacy)),{...input,replace:[]}).prompts[0]).not.toContain('shape 6');
   expect(current.assemble({...crosswalk,elements:Array.from({length:7},(_,i)=>({kind:'graphic' as const,description:`shape ${i+1}`,locations:[]}))},input).prompts[0]).toContain('shape 6');
