@@ -195,3 +195,22 @@ describe('refreshing stored Reverse jobs',()=>{
   } finally {db.db.close();rmSync(dir,{recursive:true,force:true});}
  });
 });
+
+it('keeps Composer regeneration in the draft until an explicit save', async () => {
+ const dir=mkdtempSync(join(tmpdir(),'studio-draft-'));
+ try {
+  const db=new Store(dir);
+  db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}});
+  db.createJob({id:'job',menu:'composer',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'composer',images:[{label:'@image_1',uploadId:'image'}],preset:'matching',mapping:{identity:'@image_1'}},uploads:[],analysis:sample,panels:[{index:0,text:'manual',edited:true}],rawEdited:true});
+  const s=new Service(db,()=>({id:'codex',invoke:async()=>({output:{outfit:['new jacket'],refusal:null}})}));
+  const before=db.job('job');
+  const regenerated=await s.composerDraftRegenerate('job','outfit',{...sample,direction:'unsaved edit'});
+  expect(regenerated.outfit).toEqual(['new jacket']);
+  expect(regenerated.direction).toBe('unsaved edit');
+  expect(db.job('job')).toEqual(before);
+  const saved=await s.update('job',regenerated);
+  expect((saved.analysis as typeof sample).outfit).toEqual(['new jacket']);
+  expect(saved.rawEdited).toBe(false);
+  db.db.close();
+ } finally { rmSync(dir,{recursive:true,force:true}); }
+});

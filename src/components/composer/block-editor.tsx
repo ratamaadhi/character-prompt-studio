@@ -3,7 +3,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import type { Analysis, Slot } from "@/core/prompt/composer";
 import type { Job } from "@/server/contract";
-import { regenerateSlot, updateAnalysis } from "@/server/api";
+import { regenerateComposerDraft, updateAnalysis } from "@/server/api";
+import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
@@ -36,7 +37,24 @@ export function ComposerBlockEditor({
   const [draft, setDraft] = useState<Analysis>(() => structuredClone(analysis));
   const [busySlot, setBusySlot] = useState<Slot | null>(null);
   const [saving, setSaving] = useState(false);
+  const [regenerated, setRegenerated] = useState(false);
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const v = draft.variants[variantIndex];
+  const dirty = regenerated || JSON.stringify(draft) !== JSON.stringify(analysis);
+
+  function close() {
+    if (saving || busySlot !== null) return;
+    if (!dirty) return onClose();
+    setConfirm({
+      title: "Buang perubahan?",
+      description: regenerated
+        ? "Edit dan hasil Ulang di editor ini belum disimpan dan akan hilang."
+        : "Edit di editor ini belum disimpan dan akan hilang.",
+      confirmLabel: "Buang",
+      cancelLabel: "Lanjut edit",
+      onConfirm: onClose,
+    });
+  }
 
   function patch(fn: (a: Analysis) => void) {
     setDraft((d) => {
@@ -46,13 +64,22 @@ export function ComposerBlockEditor({
     });
   }
 
-  async function regenerate(slot: Slot) {
+  function regenerate(slot: Slot) {
+    if (slot !== "variants") return void runRegenerate(slot);
+    setConfirm({
+      title: "Ulang pose semua panel?",
+      description: `Pose dan kamera di semua panel akan diganti hasil baru dari ${job.runner.label}. Hasilnya baru tersimpan setelah Simpan & rakit ulang.`,
+      confirmLabel: "Ulang pose",
+      onConfirm: () => void runRegenerate(slot),
+    });
+  }
+
+  async function runRegenerate(slot: Slot) {
     setBusySlot(slot);
     try {
-      const j = await regenerateSlot({ data: { jobId: job.id, slot } });
-      onSaved(j);
-      const fresh = j.analysis as Analysis;
+      const fresh = await regenerateComposerDraft({ data: { jobId: job.id, slot, analysis: draft } });
       setDraft((d) => ({ ...d, [slot]: fresh[slot] }));
+      setRegenerated(true);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Gagal membuat ulang blok.");
     } finally {
@@ -60,7 +87,17 @@ export function ComposerBlockEditor({
     }
   }
 
-  async function save() {
+  function save() {
+    if (!job.rawEdited) return void persist();
+    setConfirm({
+      title: "Ganti teks manual?",
+      description: "Teks prompt yang kamu edit manual akan diganti hasil rakitan blok.",
+      confirmLabel: "Ganti & simpan",
+      onConfirm: () => void persist(),
+    });
+  }
+
+  async function persist() {
     setSaving(true);
     try {
       const cleanLines = (items: string[]) => items.map((item) => item.trim()).filter(Boolean);
@@ -78,7 +115,7 @@ export function ComposerBlockEditor({
   const unlines = (s: string) => s.split("\n");
 
   return (
-    <Sheet open onOpenChange={(o) => { if (!o && !saving) onClose(); }}>
+    <Sheet open onOpenChange={(o) => { if (!o) close(); }}>
       <SheetContent className="w-full gap-0 overflow-y-auto border-0 bg-background sm:max-w-xl">
         <SheetHeader className="pb-2">
           <SheetTitle className="flex items-baseline gap-3">
@@ -86,8 +123,6 @@ export function ComposerBlockEditor({
           </SheetTitle>
           <SheetDescription>
             Identitas, outfit, latar dan cahaya dipakai semua panel. Pose dan kamera hanya untuk panel ini.
-            {" Membuat ulang pose akan mengganti pose dan kamera di semua panel."}
-            {job.rawEdited ? " Teks yang diedit manual akan diganti hasil rakitan blok." : ""}
           </SheetDescription>
         </SheetHeader>
 
@@ -95,7 +130,7 @@ export function ComposerBlockEditor({
           <Block
             title="Identitas"
             slot="identity"
-            busy={busySlot}
+            runner={job.runner.label} busy={busySlot}
             {...(frozen ? {} : { onRegenerate: regenerate })}
             text={frozen ? (frozenText ?? "") : draft.identity.identityString}
           >
@@ -114,35 +149,36 @@ export function ComposerBlockEditor({
             )}
           </Block>
           {v && (
-            <Block title="Pose & kamera" slot="variants" busy={busySlot} onRegenerate={regenerate} text={`${v.poseLead} ${v.poseDetail}`}>
+            <Block title="Pose & kamera" slot="variants" runner={job.runner.label} busy={busySlot} onRegenerate={regenerate} text={`${v.poseLead} ${v.poseDetail}`}>
               <Field label="Pose (singkat)" value={v.poseLead} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.poseLead = s))} rows={1} />
               <Field label="Detail pose" value={v.poseDetail} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.poseDetail = s))} />
               <Field label="Kamera" value={v.camera} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.camera = s))} rows={2} />
             </Block>
           )}
-          <Block title="Outfit" slot="outfit" busy={busySlot} onRegenerate={regenerate} text={draft.outfit.join(" ")}>
+          <Block title="Outfit" slot="outfit" runner={job.runner.label} busy={busySlot} onRegenerate={regenerate} text={draft.outfit.join(" ")}>
             <Field label="Satu item per baris" value={lines(draft.outfit)} onChange={(s) => patch((a) => void (a.outfit = unlines(s)))} rows={4} />
           </Block>
-          <Block title="Latar" slot="scene" busy={busySlot} onRegenerate={regenerate} text={draft.scene.objects.join(" ")}>
+          <Block title="Latar" slot="scene" runner={job.runner.label} busy={busySlot} onRegenerate={regenerate} text={draft.scene.objects.join(" ")}>
             <Field label="Satu objek per baris" value={lines(draft.scene.objects)} onChange={(s) => patch((a) => void (a.scene.objects = unlines(s)))} rows={4} />
           </Block>
-          <Block title="Cahaya & grade" slot="light" busy={busySlot} onRegenerate={regenerate} text={`${draft.light.description} ${draft.light.grade}`}>
+          <Block title="Cahaya & grade" slot="light" runner={job.runner.label} busy={busySlot} onRegenerate={regenerate} text={`${draft.light.description} ${draft.light.grade}`}>
             <Field label="Cahaya" value={draft.light.description} onChange={(s) => patch((a) => void (a.light.description = s))} rows={2} />
             <Field label="Grade" value={draft.light.grade} onChange={(s) => patch((a) => void (a.light.grade = s))} rows={1} />
           </Block>
-          <Block title="Arahan" slot="direction" busy={busySlot} onRegenerate={regenerate} text={draft.direction}>
+          <Block title="Arahan" slot="direction" runner={job.runner.label} busy={busySlot} onRegenerate={regenerate} text={draft.direction}>
             <Field label="Arahan tambahan" value={draft.direction} onChange={(s) => patch((a) => void (a.direction = s))} rows={2} />
           </Block>
         </fieldset>
 
         <SheetFooter className="sticky bottom-0 flex-row justify-end bg-background/95 backdrop-blur">
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
+          <Button variant="secondary" onClick={close} disabled={saving || busySlot !== null}>
             Batal
           </Button>
           <Button onClick={save} disabled={saving || busySlot !== null}>
             {saving ? "Menyimpan…" : "Simpan & rakit ulang"}
           </Button>
         </SheetFooter>
+        <ConfirmDialog request={confirm} onCancel={() => setConfirm(null)} />
       </SheetContent>
     </Sheet>
   );
@@ -153,6 +189,7 @@ function Block({
   slot,
   text,
   busy,
+  runner,
   onRegenerate,
   children,
 }: {
@@ -160,6 +197,7 @@ function Block({
   slot: Slot;
   text: string;
   busy: Slot | null;
+  runner: string;
   onRegenerate?: (slot: Slot) => void;
   children: React.ReactNode;
 }) {
@@ -177,6 +215,7 @@ function Block({
           </Button>
         )}
       </div>
+      {onRegenerate && <p className="mb-2 text-xs text-muted-foreground">Memakai runner {runner}.{slot === "variants" ? " Ulang mengganti pose dan kamera di semua panel." : ""}</p>}
       <div className="flex flex-col gap-2.5">{children}</div>
     </section>
   );

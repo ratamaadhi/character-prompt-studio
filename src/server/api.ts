@@ -33,3 +33,6 @@ export const getAboutInfo = createServerFn().handler(async ()=>({dataDir:(await 
 export const reverseParts = createServerFn().validator((data:{jobId:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().reverseParts(data.jobId));
 export const setReverseParts = createServerFn({method:'POST'}).validator((data:{jobId:string;parts:Partial<Record<ReversePartId,ReversePartSetting>>})=>data).handler(async ({data})=>serializableJob(await (await import('./service.server.ts')).service().setReverseParts(data.jobId,data.parts)));
 export const refineReversePart = createServerFn({method:'POST'}).validator((data:{jobId:string;partId:ReversePartId;text:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().refineReversePart(data.jobId,data.partId,data.text));
+
+export const regenerateComposerDraft = createServerFn({method:'POST'}).validator((data:{jobId:string;slot:string;analysis:unknown})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().composerDraftRegenerate(data.jobId,data.slot,data.analysis));
+export const availableComposerUploads = createServerFn({method:'POST'}).validator((data:{ids:string[]})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().availableUploads(data.ids));

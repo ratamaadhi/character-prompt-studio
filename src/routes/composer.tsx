@@ -6,7 +6,7 @@ import { z } from "zod";
 import { defaultMappings, type Analysis, type Mapping, type Preset } from "@/core/prompt/composer";
 import type { ImageLabel, Style, VariantCount } from "@/core/prompt/shared";
 import type { ComposerJobInput, SavedCharacter, Upload } from "@/server/contract";
-import { cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
+import { availableComposerUploads, cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,6 +22,7 @@ import { SAVED_PREFIX, SavedCharacterOptions } from "@/components/composer/saved
 import { useRunner } from "@/lib/runner-context";
 import { jobNumber, useJob } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
+import { COMPOSER_DRAFT_KEY, parseComposerDraft, reconcileComposerUploads, serializeComposerDraft } from "@/lib/composer-draft";
 
 export const Route = createFileRoute("/composer")({
   // `character` preselects a Karakter Tersimpan as the identity; `job` wins when both are given.
@@ -81,6 +82,35 @@ function ComposerPage() {
   const [starting, setStarting] = useState(false);
   const [pulse, setPulse] = useState(false);
   const [seededFrom, setSeededFrom] = useState<string>();
+  const [draftReady, setDraftReady] = useState(false);
+  const [draftVerificationFailed, setDraftVerificationFailed] = useState(false);
+  const resultRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setDraftVerificationFailed(false);
+    if (jobId || characterParam) { setDraftReady(true); return; }
+    let draft;
+    try { draft = parseComposerDraft(localStorage.getItem(COMPOSER_DRAFT_KEY)); } catch { setDraftReady(true); return; }
+    if (!draft) { setDraftReady(true); return; }
+    const initial = draft;
+    setUploads(initial.uploads.map((u) => u ?? undefined));
+    setPreset(initial.preset); setMapping(initial.mapping); setNotes(initial.notes);
+    setVariants(initial.variants); setStyle(initial.style); setSavedCharacterId(initial.savedCharacterId);
+    void availableComposerUploads({ data: { ids: initial.uploads.flatMap((u) => u ? [u.id] : []) } }).then((available) => {
+      if (cancelled) return;
+      const verified = reconcileComposerUploads(initial, available);
+      setUploads((current) => current.map((u, i) => u?.id === initial.uploads[i]?.id ? verified.uploads[i] ?? undefined : u));
+    }).catch(() => {
+      if (!cancelled) { setDraftVerificationFailed(true); toast.error("Gambar draf tidak bisa diverifikasi. Muat ulang untuk mencoba lagi."); }
+    }).finally(() => { if (!cancelled) setDraftReady(true); });
+    return () => { cancelled = true; };
+  }, [jobId, characterParam]);
+
+  useEffect(() => {
+    if (!draftReady || draftVerificationFailed || (jobId && seededFrom !== jobId) || (characterParam && !jobId && linkedCharacter.current !== characterParam)) return;
+    try { localStorage.setItem(COMPOSER_DRAFT_KEY, serializeComposerDraft({ version: 1, uploads: uploads.map((u) => u?.kind === "image" ? u : null), mapping, preset, notes, variants, style, ...(savedCharacterId ? { savedCharacterId } : {}) })); } catch { /* Storage can be unavailable or full. */ }
+  }, [draftReady, draftVerificationFailed, jobId, characterParam, seededFrom, uploads, mapping, preset, notes, variants, style, savedCharacterId]);
 
   const loadSaved = useCallback(async () => {
     setSavedError(false);
@@ -118,15 +148,15 @@ function ComposerPage() {
       const found = uploads.findIndex((u) => u?.id === c.sourceUpload.id);
       const i = found >= 0 ? found : LABELS.indexOf(mapping.identity as (typeof LABELS)[number]);
       const replaced = uploads[i];
-      const wasCharacterPhoto = saved?.some((x) => x.sourceUpload.id === replaced?.id);
-      if (replaced && replaced.id !== c.sourceUpload.id && !wasCharacterPhoto) {
-        toast.info(`Gambar di ${LABELS[i]} diganti foto ${c.name}.`);
+      if (replaced && replaced.id !== c.sourceUpload.id) {
+        const previousUploads = uploads.slice(), previousMapping = { ...mapping }, previousCharacter = savedCharacterId;
+        toast.info(`Gambar ${replaced.name} di ${LABELS[i]} diganti foto ${c.name}.`, { action: { label: "Urungkan", onClick: () => { setUploads(previousUploads); setMapping(previousMapping); setSavedCharacterId(previousCharacter); } } });
       }
       setUploads((prev) => prev.map((x, k) => (k === i ? c.sourceUpload : x)));
       setMapping((m) => ({ ...m, identity: LABELS[i]! }));
       setSavedCharacterId(c.id);
     },
-    [uploads, mapping.identity, saved],
+    [uploads, mapping, savedCharacterId],
   );
 
   useEffect(() => {
@@ -170,7 +200,7 @@ function ComposerPage() {
   // The server only accepts @image_1..n without holes.
   const gap = present.some((l, i) => l !== LABELS[i]);
   const canRun =
-    !!selection && present.length > 0 && missing.length === 0 && !gap && !characterGone && (!savedCharacterId || !!saved) && !starting && job?.status !== "running";
+    draftReady && !draftVerificationFailed && !!selection && present.length > 0 && missing.length === 0 && !gap && !characterGone && (!savedCharacterId || !!saved) && !starting && job?.status !== "running";
 
   function choosePreset(p: Preset) {
     setPreset(p);
@@ -178,7 +208,12 @@ function ComposerPage() {
     const keep = savedCharacterId ? mapping.identity : "@image_1";
     const move = (l: ImageLabel | null | undefined) => (l === "@image_1" ? keep : l === keep ? "@image_1" : l);
     const d = defaultMappings[p];
-    setMapping({ identity: keep, outfit: move(d.outfit), pose: move(d.pose), background: move(d.background), light: move(d.light) });
+    const next = { identity: keep, outfit: move(d.outfit), pose: move(d.pose), background: move(d.background), light: move(d.light) };
+    setMapping(next);
+    if (JSON.stringify(mapping) !== JSON.stringify(next)) {
+      const previousPreset = preset, previousMapping = { ...mapping };
+      toast.info("Pemetaan disesuaikan dengan preset.", { action: { label: "Urungkan", onClick: () => { setPreset(previousPreset); setMapping(previousMapping); } } });
+    }
   }
 
   async function run() {
@@ -207,6 +242,22 @@ function ComposerPage() {
       setStarting(false);
     }
   }
+
+  useEffect(() => {
+    function keydown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.repeat || event.isComposing) return;
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key === "Enter") {
+        if (editing !== null || document.querySelector('[role="dialog"]')) return;
+        if (canRun) { event.preventDefault(); void run(); }
+      } else if (event.key.toLowerCase() === "g" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+        const target = event.target as HTMLElement | null;
+        if (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? "") || document.querySelector('[role="dialog"]')) return;
+        if (resultRef.current) { event.preventDefault(); resultRef.current.focus(); }
+      }
+    }
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  });
 
   const onLand = useCallback(() => {
     setPulse(true);
@@ -381,6 +432,7 @@ function ComposerPage() {
           {characterGone && (
             <p className="mt-2 text-xs font-semibold text-destructive">Karakter tersimpan ini sudah dihapus. Pilih identitas lain.</p>
           )}
+          {draftVerificationFailed && <p className="mt-2 text-xs font-semibold text-destructive">Gambar draf belum dapat diverifikasi. Muat ulang halaman untuk mencoba lagi.</p>}
           {gap && <p className="mt-2 text-xs font-semibold text-destructive">Isi kotak gambar berurutan dari @image_1, tanpa celah.</p>}
           {missing.length > 0 && present.length > 0 && (
             <p className="mt-2 text-xs font-semibold text-destructive">
@@ -446,9 +498,10 @@ function ComposerPage() {
         </div>
         {/* Stays at the foot of the rail when the controls are taller than the window. */}
         <div className="flex shrink-0 flex-col gap-2 bg-card lg:sticky lg:-bottom-5 lg:-mx-5 lg:-mt-2 lg:-mb-5 lg:px-5 lg:pt-2 lg:pb-5">
-          <Button size="lg" disabled={!canRun} onClick={run}>
+          <Button size="lg" disabled={!canRun} onClick={run} aria-keyshortcuts="Meta+Enter Control+Enter" title="⌘/Ctrl+Enter">
             {starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}
           </Button>
+          <p className="text-center text-xs text-muted-foreground">⌘/Ctrl+Enter untuk analisis · G untuk fokus ke hasil</p>
           {!selection && choice === undefined && <p className="text-center text-xs text-muted-foreground">Pilih runner di bar atas dulu.</p>}
         </div>
       </aside>
@@ -471,7 +524,7 @@ function ComposerPage() {
             {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint="Periksa runner, gambar, dan pemetaan slot." />}
             {result && !result.refusal && (
               <>
-                <div className={cn("grid gap-4", job.panels.length > 1 && "@3xl:grid-cols-2")}>
+                <div ref={resultRef} tabIndex={-1} aria-label="Hasil Composer" className={cn("grid gap-4 outline-none focus-visible:ring-2 focus-visible:ring-ring", job.panels.length > 1 && "@3xl:grid-cols-2")}>
                   {job.panels.map((p) => {
                     const variant = analysis?.variants[p.index];
                     return (

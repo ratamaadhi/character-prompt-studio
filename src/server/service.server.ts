@@ -133,6 +133,20 @@ export class Service {
   const result=assembleFor(input,parsed); if(stale) result.warnings=[...(result.warnings??[]),reverse.stalePartsWarning];
   job.analysis=parsed; job.result=result; job.panels=result.prompts.map((text,index)=>({index,text,edited:false,copiedAt:job.panels[index]?.copiedAt})); job.rawEdited=false; this.db.saveJob(job); return job;
  }
+ async composerDraftRegenerate(id:string,slot:string,analysis:unknown) {
+  const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='composer') throw new Error('Job Composer belum selesai.');
+  if(!['identity','variants','outfit','scene','light','direction'].includes(slot)) throw new Error('Slot tidak valid.');
+  if(slot==='identity' && job.input.savedCharacterId) throw new Error('Identitas tersimpan tidak bisa dibuat ulang.');
+  const input=await this.input(job.input); if(input.menu!=='composer') throw new Error('Input tidak valid.');
+  const draft=composer.analysisSchema.parse(analysis);
+  const request=composer.buildSlotRequest(slot as composer.Slot,input.value,draft);
+  const output=await runStructured<z.ZodType>(await this.adapter(job.runner,this.db),{...request,model:job.runner.model || undefined});
+  return composer.analysisSchema.parse({...draft,...(output.data as object)});
+ }
+ async availableUploads(ids:string[]):Promise<Upload[]> {
+  const uploads=await Promise.all(ids.slice(0,4).map(async id=>{try {const u=this.db.upload(id); await stat(u.original); if(u.prepared) await stat(u.prepared.path); return u.view.kind==='image'?u.view:undefined;} catch {return undefined;}}));
+  return uploads.filter((u):u is Upload=>!!u);
+ }
  async regenerate(id:string,slot:string) { const job=this.db.job(id); if(job.status!=='done') throw new Error('Job belum selesai.'); const input=await this.input(job.input); let request; if(input.menu==='character') { if(!(slot in character.analysisSchema.shape) || slot==='refusal' || slot==='species') throw new Error('Slot tidak valid.'); request=character.buildSlotRequest(slot as character.Slot,input.value,character.analysisSchema.parse(job.analysis)); } else if(input.menu==='composer') {if(!(slot in composer.analysisSchema.shape) || slot==='refusal') throw new Error('Slot tidak valid.'); request=composer.buildSlotRequest(slot as composer.Slot,input.value,composer.analysisSchema.parse(job.analysis));} else if(input.menu==='reverse') {if(!(slot in reverse.analysisSchema.shape) || slot==='refusal' || slot==='kind') throw new Error('Slot tidak valid.'); request=reverse.buildSlotRequest(slot as reverse.Slot,input.value,parseReverse(job.analysis).analysis,reverse.overlayRunners.has(job.runner.runnerId));} else {if(!(slot in motion.analysisSchema.shape) || slot==='refusal') throw new Error('Slot tidak valid.'); request=motion.buildSlotRequest(slot as motion.Slot,input.value,motion.analysisSchema.parse(job.analysis));} const output=await runStructured<z.ZodType>(await this.adapter(job.runner,this.db),{...request,model:job.runner.model || undefined}); if(input.menu==='reverse' && job.input.menu==='reverse') {
    const previous=parseReverse(job.analysis).analysis; const next={...previous,...(output.data as object)} as reverse.Analysis;
    const groups: Record<string,string>={subject:'pose',outfit:'outfit',elements:'element',text:'text'};
