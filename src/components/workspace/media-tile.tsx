@@ -202,7 +202,7 @@ export function MediaTile({
       )}
       {nameplate && <span title={nameplate} aria-label={`Karakter tersimpan: ${nameplate}`} className="pointer-events-none absolute top-1 left-1 z-20 max-w-[calc(100%-0.5rem)] group-hover:max-w-[calc(100%-2.25rem)] group-focus-within:max-w-[calc(100%-2.25rem)] [@media(hover:none)]:max-w-[calc(100%-2.25rem)] truncate rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">{nameplate}</span>}
       {label && (
-        <span className="pointer-events-none absolute bottom-1 left-0.5 z-10 rounded-full bg-card px-1 py-0.5 text-[11px] font-semibold whitespace-nowrap @min-[6rem]:left-1.5 @min-[6rem]:px-2">
+        <span className="pointer-events-none absolute bottom-1 left-0.5 z-10 rounded-full bg-card px-1 py-0.5 text-[10px] font-semibold whitespace-nowrap @min-[4.5rem]:text-[11px] @min-[6rem]:left-1.5 @min-[6rem]:px-2">
           {label}
         </span>
       )}

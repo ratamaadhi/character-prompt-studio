@@ -421,7 +421,11 @@ function ComposerPage() {
                     {...(plate ? { emptyText: "Foto/sheet", nameplate: plate } : {})}
                     onHover={(h) => setLit(h && uploads[i] ? label : null)}
                     onUploaded={(u) => setUploads((prev) => prev.map((x, k) => (k === i ? u : x)))}
-                    onRemove={() => setUploads((prev) => prev.map((x, k) => (k === i ? undefined : x)))}
+                    onRemove={() => {
+                      const removed = uploads[i];
+                      setUploads((prev) => prev.map((x, k) => (k === i ? undefined : x)));
+                      if (removed) toast.info(`Gambar ${LABELS[i]} dihapus.`, { action: { label: "Urungkan", onClick: () => setUploads((prev) => prev.map((x, k) => (k === i && !x ? removed : x))) } });
+                    }}
                   />
 
                 </div>
@@ -439,7 +443,7 @@ function ComposerPage() {
               const locked = isIdentity || value === mapping.identity;
               return (
                 <div key={s.key} className="flex items-center gap-2">
-                  <span className="w-[5.75rem] shrink-0 whitespace-nowrap text-xs text-muted-foreground">{s.label}</span>
+                  <span className="w-[5.625rem] shrink-0 whitespace-nowrap text-xs text-muted-foreground">{s.label}</span>
                   <Select
                     {...(isIdentity ? { open: identityOpen, onOpenChange: setIdentityOpen } : {})}
                     value={isIdentity && savedCharacterId ? `${SAVED_PREFIX}${savedCharacterId}` : value}
@@ -466,7 +470,7 @@ function ComposerPage() {
                       onFocus={() => setLit(value)}
                       onBlur={() => setLit(null)}
                     >
-                      <SelectValue>{isIdentity && characterGone ? "Terhapus" : isIdentity && savedCharacter ? <><span className="min-w-0 truncate">{savedCharacter.name}</span><span className="shrink-0">· {value}</span></> : <span className={cn(!present.includes(value as (typeof LABELS)[number]) && "text-destructive")}>{value}{!present.includes(value as (typeof LABELS)[number]) && " · kosong"}</span>}</SelectValue>
+                      <SelectValue>{isIdentity && characterGone ? "Terhapus" : isIdentity && savedCharacter ? <><span className="min-w-0 truncate">{savedCharacter.name}</span><span className="shrink-0 whitespace-pre"> · {value}</span></> : <span className={cn(!present.includes(value as (typeof LABELS)[number]) && "text-destructive")}>{value}{!present.includes(value as (typeof LABELS)[number]) && " kosong"}</span>}</SelectValue>
                     </SelectTrigger>
                     <SelectContent {...(isIdentity ? { onCloseAutoFocus: finishIdentitySelect } : {})}>
                       {LABELS.map((l, i) => (
@@ -482,7 +486,7 @@ function ComposerPage() {
                   </Select>
                   <span
                     className={cn(
-                      "w-14 shrink-0 rounded-full py-0.5 text-center text-[11px] font-bold tracking-wide",
+                      "w-[2.875rem] shrink-0 rounded-full py-0.5 text-center text-[11px] font-bold tracking-wide",
                       locked ? "bg-sodium text-on-sodium" : "text-muted-foreground",
                     )}
                   >
@@ -599,8 +603,10 @@ function ComposerPage() {
             {result && !result.refusal && (
               <>
                 <div role="status" className="sr-only">{inputChanged ? "Input berubah · hasil belum diperbarui" : ""}</div>
-                {warningItems.length > 0 && <a href="#composer-warnings" className="inline-flex min-h-8 items-center self-start rounded-full text-sm font-semibold underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring">{warningItems.length} perlu dicek</a>}
-                <p className="text-xs text-muted-foreground">G ke hasil · C salin</p>
+                <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                  {warningItems.length > 0 ? <a href="#composer-warnings" className="inline-flex min-h-8 items-center rounded-full text-sm font-semibold underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring">{warningItems.length} perlu dicek</a> : <span />}
+                  <p className="text-xs text-muted-foreground"><kbd>G</kbd> ke hasil · <kbd>C</kbd> salin {job.panels.length > 1 ? "panel yang difokus" : "prompt"}</p>
+                </div>
                 <section ref={resultRef} tabIndex={-1} aria-label="Hasil Composer" aria-keyshortcuts="g" className={cn("grid gap-4 outline-none focus-visible:ring-2 focus-visible:ring-ring", job.panels.length > 1 && "@3xl:grid-cols-2")}>
                   {job.panels.map((p) => {
                     const variant = analysis?.variants[p.index];
