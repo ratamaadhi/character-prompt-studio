@@ -96,7 +96,9 @@ export function ModelPicker({
   });
   const selected = models.find((m) => m.id === value);
   const fullLabel = selected?.label ?? (value || "Bawaan runner");
-  const triggerLabel = value ? fullLabel : "Bawaan";
+  // In the compact (header) trigger a provider path like "router/org/model" shows only its last segment;
+  // the tooltip, accessible name and list keep the full name.
+  const triggerLabel = !value ? "Bawaan" : compact ? (fullLabel.split("/").filter(Boolean).pop() ?? fullLabel) : fullLabel;
 
   useEffect(() => {
     if (open) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: "nearest" });

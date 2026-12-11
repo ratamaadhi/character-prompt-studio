@@ -429,7 +429,7 @@ function RunnerPicker({ showTooltip }: { showTooltip: boolean }) {
         models={choice.models}
         value={selection?.model ?? ""}
         label="Model"
-        className="h-8 min-w-0 max-w-44 bg-transparent sm:max-w-64"
+        className="h-8 min-w-0 max-w-40 bg-transparent"
         align="end"
         note={(m) => (m.vision === null ? "belum dites" : m.vision.passed ? null : "tanpa vision")}
         isDisabled={(m) => m.vision?.passed === false}
