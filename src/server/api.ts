@@ -14,7 +14,7 @@ export const listConnections = createServerFn().handler(async ()=>(await import(
 export const saveConnection = createServerFn({method:'POST'}).validator((data:ConnectionInput)=>data).handler(async ({data})=>(await import('./store.server.ts')).store().saveConnection(data));
 export const deleteConnection = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>(await import('./store.server.ts')).store().deleteConnection(data.id));
 export const startJob = createServerFn({method:'POST'}).validator((data:StartJobRequest)=>data).handler(async ({data})=>(await import('./service.server.ts')).service().start(data));
-export const getJob = createServerFn().validator((data:{id:string})=>data).handler(async ({data})=>serializableJob((await import('./store.server.ts')).store().job(data.id)));
+export const getJob = createServerFn().validator((data:{id:string})=>data).handler(async ({data})=>serializableJob(await (await import('./service.server.ts')).service().job(data.id)));
 export const listJobs = createServerFn().handler(async ()=>(await import('./service.server.ts')).service().list());
 export const setJobsArchived = createServerFn({method:'POST'}).validator((data:{ids:string[];archived:boolean})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().setArchived(data.ids,data.archived));
 export const cancelJob = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>serializableJob((await import('./service.server.ts')).service().cancel(data.id)));

@@ -176,7 +176,8 @@ export function PromptPanel({
             <p
               ref={caption}
               id={`panel-${index}-caption`}
-              className="max-w-[75ch] overflow-hidden text-[15px] leading-[1.6] whitespace-pre-line text-pretty"
+              onFocusCapture={(event) => { if (clamped && event.target instanceof HTMLButtonElement) setExpanded(true); }}
+              className="max-w-[75ch] overflow-clip text-[15px] leading-[1.6] whitespace-pre-line text-pretty"
               style={clamped ? { maxHeight: COLLAPSED_PX, maskImage: "linear-gradient(to bottom, #000 70%, transparent)" } : undefined}
             >
               <PromptText text={text} litLabel={litLabel} onHoverLabel={onHoverLabel} changes={changes} onClickChange={onClickChange} />

@@ -46,8 +46,9 @@ function groupForPart(part: ReversePart): GroupId {
   return part.group;
 }
 
-function isPartChanged(part: ReversePart, setting: ReversePartSetting): boolean {
-  return setting.mode === "custom" || setting.mode !== part.defaultMode;
+type DisplayPart = ReversePart & { defaultText?: string };
+function isPartChanged(part: DisplayPart, setting: ReversePartSetting): boolean {
+  return setting.mode !== part.defaultMode || (setting.mode === "custom" && setting.text !== part.defaultText);
 }
 
 interface RefinePreview {
@@ -131,11 +132,14 @@ export function PartsPanel({
 
   const effectiveParts = useMemo(() => {
     if (!data) return [];
-    return data.parts.map((p) => ({
-      ...p,
-      setting: currentSettingsMap[p.id] ?? { mode: p.defaultMode },
-    }));
-  }, [data, currentSettingsMap]);
+    const identity = job.input.menu === "reverse" ? job.input.savedIdentity : undefined;
+    return data.parts.map((p) => {
+      const defaultSetting: ReversePartSetting = p.id === "subject" && identity
+        ? { mode: "custom", text: identity }
+        : { mode: p.defaultMode };
+      return { ...p, defaultMode: defaultSetting.mode, defaultText: defaultSetting.text, setting: currentSettingsMap[p.id] ?? defaultSetting };
+    });
+  }, [data, currentSettingsMap, job.input]);
 
   const anyChanged = useMemo(
     () => effectiveParts.some((p) => isPartChanged(p, p.setting)),
@@ -219,6 +223,8 @@ export function PartsPanel({
   }, []);
 
   const anyPanelEdited = job.panels.some((p) => p.edited);
+  const anyPanelEditedRef = useRef(anyPanelEdited);
+  anyPanelEditedRef.current = anyPanelEdited;
 
   const buildNextSettingsMap = useCallback(
     (partId: ReversePartId, nextSetting: ReversePartSetting): Partial<Record<ReversePartId, ReversePartSetting>> => {
@@ -261,13 +267,13 @@ export function PartsPanel({
         }
       };
 
-      if (anyPanelEdited) {
+      if (anyPanelEditedRef.current) {
         setPendingConfirm(() => execute);
         return;
       }
       await execute();
     },
-    [anyPanelEdited, job.id, onJobUpdated],
+    [job.id, onJobUpdated],
   );
 
   function closeEditor() {
@@ -277,14 +283,14 @@ export function PartsPanel({
     setRefineError(null);
   }
 
-  function openEditor(part: ReversePart & { setting: ReversePartSetting }) {
+  function openEditor(part: DisplayPart & { setting: ReversePartSetting }) {
     setEditingPartId(part.id);
     setDraftText(part.setting.mode === "custom" ? (part.setting.text ?? "") : "");
     setRefinePreview(null);
     setRefineError(null);
   }
 
-  async function handleModeClick(part: ReversePart & { setting: ReversePartSetting }, mode: PartMode) {
+  async function handleModeClick(part: DisplayPart & { setting: ReversePartSetting }, mode: PartMode) {
     if (saving || refining) return;
     if (mode === "custom") {
       openEditor(part);
@@ -296,7 +302,7 @@ export function PartsPanel({
     await commitSettings(nextMap);
   }
 
-  async function handleSaveDraft(part: ReversePart & { setting: ReversePartSetting }) {
+  async function handleSaveDraft(part: DisplayPart & { setting: ReversePartSetting }) {
     const trimmed = draftText.trim();
     if (!trimmed || saving || refining) return;
 
@@ -324,7 +330,7 @@ export function PartsPanel({
     }
   }
 
-  async function handleConfirmCustom(part: ReversePart & { setting: ReversePartSetting }, text: string) {
+  async function handleConfirmCustom(part: DisplayPart & { setting: ReversePartSetting }, text: string) {
     const trimmed = text.trim();
     if (!trimmed || saving || refining) return;
     const nextMap = buildNextSettingsMap(part.id, { mode: "custom", text: trimmed });
@@ -333,7 +339,13 @@ export function PartsPanel({
 
   async function handleResetAll() {
     if (!anyChanged || saving || refining) return;
-    await commitSettings({}, closeEditor);
+    const previous = { ...currentSettingsMap };
+    await commitSettings({}, () => {
+      closeEditor();
+      toast.success("Semua bagian dikembalikan", {
+        action: { label: "Urungkan", onClick: () => void commitSettings(previous) },
+      });
+    });
   }
 
   if (loading) {
@@ -365,7 +377,7 @@ export function PartsPanel({
 
   if (!data || effectiveParts.length === 0) return null;
 
-  const renderPartRow = (part: ReversePart & { setting: ReversePartSetting }, labelInHeader = false) => (
+  const renderPartRow = (part: DisplayPart & { setting: ReversePartSetting }, labelInHeader = false) => (
     <PartRow
       key={part.id}
       part={part}
@@ -375,7 +387,7 @@ export function PartsPanel({
         else rowRefs.current.delete(part.id);
       }}
       lit={litPartId === part.id}
-      selected={showOverlay && selectedPartId === part.id}
+      selected={showOverlay && (selectedPartId === part.id || hoveredPartId === part.id)}
       interactiveWithImage={showOverlay}
       isEditing={editingPartId === part.id}
       draftText={editingPartId === part.id ? draftText : ""}
@@ -392,6 +404,11 @@ export function PartsPanel({
       onSelect={() => setSelectedPartId(part.id)}
       onHover={(hovering) => handleHoverPart(part.id, hovering)}
       onModeClick={(m) => void handleModeClick(part, m)}
+      onReset={() => {
+        const next = buildNextSettingsMap(part.id, { mode: part.defaultMode, ...(part.defaultText ? { text: part.defaultText } : {}) });
+        delete next[part.id];
+        void commitSettings(next, closeEditor);
+      }}
       onOpenEdit={() => openEditor(part)}
       onCancelEdit={closeEditor}
       onDraftChange={(val) => {
@@ -406,6 +423,7 @@ export function PartsPanel({
   const partsSection = (
     <section
       aria-labelledby="reverse-parts-heading"
+      onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) setSelectedPartId(null); }}
       className="@container flex min-w-0 flex-col gap-4 rounded-[18px] bg-card p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -558,13 +576,14 @@ function PartRow({
   onSelect,
   onHover,
   onModeClick,
+  onReset,
   onOpenEdit,
   onCancelEdit,
   onDraftChange,
   onSaveDraft,
   onConfirmCustom,
 }: {
-  part: ReversePart & { setting: ReversePartSetting };
+  part: DisplayPart & { setting: ReversePartSetting };
   /** A lone part named like its group: the group header already names it and marks it changed. */
   labelInHeader: boolean;
   registerRef: (el: HTMLElement | null) => void;
@@ -580,6 +599,7 @@ function PartRow({
   onSelect: () => void;
   onHover: (hovering: boolean) => void;
   onModeClick: (mode: PartMode) => void;
+  onReset: () => void;
   onOpenEdit: () => void;
   onCancelEdit: () => void;
   onDraftChange: (value: string) => void;
@@ -620,12 +640,17 @@ function PartRow({
               {poseLocation && <span className="text-xs text-muted-foreground">({poseLocation})</span>}
               {changed && (
                 <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground">
-                  diubah
+                  {part.defaultMode === "custom" && part.setting.mode === "custom" ? "diubah" : `diubah dari ${MODE_LABELS[part.defaultMode]}`}
                 </span>
               )}
             </div>
           )}
 
+          {labelInHeader && changed && (
+            <span className="mb-1 inline-block rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold text-foreground">
+              {part.defaultMode === "custom" && part.setting.mode === "custom" ? "diubah" : `diubah dari ${MODE_LABELS[part.defaultMode]}`}
+            </span>
+          )}
           {part.original.trim() ? (
             <p className="text-sm text-pretty text-muted-foreground">{part.original}</p>
           ) : (
@@ -653,6 +678,7 @@ function PartRow({
           )}
         </div>
 
+        <div className="flex flex-wrap items-start gap-1">
         <GooSegments
           label={`Mode untuk ${part.label}`}
           value={activeMode}
@@ -672,10 +698,12 @@ function PartRow({
                 activeMode === m ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
-              {MODE_LABELS[m]}
+              {MODE_LABELS[m]}{m === part.defaultMode && <><span aria-hidden="true" className="ml-1 text-muted-foreground">·</span><span className="sr-only"> (bawaan)</span></>}
             </button>
           ))}
         </GooSegments>
+        {changed && <Button type="button" variant="ghost" size="icon" disabled={saving || refining} aria-label={`Kembalikan ${part.label}`} title="Kembalikan" onClick={(event) => { event.stopPropagation(); onReset(); }}><RotateCcwIcon /></Button>}
+        </div>
       </div>
 
       {isEditing && (

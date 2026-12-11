@@ -114,6 +114,7 @@ export function ReverseImageOverlay({
   return (
     <section
       aria-label="Gambar referensi interaktif"
+      onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) onClearSelection?.(); }}
       className="flex flex-col gap-3 rounded-[18px] bg-card p-4 @3xl:sticky @3xl:top-20"
     >
       <div className="flex flex-col gap-0.5">
@@ -207,7 +208,12 @@ export function ReverseImageOverlay({
                           zIndex: region.zIndex,
                         }}
                         className={cn(
-                          "pointer-events-auto absolute cursor-pointer rounded-[8px] transition-[border-color,background-color,box-shadow] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-1 focus-visible:ring-offset-black/75",
+                          "pointer-events-auto absolute cursor-pointer rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-1 focus-visible:ring-offset-black/75",
+                        )}
+                      >
+                        <span aria-hidden className={cn(
+                          "pointer-events-none absolute rounded-[8px] transition-[border-color,background-color,box-shadow] duration-150",
+                          region.widthPct >= 95 && region.heightPct >= 95 ? "inset-[6px]" : "inset-0",
                           isPrimaryActive
                             ? region.changed
                               ? "border-2 border-dashed border-white bg-white/12 shadow-[0_0_0_1px_rgb(0_0_0/0.6),0_2px_10px_rgb(0_0_0/0.3)]"
@@ -219,8 +225,8 @@ export function ReverseImageOverlay({
                               : region.changed
                                 ? "border-[1.5px] border-dashed border-white/80 shadow-[0_0_0_1px_rgb(0_0_0/0.35)]"
                                 : "border border-transparent",
-                        )}
-                      />
+                        )} />
+                      </button>
                     );
                   })}
                 </div>
@@ -252,7 +258,7 @@ export function ReverseImageOverlay({
       </div>
 
       {anyChanged && (
-        <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span className="h-2.5 w-4 shrink-0 rounded-[3px] border-[1.5px] border-dashed border-muted-foreground" aria-hidden />
           <span>Garis putus-putus menandai bagian yang diubah.</span>
         </p>

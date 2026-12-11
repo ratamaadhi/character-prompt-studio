@@ -94,6 +94,28 @@ export class Service {
   const job=this.db.createJob({id:randomUUID(),menu:req.input.menu,status:'running',createdAt:new Date().toISOString(),runner:{...req.runner,label},input,uploads,panels:[],rawEdited:false}); const controller=new AbortController(); this.running.set(job.id,controller); void this.execute(job.id,controller); return {jobId:job.id}; }
  private async execute(id:string,controller:AbortController) { const job=this.db.job(id); try { const input=await this.input(job.input); const request=input.menu==='character'?character.buildAnalysisRequest(input.value):input.menu==='composer'?composer.buildAnalysisRequest(input.value):input.menu==='reverse'?reverse.buildAnalysisRequest(input.value,reverse.overlayRunners.has(job.runner.runnerId)):motion.buildAnalysisRequest(input.value); const output=await runStructured<z.ZodType>(await this.adapter(job.runner,this.db),{...request,model:job.runner.model || undefined,signal:controller.signal}); if(controller.signal.aborted) throw new RunnerError(job.runner.runnerId,'aborted','cancelled'); if(input.menu==='reverse' && job.input.menu==='reverse') { delete job.input.options.legacyOrigin; delete input.value.legacyOrigin; const pruned=reverse.pruneParts(reverse.analysisSchema.parse(output.data),input.value); job.input.options.parts=pruned.settings; input.value.parts=pruned.settings; if(pruned.removed) (input.value as typeof input.value & {staleWarning?:boolean}).staleWarning=true; } const result=assembleFor(input,output.data); if(input.menu==='reverse' && 'staleWarning' in input.value && input.value.staleWarning) result.warnings=[...(result.warnings??[]),reverse.stalePartsWarning]; if(job.runner.connectionId && ['json_schema','json_object','prompt'].includes(String(output.meta?.structuredMode))) this.db.setMode(job.runner.connectionId,output.meta!.structuredMode as StructuredMode); Object.assign(job,{status: result.refusal ? 'failed':'done',analysis:output.data,result,panels:result.prompts.map((text,index)=>({index,text,edited:false})),usage:output.usage,durationMs:output.durationMs,attempts:output.attempts,finishedAt:new Date().toISOString(),...(result.refusal ? {error:{kind:'refused',message:result.refusal}} : {})}); if(this.db.job(id).status==='running') this.db.saveJob(job,output.rawOutput); } catch(e) { const cancelled=controller.signal.aborted || (e instanceof RunnerError && e.kind==='aborted'); const kind=e instanceof RunnerError ? e.kind : 'input'; const messages: Record<string,string>={unavailable:'Runner tidak tersedia.',auth:'Autentikasi runner gagal.',timeout:'Waktu analisis habis.',aborted:'Job dibatalkan.','runner-failed':'Runner gagal menjalankan analisis.',refused:'Runner menolak permintaan.','invalid-output':'Hasil runner tidak valid.',input:'Input atau media tidak valid.'}; Object.assign(job,{status:cancelled?'cancelled':'failed',finishedAt:new Date().toISOString(),error:{kind,message:e instanceof RunnerError && e.kind==='refused' ? e.message : messages[kind]}}); if(this.db.job(id).status==='running') this.db.saveJob(job); } finally {this.running.delete(id);} }
  cancel(id:string) { const job=this.db.job(id); if(job.status==='running') { const controller=this.running.get(id); if(controller) controller.abort(); else this.db.saveJob({...job,status:'cancelled',finishedAt:new Date().toISOString(),error:{kind:'aborted',message:'Job dibatalkan.'}}); } return this.db.job(id); }
+ /** Refresh deterministic Reverse output on read, preserving manually edited panels. */
+ async job(id:string):Promise<Job> {
+  const job=this.db.job(id);
+  if(job.status!=='done' || job.input.menu!=='reverse') return job;
+  try {
+   const parsed=parseReverse(job.analysis); const input=await this.input(job.input);
+   if(input.menu!=='reverse') return job;
+   const result=reverse.assemble(parsed.analysis,{...input.value,legacyOrigin:parsed.upgraded || !!job.input.options.legacyOrigin});
+   const panels=result.prompts.map((text,index)=>{
+    const previous=job.panels.find(p=>p.index===index);
+    return previous?.edited ? previous : {...previous,index,text,edited:false};
+   });
+   for(const panel of job.panels) if(panel.index>=result.prompts.length && panel.edited) panels.push(panel);
+   const refreshed={...job,result,panels};
+   if(JSON.stringify(refreshed)!==JSON.stringify(job)) {
+    const current=this.db.job(id);
+    if(JSON.stringify(current)!==JSON.stringify(job)) return current;
+    this.db.saveJob(refreshed);
+   }
+   return refreshed;
+  } catch { return job; }
+ }
  /** Hides or restores jobs; returns the ids that actually changed. Running jobs stay visible. */
  setArchived(ids:string[],archived:boolean) { const hidden=this.db.archivedIds(); const changed=[...new Set(ids)].filter(id=>hidden.has(id)!==archived && !(archived && this.db.job(id).status==='running')); for(const id of changed) this.db.setArchived(id,archived); return changed; }
  list():JobSummary[] {const hidden=this.db.archivedIds(); return this.db.jobs().map(j=>({...(hidden.has(j.id) ? {archived:true} : {}),id:j.id,number:j.number,menu:j.menu,status:j.status,createdAt:j.createdAt,runnerLabel:j.runner.label,thumbnailUrls:j.uploads.map(x=>x.url),firstPromptExcerpt:j.panels[0]?.text.slice(0,160),...(j.result?.refusal || j.error?.kind==='refused' ? {refused:true} : {})}));}

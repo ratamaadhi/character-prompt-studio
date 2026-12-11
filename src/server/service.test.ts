@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { mkdtempSync, rmSync, statSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -156,6 +156,40 @@ describe('reverse box overlay',()=>{
    expect((await s.reverseParts('codex')).overlay).toBe(false);
    noBoxes.analysis={...analysis,elements:[{kind:'prop',description:'old',locations:[]}]}; db.saveJob(noBoxes);
    const old=await s.reverseParts('codex'); expect(old.overlay).toBe(false); expect(old.upgraded).toBe(false);
+  } finally {db.db.close();rmSync(dir,{recursive:true,force:true});}
+ });
+});
+
+describe('refreshing stored Reverse jobs',()=>{
+ it('refreshes unedited output, keeps edited panels and avoids redundant writes',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'reverse-refresh-')); const db=new Store(dir);
+  try {
+   db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}});
+   const legacy={kind:'photo',format:'vertical',medium:'photo',anchors:[],style:{composition:'',camera:'',lighting:'',color:'',texture:'',mood:''},subject:{description:'adult',pose:'standing',expression:''},outfit:['shirt'],scene:'street',text:[],graphics:[],layout:'',avoid:[],direction:'',warnings:[],refusal:null};
+   db.createJob({id:'job',menu:'reverse',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'reverse',uploadId:'image',options:{}},uploads:[],analysis:legacy,panels:[{index:0,text:'stale',edited:false,copiedAt:'then'},{index:1,text:'manual',edited:true}],rawEdited:true});
+   const s=new Service(db,()=>{throw new Error('runner must not be called');});
+   const save=vi.spyOn(db,'saveJob');
+   const refreshed=await s.job('job');
+   expect(refreshed.panels[0]).toMatchObject({edited:false,copiedAt:'then'});
+   expect(refreshed.panels[0]?.text).not.toBe('stale');
+   expect(refreshed.panels[1]).toEqual({index:1,text:'manual',edited:true});
+   expect(refreshed.result?.attachmentGuide).toBeTruthy();
+   expect(save).toHaveBeenCalledTimes(1);
+   expect(await s.job('job')).toEqual(refreshed);
+   expect(save).toHaveBeenCalledTimes(1);
+   const invalid=db.job('job'); invalid.analysis={invalid:true}; db.saveJob(invalid); save.mockClear();
+   expect(await s.job('job')).toEqual(invalid); expect(save).not.toHaveBeenCalled();
+  } finally {db.db.close();rmSync(dir,{recursive:true,force:true});}
+ });
+ it('adds or removes generated panels while preserving edited extras',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'reverse-refresh-count-')); const db=new Store(dir);
+  try {
+   db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}});
+   const analysis={kind:'photo',format:'vertical',medium:'photo',anchors:[],style:{composition:'',camera:'',lighting:'',color:'',texture:'',mood:''},subject:null,outfit:[],scene:'street',text:[],elements:[],layout:'',avoid:[],direction:'',warnings:[],refusal:null};
+   db.createJob({id:'job',menu:'reverse',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'reverse',uploadId:'image',options:{}},uploads:[],analysis,panels:[],rawEdited:false});
+   const s=new Service(db); const fresh=await s.job('job'); expect(fresh.panels.length).toBe(fresh.result?.prompts.length);
+   fresh.panels.push({index:99,text:'manual extra',edited:true},{index:100,text:'stale extra',edited:false}); db.saveJob(fresh);
+   const kept=await s.job('job'); expect(kept.panels.some(p=>p.index===99 && p.text==='manual extra')).toBe(true); expect(kept.panels.some(p=>p.index===100)).toBe(false);
   } finally {db.db.close();rmSync(dir,{recursive:true,force:true});}
  });
 });
