@@ -1,7 +1,8 @@
 // update-manifest.json (D18): what a release contains, signed by the owner's key (keys.ts). The CI
 // release job builds it from the installers; `pnpm release:sign` checks it against the draft release
-// and adds update-manifest.json.sig; the app trusts a download only if its size and SHA-512 are listed
-// in a manifest whose signature verifies. Pure Node, no Electron and no imports outside node:*, because
+// and adds update-manifest.json.sig; the app trusts a download only if its size and SHA-256 are listed
+// in a manifest whose signature verifies. SHA-256 is the only hash on purpose: it is the one GitHub
+// reports per asset, so the signer checks exactly the value the app later enforces. Pure Node, no Electron and no imports outside node:*, because
 // the release job runs it from a sparse checkout.
 
 export const MANIFEST_FILE = "update-manifest.json";
@@ -19,10 +20,8 @@ export interface ManifestFile {
   arch: Arch;
   kind: Kind;
   size: number;
-  /** Hex; GitHub reports the same digest for each release asset, so signing needs no download. */
+  /** Hex. Matches GitHub's per-asset digest; the app checks every download against it. */
   sha256: string;
-  /** Base64, the form electron-updater's latest*.yml uses. */
-  sha512: string;
 }
 
 export interface UpdateManifest {
@@ -42,7 +41,6 @@ export const REQUIRED_UPDATE_FILES: ReadonlyArray<Pick<ManifestFile, "platform" 
 
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const SHA256 = /^[0-9a-f]{64}$/;
-const SHA512_B64 = /^[A-Za-z0-9+/]{86}==$/;
 
 /**
  * Which installer a file is, from the artifactName scheme in electron-builder.yml
@@ -98,7 +96,6 @@ export function manifestProblems(m: UpdateManifest): string[] {
     }
     if (!Number.isSafeInteger(f?.size) || f.size <= 0) problems.push(`${where}: ukuran tidak valid`);
     if (typeof f?.sha256 !== "string" || !SHA256.test(f.sha256)) problems.push(`${where}: sha256 tidak valid`);
-    if (typeof f?.sha512 !== "string" || !SHA512_B64.test(f.sha512)) problems.push(`${where}: sha512 tidak valid`);
     if (names.has(where)) problems.push(`${where}: tercantum dua kali`);
     names.add(where);
   }
@@ -153,10 +150,18 @@ export function compareWithRelease(
     if (!asset.digest) needHashing.push(f);
     else if (asset.digest !== `sha256:${f.sha256}`) problems.push(`${f.name}: SHA-256 di rilis berbeda dengan manifest`);
   }
+  // Allowlist: a release holds the listed installers and the update metadata, nothing else, so no
+  // unlisted installer (another version, a renamed copy) can sit next to a release reported as matching.
+  const allowed = new Set([
+    MANIFEST_FILE,
+    SIGNATURE_FILE,
+    "latest.yml",
+    "latest-linux.yml",
+    ...manifest.files.map((f) => f.name),
+    ...manifest.files.filter((f) => f.kind === "nsis").map((f) => `${f.name}.blockmap`),
+  ]);
   for (const a of assets) {
-    if (classify(a.name, manifest.version) && !manifest.files.some((f) => f.name === a.name)) {
-      problems.push(`${a.name}: installer ada di rilis tetapi tidak tercantum di manifest`);
-    }
+    if (!allowed.has(a.name)) problems.push(`${a.name}: aset tak terduga di rilis (tidak tercantum di manifest)`);
   }
   return { problems, needHashing };
 }

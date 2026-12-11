@@ -14,14 +14,10 @@ import {
   type ManifestFile,
 } from "../desktop/updater/manifest.ts";
 
-export async function hashFile(path: string): Promise<{ sha256: string; sha512: string }> {
-  const h256 = createHash("sha256");
-  const h512 = createHash("sha512");
-  for await (const chunk of createReadStream(path)) {
-    h256.update(chunk);
-    h512.update(chunk);
-  }
-  return { sha256: h256.digest("hex"), sha512: h512.digest("base64") };
+export async function hashFile(path: string): Promise<{ sha256: string }> {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return { sha256: hash.digest("hex") };
 }
 
 export async function manifestForDir(dir: string, version: string) {

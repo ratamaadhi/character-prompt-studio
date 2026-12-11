@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createKey } from "../../scripts/release-keygen.ts";
-import { signDetached } from "../../scripts/release-sign.ts";
+import { assetSnapshot, signDetached } from "../../scripts/release-sign.ts";
 import { manifestForDir } from "../../scripts/update-manifest.ts";
 import { verifyDetached } from "./keys.ts";
 import {
@@ -36,7 +36,6 @@ function fileFor(name: string, body = name): ManifestFile {
     ...classify(name, V)!,
     size: bytes.length,
     sha256: createHash("sha256").update(bytes).digest("hex"),
-    sha512: createHash("sha512").update(bytes).digest("base64"),
   };
 }
 
@@ -76,7 +75,7 @@ describe("update manifest", () => {
       app: "other.app",
       files: [
         { ...m.files[0]!, sha256: "xyz" },
-        { ...m.files[1]!, sha512: "short" },
+        { ...m.files[1]!, name: "../evil.exe" },
         { ...m.files[2]!, size: 0 },
         { ...m.files[3]!, kind: "deb" },
         m.files[4]!,
@@ -85,7 +84,7 @@ describe("update manifest", () => {
       ],
     } as unknown as UpdateManifest;
     const problems = manifestProblems(bad).join("\n");
-    for (const p of ["other.app", "sha256 tidak valid", "sha512 tidak valid", "ukuran tidak valid", "tidak cocok dengan namanya", "dua kali"]) {
+    for (const p of ["other.app", "sha256 tidak valid", "../evil.exe: nama tidak sesuai", "ukuran tidak valid", "tidak cocok dengan namanya", "dua kali"]) {
       expect(problems).toContain(p);
     }
     expect(() => parseManifest("{")).toThrow(/JSON/);
@@ -95,7 +94,14 @@ describe("update manifest", () => {
   it("compares against release assets by size and GitHub digest", () => {
     const m = manifest();
     const assets = m.files.map((f) => ({ name: f.name, size: f.size, digest: `sha256:${f.sha256}` }));
-    const extras = [{ name: "latest.yml", size: 10, digest: null }, { name: "update-manifest.json", size: 5, digest: null }];
+    const exe = m.files.find((f) => f.kind === "nsis")!.name;
+    const extras = [
+      { name: "latest.yml", size: 10, digest: null },
+      { name: "latest-linux.yml", size: 10, digest: null },
+      { name: `${exe}.blockmap`, size: 10, digest: null },
+      { name: "update-manifest.json", size: 5, digest: null },
+      { name: "update-manifest.json.sig", size: 5, digest: null },
+    ];
     expect(compareWithRelease(m, [...assets, ...extras])).toEqual({ problems: [], needHashing: [] });
 
     const tampered = assets.map((a, i) => (i === 0 ? { ...a, digest: `sha256:${"0".repeat(64)}` } : i === 1 ? { ...a, size: a.size + 1 } : a));
@@ -106,7 +112,11 @@ describe("update manifest", () => {
     expect(text).toContain(`${m.files.at(-1)!.name}: tercantum di manifest tetapi tidak ada di rilis`);
 
     const unlisted = compareWithRelease(buildManifest(V, m.files.filter((f) => f.kind !== "deb")), assets);
-    expect(unlisted.problems.join("\n")).toContain("linux-x64.deb: installer ada di rilis tetapi tidak tercantum");
+    expect(unlisted.problems.join("\n")).toContain("linux-x64.deb: aset tak terduga");
+    // Installer-shaped files outside the naming scheme are refused too, not ignored.
+    for (const name of ["Character-Prompt-Studio-0.1.9-win-x64-setup.exe", "setup.exe", "Character-Prompt-Studio-0.2.0-win-x64-setup (1).exe"]) {
+      expect(compareWithRelease(m, [...assets, { name, size: 1, digest: null }]).problems.join("\n")).toContain(`${name}: aset tak terduga`);
+    }
 
     const noDigest = compareWithRelease(m, assets.map((a) => ({ ...a, digest: null })));
     expect(noDigest.problems).toEqual([]);
@@ -132,5 +142,18 @@ describe("update manifest", () => {
     expect(verifyDetached(bytes, sig, [key.entry])?.id).toBe(key.entry.id);
     const edited = Buffer.from(bytes.toString("utf8").replace('"version": "0.2.0"', '"version": "0.2.1"'));
     expect(verifyDetached(edited, sig, [key.entry])).toBeNull();
+  });
+
+  it("asset snapshots ignore the signature but catch replaced, resized or re-hashed assets", () => {
+    const base = [
+      { id: 1, name: "a.zip", size: 10, digest: "sha256:aa" },
+      { id: 2, name: "update-manifest.json", size: 5, digest: "sha256:bb" },
+    ];
+    const snap = assetSnapshot(base);
+    expect(assetSnapshot([...base, { id: 3, name: "update-manifest.json.sig", size: 89, digest: null }])).toBe(snap);
+    expect(assetSnapshot([...base].reverse())).toBe(snap);
+    expect(assetSnapshot([{ ...base[0]!, id: 9 }, base[1]!])).not.toBe(snap);
+    expect(assetSnapshot([{ ...base[0]!, size: 11 }, base[1]!])).not.toBe(snap);
+    expect(assetSnapshot([base[0]!, { ...base[1]!, digest: "sha256:cc" }])).not.toBe(snap);
   });
 });
