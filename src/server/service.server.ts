@@ -125,7 +125,7 @@ export class Service {
   const parsed=parseReverse(job.analysis); const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error('Input tidak valid.');
   const upgraded=parsed.upgraded || !!job.input.options.legacyOrigin; const value={...input.value,legacyOrigin:upgraded};
   const settings=reverse.pruneParts(parsed.analysis,value).settings;
-  return {parts:reverse.parts(parsed.analysis,value).map(p=>({...p,setting:settings[p.id] ?? (p.id==='subject' && value.savedCharacter ? {mode:'custom' as const,text:value.savedCharacter.identity} : {mode:p.defaultMode})})),upgraded};
+  return {parts:reverse.parts(parsed.analysis,value).map(p=>({...p,setting:settings[p.id] ?? (p.id==='subject' && value.savedCharacter ? {mode:'custom' as const,text:value.savedCharacter.identity} : {mode:p.defaultMode})})),upgraded,overlay:false};
  }
  async setReverseParts(id:string,settings:Partial<Record<reverse.PartId,reverse.PartSetting>>) {
   const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='reverse') throw new Error('Job Reverse belum selesai.');

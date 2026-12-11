@@ -89,7 +89,9 @@ export function upgradeAnalysis(old: AnalysisV1): Analysis {
 export type PartId = "subject" | "scene" | "direction" | `pose:${number}` | `outfit:${number}` | `element:${number}` | `text:${number}`;
 export type PartMode = "keep" | "placeholder" | "custom" | "remove";
 export interface PartSetting { mode: PartMode; text?: string }
-export interface Part { id: PartId; group: "subject" | "pose" | "outfit" | "element" | "text" | "scene" | "direction"; kind?: Analysis["elements"][number]["kind"]; label: string; original: string; locations: string[]; modes: PartMode[]; defaultMode: PartMode }
+/** [x0, y0, x1, y1] on the reference image, normalized 0–1000, origin top-left. */
+export type Box = [number, number, number, number];
+export interface Part { /** Where the part sits on the reference image; one box per location. Absent when the runner gave none. */ boxes?: Box[]; id: PartId; group: "subject" | "pose" | "outfit" | "element" | "text" | "scene" | "direction"; kind?: Analysis["elements"][number]["kind"]; label: string; original: string; locations: string[]; modes: PartMode[]; defaultMode: PartMode }
 
 export type Analysis = z.infer<typeof analysisSchema>;
 export type Slot = Exclude<keyof Analysis, "refusal" | "kind">;
