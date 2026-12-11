@@ -18,7 +18,7 @@ import { UpdateRejected, verifyRelease, type UpdateTarget, type VerifiedUpdate }
 import type { UpdateState, UpdateStatus } from "../ipc.ts";
 
 export const RELEASES_URL = "https://api.github.com/repos/ratamaadhi/character-prompt-studio/releases?per_page=30";
-export const RELEASES_PAGE = "https://github.com/ratamaadhi/character-prompt-studio/releases";
+export { RELEASES_PAGE } from "../ipc.ts";
 const FIRST_CHECK_MS = 30_000;
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const STAGING_PREFIX = ".cps-update-";

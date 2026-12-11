@@ -6,6 +6,7 @@ import { checkMotionAvailability, listConnections } from "@/server/api";
 import { ConnectionsSection } from "@/components/settings/connections-section";
 import { RunnersSection } from "@/components/settings/runners-section";
 import { SystemSection } from "@/components/settings/system-section";
+import { UpdatesSection } from "@/components/settings/updates-section";
 import { useRunner } from "@/lib/runner-context";
 
 export const Route = createFileRoute("/settings")({
@@ -99,6 +100,8 @@ function SettingsPage() {
         error={motionError}
         onRecheck={loadMotion}
       />
+
+      <UpdatesSection />
 
       <p className="text-sm text-muted-foreground">
         Versi app, lokasi data, dan lisensi pihak ketiga:{" "}
