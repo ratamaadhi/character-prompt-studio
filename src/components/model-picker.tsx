@@ -56,6 +56,7 @@ export function ModelPicker({
   isDisabled,
   disabled,
   compact = false,
+  showTooltip = true,
   align = "start",
   className,
 }: {
@@ -68,8 +69,10 @@ export function ModelPicker({
   note: (model: RunnerModel) => string | null;
   isDisabled?: (model: RunnerModel) => boolean;
   disabled?: boolean;
-  /** Render icon-only below 360px when used in a tight header capsule. */
+  /** Render icon-only below 400px when used in a tight header capsule. */
   compact?: boolean;
+  /** Disable tooltip on touch/mobile headers where it would overlap the search bar. */
+  showTooltip?: boolean;
   align?: "start" | "end";
   className?: string;
 }) {
@@ -107,29 +110,37 @@ export function ModelPicker({
     toggle(false);
   }
 
+  const trigger = (
+    <Popover.Trigger
+      aria-label={`${label}: ${fullLabel}`}
+      disabled={disabled}
+      {...(showTooltip ? triggerProps : undefined)}
+      className={cn(
+        "flex h-9 items-center justify-between rounded-full text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+        compact
+          ? "shrink-0 gap-1 px-2 min-[400px]:shrink min-[400px]:gap-1.5 min-[400px]:pr-2 min-[400px]:pl-3"
+          : "gap-1.5 pr-2 pl-3",
+        className,
+      )}
+    >
+      {compact && <BoxIcon className="size-4 shrink-0 min-[400px]:hidden" aria-hidden />}
+      <span className={cn("min-w-0 truncate", compact && "hidden min-[400px]:block")}>{triggerLabel}</span>
+      <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+    </Popover.Trigger>
+  );
+
   return (
     <Popover.Root open={open} onOpenChange={toggle}>
-      <Tooltip {...tooltipProps}>
-        <TooltipTrigger asChild>
-          <Popover.Trigger
-            aria-label={`${label}: ${fullLabel}`}
-            disabled={disabled}
-            {...triggerProps}
-            className={cn(
-              "flex h-9 items-center justify-between rounded-full text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
-              compact ? "gap-1 px-2 min-[360px]:gap-1.5 min-[360px]:pr-2 min-[360px]:pl-3" : "gap-1.5 pr-2 pl-3",
-              className,
-            )}
-          >
-            {compact && <BoxIcon className="size-4 shrink-0 min-[360px]:hidden" aria-hidden />}
-            <span className={cn("min-w-0 truncate", compact && "hidden min-[360px]:block")}>{triggerLabel}</span>
-            <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          </Popover.Trigger>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" collisionPadding={8} className="max-w-[min(20rem,calc(100vw-1rem))]">
-          Model: {fullLabel}
-        </TooltipContent>
-      </Tooltip>
+      {showTooltip ? (
+        <Tooltip {...tooltipProps}>
+          <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+          <TooltipContent side="bottom" collisionPadding={8} className="max-w-[min(20rem,calc(100vw-1rem))]">
+            Model: {fullLabel}
+          </TooltipContent>
+        </Tooltip>
+      ) : (
+        trigger
+      )}
       <Popover.Portal>
         <Popover.Content
           align={align}

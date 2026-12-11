@@ -60,9 +60,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const navRef = useRef<HTMLElement>(null);
   useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
     const scrollActive = () => {
-      const nav = navRef.current;
-      if (!nav || nav.getClientRects().length === 0 || !active) return;
+      if (nav.getClientRects().length === 0 || !active) return;
       nav.querySelector<HTMLElement>(`[data-nav-key="${active}"]`)?.scrollIntoView({
         inline: "nearest",
         block: "nearest",
@@ -70,12 +71,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       });
     };
     scrollActive();
-    const mq = window.matchMedia("(min-width: 64rem)");
-    const onChange = () => {
-      if (!mq.matches) requestAnimationFrame(scrollActive);
-    };
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
+    const ro = new ResizeObserver(scrollActive);
+    ro.observe(nav);
+    return () => ro.disconnect();
   }, [active]);
 
   const stripItems: GooTabItem[] = ALL_NAV.map((n) => ({
@@ -103,29 +101,34 @@ export function AppShell({ children }: { children: ReactNode }) {
     <Link
       key="brand"
       to="/composer"
-      className="-mx-2 inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-2 text-[15px] font-bold tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:order-1"
+      className="-mx-2 hidden h-8 shrink-0 items-center gap-2 rounded-full px-2 text-[15px] font-bold tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50 min-[360px]:inline-flex lg:order-1"
     >
       <Logo className="h-5 w-auto" />
       <span className="sr-only sm:not-sr-only">Character Prompt Studio</span>
     </Link>
   );
+  const settingsButton = (
+    <Button asChild variant="ghost" size="icon" aria-label="Pengaturan">
+      <Link to="/settings" className={cn(pathname.startsWith("/settings") && "bg-chip")}>
+        <SettingsIcon />
+      </Link>
+    </Button>
+  );
   const controls = (
     <div
       key="controls"
-      className="flex flex-1 items-center justify-end gap-2 min-[360px]:min-w-0 lg:order-3 lg:flex-initial lg:shrink-0"
+      className="flex min-w-0 flex-1 items-center justify-end gap-2 lg:order-3 lg:flex-initial lg:shrink-0"
     >
-      <RunnerPicker />
-      <ThemeToggle />
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button asChild variant="ghost" size="icon" aria-label="Pengaturan">
-            <Link to="/settings" className={cn(pathname.startsWith("/settings") && "bg-chip")}>
-              <SettingsIcon />
-            </Link>
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" collisionPadding={8}>Pengaturan</TooltipContent>
-      </Tooltip>
+      <RunnerPicker showTooltip={isDesktop} />
+      <ThemeToggle showTooltip={isDesktop} />
+      {isDesktop ? (
+        <Tooltip>
+          <TooltipTrigger asChild>{settingsButton}</TooltipTrigger>
+          <TooltipContent side="bottom" collisionPadding={8}>Pengaturan</TooltipContent>
+        </Tooltip>
+      ) : (
+        settingsButton
+      )}
     </div>
   );
   const search = <HeaderSearch key="search" />;
@@ -352,22 +355,40 @@ function HeaderSearch() {
   );
 }
 
-function RunnerPicker() {
+function RunnerPicker({ showTooltip }: { showTooltip: boolean }) {
   const { choices, choice, selection, setChoiceKey, setModel } = useRunner();
   const [runnerOpen, setRunnerOpen] = useState(false);
   const { onMenuOpenChange, tooltipProps, triggerProps } = usePickerTooltip(runnerOpen);
   const installed = choices?.filter((c) => c.installed) ?? [];
 
-  if (choices === null) return <span className="truncate text-sm text-muted-foreground">Memeriksa runner…</span>;
+  if (choices === null) {
+    return (
+      <div className="flex h-10 w-47 min-w-0 items-center justify-center rounded-full bg-chip px-3.5 text-sm text-muted-foreground min-[400px]:w-57">
+        <span className="truncate">Memeriksa runner…</span>
+      </div>
+    );
+  }
   if (!choice)
     return (
-      <Link to="/settings" className="truncate text-sm font-semibold underline underline-offset-4">
+      <Link to="/settings" className="inline-flex h-10 items-center truncate text-sm font-semibold underline underline-offset-4">
         Belum ada runner, buka Pengaturan
       </Link>
     );
 
+  const runnerTrigger = (
+    <SelectTrigger
+      aria-label={`Runner berikutnya: ${choice.label}`}
+      {...(showTooltip ? triggerProps : undefined)}
+      className="h-8 min-w-0 max-w-44 rounded-full border-0 bg-card pr-2 pl-3 text-sm font-semibold shadow-none *:data-[slot=select-value]:min-w-0 min-[400px]:shrink-0 dark:bg-card dark:hover:bg-card"
+    >
+      <SelectValue>
+        <span className="truncate">{choice.label}</span>
+      </SelectValue>
+    </SelectTrigger>
+  );
+
   return (
-    <div className="flex items-center gap-1 rounded-full bg-chip p-1 min-[360px]:min-w-0">
+    <div className="flex min-w-0 items-center gap-1 rounded-full bg-chip p-1">
       <Select
         value={choice.key}
         open={runnerOpen}
@@ -377,22 +398,16 @@ function RunnerPicker() {
         }}
         onValueChange={setChoiceKey}
       >
-        <Tooltip {...tooltipProps}>
-          <TooltipTrigger asChild>
-            <SelectTrigger
-              aria-label={`Runner berikutnya: ${choice.label}`}
-              {...triggerProps}
-              className="h-8 max-w-[calc(100vw-11rem)] shrink-0 rounded-full border-0 bg-card pr-2 pl-3 text-sm font-semibold shadow-none *:data-[slot=select-value]:min-w-0 min-[360px]:max-w-44 dark:bg-card dark:hover:bg-card"
-            >
-              <SelectValue>
-                <span className="truncate">{choice.label}</span>
-              </SelectValue>
-            </SelectTrigger>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" collisionPadding={8}>
-            Runner berikutnya: {choice.label}
-          </TooltipContent>
-        </Tooltip>
+        {showTooltip ? (
+          <Tooltip {...tooltipProps}>
+            <TooltipTrigger asChild>{runnerTrigger}</TooltipTrigger>
+            <TooltipContent side="bottom" collisionPadding={8}>
+              Runner berikutnya: {choice.label}
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          runnerTrigger
+        )}
         <SelectContent motion="goo" position="popper" align="start" sideOffset={8}>
           <SelectGroup>
             <SelectLabel>Runner</SelectLabel>
@@ -407,6 +422,7 @@ function RunnerPicker() {
       </Select>
       <ModelPicker
         compact
+        showTooltip={showTooltip}
         models={choice.models}
         value={selection?.model ?? ""}
         label="Model"
@@ -426,7 +442,7 @@ const THEME_KEY = "prompt-studio.theme";
 /** Inline script for <head>: applies the stored theme before first paint. */
 export const themeBootScript = `try{var t=localStorage.getItem("${THEME_KEY}");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
 
-function ThemeToggle() {
+function ThemeToggle({ showTooltip }: { showTooltip: boolean }) {
   const [pref, setPref] = useState<ThemePref>("system");
   useEffect(() => {
     const t = document.documentElement.dataset.theme;
@@ -440,29 +456,32 @@ function ThemeToggle() {
     dark: "Tema: gelap · klik untuk ikuti sistem",
   };
   const Icon = pref === "light" ? SunIcon : pref === "dark" ? MoonIcon : SunMoonIcon;
+  const button = (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={label[pref]}
+      onClick={() => {
+        const p = next[pref];
+        setPref(p);
+        if (p === "system") delete document.documentElement.dataset.theme;
+        else document.documentElement.dataset.theme = p;
+        try {
+          if (p === "system") localStorage.removeItem(THEME_KEY);
+          else localStorage.setItem(THEME_KEY, p);
+        } catch {
+          /* not remembered */
+        }
+      }}
+    >
+      <Icon />
+    </Button>
+  );
+
+  if (!showTooltip) return button;
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={label[pref]}
-          onClick={() => {
-            const p = next[pref];
-            setPref(p);
-            if (p === "system") delete document.documentElement.dataset.theme;
-            else document.documentElement.dataset.theme = p;
-            try {
-              if (p === "system") localStorage.removeItem(THEME_KEY);
-              else localStorage.setItem(THEME_KEY, p);
-            } catch {
-              /* not remembered */
-            }
-          }}
-        >
-          <Icon />
-        </Button>
-      </TooltipTrigger>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
       <TooltipContent side="bottom" collisionPadding={8}>{hint[pref]}</TooltipContent>
     </Tooltip>
   );
