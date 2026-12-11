@@ -89,3 +89,7 @@ Variabel `PROMPT_STUDIO_API_BASE_URL`, `PROMPT_STUDIO_API_MODEL`, dan `PROMPT_ST
 | `opencode` | **Tahan / jangan aktifkan dulu** | Belum terverifikasi karena endpoint default NVIDIA mengalami error 503 sepanjang uji. Karena OpenCode membungkus beragam model vision pihak ketiga dengan kualitas sangat bervariasi, jangan aktifkan overlay sebelum diuji ulang dengan model vision aktif. |
 | `antigravity` | **Tahan / uji ulang setelah autentikasi** | Klien ACP belum terautentikasi di mesin ini (`-32000 Authentication required`). Secara protokol (`promptCapabilities.image: true`) mendukung gambar, tetapi kualitas bounding box model `gemini-4-hydrogen-*` masih perlu diukur setelah login. |
 | `openai-compatible` | **Tahan / bergantung model pilihan user** | Belum teruji karena tidak ada API key yang dikonfigurasi; kemampuan bounding box sangat bergantung pada model vision di endpoint milik user. Sebaiknya nonaktif secara default kecuali model yang dikonfirmasi mendukung bbox, atau jadikan `box` opsional yang dirender hanya bila valid. |
+
+## Catatan setelah implementasi (2026-12-11)
+
+Overlay di app diaktifkan per **runner** (`claude-code`, `codex`), bukan per model. Spike ini hanya menguji `claude-sonnet-5-5` (Claude Code) dan `gpt-6.2-sol` (Codex); job dengan model lain di runner yang sama tetap mendapat overlay tanpa bukti akurasi. Bila hasil uji banding menunjukkan kotak meleset pada model lain, gating perlu dipersempit ke pasangan runner + model.
