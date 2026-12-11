@@ -300,7 +300,7 @@ describe("bounding boxes", () => {
     const value: Analysis = {...poster, subject:{description:"person", appearances:[{location:"left",pose:"standing",expression:"",box:[-10,20,300,1100]},{location:"right",pose:"sitting",expression:"",box:[400,50,800,900]}]}, outfit:[{description:"shirt",locations:["worn", "flat lay"],boxes:[[0,0,300,500],[600,600,1100,900]]}], elements:[{kind:"prop",description:"cup",locations:["left","right"],boxes:[[9,9,9,20],[1,2,3]]}], text:[{content:"HELLO",role:"headline",placement:"top",typography:"bold",box:[5,6,90,100]}]};
     const p = parts(value,input); const get=(id:string)=>p.find(x=>x.id===id)?.regions;
     expect(get("subject")).toEqual([{box:[0,20,300,1000],location:"left"},{box:[400,50,800,900],location:"right"}]);
-    expect(get("pose:0")).toEqual([{box:[0,20,300,1000],location:"left"}]);
+    expect(get("pose:0")).toBeUndefined();
     expect(get("outfit:0")).toEqual([{box:[0,0,300,500],location:"worn"},{box:[600,600,1000,900],location:"flat lay"}]);
     expect(get("element:0")).toBeUndefined(); expect(get("text:0")).toEqual([{box:[5,6,90,100],location:"top"}]);
     expect(get("scene")).toBeUndefined(); expect(get("direction")).toBeUndefined();

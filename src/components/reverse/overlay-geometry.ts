@@ -84,7 +84,7 @@ export function normalizeBox(box: ReverseBox): ReverseBox | null {
 /**
  * Flatten parts into clickable regions in logical part order (for keyboard Tab order),
  * while assigning `zIndex` inversely by box area so the smallest box under the pointer
- * always wins hit-testing. Ties favor later, more specific parts. Identical rectangles share their hit area.
+ * always wins hit-testing. Ties favor later, more specific parts.
  */
 export function buildOverlayRegions(parts: OverlayPartInput[]): OverlayRegion[] {
   const entries: Array<Omit<OverlayRegion, "zIndex"> & { order: number }> = [];
@@ -126,12 +126,7 @@ export function buildOverlayRegions(parts: OverlayPartInput[]): OverlayRegion[] 
     zIndexByKey.set(entry.key, index + 1);
   });
 
-  return entries.map(({ order: _order, ...region }) => {
-    const identical = entries.filter(e => e.box.every((n, i) => n === region.box[i]));
-    const index = identical.findIndex(e => e.key === region.key);
-    return { ...region, leftPct: region.leftPct + region.widthPct * index / identical.length,
-      widthPct: region.widthPct / identical.length, zIndex: zIndexByKey.get(region.key) ?? 1 };
-  });
+  return entries.map(({ order: _order, ...region }) => ({ ...region, zIndex: zIndexByKey.get(region.key) ?? 1 }));
 }
 
 /** Place a measured pill within the image, using rendered pixel dimensions. */

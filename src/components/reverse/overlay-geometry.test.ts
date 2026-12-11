@@ -66,24 +66,21 @@ describe("buildOverlayRegions", () => {
   it("keeps logical part order while giving smallest area highest zIndex", () => {
     const regions = buildOverlayRegions([
       { id: "subject", label: "Subjek", regions: [{location: "center", box: [100, 100, 900, 950]}], changed: false },
-      { id: "pose:0", label: "Pose 1", regions: [{location: "center", box: [100, 100, 900, 950]}], changed: false },
       { id: "outfit:0", label: "Outfit 1", regions: [{location: "worn", box: [250, 220, 650, 520]}, {location: "flat-lay", box: [50, 600, 200, 800]}], changed: true },
       { id: "scene", label: "Latar", changed: false },
     ]);
 
     expect(regions.map((r) => r.key)).toEqual([
       "subject:0",
-      "pose:0:0",
       "outfit:0:0",
       "outfit:0:1",
     ]);
 
     const zByKey = new Map(regions.map((r) => [r.key, r.zIndex]));
     // Smallest box (outfit:0:1, 150x200 = 30k) sits on top of outfit:0:0 (400x300 = 120k),
-    // which sits on top of pose and subject (680k).
+    // which sits on top of the subject (680k). Pose parts carry no regions (core), so they never compete.
     expect(zByKey.get("outfit:0:1")).toBeGreaterThan(zByKey.get("outfit:0:0")!);
     expect(zByKey.get("outfit:0:0")).toBeGreaterThan(zByKey.get("subject:0")!);
-    expect(zByKey.get("pose:0:0")).toBeGreaterThan(zByKey.get("subject:0")!);
     for (const region of regions) {
       const x = region.leftPct + region.widthPct / 2;
       const y = region.topPct + region.heightPct / 2;

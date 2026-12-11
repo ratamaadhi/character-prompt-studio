@@ -276,7 +276,8 @@ export function parts(analysis: Analysis, input: Input): Part[] {
   const add = (p: Part) => { if (p.regions?.length === 0) delete p.regions; result.push(p); };
   if (analysis.subject) {
     add({regions:validRegions(analysis.subject.appearances.map(a=>a.box), analysis.subject.appearances.map(a=>a.location)),id:"subject",group:"subject",label:"Subjek",original:analysis.subject.description,locations:analysis.subject.appearances.map(a=>a.location).filter(Boolean),modes:["keep","placeholder","custom"],defaultMode:"placeholder"});
-    analysis.subject.appearances.forEach((a,i)=>add({regions:validRegions([a.box], [a.location]),id:`pose:${i}`,group:"pose",label:`Pose ${i+1}`,original:[a.pose,a.expression].map(clean).filter(Boolean).join(", "),locations:[a.location].filter(Boolean),modes:["keep","placeholder","custom"],defaultMode:"keep"}));
+    // Pose has no image region of its own: its box is the appearance's, which the subject already covers. Clicking the subject opens the "Subjek & pose" group.
+    analysis.subject.appearances.forEach((a,i)=>add({id:`pose:${i}`,group:"pose",label:`Pose ${i+1}`,original:[a.pose,a.expression].map(clean).filter(Boolean).join(", "),locations:[a.location].filter(Boolean),modes:["keep","placeholder","custom"],defaultMode:"keep"}));
   }
   analysis.outfit.slice(0,input.legacyOrigin || upgradedAnalyses.has(analysis) ? 8 : limits.outfit).forEach((o,i)=>add({regions:validRegions(o.boxes ?? [], o.locations),id:`outfit:${i}`,group:"outfit",label:`Outfit ${i+1}`,original:o.description,locations:o.locations,modes:all,defaultMode:replace.has("outfit")?"placeholder":"keep"}));
   const kindCounts: Record<string, number> = {};
