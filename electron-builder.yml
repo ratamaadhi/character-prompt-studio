@@ -19,6 +19,12 @@ appImage:
   artifactName: Character-Prompt-Studio-${version}-linux-x64.${ext}
 deb:
   artifactName: Character-Prompt-Studio-${version}-linux-x64.${ext}
+# Auto-update feed (D18). Embeds app-update.yml for electron-updater (Windows NSIS, Linux AppImage) and
+# makes electron-builder write latest*.yml. CI still builds with --publish never: the release job uploads.
+publish:
+  provider: github
+  owner: ratamaadhi
+  repo: character-prompt-studio
 asarUnpack:
   - node_modules/sharp/**
   - node_modules/@img/**
@@ -35,7 +41,9 @@ mac:
     - from: desktop/resources/ffmpeg/darwin-${arch}
       to: ffmpeg
   target:
+    # dmg for first installs; zip is what the in-app updater downloads (D18).
     - target: dmg
+    - target: zip
 win:
   extraResources:
     - from: desktop/resources/ffmpeg/win32-${arch}
