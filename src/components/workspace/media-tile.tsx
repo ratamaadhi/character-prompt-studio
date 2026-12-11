@@ -171,7 +171,7 @@ export function MediaTile({
               }}
               aria-label={`Hapus ${label ?? upload.name}`}
               disabled={busy}
-              className="absolute top-1.5 right-1.5 z-30 grid size-6 place-items-center rounded-full bg-foreground text-background opacity-0 outline-none transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 [@media(hover:none)]:opacity-100"
+              className="absolute top-1.5 right-1.5 z-30 grid size-6 place-items-center rounded-full bg-foreground text-background opacity-70 after:absolute after:-inset-1 outline-none transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 [@media(hover:none)]:opacity-100"
             >
               <XIcon className="size-3.5" />
             </button>
@@ -189,7 +189,7 @@ export function MediaTile({
           disabled={busy}
           aria-label={label ? `${busy ? "Mengunggah…" : emptyText} ${label}` : undefined}
           className={cn(
-            "flex size-full flex-col items-center justify-center gap-1 rounded-[inherit] text-xs font-semibold text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            "flex size-full flex-col items-center justify-center gap-1 rounded-[inherit] text-xs font-semibold text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
             // Keep the centred content clear of the @label pinned to the bottom.
             label && "pb-6",
           )}

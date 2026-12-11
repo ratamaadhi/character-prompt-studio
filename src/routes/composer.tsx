@@ -335,9 +335,12 @@ function ComposerPage() {
                       ref={isIdentity ? identityTrigger : undefined}
                       size="sm"
                       aria-label={isIdentity && savedCharacter ? `${s.label}, ${savedCharacter.name}, ${value}` : s.label}
+                      aria-description={`Gambar sumber slot ini: ${value}.`}
                       className="h-8 min-w-0 flex-1 rounded-full border-0 bg-chip shadow-none sm:min-w-[6.75rem]"
                       onMouseEnter={() => setLit(value)}
                       onMouseLeave={() => setLit(null)}
+                      onFocus={() => setLit(value)}
+                      onBlur={() => setLit(null)}
                     >
                       <SelectValue>{isIdentity && characterGone ? "Terhapus" : value}</SelectValue>
                     </SelectTrigger>

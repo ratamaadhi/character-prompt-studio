@@ -26,7 +26,7 @@ export function VideoPreview({ durationSeconds, ...details }: ImagePreviewDetail
         <button
           type="button"
           aria-label={`Pratinjau video ${label ?? name}`}
-          className="group/preview relative block size-full cursor-zoom-in overflow-hidden rounded-[inherit] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          className="group/preview relative block size-full cursor-zoom-in overflow-hidden rounded-[inherit] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
           {failedSrc === src ? <video src={`${src}#t=0.1`} muted playsInline preload="metadata" tabIndex={-1} aria-hidden className="size-full object-cover" /> : <img src={thumbnailUrl(src)} alt="" loading="lazy" decoding="async" className="size-full object-cover" onError={() => setFailedSrc(src)} />}
           <span aria-hidden className="pointer-events-none absolute right-1 bottom-1 flex h-5 min-w-5 items-center justify-center gap-1 rounded-full bg-card/90 text-[11px] font-semibold text-foreground tabular-nums">
@@ -50,7 +50,7 @@ export function ImagePreview({ loading, ...details }: ImagePreviewDetails & {
         <button
           type="button"
           aria-label={`Pratinjau ${label ?? name}`}
-          className="group/preview relative block size-full cursor-zoom-in overflow-hidden rounded-[inherit] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          className="group/preview relative block size-full cursor-zoom-in overflow-hidden rounded-[inherit] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
           <img src={thumbnailUrl(src)} alt="" className="size-full object-cover" loading={loading} decoding="async" draggable={false} />
           {/* A narrow upload tile has no room for this beside its @label; the zoom cursor still shows. */}

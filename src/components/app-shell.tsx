@@ -67,9 +67,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Logo className="h-5 w-auto" />
           Character Prompt Studio
         </Link>
-        <nav aria-label="Menu" className="order-last -mx-4 w-[calc(100%+2rem)] overflow-x-auto px-4 lg:hidden">
-          <GooTabs items={stripItems} activeKey={active} />
-        </nav>
         <HeaderSearch />
         <div className="ml-auto flex min-w-0 items-center gap-2 lg:ml-0">
           <RunnerPicker />
@@ -80,6 +77,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
           </Button>
         </div>
+        <nav aria-label="Menu" className="-mx-4 w-[calc(100%+2rem)] overflow-x-auto px-4 lg:hidden">
+          <GooTabs items={stripItems} activeKey={active} />
+        </nav>
       </header>
       <UpdateBanner />
       <div className="lg:flex">
@@ -229,7 +229,7 @@ function HeaderSearch() {
   return (
     <form
       role="search"
-      className="relative order-last w-full lg:order-none lg:mx-auto lg:w-full lg:max-w-md"
+      className="relative w-full lg:mx-auto lg:w-full lg:max-w-md"
       onSubmit={(e) => {
         e.preventDefault();
         const term = value.trim();
