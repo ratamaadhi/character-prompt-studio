@@ -172,6 +172,12 @@ describe("reverse", () => {
     expect(replica).not.toContain("Direction");
   });
 
+  it("does not double the period when a description ends with one", () => {
+    const analysis = { ...crosswalk, subject: { ...crosswalk.subject!, description: "a young adult with rosy cheeks." } };
+    const instruction = assemble(analysis, { ...input, parts: { subject: { mode: "keep" } } }).prompts[2]!;
+    expect(instruction).toContain("Replace the subject with a young adult with rosy cheeks. Keep");
+  });
+
   it("ignores a direction the model wrote without template notes, such as one copied from agent notes", () => {
     const analysis = { ...crosswalk, direction: "focus on analyzing the visual style" };
     const result = assemble(analysis, { ...input, agentNotes: "fokus analisa gaya gambarnya" });

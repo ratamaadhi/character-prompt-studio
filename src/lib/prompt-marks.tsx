@@ -90,12 +90,12 @@ export function PromptText({
           type="button"
           title="Klik untuk membuka bagian ini"
           onClick={() => onClickChange(span.part)}
-          className="inline cursor-pointer rounded-[4px] bg-sodium/25 px-0.5 text-left text-inherit underline decoration-sodium/70 decoration-2 underline-offset-3 transition-colors hover:bg-sodium/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="inline cursor-pointer rounded-[4px] bg-foreground/10 px-0.5 text-left text-inherit underline decoration-foreground/35 decoration-dashed decoration-1 underline-offset-4 transition-colors hover:bg-foreground/18 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           {slice}
         </button>
       ) : (
-        <mark key={`chg-${span.start}`} className="rounded-[4px] bg-sodium/25 px-0.5 text-inherit">
+        <mark key={`chg-${span.start}`} className="rounded-[4px] bg-foreground/10 px-0.5 text-inherit underline decoration-foreground/35 decoration-dashed decoration-1 underline-offset-4">
           {slice}
         </mark>
       ),

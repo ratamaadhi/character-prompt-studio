@@ -365,10 +365,11 @@ export function PartsPanel({
 
   if (!data || effectiveParts.length === 0) return null;
 
-  const renderPartRow = (part: ReversePart & { setting: ReversePartSetting }) => (
+  const renderPartRow = (part: ReversePart & { setting: ReversePartSetting }, labelInHeader = false) => (
     <PartRow
       key={part.id}
       part={part}
+      labelInHeader={labelInHeader}
       registerRef={(el) => {
         if (el) rowRefs.current.set(part.id, el);
         else rowRefs.current.delete(part.id);
@@ -432,27 +433,29 @@ export function PartsPanel({
         </p>
       )}
 
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-5">
         {grouped.map((group) => {
           const isOpen = openGroups[group.id] ?? true;
           const changedCount = group.items.filter((p) => isPartChanged(p, p.setting)).length;
           const panelId = `parts-group-${group.id}`;
 
           return (
-            <div key={group.id} className="overflow-hidden rounded-[14px] bg-frame">
+            <div key={group.id} className="flex flex-col gap-2">
               <button
                 type="button"
                 aria-expanded={isOpen}
                 aria-controls={panelId}
                 onClick={() => setOpenGroups((prev) => ({ ...prev, [group.id]: !isOpen }))}
-                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left outline-none hover:bg-chip/40 focus-visible:ring-2 focus-visible:ring-ring"
+                className="-mx-2 flex items-center justify-between gap-3 rounded-full px-2 py-1 text-left outline-none hover:bg-chip focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-bold">{group.label}</span>
-                  <span className="text-xs text-muted-foreground tabular-nums">{group.items.length}</span>
+                  {group.items.length > 1 && (
+                    <span className="text-xs text-muted-foreground tabular-nums">{group.items.length}</span>
+                  )}
                   {changedCount > 0 && (
-                    <span className="rounded-full bg-sodium px-2 py-0.5 text-[11px] font-bold text-on-sodium tabular-nums">
-                      {changedCount} diubah
+                    <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground tabular-nums">
+                      {group.items.length > 1 ? `${changedCount} diubah` : "diubah"}
                     </span>
                   )}
                 </span>
@@ -463,21 +466,21 @@ export function PartsPanel({
               </button>
 
               {isOpen && (
-                <div id={panelId} className="flex flex-col gap-2.5 px-3 pb-3">
+                <div id={panelId} className="flex flex-col gap-2">
                   {group.id === "element"
                     ? ELEMENT_KIND_ORDER.map((kind) => {
                         const kindItems = group.items.filter((p) => p.kind === kind);
                         if (kindItems.length === 0) return null;
                         return (
-                          <div key={kind} className="flex flex-col gap-2">
-                            <h3 className="px-1 pt-1 text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+                          <div key={kind} className="flex flex-col gap-2 not-first:mt-2">
+                            <h3 className="text-xs font-bold text-muted-foreground">
                               {ELEMENT_KIND_LABELS[kind]}
                             </h3>
-                            {kindItems.map(renderPartRow)}
+                            {kindItems.map((p) => renderPartRow(p))}
                           </div>
                         );
                       })
-                    : group.items.map(renderPartRow)}
+                    : group.items.map((p) => renderPartRow(p, group.items.length === 1 && p.label === group.label))}
                 </div>
               )}
             </div>
@@ -541,6 +544,7 @@ export function PartsPanel({
 
 function PartRow({
   part,
+  labelInHeader,
   registerRef,
   lit,
   selected,
@@ -561,6 +565,8 @@ function PartRow({
   onConfirmCustom,
 }: {
   part: ReversePart & { setting: ReversePartSetting };
+  /** A lone part named like its group: the group header already names it and marks it changed. */
+  labelInHeader: boolean;
   registerRef: (el: HTMLElement | null) => void;
   lit: boolean;
   selected: boolean;
@@ -601,29 +607,31 @@ function PartRow({
           : undefined
       }
       className={cn(
-        "flex flex-col gap-3 rounded-[12px] bg-card p-3.5 transition-shadow",
-        interactiveWithImage && "cursor-pointer hover:ring-1 hover:ring-foreground/20",
-        lit ? "ring-2 ring-sodium" : selected && "ring-1 ring-foreground/30",
+        "flex scroll-mt-24 flex-col gap-3 rounded-[14px] bg-frame p-3.5 transition-shadow",
+        interactiveWithImage && "cursor-pointer hover:ring-1 hover:ring-foreground/25",
+        lit ? "ring-2 ring-foreground/60" : selected && "ring-2 ring-foreground/35",
       )}
     >
       <div className="flex flex-col gap-2.5 @2xl:flex-row @2xl:items-start @2xl:justify-between">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-bold">{part.label}</span>
-            {poseLocation && (
-              <span className="text-xs text-muted-foreground">({poseLocation})</span>
-            )}
-            {changed && (
-              <span className="rounded-full bg-sodium px-2 py-0.5 text-[11px] font-bold text-on-sodium">
-                diubah
-              </span>
-            )}
-          </div>
+          {!labelInHeader && (
+            <div className="mb-1 flex flex-wrap items-center gap-2">
+              <span className="text-sm font-bold">{part.label}</span>
+              {poseLocation && <span className="text-xs text-muted-foreground">({poseLocation})</span>}
+              {changed && (
+                <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground">
+                  diubah
+                </span>
+              )}
+            </div>
+          )}
 
           {part.original.trim() ? (
-            <p className="mt-1 text-sm text-pretty text-muted-foreground">{part.original}</p>
+            <p className="text-sm text-pretty text-muted-foreground">{part.original}</p>
           ) : (
-            <p className="mt-1 text-xs italic text-muted-foreground">Belum ada arahan</p>
+            <p className="text-sm text-muted-foreground">
+              {part.group === "direction" ? "Belum ada arahan. Pilih Tulis sendiri untuk menambahkannya." : "Kosong"}
+            </p>
           )}
 
           {multiLocation && (
@@ -633,7 +641,7 @@ function PartRow({
           )}
 
           {part.setting.mode === "custom" && !isEditing && part.setting.text && (
-            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-[10px] bg-frame px-2.5 py-1.5 text-xs">
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-[10px] bg-card px-2.5 py-1.5 text-xs">
               <span className="min-w-0 flex-1 break-words">
                 <span className="font-semibold text-muted-foreground">Teks sendiri: </span>
                 <span className="font-semibold text-foreground">{part.setting.text}</span>
@@ -671,7 +679,7 @@ function PartRow({
       </div>
 
       {isEditing && (
-        <div className="flex flex-col gap-2.5 rounded-[12px] bg-frame p-3">
+        <div className="flex flex-col gap-2.5">
           <Textarea
             autoFocus
             rows={2}
@@ -684,7 +692,7 @@ function PartRow({
                 ? "Tulis teks pengganti persis seperti yang diinginkan"
                 : "Tulis deskripsi pengganti (boleh bahasa Indonesia)"
             }
-            className="min-h-14 rounded-[10px] border-0 bg-card text-sm shadow-none"
+            className="min-h-14 rounded-[12px] border-0 bg-card text-sm shadow-none"
           />
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button type="button" variant="secondary" size="sm" disabled={saving || refining} onClick={onCancelEdit}>
@@ -730,7 +738,7 @@ function PartRow({
                 <strong className="font-semibold text-foreground">{refinePreview.refined}</strong>
               </p>
               {refinePreview.warnings.length > 0 && (
-                <ul className="list-disc space-y-0.5 pl-4 text-xs text-sodium-text">
+                <ul className="list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">
                   {refinePreview.warnings.map((w) => (
                     <li key={w}>{w}</li>
                   ))}

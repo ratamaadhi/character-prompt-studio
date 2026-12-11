@@ -323,7 +323,9 @@ export function editInstruction(analysis: Analysis, rawInput: Input): string {
   let emittedOutfit = false;
   const lines=edits.map(p=>{
     const setting=effective(p,input);
-    const replacement=setting.mode==="placeholder" ? placeholderFor(p, analysis, input) : setting.mode==="keep" ? p.original : setting.text ?? "";
+    const raw=setting.mode==="placeholder" ? placeholderFor(p, analysis, input) : setting.mode==="keep" ? p.original : setting.text ?? "";
+    // Text is quoted verbatim; descriptions sit mid-sentence, so their own end punctuation goes.
+    const replacement=p.group==="text" ? raw : raw.trim().replace(/[.;,\s]+$/,"");
     const textRole = p.group === "text" ? analysis.text[Number(p.id.split(":")[1])]!.role : "";
     const role=p.group==="subject"?"the subject":p.group==="outfit"?"the subject's outfit":p.group==="scene"?"the setting":p.group==="text"?(textRole === "body" ? "the body text" : `the ${textRole}`):p.original;
     const original=p.defaultMode==="placeholder" || p.group==="scene" ? role : `${p.original.trim().replace(/[.;,\s]+$/,"")}${p.locations.length ? ` (${p.locations.join(", ")})` : ""}`;
