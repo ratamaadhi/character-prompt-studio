@@ -117,6 +117,7 @@ export function PromptPanel({
   const [draftUnsaved, setDraftUnsaved] = useState(false);
   const raw = draft && draft.key === storageKey && (storageKey !== null || draft.base === text) ? draft.value : null;
   useEffect(() => {
+    setDraftUnsaved(false);
     if (!storageKey) return;
     try {
       const stored = sessionStorage.getItem(storageKey);
@@ -154,6 +155,7 @@ export function PromptPanel({
   }, [raw]);
   function closeEditor() {
     setConfirmDiscard(false);
+    setDraftUnsaved(false);
     refocusEdit.current = true;
     if (storageKey) {
       try { sessionStorage.removeItem(storageKey); } catch { /* Storage may be unavailable. */ }
@@ -504,6 +506,7 @@ export function FlowStrip({ attachments, guide, pulse }: { attachments: PanelAtt
     >
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <span className="text-sm font-semibold text-muted-foreground">Lampirkan di Flow dengan urutan</span>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-3">
         {attachments.map((a) => (
           <span key={`${a.order}-${a.label}`} className="flex max-w-full min-w-0 items-center gap-2 text-sm font-semibold">
             <span className="size-9 shrink-0 overflow-hidden rounded-[8px] bg-card"><AttachmentThumb attachment={a} /></span>
@@ -513,6 +516,7 @@ export function FlowStrip({ attachments, guide, pulse }: { attachments: PanelAtt
             </span>
           </span>
         ))}
+        </div>
       </div>
       {guide && guide.length > 0 && (
         <ul className="mt-3 space-y-1 text-sm text-pretty text-muted-foreground">

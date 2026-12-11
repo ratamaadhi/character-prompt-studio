@@ -244,17 +244,21 @@ export function ComposerBlockEditor({
 
   function jumpToSection(key: SectionKey) {
     setActiveSection(key);
-    if (key === "preview" && !previewOpen) {
+    // Opening a folded preview scrolls once from the open/loaded effects below, not here as well.
+    const opening = key === "preview" && !previewOpen;
+    if (opening) {
       scrollAfterOpenRef.current = true;
       setPreviewOpen(true);
     }
     requestAnimationFrame(() => {
       const el = sectionRefs.current[key];
       if (!el) return;
-      el.scrollIntoView({
-        block: "start",
-        behavior: prefersReducedMotion() ? "auto" : "smooth",
-      });
+      if (!opening) {
+        el.scrollIntoView({
+          block: "start",
+          behavior: prefersReducedMotion() ? "auto" : "smooth",
+        });
+      }
       if (key === "preview") {
         previewToggleRef.current?.focus({ preventScroll: true });
         return;
@@ -352,6 +356,7 @@ export function ComposerBlockEditor({
       setDraft((d) => ({ ...d, [slot]: fresh[slot] }));
       setSlotBaseline((b) => ({ ...b, [slot]: structuredClone(fresh[slot]) }));
       setRegenerated(true);
+      toast.success("Blok diperbarui. Simpan & rakit ulang untuk memakainya.");
     } catch (e) {
       const err = formatBlockEditorError(e, "Gagal membuat ulang blok.");
       toast.error(err.message, err.detail ? { description: err.detail } : undefined);
@@ -666,7 +671,7 @@ export function ComposerBlockEditor({
           </section>
         </div>
 
-        <SheetFooter className="sticky bottom-0 flex-row justify-end bg-background/95 backdrop-blur">
+        <SheetFooter className="sticky bottom-0 flex-row justify-end bg-background/95 backdrop-blur before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-gradient-to-t before:from-background before:to-transparent">
           <Button variant="secondary" onClick={close} disabled={saving || busySlot !== null}>
             Batal
           </Button>
@@ -725,7 +730,7 @@ function Block({
           {title}
         </h3>
         {source && (
-          <span className={cn("rounded-full bg-chip px-2 py-0.5 text-xs whitespace-nowrap", source.startsWith("terkunci") ? "font-bold text-sodium-text" : "font-medium text-muted-foreground")}>
+          <span className={cn("rounded-full px-2 py-0.5 text-xs whitespace-nowrap", source.startsWith("terkunci") ? "font-bold text-sodium-text" : "bg-chip font-medium text-muted-foreground")}>
             {source}
           </span>
         )}

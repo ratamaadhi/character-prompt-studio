@@ -441,6 +441,8 @@ function ComposerPage() {
               const value = mapping[s.key] ?? mapping.identity;
               const isIdentity = s.key === "identity";
               const locked = isIdentity || value === mapping.identity;
+              // Only flag a missing source once the draft has loaded and some image exists; an empty Composer is not an error.
+              const slotEmpty = draftReady && present.length > 0 && !present.includes(value as (typeof LABELS)[number]);
               return (
                 <div key={s.key} className="flex items-center gap-2">
                   <span className="w-[5.625rem] shrink-0 whitespace-nowrap text-xs text-muted-foreground">{s.label}</span>
@@ -464,13 +466,13 @@ function ComposerPage() {
                       aria-label={isIdentity && savedCharacter ? `${s.label}, ${savedCharacter.name}, ${value}` : s.label}
                       title={isIdentity && savedCharacter ? `${savedCharacter.name} · ${value}` : undefined}
                       aria-description={`Gambar sumber slot ini: ${value}${present.includes(value as (typeof LABELS)[number]) ? "" : ", kosong"}.`}
-                      className="data-[size=sm]:h-8 min-w-0 flex-1 text-xs [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:flex-1 rounded-full border-0 bg-chip shadow-none hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] dark:bg-chip dark:hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] sm:min-w-[6.75rem]"
+                      className="data-[size=sm]:h-8 min-w-0 flex-1 text-xs [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:flex-1 [&_[data-slot=select-value]]:gap-1 rounded-full border-0 bg-chip shadow-none hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] dark:bg-chip dark:hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] sm:min-w-[6.75rem]"
                       onMouseEnter={() => setLit(value)}
                       onMouseLeave={() => setLit(null)}
                       onFocus={() => setLit(value)}
                       onBlur={() => setLit(null)}
                     >
-                      <SelectValue>{isIdentity && characterGone ? "Terhapus" : isIdentity && savedCharacter ? <><span className="min-w-0 truncate">{savedCharacter.name}</span><span className="shrink-0">· {value}</span></> : <span className={cn(!present.includes(value as (typeof LABELS)[number]) && "text-destructive")}>{value}{!present.includes(value as (typeof LABELS)[number]) && " kosong"}</span>}</SelectValue>
+                      <SelectValue>{isIdentity && characterGone ? "Terhapus" : isIdentity && savedCharacter ? <><span className="min-w-0 truncate">{savedCharacter.name}</span><span className="shrink-0">· {value}</span></> : <span className={cn(slotEmpty && "text-destructive")}>{value}{slotEmpty && " kosong"}</span>}</SelectValue>
                     </SelectTrigger>
                     <SelectContent {...(isIdentity ? { onCloseAutoFocus: finishIdentitySelect } : {})}>
                       {LABELS.map((l, i) => (
