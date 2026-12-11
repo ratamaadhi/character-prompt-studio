@@ -15,7 +15,9 @@ import { GettingStarted } from "@/components/workspace/getting-started";
 import { PromptPanel, ReverseGuide } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { REVERSE_KIND_LABELS, reversePanelMeta } from "@/components/history/job-helpers";
+import { ReverseImageOverlay } from "@/components/reverse/image-parts-overlay";
 import { PartsPanel } from "@/components/reverse/parts-panel";
+import { useReverseParts } from "@/components/reverse/use-reverse-parts";
 import { useRunner } from "@/lib/runner-context";
 import { jobNumber, useJob } from "@/lib/use-job";
 
@@ -38,12 +40,28 @@ function ReversePage() {
   const [notes, setNotes] = useState("");
   const [starting, setStarting] = useState(false);
   const [seededFrom, setSeededFrom] = useState<string>();
-  const [focusPart, setFocusPart] = useState<{ id: ReversePartId; seq: number } | null>(null);
+  const [selectedPartId, setSelectedPartId] = useState<ReversePartId | null>(null);
+  const [hoveredPartId, setHoveredPartId] = useState<ReversePartId | null>(null);
+  const [focusPart, setFocusPart] = useState<{ id: ReversePartId; seq: number; keyboard?: boolean } | null>(null);
   const imageUploaded = useCallback((u: Upload) => { setImage(u); setUploadError(undefined); }, []);
 
   useEffect(() => {
+    setSelectedPartId(null);
+    setHoveredPartId(null);
     setFocusPart(null);
   }, [jobId]);
+
+  useEffect(() => {
+    if (!selectedPartId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("input, textarea, select, [role=dialog], [role=alertdialog], [role=listbox], [role=menu]")) return;
+      setSelectedPartId(null);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [selectedPartId]);
 
   // Reopening a job restores its inputs so it can be re-run or tweaked.
   useEffect(() => {
@@ -96,6 +114,34 @@ function ReversePage() {
   }
   const result = job?.status === "done" ? job.result : undefined;
   const kind = (job?.analysis as Analysis | undefined)?.kind;
+  const {
+    data: partsData,
+    loading: partsLoading,
+    loadError: partsLoadError,
+    reload: reloadParts,
+    effectiveParts,
+    overlayParts,
+    hasOverlay,
+    anyOverlayChanged,
+  } = useReverseParts(job);
+
+  const overlayActive = !!(
+    result &&
+    !result.refusal &&
+    hasOverlay &&
+    image &&
+    job?.input.menu === "reverse" &&
+    image.id === job.input.uploadId
+  );
+
+  const selectAndRevealPart = useCallback((partId: ReversePartId, keyboard = false) => {
+    setSelectedPartId(partId);
+    setFocusPart((prev) => ({ id: partId, seq: (prev?.seq ?? 0) + 1, keyboard }));
+  }, []);
+
+  const hoverPart = useCallback((partId: ReversePartId, hovering: boolean) => {
+    setHoveredPartId((cur) => (hovering ? partId : cur === partId ? null : cur));
+  }, []);
 
   return (
     <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:pr-6 lg:pl-0 lg:pt-4">
@@ -103,9 +149,43 @@ function ReversePage() {
       <aside className="flex min-w-0 flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:scroll-pb-28">
         <div className="flex items-baseline justify-between gap-3"><h1 className="text-sm font-bold">Reverse</h1><span className="font-numeral text-lg">JOB {jobNumber(job?.number)}</span></div>
         <section aria-label="Gambar referensi">
-          <MediaTile label="@image_1" upload={image} pasteFallback className="aspect-[4/5]" emptyText="Tambah gambar" onUploaded={imageUploaded} onError={setUploadError} onRemove={() => setImage(undefined)} />
+          <MediaTile
+            label="@image_1"
+            upload={image}
+            pasteFallback
+            className={overlayActive ? "mx-auto w-full max-w-[340px] lg:max-w-none" : "mx-auto aspect-[4/5] w-full max-w-[340px] lg:max-w-none"}
+            emptyText="Tambah gambar"
+            onUploaded={imageUploaded}
+            onError={setUploadError}
+            onRemove={() => setImage(undefined)}
+            renderPreview={overlayActive ? (upload, { busy }) => (
+              <ReverseImageOverlay
+                upload={upload}
+                parts={overlayParts}
+                selectedPartId={selectedPartId}
+                hoveredPartId={hoveredPartId}
+                onSelectPart={(partId, keyboard) => selectAndRevealPart(partId, keyboard)}
+                onHoverPart={hoverPart}
+                onClearSelection={() => setSelectedPartId(null)}
+                replaceable
+                busy={busy}
+              />
+            ) : undefined}
+          />
           {uploadError && <p role="alert" className="mt-2 text-xs font-semibold text-destructive">{uploadError}</p>}
-          <p className="mt-2 text-xs text-pretty text-muted-foreground">Foto, poster, atau kolase. Tempel dengan ⌘V atau Ctrl+V.</p>
+          {overlayActive ? (
+            <>
+              <p className="mt-2 text-xs text-pretty text-muted-foreground">Klik atau Tab ke bagian untuk memilih di daftar. Tempel ⌘V / Ctrl+V untuk ganti gambar.</p>
+              {anyOverlayChanged && (
+                <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className="h-2.5 w-4 shrink-0 rounded-[3px] border-[1.5px] border-dashed border-muted-foreground" aria-hidden />
+                  <span>Garis putus-putus menandai bagian yang diubah.</span>
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="mt-2 text-xs text-pretty text-muted-foreground">Foto, poster, atau kolase. Tempel dengan ⌘V atau Ctrl+V.</p>
+          )}
         </section>
         <section className="flex flex-col gap-3">
           <Toggle label="Merek di gambar milik saya" checked={ownBrand} onChange={setOwnBrand} />
@@ -133,33 +213,52 @@ function ReversePage() {
           {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint={blocker} />}
           {result && !result.refusal && <>
             {kind && <p className="text-sm text-muted-foreground">Terbaca sebagai <strong className="text-foreground">{REVERSE_KIND_LABELS[kind]}</strong></p>}
-            <div className="grid gap-4 @3xl:grid-cols-2">{job.panels.map((p) => {
-              const meta = reversePanelMeta(p.index);
-              const panelChanges = !p.edited ? result.changes?.filter((c) => c.panel === p.index) : undefined;
-              return (
-                <PromptPanel
-                  warnings={result.warnings}
-                  key={`${job.id}-${p.index}`}
-                  index={p.index}
-                  title={meta.title}
-                  text={p.text}
-                  edited={p.edited}
-                  {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})}
-                  attachments={[]}
-                  blocks={meta.blocks}
-                  {...(p.index === 2 ? { className: "@3xl:col-span-2" } : {})}
-                  {...(panelChanges?.length ? {
-                    changes: panelChanges,
-                    onClickChange: (partId) => setFocusPart((prev) => ({ id: partId as ReversePartId, seq: (prev?.seq ?? 0) + 1 })),
-                  } : {})}
-                  onCopy={(button) => void copy(p.index, p.text, button)}
-                  onSaveText={async (text) => setJob(await setPanelText({ data: { jobId: job.id, index: p.index, text } }))}
-                />
-              );
-            })}</div>
-            <ReverseGuide items={result.attachmentGuide} />
-            <Warnings items={result.warnings} />
-            <PartsPanel job={job} onJobUpdated={setJob} focusPart={focusPart} />
+            <div className="grid items-start gap-4 @3xl:grid-cols-[minmax(0,1.08fr)_minmax(23.5rem,0.92fr)]">
+              <div className="flex min-w-0 flex-col gap-4">
+                {job.panels.map((p) => {
+                  const meta = reversePanelMeta(p.index);
+                  const panelChanges = !p.edited ? result.changes?.filter((c) => c.panel === p.index) : undefined;
+                  return (
+                    <PromptPanel
+                      warnings={result.warnings}
+                      key={`${job.id}-${p.index}`}
+                      index={p.index}
+                      title={meta.title}
+                      text={p.text}
+                      edited={p.edited}
+                      {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})}
+                      attachments={[]}
+                      blocks={meta.blocks}
+                      {...(panelChanges?.length ? {
+                        changes: panelChanges,
+                        onClickChange: (partId) => selectAndRevealPart(partId as ReversePartId),
+                      } : {})}
+                      onCopy={(button) => void copy(p.index, p.text, button)}
+                      onSaveText={async (text) => setJob(await setPanelText({ data: { jobId: job.id, index: p.index, text } }))}
+                    />
+                  );
+                })}
+                <ReverseGuide items={result.attachmentGuide} />
+                <Warnings items={result.warnings} />
+              </div>
+              <PartsPanel
+                job={job}
+                partsData={partsData}
+                effectiveParts={effectiveParts}
+                loading={partsLoading}
+                loadError={partsLoadError}
+                onReload={reloadParts}
+                onJobUpdated={setJob}
+                interactiveWithImage={overlayActive}
+                selectedPartId={selectedPartId}
+                hoveredPartId={hoveredPartId}
+                onSelectPart={setSelectedPartId}
+                onHoverPart={hoverPart}
+                onClearSelection={() => setSelectedPartId(null)}
+                focusPart={focusPart}
+                className="self-start @3xl:lg:sticky @3xl:lg:top-20 @3xl:lg:max-h-[calc(100dvh-6rem)] @3xl:lg:overflow-y-auto"
+              />
+            </div>
           </>}
         </>}
         <RecentHistory menu="reverse" fallback={null} currentId={job?.id} refreshKey={`${jobId}:${job?.status}`} />

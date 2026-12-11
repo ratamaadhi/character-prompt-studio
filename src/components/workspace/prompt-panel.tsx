@@ -132,52 +132,60 @@ export function PromptPanel({
     return () => ro.disconnect();
   }, [text, raw]);
   const clamped = long && !expanded;
+  const hasFrame = attachments.length > 0 || !!camera;
 
   return (
-    <article className={cn("flex flex-col overflow-hidden rounded-[18px] bg-card", wide && "@3xl:grid @3xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)] @3xl:grid-rows-[1fr_auto]", className)}>
-      {/* Nothing to attach and no camera note: the frame only carries the panel number, so it shrinks to fit it. */}
-      <div className={cn("relative m-2 mb-0 flex gap-2 rounded-[14px] bg-frame p-3", attachments.length || camera ? "min-h-36" : "min-h-20", wide && "@3xl:row-span-2 @3xl:mb-2 @3xl:flex-col")}>
-        <ol className={cn("flex flex-wrap content-start gap-2", attachments.length > 2 && "mr-16 gap-1.5")} aria-label="Lampiran">
-          {attachments.map((a) => (
-            <li
-              key={`${a.order}-${a.label}`}
-              onMouseEnter={() => onHoverLabel?.(a.label)}
-              onMouseLeave={() => onHoverLabel?.(null)}
-              className={cn(
-                "flex w-[72px] flex-col overflow-hidden rounded-[10px] bg-card transition-shadow",
-                litLabel === a.label && "ring-3 ring-foreground/60",
-              )}
-            >
-              <div className="aspect-[3/4] overflow-hidden bg-chip"><AttachmentThumb attachment={a} /></div>
-              <span className="px-0.5 py-1 text-center text-[11px] font-semibold tracking-tight whitespace-nowrap tabular-nums">
-                {a.order} · {a.label}
-              </span>
-            </li>
-          ))}
-        </ol>
-        {camera && (
-          <div className="flex min-w-0 flex-1 flex-col justify-end pb-1 pl-2">
-            <svg aria-hidden viewBox="0 0 120 44" className="mb-1 h-9 w-24 text-foreground/70" fill="none">
-              <path d="M4 38 C 30 6, 80 2, 110 18" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-              <path d="M101 10 L112 19 L99 24" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <p title={camera} className="line-clamp-2 text-xs break-words text-muted-foreground">kamera: {camera}</p>
+    <article className={cn("flex flex-col overflow-hidden rounded-[18px] bg-card", wide && hasFrame && "@3xl:grid @3xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)] @3xl:grid-rows-[1fr_auto]", className)}>
+      {hasFrame ? (
+        <div className={cn("relative m-2 mb-0 flex min-h-36 gap-2 rounded-[14px] bg-frame p-3", wide && "@3xl:row-span-2 @3xl:mb-2 @3xl:flex-col")}>
+          <ol className={cn("flex flex-wrap content-start gap-2", attachments.length > 2 && "mr-16 gap-1.5")} aria-label="Lampiran">
+            {attachments.map((a) => (
+              <li
+                key={`${a.order}-${a.label}`}
+                onMouseEnter={() => onHoverLabel?.(a.label)}
+                onMouseLeave={() => onHoverLabel?.(null)}
+                className={cn(
+                  "flex w-[72px] flex-col overflow-hidden rounded-[10px] bg-card transition-shadow",
+                  litLabel === a.label && "ring-3 ring-foreground/60",
+                )}
+              >
+                <div className="aspect-[3/4] overflow-hidden bg-chip"><AttachmentThumb attachment={a} /></div>
+                <span className="px-0.5 py-1 text-center text-[11px] font-semibold tracking-tight whitespace-nowrap tabular-nums">
+                  {a.order} · {a.label}
+                </span>
+              </li>
+            ))}
+          </ol>
+          {camera && (
+            <div className="flex min-w-0 flex-1 flex-col justify-end pb-1 pl-2">
+              <svg aria-hidden viewBox="0 0 120 44" className="mb-1 h-9 w-24 text-foreground/70" fill="none">
+                <path d="M4 38 C 30 6, 80 2, 110 18" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                <path d="M101 10 L112 19 L99 24" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <p title={camera} className="line-clamp-2 text-xs break-words text-muted-foreground">kamera: {camera}</p>
+            </div>
+          )}
+          <div className="absolute top-2.5 right-3 flex flex-col items-end">
+            <span className="font-numeral text-[44px] leading-none">{String(index + 1).padStart(2, "0")}</span>
+            {title && <span className="mt-1 text-[11px] font-bold tracking-wide text-muted-foreground">{title}</span>}
           </div>
-        )}
-        <div className="absolute top-2.5 right-3 flex flex-col items-end">
-          <span className="font-numeral text-[44px] leading-none">{String(index + 1).padStart(2, "0")}</span>
-          {title && <span className="mt-1 text-[11px] font-bold tracking-wide text-muted-foreground">{title}</span>}
         </div>
-      </div>
+      ) : (
+        /* Nothing to attach and no camera note: drop the empty frame and stamp the panel number in a compact header row. */
+        <div className="flex items-baseline justify-between gap-3 px-5 pt-4">
+          {title ? <span className="text-[11px] font-bold tracking-wide text-muted-foreground">{title}</span> : <span />}
+          <span className="font-numeral text-[44px] leading-none">{String(index + 1).padStart(2, "0")}</span>
+        </div>
+      )}
 
-      <div className="flex-1 px-5 pt-4 pb-3">
+      <div className={cn("flex-1 px-5 pb-3", hasFrame ? "pt-4" : "pt-3")}>
         {raw === null ? (
           <>
             <p
               ref={caption}
               id={`panel-${index}-caption`}
               onFocusCapture={(event) => { if (clamped && event.target instanceof HTMLButtonElement) setExpanded(true); }}
-              className="max-w-[75ch] overflow-clip text-[15px] leading-[1.6] whitespace-pre-line text-pretty"
+              className="max-w-[56ch] overflow-clip text-[15px] leading-[1.6] whitespace-pre-line text-pretty"
               style={clamped ? { maxHeight: COLLAPSED_PX, maskImage: "linear-gradient(to bottom, #000 70%, transparent)" } : undefined}
             >
               <PromptText text={text} litLabel={litLabel} onHoverLabel={onHoverLabel} changes={changes} onClickChange={onClickChange} />

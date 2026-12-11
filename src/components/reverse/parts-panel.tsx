@@ -3,11 +3,15 @@ import { Dialog } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { GooSegments, prefersReducedMotion } from "@/components/goo";
-import { ReverseImageOverlay, type OverlayPart } from "@/components/reverse/image-parts-overlay";
+import {
+  isPartChanged,
+  type DisplayPart,
+  type EffectiveReversePart,
+} from "@/components/reverse/use-reverse-parts";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { refineReversePart, reverseParts, setReverseParts } from "@/server/api";
+import { refineReversePart, setReverseParts } from "@/server/api";
 import type { Job, ReversePart, ReversePartId, ReversePartSetting, ReversePartsResult } from "@/server/contract";
 
 type PartMode = ReversePartSetting["mode"];
@@ -46,11 +50,6 @@ function groupForPart(part: ReversePart): GroupId {
   return part.group;
 }
 
-type DisplayPart = ReversePart & { defaultText?: string };
-function isPartChanged(part: DisplayPart, setting: ReversePartSetting): boolean {
-  return setting.mode !== part.defaultMode || (setting.mode === "custom" && setting.text !== part.defaultText);
-}
-
 interface RefinePreview {
   partId: ReversePartId;
   input: string;
@@ -60,17 +59,37 @@ interface RefinePreview {
 
 export function PartsPanel({
   job,
+  partsData,
+  effectiveParts,
+  loading,
+  loadError,
+  onReload,
   onJobUpdated,
+  interactiveWithImage,
+  selectedPartId,
+  hoveredPartId,
+  onSelectPart,
+  onHoverPart,
+  onClearSelection,
   focusPart,
+  className,
 }: {
   job: Job;
+  partsData: ReversePartsResult | null;
+  effectiveParts: EffectiveReversePart[];
+  loading: boolean;
+  loadError: string | null;
+  onReload: () => void;
   onJobUpdated: (job: Job) => void;
-  focusPart?: { id: ReversePartId; seq: number } | null;
+  interactiveWithImage: boolean;
+  selectedPartId: ReversePartId | null;
+  hoveredPartId: ReversePartId | null;
+  onSelectPart: (partId: ReversePartId) => void;
+  onHoverPart: (partId: ReversePartId, hovering: boolean) => void;
+  onClearSelection: () => void;
+  focusPart?: { id: ReversePartId; seq: number; keyboard?: boolean } | null;
+  className?: string;
 }) {
-  const [data, setData] = useState<ReversePartsResult | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
   const [openGroups, setOpenGroups] = useState<Partial<Record<GroupId, boolean>>>({});
   const [editingPartId, setEditingPartId] = useState<ReversePartId | null>(null);
   const [draftText, setDraftText] = useState("");
@@ -79,36 +98,10 @@ export function PartsPanel({
   const [refinePreview, setRefinePreview] = useState<RefinePreview | null>(null);
   const [saving, setSaving] = useState(false);
   const [litPartId, setLitPartId] = useState<ReversePartId | null>(null);
-  const [selectedPartId, setSelectedPartId] = useState<ReversePartId | null>(null);
-  const [hoveredPartId, setHoveredPartId] = useState<ReversePartId | null>(null);
 
   const [pendingConfirm, setPendingConfirm] = useState<(() => Promise<void>) | null>(null);
   const rowRefs = useRef(new Map<ReversePartId, HTMLElement>());
   const revealCleanupRef = useRef<() => void>(() => {});
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const res = await reverseParts({ data: { jobId: job.id } });
-      setData(res);
-      const counts = new Map<GroupId, number>();
-      for (const p of res.parts) {
-        const g = groupForPart(p);
-        counts.set(g, (counts.get(g) ?? 0) + 1);
-      }
-      const initialOpen: Partial<Record<GroupId, boolean>> = {};
-      for (const g of GROUPS) {
-        const count = counts.get(g.id) ?? 0;
-        if (count > 0) initialOpen[g.id] = count <= COLLAPSE_THRESHOLD;
-      }
-      setOpenGroups(initialOpen);
-    } catch (e) {
-      setLoadError(e instanceof Error ? e.message : "Daftar bagian tidak bisa dimuat.");
-    } finally {
-      setLoading(false);
-    }
-  }, [job.id]);
 
   useEffect(() => {
     setEditingPartId(null);
@@ -117,29 +110,32 @@ export function PartsPanel({
     setRefineError(null);
     setPendingConfirm(null);
     setLitPartId(null);
-    setSelectedPartId(null);
-    setHoveredPartId(null);
-    void load();
-  }, [load]);
+  }, [job.id]);
+
+  useEffect(() => {
+    if (!partsData) {
+      setOpenGroups({});
+      return;
+    }
+    const counts = new Map<GroupId, number>();
+    for (const p of partsData.parts) {
+      const g = groupForPart(p);
+      counts.set(g, (counts.get(g) ?? 0) + 1);
+    }
+    const initialOpen: Partial<Record<GroupId, boolean>> = {};
+    for (const g of GROUPS) {
+      const count = counts.get(g.id) ?? 0;
+      if (count > 0) initialOpen[g.id] = count <= COLLAPSE_THRESHOLD;
+    }
+    setOpenGroups(initialOpen);
+  }, [partsData]);
 
   useEffect(() => () => revealCleanupRef.current(), []);
 
-  // Derive current effective setting from job.input.options.parts so updates stay synced without refetching.
   const currentSettingsMap = useMemo<Partial<Record<ReversePartId, ReversePartSetting>>>(
     () => (job.input.menu === "reverse" ? (job.input.options.parts ?? {}) : {}),
     [job],
   );
-
-  const effectiveParts = useMemo(() => {
-    if (!data) return [];
-    const identity = job.input.menu === "reverse" ? job.input.savedIdentity : undefined;
-    return data.parts.map((p) => {
-      const defaultSetting: ReversePartSetting = p.id === "subject" && identity
-        ? { mode: "custom", text: identity }
-        : { mode: p.defaultMode };
-      return { ...p, defaultMode: defaultSetting.mode, defaultText: defaultSetting.text, setting: currentSettingsMap[p.id] ?? defaultSetting };
-    });
-  }, [data, currentSettingsMap, job.input]);
 
   const anyChanged = useMemo(
     () => effectiveParts.some((p) => isPartChanged(p, p.setting)),
@@ -147,7 +143,7 @@ export function PartsPanel({
   );
 
   const grouped = useMemo(() => {
-    const byGroup = new Map<GroupId, typeof effectiveParts>();
+    const byGroup = new Map<GroupId, EffectiveReversePart[]>();
     for (const p of effectiveParts) {
       const g = groupForPart(p);
       const list = byGroup.get(g) ?? [];
@@ -157,29 +153,10 @@ export function PartsPanel({
     return GROUPS.map((g) => ({ ...g, items: byGroup.get(g.id) ?? [] })).filter((g) => g.items.length > 0);
   }, [effectiveParts]);
 
-  const referenceUpload = useMemo(() => {
-    if (job.input.menu !== "reverse") return undefined;
-    const uploadId = job.input.uploadId;
-    return job.uploads.find((u) => u.id === uploadId && u.kind === "image");
-  }, [job]);
-
-  const showOverlay = !!data?.overlay && !!referenceUpload;
-
-  const overlayParts = useMemo<OverlayPart[]>(
-    () =>
-      effectiveParts.map((p) => ({
-        id: p.id,
-        label: p.label,
-        ...(p.regions ? { regions: p.regions } : {}),
-        changed: isPartChanged(p, p.setting),
-      })),
-    [effectiveParts],
-  );
-
   const revealPart = useCallback(
     (partId: ReversePartId, keyboard = false) => {
-      if (!data) return;
-      const part = data.parts.find((p) => p.id === partId);
+      if (!partsData) return;
+      const part = partsData.parts.find((p) => p.id === partId);
       if (!part) return;
       const groupId = groupForPart(part);
       setOpenGroups((prev) => (prev[groupId] ? prev : { ...prev, [groupId]: true }));
@@ -190,7 +167,7 @@ export function PartsPanel({
         const el = rowRefs.current.get(partId);
         if (el) {
           el.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
-          if (keyboard) el.querySelector<HTMLButtonElement>('button[role="radio"]')?.focus({preventScroll: true});
+          if (keyboard) el.querySelector<HTMLButtonElement>('button[role="radio"]')?.focus({ preventScroll: true });
         }
         setLitPartId(partId);
         timer = setTimeout(() => setLitPartId((cur) => (cur === partId ? null : cur)), 1800);
@@ -200,27 +177,14 @@ export function PartsPanel({
         if (timer) clearTimeout(timer);
       };
     },
-    [data],
+    [partsData],
   );
 
-  // Scroll to and open the clicked part from Template gaya highlights.
+  // Scroll to and open the clicked part from Template gaya highlights or the rail image overlay.
   useEffect(() => {
-    if (!focusPart || !data) return;
-    setSelectedPartId(focusPart.id);
-    revealPart(focusPart.id);
-  }, [focusPart, data, revealPart]);
-
-  const handleSelectFromImage = useCallback(
-    (partId: ReversePartId, keyboard: boolean) => {
-      setSelectedPartId(partId);
-      revealPart(partId, keyboard);
-    },
-    [revealPart],
-  );
-
-  const handleHoverPart = useCallback((partId: ReversePartId, hovering: boolean) => {
-    setHoveredPartId((cur) => (hovering ? partId : cur === partId ? null : cur));
-  }, []);
+    if (!focusPart || !partsData) return;
+    revealPart(focusPart.id, focusPart.keyboard ?? false);
+  }, [focusPart, partsData, revealPart]);
 
   const anyPanelEdited = job.panels.some((p) => p.edited);
   const anyPanelEditedRef = useRef(anyPanelEdited);
@@ -350,7 +314,7 @@ export function PartsPanel({
 
   if (loading) {
     return (
-      <section aria-label="Bagian" className="rounded-[18px] bg-card p-5">
+      <section aria-label="Bagian" className={cn("rounded-[18px] bg-card p-5", className)}>
         <div role="status" className="flex items-center gap-2.5 text-sm text-muted-foreground">
           <Loader2Icon className="size-4 animate-spin" aria-hidden />
           <span>Memuat daftar bagian…</span>
@@ -361,13 +325,13 @@ export function PartsPanel({
 
   if (loadError) {
     return (
-      <section aria-label="Bagian" className="rounded-[18px] bg-card p-5">
+      <section aria-label="Bagian" className={cn("rounded-[18px] bg-card p-5", className)}>
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm font-bold">Daftar bagian tidak bisa dimuat</p>
             <p className="mt-0.5 text-xs text-muted-foreground">{loadError}</p>
           </div>
-          <Button variant="secondary" size="sm" onClick={() => void load()}>
+          <Button variant="secondary" size="sm" onClick={onReload}>
             Coba lagi
           </Button>
         </div>
@@ -375,9 +339,9 @@ export function PartsPanel({
     );
   }
 
-  if (!data || effectiveParts.length === 0) return null;
+  if (!partsData || effectiveParts.length === 0) return null;
 
-  const renderPartRow = (part: DisplayPart & { setting: ReversePartSetting }, labelInHeader = false) => (
+  const renderPartRow = (part: EffectiveReversePart, labelInHeader = false) => (
     <PartRow
       key={part.id}
       part={part}
@@ -387,8 +351,8 @@ export function PartsPanel({
         else rowRefs.current.delete(part.id);
       }}
       lit={litPartId === part.id}
-      selected={showOverlay && (selectedPartId === part.id || hoveredPartId === part.id)}
-      interactiveWithImage={showOverlay}
+      selected={interactiveWithImage && (selectedPartId === part.id || hoveredPartId === part.id)}
+      interactiveWithImage={interactiveWithImage}
       isEditing={editingPartId === part.id}
       draftText={editingPartId === part.id ? draftText : ""}
       refining={editingPartId === part.id && refining}
@@ -401,8 +365,8 @@ export function PartsPanel({
           : null
       }
       saving={saving}
-      onSelect={() => setSelectedPartId(part.id)}
-      onHover={(hovering) => handleHoverPart(part.id, hovering)}
+      onSelect={() => onSelectPart(part.id)}
+      onHover={(hovering) => onHoverPart(part.id, hovering)}
       onModeClick={(m) => void handleModeClick(part, m)}
       onReset={() => {
         const next = buildNextSettingsMap(part.id, { mode: part.defaultMode, ...(part.defaultText ? { text: part.defaultText } : {}) });
@@ -420,13 +384,13 @@ export function PartsPanel({
     />
   );
 
-  const partsSection = (
+  return (
     <section
       aria-labelledby="reverse-parts-heading"
-      onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) setSelectedPartId(null); }}
-      className="@container flex min-w-0 flex-col gap-4 rounded-[18px] bg-card p-5"
+      onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) onClearSelection(); }}
+      className={cn("flex min-w-0 flex-col gap-4 rounded-[18px] bg-card p-5", className)}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 @3xl:lg:sticky @3xl:lg:-top-5 @3xl:lg:z-10 @3xl:lg:-mx-5 @3xl:lg:-mt-5 @3xl:lg:bg-card @3xl:lg:px-5 @3xl:lg:pt-5 @3xl:lg:pb-3">
         <div>
           <h2 id="reverse-parts-heading" className="text-sm font-bold">
             Bagian
@@ -445,13 +409,13 @@ export function PartsPanel({
         </Button>
       </div>
 
-      {data.upgraded && (
+      {partsData.upgraded && (
         <p className="rounded-[12px] bg-frame px-3.5 py-2.5 text-xs text-muted-foreground">
           Analisis ulang untuk memecah panel dan props.
         </p>
       )}
 
-      <div className="flex flex-col gap-5">
+      <div className="@container flex flex-col gap-5">
         {grouped.map((group) => {
           const isOpen = openGroups[group.id] ?? true;
           const changedCount = group.items.filter((p) => isPartChanged(p, p.setting)).length;
@@ -538,25 +502,6 @@ export function PartsPanel({
         </Dialog.Portal>
       </Dialog.Root>
     </section>
-  );
-
-  if (!showOverlay || !referenceUpload) {
-    return partsSection;
-  }
-
-  return (
-    <div className="grid items-start gap-4 @3xl:grid-cols-[minmax(280px,38%)_minmax(0,1fr)]">
-      <ReverseImageOverlay
-        upload={referenceUpload}
-        parts={overlayParts}
-        selectedPartId={selectedPartId}
-        hoveredPartId={hoveredPartId}
-        onSelectPart={handleSelectFromImage}
-        onHoverPart={handleHoverPart}
-        onClearSelection={() => setSelectedPartId(null)}
-      />
-      {partsSection}
-    </div>
   );
 }
 
@@ -694,7 +639,7 @@ function PartRow({
               disabled={saving || refining}
               onClick={() => onModeClick(m)}
               className={cn(
-                "rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                "rounded-full px-2 py-1 text-xs font-semibold whitespace-nowrap transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                 activeMode === m ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >

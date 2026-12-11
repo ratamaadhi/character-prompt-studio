@@ -1,4 +1,7 @@
+import { ZoomInIcon } from "lucide-react";
+import { Dialog } from "radix-ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ImagePreviewContent } from "@/components/workspace/image-preview";
 import { cn } from "@/lib/utils";
 import type { ReversePartId, Upload } from "@/server/contract";
 import {
@@ -18,6 +21,9 @@ export function ReverseImageOverlay({
   onSelectPart,
   onHoverPart,
   onClearSelection,
+  label = "@image_1",
+  replaceable = false,
+  busy = false,
 }: {
   upload: Upload;
   parts: OverlayPart[];
@@ -26,6 +32,9 @@ export function ReverseImageOverlay({
   onSelectPart: (partId: ReversePartId, keyboard: boolean) => void;
   onHoverPart: (partId: ReversePartId, hovering: boolean) => void;
   onClearSelection?: () => void;
+  label?: string;
+  replaceable?: boolean;
+  busy?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLDivElement>(null);
@@ -62,7 +71,6 @@ export function ReverseImageOverlay({
   }, [naturalSize, imgError]);
 
   const regions = useMemo(() => buildOverlayRegions(parts), [parts]);
-  const anyChanged = useMemo(() => parts.some((p) => p.changed && (p.regions?.length ?? 0) > 0), [parts]);
 
   const containedRect = useMemo(
     () =>
@@ -112,18 +120,12 @@ export function ReverseImageOverlay({
   const activePartId = activePillRegion?.partId ?? null;
 
   return (
-    <section
+    <div
+      role="region"
       aria-label="Gambar referensi interaktif"
       onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) onClearSelection?.(); }}
-      className="flex flex-col gap-3 rounded-[18px] bg-card p-4 @3xl:sticky @3xl:top-20"
+      className="relative w-full rounded-[inherit]"
     >
-      <div className="flex flex-col gap-0.5">
-        <h2 className="text-sm font-bold">Gambar referensi</h2>
-        <p className="text-xs text-pretty text-muted-foreground">
-          Arahkan atau Tab ke bagian, lalu klik untuk memilihnya di daftar.
-        </p>
-      </div>
-
       <div
         ref={containerRef}
         onClick={(e) => {
@@ -134,7 +136,7 @@ export function ReverseImageOverlay({
         style={{
           aspectRatio: naturalSize ? `${naturalSize.width} / ${naturalSize.height}` : "4 / 5",
         }}
-        className="relative flex max-h-[60dvh] w-full items-center justify-center overflow-hidden rounded-[14px] bg-frame @3xl:max-h-[calc(100dvh-14rem)]"
+        className="relative flex max-h-[50dvh] w-full items-center justify-center overflow-hidden rounded-[inherit] bg-chip"
       >
         {imgError ? (
           <p role="status" className="px-4 text-center text-xs text-muted-foreground">
@@ -257,12 +259,21 @@ export function ReverseImageOverlay({
         )}
       </div>
 
-      {anyChanged && (
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span className="h-2.5 w-4 shrink-0 rounded-[3px] border-[1.5px] border-dashed border-muted-foreground" aria-hidden />
-          <span>Garis putus-putus menandai bagian yang diubah.</span>
-        </p>
+      {!imgError && (
+        <Dialog.Root>
+          <Dialog.Trigger asChild>
+            <button
+              type="button"
+              aria-label={`Pratinjau ${label}`}
+              onClick={(e) => e.stopPropagation()}
+              className="absolute right-1.5 bottom-1.5 z-30 grid size-6 place-items-center rounded-full bg-card/90 text-foreground opacity-0 outline-none transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 [@media(hover:none)]:opacity-100"
+            >
+              <ZoomInIcon className="size-3.5" />
+            </button>
+          </Dialog.Trigger>
+          <ImagePreviewContent src={upload.url} name={upload.name} label={label} replaceable={replaceable} busy={busy} />
+        </Dialog.Root>
       )}
-    </section>
+    </div>
   );
 }
