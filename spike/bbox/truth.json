@@ -1,0 +1,279 @@
+{
+  "coordinate_system": "normalized [x0, y0, x1, y1] in 0..1000, origin top-left",
+  "images": {
+    "collage": {
+      "file": "collage.png",
+      "width": 1024,
+      "height": 1536,
+      "elements": [
+        {
+          "id": "subject",
+          "kind": "subject",
+          "description": "Young man pointing forward, full-body cutout",
+          "box": [78, 36, 448, 706]
+        },
+        {
+          "id": "goals_note",
+          "kind": "panel",
+          "description": "Torn paper checklist note My goals",
+          "box": [364, 0, 594, 214]
+        },
+        {
+          "id": "apple_logo",
+          "kind": "graphic",
+          "description": "Apple logo inside circle badge",
+          "box": [832, 5, 990, 106]
+        },
+        {
+          "id": "night_bridge_panel",
+          "kind": "panel",
+          "description": "Photo panel of man on night bridge",
+          "box": [495, 24, 780, 344]
+        },
+        {
+          "id": "solo_dev_life_text",
+          "kind": "text",
+          "description": "Large chalk text SOLO DEV LIFE",
+          "box": [6, 352, 212, 558]
+        },
+        {
+          "id": "desk_setup_panel",
+          "kind": "panel",
+          "description": "Photo panel of MacBook and monitor desk setup",
+          "box": [435, 360, 922, 588]
+        },
+        {
+          "id": "leopard_bag",
+          "kind": "prop",
+          "description": "Leopard-print shoulder bag",
+          "box": [8, 568, 192, 704]
+        },
+        {
+          "id": "skateboard",
+          "kind": "prop",
+          "description": "Skateboard tilted diagonally",
+          "box": [355, 646, 514, 795]
+        },
+        {
+          "id": "outfit_flatlay_panel",
+          "kind": "panel",
+          "description": "Torn paper panel with clothing flat-lay",
+          "box": [490, 578, 905, 795]
+        },
+        {
+          "id": "iced_coffee",
+          "kind": "prop",
+          "description": "Iced coffee cup with ICED COFFEE = HAPPINESS text",
+          "box": [8, 810, 178, 948]
+        },
+        {
+          "id": "rainy_street_panel",
+          "kind": "panel",
+          "description": "Photo panel of person with umbrella in rainy street",
+          "box": [172, 815, 372, 950]
+        },
+        {
+          "id": "mountain_cabin_panel",
+          "kind": "panel",
+          "description": "Photo panel of small mountain cabin",
+          "box": [624, 824, 994, 945]
+        }
+      ]
+    },
+    "city": {
+      "file": "city.png",
+      "width": 960,
+      "height": 1200,
+      "elements": [
+        {
+          "id": "central_tower",
+          "kind": "scenery",
+          "description": "Tall dark angular central skyscraper",
+          "box": [400, 0, 745, 745]
+        },
+        {
+          "id": "left_building",
+          "kind": "scenery",
+          "description": "Pale monolithic building on the left",
+          "box": [134, 205, 376, 650]
+        },
+        {
+          "id": "left_tree",
+          "kind": "scenery",
+          "description": "Large bare tree on far left",
+          "box": [0, 180, 248, 840]
+        },
+        {
+          "id": "mid_left_tree",
+          "kind": "scenery",
+          "description": "Smaller bare tree left of center plaza",
+          "box": [195, 520, 388, 755]
+        },
+        {
+          "id": "right_tree",
+          "kind": "scenery",
+          "description": "Bare tree on right side of plaza",
+          "box": [690, 520, 895, 755]
+        },
+        {
+          "id": "left_silhouette",
+          "kind": "figure",
+          "description": "Walking dark silhouette on left walkway",
+          "box": [344, 725, 370, 782]
+        },
+        {
+          "id": "center_silhouettes",
+          "kind": "figure",
+          "description": "Tiny distant silhouettes at vanishing point",
+          "box": [380, 728, 424, 762]
+        },
+        {
+          "id": "right_silhouettes",
+          "kind": "figure",
+          "description": "Two standing silhouettes on right plaza",
+          "box": [795, 718, 875, 795]
+        },
+        {
+          "id": "foreground_curb",
+          "kind": "scenery",
+          "description": "Diagonal concrete curb in lower right foreground",
+          "box": [508, 814, 880, 904]
+        }
+      ]
+    },
+    "alley": {
+      "file": "alley.png",
+      "width": 736,
+      "height": 1308,
+      "elements": [
+        {
+          "id": "left_vines",
+          "kind": "scenery",
+          "description": "Climbing green vines and foliage on left wall",
+          "box": [90, 215, 505, 776]
+        },
+        {
+          "id": "right_foliage",
+          "kind": "scenery",
+          "description": "Green foliage and tree on right wall",
+          "box": [548, 495, 920, 772]
+        },
+        {
+          "id": "right_building",
+          "kind": "scenery",
+          "description": "Right building facade along alley",
+          "box": [588, 232, 835, 772]
+        },
+        {
+          "id": "left_building",
+          "kind": "scenery",
+          "description": "Left building facade along alley",
+          "box": [220, 330, 508, 772]
+        },
+        {
+          "id": "distant_buildings",
+          "kind": "scenery",
+          "description": "Curved background buildings at end of alley",
+          "box": [465, 438, 608, 702]
+        },
+        {
+          "id": "alley_pavement",
+          "kind": "scenery",
+          "description": "Stone-paved narrow alley ground",
+          "box": [240, 700, 755, 785]
+        },
+        {
+          "id": "upper_wire",
+          "kind": "prop",
+          "description": "Upper overhead wire spanning alley",
+          "box": [295, 309, 748, 345]
+        },
+        {
+          "id": "upper_right_balcony",
+          "kind": "prop",
+          "description": "Upper wrought-iron balcony on right building",
+          "box": [642, 365, 715, 438]
+        },
+        {
+          "id": "lower_right_balcony",
+          "kind": "prop",
+          "description": "Lower balcony with potted plants on right building",
+          "box": [632, 450, 715, 524]
+        },
+        {
+          "id": "left_balcony",
+          "kind": "prop",
+          "description": "Balcony on left building wall",
+          "box": [354, 432, 435, 498]
+        }
+      ]
+    },
+    "pov": {
+      "file": "pov.png",
+      "width": 450,
+      "height": 800,
+      "elements": [
+        {
+          "id": "pov_hand",
+          "kind": "figure",
+          "description": "POV hand gripping coffee cup",
+          "box": [68, 698, 398, 864]
+        },
+        {
+          "id": "coffee_cup",
+          "kind": "prop",
+          "description": "White paper coffee cup with black lid",
+          "box": [212, 655, 452, 845]
+        },
+        {
+          "id": "pov_shoe",
+          "kind": "figure",
+          "description": "POV black dress shoe on platform",
+          "box": [498, 778, 578, 858]
+        },
+        {
+          "id": "subway_train",
+          "kind": "scenery",
+          "description": "Motion-blurred subway train on right track",
+          "box": [535, 325, 1000, 775]
+        },
+        {
+          "id": "orange_circle",
+          "kind": "graphic",
+          "description": "Solid orange-red circle in upper right",
+          "box": [702, 168, 822, 240]
+        },
+        {
+          "id": "orange_rect",
+          "kind": "graphic",
+          "description": "Small orange-red rectangle near center",
+          "box": [408, 326, 480, 364]
+        },
+        {
+          "id": "schedule_panel",
+          "kind": "panel",
+          "description": "Tilted schedule card with 09:15 meeting list",
+          "box": [142, 190, 345, 332]
+        },
+        {
+          "id": "time_text",
+          "kind": "text",
+          "description": "Text 09:15 on schedule card",
+          "box": [195, 204, 290, 232]
+        },
+        {
+          "id": "left_commuter",
+          "kind": "figure",
+          "description": "Dark silhouette commuter on left platform",
+          "box": [192, 476, 295, 622]
+        },
+        {
+          "id": "center_commuters",
+          "kind": "figure",
+          "description": "Walking commuter figures in center platform",
+          "box": [414, 502, 540, 595]
+        }
+      ]
+    }
+  }
+}

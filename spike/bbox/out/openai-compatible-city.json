@@ -1,0 +1,7 @@
+{
+  "runner": "openai-compatible",
+  "image": "city",
+  "timestamp": "2026-12-11T08:11:37.895Z",
+  "status": "skipped",
+  "reason": "PROMPT_STUDIO_API_BASE_URL / MODEL / KEY env vars not set"
+}

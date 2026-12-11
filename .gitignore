@@ -16,3 +16,4 @@ public/licenses.json
 
 # macOS Finder metadata
 .DS_Store
+spike/bbox/fixtures/
