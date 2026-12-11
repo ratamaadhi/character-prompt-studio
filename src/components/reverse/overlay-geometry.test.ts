@@ -65,10 +65,10 @@ describe("normalizeBox", () => {
 describe("buildOverlayRegions", () => {
   it("keeps logical part order while giving smallest area highest zIndex", () => {
     const regions = buildOverlayRegions([
-      { id: "subject", label: "Subjek", locations: ["center"], boxes: [[100, 100, 900, 950]], changed: false },
-      { id: "pose:0", label: "Pose 1", locations: ["center"], boxes: [[100, 100, 900, 950]], changed: false },
-      { id: "outfit:0", label: "Outfit 1", locations: ["worn", "flat-lay"], boxes: [[250, 220, 650, 520], [50, 600, 200, 800]], changed: true },
-      { id: "scene", label: "Latar", locations: [], changed: false },
+      { id: "subject", label: "Subjek", regions: [{location: "center", box: [100, 100, 900, 950]}], changed: false },
+      { id: "pose:0", label: "Pose 1", regions: [{location: "center", box: [100, 100, 900, 950]}], changed: false },
+      { id: "outfit:0", label: "Outfit 1", regions: [{location: "worn", box: [250, 220, 650, 520]}, {location: "flat-lay", box: [50, 600, 200, 800]}], changed: true },
+      { id: "scene", label: "Latar", changed: false },
     ]);
 
     expect(regions.map((r) => r.key)).toEqual([
@@ -80,15 +80,20 @@ describe("buildOverlayRegions", () => {
 
     const zByKey = new Map(regions.map((r) => [r.key, r.zIndex]));
     // Smallest box (outfit:0:1, 150x200 = 30k) sits on top of outfit:0:0 (400x300 = 120k),
-    // which sits on top of subject (680k), which breaks tie above pose:0 (680k).
+    // which sits on top of pose and subject (680k).
     expect(zByKey.get("outfit:0:1")).toBeGreaterThan(zByKey.get("outfit:0:0")!);
     expect(zByKey.get("outfit:0:0")).toBeGreaterThan(zByKey.get("subject:0")!);
-    expect(zByKey.get("subject:0")).toBeGreaterThan(zByKey.get("pose:0:0")!);
+    expect(zByKey.get("pose:0:0")).toBeGreaterThan(zByKey.get("subject:0")!);
+    for (const region of regions) {
+      const x = region.leftPct + region.widthPct / 2;
+      const y = region.topPct + region.heightPct / 2;
+      expect(regions.some(other => other.partId !== region.partId && other.zIndex > region.zIndex && x > other.leftPct && x < other.leftPct + other.widthPct && y > other.topPct && y < other.topPct + other.heightPct)).toBe(false);
+    }
   });
 
   it("computes percent coordinates and location metadata", () => {
     const [region] = buildOverlayRegions([
-      { id: "text:0", label: "Judul", locations: ["top center"], boxes: [[200, 50, 800, 150]], changed: true },
+      { id: "text:0", label: "Judul", regions: [{location: "top center", box: [200, 50, 800, 150]}], changed: true },
     ]);
     expect(region).toMatchObject({
       key: "text:0:0",
@@ -105,19 +110,9 @@ describe("buildOverlayRegions", () => {
 });
 
 describe("getPillPosition", () => {
-  it("places pill above box when there is vertical headroom", () => {
-    expect(getPillPosition([200, 150, 500, 400])).toEqual({ vertical: "above", horizontal: "start" });
-  });
-
-  it("places pill below box when near the top edge", () => {
-    expect(getPillPosition([200, 20, 500, 140])).toEqual({ vertical: "below", horizontal: "start" });
-  });
-
-  it("places pill inside top when box spans nearly full height", () => {
-    expect(getPillPosition([50, 20, 950, 960])).toEqual({ vertical: "inside-top", horizontal: "start" });
-  });
-
-  it("anchors pill to right edge when box starts near the right side", () => {
-    expect(getPillPosition([720, 200, 960, 400])).toEqual({ vertical: "above", horizontal: "end" });
+  it("uses measured pixels to place and clamp labels", () => {
+    expect(getPillPosition([200, 500, 500, 700], 200, 200, 80, 20)).toEqual({left: 40, top: 74});
+    expect(getPillPosition([900, 0, 1000, 100], 100, 100, 80, 20)).toEqual({left: 20, top: 16});
+    expect(getPillPosition([0, 0, 1000, 1000], 100, 100, 80, 20)).toEqual({left: 0, top: 6});
   });
 });

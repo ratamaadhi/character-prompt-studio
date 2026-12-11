@@ -76,13 +76,22 @@ const boxSchema = z.array(z.number());
 const makeFields = <B extends z.ZodType, C extends z.ZodType>(box: B, boxes: C) => {
 return { ...fields,
   subject: z.strictObject({ description: z.string().describe("Main subject with visible, non-identifying traits (age range, build, hair); at most 25 words. For a product, describe the product."), appearances: z.array(z.strictObject({location: z.string().describe("At most 10 words."), pose: z.string().describe("Pose, stance, hands and orientation; at most 30 words."), expression: z.string().describe("Facial expression and gaze; at most 12 words."), box})).min(1) }).nullable(),
-  outfit: z.array(z.strictObject({description: z.string().describe("One garment or accessory with color, material and fit; at most 12 words."), locations: z.array(z.string()), boxes})).max(12),
-  elements: z.array(z.strictObject({kind: z.enum(["panel", "prop", "figure", "scenery", "graphic"]).describe("panel: a photo panel; prop: an object; figure: a secondary person, animal or POV body part; scenery: a background feature; graphic: a shape or overlay."), description: z.string().describe("At most 15 words."), locations: z.array(z.string()), boxes})).max(40),
+  outfit: z.array(z.strictObject({description: z.string().describe("One garment or accessory with color, material and fit; at most 12 words."), locations: z.array(z.string()), boxes})),
+  elements: z.array(z.strictObject({kind: z.enum(["panel", "prop", "figure", "scenery", "graphic"]).describe("panel: a photo panel; prop: an object; figure: a secondary person, animal or POV body part; scenery: a background feature; graphic: a shape or overlay."), description: z.string().describe("At most 15 words."), locations: z.array(z.string()), boxes})),
   text: z.array(z.strictObject({ ...fields.text.element.shape, box })),
 };
 };
 const { graphics: _graphics, ...analysisFields } = makeFields(boxSchema.nullable().optional(), z.array(boxSchema.nullable()).optional());
-const { graphics: _requestGraphics, ...requestFields } = makeFields(boxSchema.nullable(), z.array(boxSchema.nullable()));
+const { graphics: _requestGraphics, ...overlayRequestFields } = makeFields(boxSchema.nullable(), z.array(boxSchema.nullable()));
+const { graphics: _noBoxGraphics, ...withOptionalBoxes } = makeFields(boxSchema.nullable().optional(), z.array(boxSchema.nullable()).optional());
+const requestFields = { ...withOptionalBoxes,
+  subject: withOptionalBoxes.subject.unwrap().extend({ appearances: z.array(withOptionalBoxes.subject.unwrap().shape.appearances.element.omit({box:true})).min(1) }).nullable(),
+  outfit: z.array(withOptionalBoxes.outfit.element.omit({boxes:true})),
+  elements: z.array(withOptionalBoxes.elements.element.omit({boxes:true})),
+  text: z.array(withOptionalBoxes.text.element.omit({box:true})),
+};
+// Only these runners passed the bounding-box spike: spike/bbox/results.md.
+export const overlayRunners = new Set<string>(["claude-code", "codex"]);
 export const analysisSchema = z.strictObject(analysisFields);
 export type AnalysisV1 = z.infer<typeof analysisSchemaV1>;
 const upgradedAnalyses = new WeakSet<object>();
@@ -97,7 +106,8 @@ export type PartMode = "keep" | "placeholder" | "custom" | "remove";
 export interface PartSetting { mode: PartMode; text?: string }
 /** [x0, y0, x1, y1] on the reference image, normalized 0–1000, origin top-left. */
 export type Box = [number, number, number, number];
-export interface Part { /** Where the part sits on the reference image; one box per location. Absent when the runner gave none. */ boxes?: Box[]; id: PartId; group: "subject" | "pose" | "outfit" | "element" | "text" | "scene" | "direction"; kind?: Analysis["elements"][number]["kind"]; label: string; original: string; locations: string[]; modes: PartMode[]; defaultMode: PartMode }
+export interface Region { box: Box; location: string }
+export interface Part { regions?: Region[]; id: PartId; group: "subject" | "pose" | "outfit" | "element" | "text" | "scene" | "direction"; kind?: Analysis["elements"][number]["kind"]; label: string; original: string; locations: string[]; modes: PartMode[]; defaultMode: PartMode }
 
 export type Analysis = z.infer<typeof analysisSchema>;
 export type Slot = Exclude<keyof Analysis, "refusal" | "kind">;
@@ -109,7 +119,6 @@ Keep style and content apart. anchors and every style field describe how the ima
 light, color, texture, effects such as motion blur, and how type and graphics are treated. Refer to the subject only
 as "the subject" there; never name its outfit, the setting or what the text says, so the style can be reused with new content.
 Content fields record what is shown: subject, appearances, outfit, scene, text and elements. Set subject to null when there is no main person, animal or product. Tiny silhouettes and POV hands or feet are figure elements, never the main subject. Each collage photo panel is a panel element. Lighting, texture and line style are never elements. Record shared outfit and element locations together; group similar small icons.
-For each appearance and text item give a box, and for outfit and elements give one box per location in the same order. Use [x0,y0,x1,y1] normalized to 0–1000, origin top-left, bottom-right (1000,1000); make each box tight around the visible element. Use null for an individual box that cannot be determined, including an entry in boxes for each such location.
 Describe people by visible, non-identifying traits; never name or guess who they are, even if they look famous.
 Read outfits top to bottom, with color, material and fit; list each accessory separately.
 Transcribe readable text exactly, letter for letter, in its original language; skip text you cannot read and say so in warnings.
@@ -124,7 +133,9 @@ Check before answering: left and right, facing direction, counts of people and o
 every accessory, and the exact text.
 Report uncertainty in warnings, written in Indonesian (Bahasa Indonesia) because they are shown to the user.`;
 
-export function buildAnalysisRequest(input: Input) {
+const boxGuidance = 'For each appearance and text item give a box, and for outfit and elements give one box per location in the same order. Use [x0,y0,x1,y1] normalized to 0–1000, origin top-left, bottom-right (1000,1000); make each box tight around the visible element. Use null for an individual box that cannot be determined, including an entry in boxes for each such location.';
+
+export function buildAnalysisRequest(input: Input, includeBoxes = false) {
   validateInput(input);
   const notes = input.notes?.trim() ?? "";
   const prompt = [
@@ -133,15 +144,15 @@ export function buildAnalysisRequest(input: Input) {
     notesInstruction(notes),
     input.agentNotes?.trim() ? `Instructions for the analyst only: ${input.agentNotes.trim()}` : "",
   ].filter(Boolean).join("\n");
-  return { system, prompt, images: [input.image.image], schema: z.strictObject(requestFields), schemaName: "reverse_analysis" };
+  return { system: includeBoxes ? `${system}\n${boxGuidance}` : system, prompt, images: [input.image.image], schema: z.strictObject(includeBoxes ? overlayRequestFields : requestFields), schemaName: "reverse_analysis" };
 }
 
-export function buildSlotRequest(slot: Slot, input: Input, currentAnalysis: Analysis) {
-  const request = buildAnalysisRequest(input);
+export function buildSlotRequest(slot: Slot, input: Input, currentAnalysis: Analysis, includeBoxes = false) {
+  const request = buildAnalysisRequest(input, includeBoxes);
   return {
     ...request,
-    prompt: `${request.prompt}\nRegenerate only ${slot}; retain other fields as context: ${JSON.stringify(currentAnalysis)}.`,
-    schema: z.strictObject({ [slot]: requestFields[slot], refusal: refusalField }),
+    prompt: `${request.prompt}\nRegenerate only ${slot}; retain other fields as context: ${JSON.stringify(withoutGeometry(currentAnalysis))}.`,
+    schema: z.strictObject({ [slot]: (includeBoxes ? overlayRequestFields : requestFields)[slot], refusal: refusalField }),
     schemaName: `reverse_${slot}`,
   };
 }
@@ -250,11 +261,11 @@ function placeholders(items: TextItem[], ownBrand: boolean): string[] {
 }
 
 
-function validBoxes(boxes: Array<number[] | null | undefined>): Box[] {
-  return boxes.flatMap(box => {
+function validRegions(boxes: Array<number[] | null | undefined>, locations: string[]): Region[] {
+  return boxes.flatMap((box, i) => {
     if (!box || box.length !== 4 || !box.every(Number.isFinite)) return [];
     const [x0,y0,x1,y1] = box.map(n => Math.max(0, Math.min(1000, n))) as Box;
-    return x0 < x1 && y0 < y1 ? [[x0,y0,x1,y1] as Box] : [];
+    return x0 < x1 && y0 < y1 ? [{box: [x0,y0,x1,y1] as Box, location: locations[i] ?? ""}] : [];
   });
 }
 
@@ -262,15 +273,15 @@ export function parts(analysis: Analysis, input: Input): Part[] {
   const replace = new Set(input.replace ?? defaultReplace);
   const all: PartMode[] = ["keep", "placeholder", "custom", "remove"];
   const result: Part[] = [];
-  const add = (p: Part) => { if (p.boxes?.length === 0) delete p.boxes; result.push(p); };
+  const add = (p: Part) => { if (p.regions?.length === 0) delete p.regions; result.push(p); };
   if (analysis.subject) {
-    add({boxes:validBoxes(analysis.subject.appearances.map(a=>a.box)),id:"subject",group:"subject",label:"Subjek",original:analysis.subject.description,locations:analysis.subject.appearances.map(a=>a.location).filter(Boolean),modes:["keep","placeholder","custom"],defaultMode:"placeholder"});
-    analysis.subject.appearances.forEach((a,i)=>add({boxes:validBoxes([a.box]),id:`pose:${i}`,group:"pose",label:`Pose ${i+1}`,original:[a.pose,a.expression].map(clean).filter(Boolean).join(", "),locations:[a.location].filter(Boolean),modes:["keep","placeholder","custom"],defaultMode:"keep"}));
+    add({regions:validRegions(analysis.subject.appearances.map(a=>a.box), analysis.subject.appearances.map(a=>a.location)),id:"subject",group:"subject",label:"Subjek",original:analysis.subject.description,locations:analysis.subject.appearances.map(a=>a.location).filter(Boolean),modes:["keep","placeholder","custom"],defaultMode:"placeholder"});
+    analysis.subject.appearances.forEach((a,i)=>add({regions:validRegions([a.box], [a.location]),id:`pose:${i}`,group:"pose",label:`Pose ${i+1}`,original:[a.pose,a.expression].map(clean).filter(Boolean).join(", "),locations:[a.location].filter(Boolean),modes:["keep","placeholder","custom"],defaultMode:"keep"}));
   }
-  analysis.outfit.slice(0,input.legacyOrigin || upgradedAnalyses.has(analysis) ? 8 : limits.outfit).forEach((o,i)=>add({boxes:validBoxes(o.boxes ?? []),id:`outfit:${i}`,group:"outfit",label:`Outfit ${i+1}`,original:o.description,locations:o.locations,modes:all,defaultMode:replace.has("outfit")?"placeholder":"keep"}));
+  analysis.outfit.slice(0,input.legacyOrigin || upgradedAnalyses.has(analysis) ? 8 : limits.outfit).forEach((o,i)=>add({regions:validRegions(o.boxes ?? [], o.locations),id:`outfit:${i}`,group:"outfit",label:`Outfit ${i+1}`,original:o.description,locations:o.locations,modes:all,defaultMode:replace.has("outfit")?"placeholder":"keep"}));
   const kindCounts: Record<string, number> = {};
-  analysis.elements.slice(0,input.legacyOrigin || upgradedAnalyses.has(analysis) ? 5 : limits.elements).forEach((e,i)=>{ const n = kindCounts[e.kind] = (kindCounts[e.kind] ?? 0) + 1; add({boxes:validBoxes(e.boxes ?? []),id:`element:${i}`,group:"element",kind:e.kind,label:`${({panel:"Panel",prop:"Properti",figure:"Figur",scenery:"Elemen latar",graphic:"Grafis"})[e.kind]} ${n}`,original:e.description,locations:e.locations,modes:e.kind==="graphic"?["keep","remove"]:e.kind==="figure"||e.kind==="scenery"?["keep","custom","remove"]:all,defaultMode:"keep"}); });
-  analysis.text.forEach((t,i)=>{ if(t.role!=="watermark" && t.content.trim()) add({boxes:validBoxes([t.box]),id:`text:${i}`,group:"text",label:({headline:"Judul",body:"Teks",brand:"Merek"})[t.role],original:t.content,locations:[t.placement].filter(Boolean),modes:t.role==="brand"&&!input.ownBrand?["placeholder","custom","remove"]:all,defaultMode:t.role==="brand"&&input.ownBrand?"keep":replace.has("text")||t.role==="brand"?"placeholder":"keep"}); });
+  analysis.elements.slice(0,input.legacyOrigin || upgradedAnalyses.has(analysis) ? 5 : limits.elements).forEach((e,i)=>{ const n = kindCounts[e.kind] = (kindCounts[e.kind] ?? 0) + 1; add({regions:validRegions(e.boxes ?? [], e.locations),id:`element:${i}`,group:"element",kind:e.kind,label:`${({panel:"Panel",prop:"Properti",figure:"Figur",scenery:"Elemen latar",graphic:"Grafis"})[e.kind]} ${n}`,original:e.description,locations:e.locations,modes:e.kind==="graphic"?["keep","remove"]:e.kind==="figure"||e.kind==="scenery"?["keep","custom","remove"]:all,defaultMode:"keep"}); });
+  analysis.text.forEach((t,i)=>{ if(t.role!=="watermark" && t.content.trim()) add({regions:validRegions([t.box], [t.placement]),id:`text:${i}`,group:"text",label:({headline:"Judul",body:"Teks",brand:"Merek"})[t.role],original:t.content,locations:[t.placement].filter(Boolean),modes:t.role==="brand"&&!input.ownBrand?["placeholder","custom","remove"]:all,defaultMode:t.role==="brand"&&input.ownBrand?"keep":replace.has("text")||t.role==="brand"?"placeholder":"keep"}); });
   if(analysis.scene.trim()) add({id:"scene",group:"scene",label:"Latar",original:analysis.scene,locations:[],modes:all,defaultMode:replace.has("scene")?"placeholder":"keep"});
   add({id:"direction",group:"direction",label:"Arahan global",original:analysis.direction,locations:[],modes:["keep","custom","remove"],defaultMode:"keep"});
   return result;
@@ -332,10 +343,13 @@ function placeholderFor(p:Part, analysis:Analysis, input:Input):string {
   if(p.group==="text") {const index=Number(p.id.split(":")[1]); if (analysis.text[index]?.role === "brand" && !input.ownBrand && !(input.legacyOrigin && (input.replace ?? defaultReplace).includes("text"))) return "[BRAND]"; const items=analysis.text.filter(t=>t.role!=="watermark" && t.content.trim()); return placeholders(items,!!input.ownBrand)[items.indexOf(analysis.text[index]!)]!;}
   return "";
 }
+function withoutGeometry<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value, (key, item) => key === "box" || key === "boxes" || key === "regions" ? undefined : item)) as T;
+}
 export const refineSchema = z.strictObject({text:z.string(),warnings:z.array(z.string())});
 export function buildRefineRequest(part: Part, userText: string, analysis: Analysis, agentNotes?: string) {
   const wordBudget: Record<Part["group"],number> = {subject:25,pose:30,outfit:12,element:15,text:35,scene:40,direction:35};
-  return {system:`${safety}\nRewrite the user's wording as a concise English phrase in at most ${wordBudget[part.group]} words, matching the analysis style without changing its meaning. Write warnings in Indonesian (Bahasa Indonesia).`,prompt:`Part: ${JSON.stringify(part)}\nAnalysis: ${JSON.stringify(analysis)}\nUser text: ${userText}\n${agentNotes?.trim()?`Analyst instructions: ${agentNotes.trim()}`:""}`,images:[],schema:refineSchema,schemaName:"reverse_refine"};
+  return {system:`${safety}\nRewrite the user's wording as a concise English phrase in at most ${wordBudget[part.group]} words, matching the analysis style without changing its meaning. Write warnings in Indonesian (Bahasa Indonesia).`,prompt:`Part: ${JSON.stringify(withoutGeometry(part))}\nAnalysis: ${JSON.stringify(withoutGeometry(analysis))}\nUser text: ${userText}\n${agentNotes?.trim()?`Analyst instructions: ${agentNotes.trim()}`:""}`,images:[],schema:refineSchema,schemaName:"reverse_refine"};
 }
 export function assemble(raw: Analysis, input: Input): PromptResult {
   validateInput(input);
@@ -349,6 +363,8 @@ export function assemble(raw: Analysis, input: Input): PromptResult {
   input={...input,parts:pruned.settings};
   const ps=parts(analysis,input), byId=new Map(ps.map(p=>[p.id,p]));
   const warnings=[...analysis.warnings];
+  if (!legacyOrigin && raw.elements.length > limits.elements) warnings.push("Elemen dibatasi 40; sisanya diabaikan.");
+  if (!legacyOrigin && raw.outfit.length > limits.outfit) warnings.push("Outfit dibatasi 12; sisanya diabaikan.");
   if(pruned.removed) warnings.push(stalePartsWarning);
   if(trimmed) warnings.push("Beberapa deskripsi melebihi anggaran kata dan dipangkas; detail sekunder dibuang.");
   const dropped=analysis.text.filter(t=>t.role==="watermark").map(t=>exact(t.content)).filter(Boolean);

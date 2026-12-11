@@ -289,18 +289,47 @@ describe("bounding boxes", () => {
   it("accepts old analyses and validates coordinate arrays", () => {
     expect(analysisSchema.safeParse(crosswalk).success).toBe(true);
     expect(analysisSchema.safeParse({...crosswalk, subject:{...crosswalk.subject!, appearances:[{...crosswalk.subject!.appearances[0], box:[1, "bad", 4, 5]}]}}).success).toBe(false);
-    expect(buildAnalysisRequest(input).schema.safeParse(crosswalk).success).toBe(false);
+    expect(buildAnalysisRequest(input).schema.safeParse(crosswalk).success).toBe(true);
+    expect(buildAnalysisRequest(input, true).schema.safeParse(crosswalk).success).toBe(false);
+    expect(buildAnalysisRequest(input).system).not.toContain("give a box");
+    expect(buildAnalysisRequest(input, true).system).toContain("give a box");
+    expect(() => toStrictJsonSchema(buildAnalysisRequest(input, true).schema)).not.toThrow();
     expect(() => toStrictJsonSchema(buildSlotRequest("elements", input, crosswalk).schema)).not.toThrow();
   });
   it("maps and clamps boxes, dropping degenerate and malformed boxes without changing prompts", () => {
     const value: Analysis = {...poster, subject:{description:"person", appearances:[{location:"left",pose:"standing",expression:"",box:[-10,20,300,1100]},{location:"right",pose:"sitting",expression:"",box:[400,50,800,900]}]}, outfit:[{description:"shirt",locations:["worn", "flat lay"],boxes:[[0,0,300,500],[600,600,1100,900]]}], elements:[{kind:"prop",description:"cup",locations:["left","right"],boxes:[[9,9,9,20],[1,2,3]]}], text:[{content:"HELLO",role:"headline",placement:"top",typography:"bold",box:[5,6,90,100]}]};
-    const p = parts(value,input); const get=(id:string)=>p.find(x=>x.id===id)?.boxes;
-    expect(get("subject")).toEqual([[0,20,300,1000],[400,50,800,900]]);
-    expect(get("pose:0")).toEqual([[0,20,300,1000]]);
-    expect(get("outfit:0")).toEqual([[0,0,300,500],[600,600,1000,900]]);
-    expect(get("element:0")).toBeUndefined(); expect(get("text:0")).toEqual([[5,6,90,100]]);
+    const p = parts(value,input); const get=(id:string)=>p.find(x=>x.id===id)?.regions;
+    expect(get("subject")).toEqual([{box:[0,20,300,1000],location:"left"},{box:[400,50,800,900],location:"right"}]);
+    expect(get("pose:0")).toEqual([{box:[0,20,300,1000],location:"left"}]);
+    expect(get("outfit:0")).toEqual([{box:[0,0,300,500],location:"worn"},{box:[600,600,1000,900],location:"flat lay"}]);
+    expect(get("element:0")).toBeUndefined(); expect(get("text:0")).toEqual([{box:[5,6,90,100],location:"top"}]);
     expect(get("scene")).toBeUndefined(); expect(get("direction")).toBeUndefined();
     const without = {...value,subject:{...value.subject!,appearances:value.subject!.appearances.map(({box:_,...a})=>a)},outfit:value.outfit.map(({boxes:_,...o})=>o),elements:value.elements.map(({boxes:_,...e})=>e),text:value.text.map(({box:_,...t})=>t)};
     expect(assemble(value,input)).toEqual(assemble(without,input));
   });
+  it("preserves location pairing and tolerates unequal lengths", () => {
+    const value: Analysis = {...poster, outfit:[{description:"coat", locations:["first", "", "third"], boxes:[null, [1,2,3,4], [5,6,7,8], [9,10,11,12]]}]};
+    expect(parts(value,input).find(p=>p.id==="outfit:0")?.regions).toEqual([
+      {box:[1,2,3,4], location:""}, {box:[5,6,7,8], location:"third"}, {box:[9,10,11,12], location:""},
+    ]);
+  });
+  it("trims dense outputs with warnings", () => {
+    const value: Analysis = {...poster, elements:Array.from({length:41},()=>({kind:"prop",description:"cup",locations:[]})), outfit:Array.from({length:13},()=>({description:"coat",locations:[]}))};
+    expect(buildAnalysisRequest(input).schema.safeParse(value).success).toBe(true);
+    const result = assemble(value,input);
+    expect(result.warnings).toContain("Elemen dibatasi 40; sisanya diabaikan.");
+    expect(result.warnings).toContain("Outfit dibatasi 12; sisanya diabaikan.");
+    expect(parts(value,input).filter(p=>p.group==="element")).toHaveLength(40);
+  });
+  it("omits geometry from slot and refinement context", async () => {
+    const {buildRefineRequest} = await import("./reverse.ts");
+    const value: Analysis = {...poster, outfit:[{description:"coat",locations:["left"],boxes:[[1,2,3,4]]}]};
+    const part=parts(value,input).find(p=>p.id==="outfit:0")!;
+    for (const prompt of [buildSlotRequest("outfit",input,value,true).prompt, buildRefineRequest(part,"red",value).prompt]) {
+      expect(prompt).not.toMatch(/"(?:box|boxes|regions)":/);
+    }
+    expect(buildSlotRequest("outfit",input,value).schema.safeParse({outfit:value.outfit.map(({boxes:_,...o})=>o),refusal:null}).success).toBe(true);
+    expect(buildSlotRequest("outfit",input,value,true).schema.safeParse({outfit:value.outfit,refusal:null}).success).toBe(true);
+  });
+
 });

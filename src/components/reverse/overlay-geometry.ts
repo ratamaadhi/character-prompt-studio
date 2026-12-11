@@ -1,4 +1,4 @@
-import type { ReverseBox, ReversePartId } from "@/server/contract";
+import type { ReverseBox, ReversePartId, ReverseRegion } from "@/server/contract";
 
 export interface ContainedImageRect {
   leftPct: number;
@@ -25,8 +25,7 @@ export interface OverlayRegion {
 export interface OverlayPartInput {
   id: ReversePartId;
   label: string;
-  locations: string[];
-  boxes?: ReverseBox[];
+  regions?: ReverseRegion[];
   changed: boolean;
 }
 
@@ -85,16 +84,16 @@ export function normalizeBox(box: ReverseBox): ReverseBox | null {
 /**
  * Flatten parts into clickable regions in logical part order (for keyboard Tab order),
  * while assigning `zIndex` inversely by box area so the smallest box under the pointer
- * always wins hit-testing. Ties break in favor of earlier parts (e.g. subject over pose).
+ * always wins hit-testing. Ties favor later, more specific parts. Identical rectangles share their hit area.
  */
 export function buildOverlayRegions(parts: OverlayPartInput[]): OverlayRegion[] {
   const entries: Array<Omit<OverlayRegion, "zIndex"> & { order: number }> = [];
   let order = 0;
 
   for (const part of parts) {
-    if (!part.boxes?.length) continue;
-    for (let i = 0; i < part.boxes.length; i++) {
-      const normalized = normalizeBox(part.boxes[i]!);
+    if (!part.regions?.length) continue;
+    for (let i = 0; i < part.regions.length; i++) {
+      const normalized = normalizeBox(part.regions[i]!.box);
       if (!normalized) continue;
       const [x0, y0, x1, y1] = normalized;
       const width = x1 - x0;
@@ -103,7 +102,7 @@ export function buildOverlayRegions(parts: OverlayPartInput[]): OverlayRegion[] 
         key: `${part.id}:${i}`,
         partId: part.id,
         label: part.label,
-        location: part.locations[i] || undefined,
+        location: part.regions[i]!.location || undefined,
         changed: part.changed,
         box: normalized,
         area: width * height,
@@ -119,7 +118,7 @@ export function buildOverlayRegions(parts: OverlayPartInput[]): OverlayRegion[] 
   // Largest area (and later order on exact tie) gets lowest zIndex; smallest gets highest.
   const ranked = [...entries].sort((a, b) => {
     if (b.area !== a.area) return b.area - a.area;
-    return b.order - a.order;
+    return a.order - b.order;
   });
 
   const zIndexByKey = new Map<string, number>();
@@ -127,17 +126,22 @@ export function buildOverlayRegions(parts: OverlayPartInput[]): OverlayRegion[] 
     zIndexByKey.set(entry.key, index + 1);
   });
 
-  return entries.map(({ order: _order, ...region }) => ({
-    ...region,
-    zIndex: zIndexByKey.get(region.key) ?? 1,
-  }));
+  return entries.map(({ order: _order, ...region }) => {
+    const identical = entries.filter(e => e.box.every((n, i) => n === region.box[i]));
+    const index = identical.findIndex(e => e.key === region.key);
+    return { ...region, leftPct: region.leftPct + region.widthPct * index / identical.length,
+      widthPct: region.widthPct / identical.length, zIndex: zIndexByKey.get(region.key) ?? 1 };
+  });
 }
 
-/** Choose floating pill placement so the label stays legible and inside the image bounds. */
-export function getPillPosition(box: ReverseBox): PillPosition {
+/** Place a measured pill within the image, using rendered pixel dimensions. */
+export function getPillPosition(box: ReverseBox, width: number, height: number, pillWidth: number, pillHeight: number): { left: number; top: number } {
   const [x0, y0, , y1] = box;
-  const vertical: PillPosition["vertical"] =
-    y0 >= 90 ? "above" : y1 <= 910 ? "below" : "inside-top";
-  const horizontal: PillPosition["horizontal"] = x0 > 650 ? "end" : "start";
-  return { vertical, horizontal };
+  const gap = 6;
+  const leftEdge = x0 * width / 1000;
+  const topEdge = y0 * height / 1000;
+  const bottomEdge = y1 * height / 1000;
+  const left = Math.max(0, Math.min(leftEdge, width - pillWidth));
+  const preferredTop = topEdge >= pillHeight + gap ? topEdge - pillHeight - gap : bottomEdge + pillHeight + gap <= height ? bottomEdge + gap : topEdge + gap;
+  return { left, top: Math.max(0, Math.min(preferredTop, height - pillHeight)) };
 }

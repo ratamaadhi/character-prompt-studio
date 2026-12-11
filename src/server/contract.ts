@@ -132,7 +132,8 @@ export type ReversePart = reverse.Part;
 export type ReversePartId = reverse.PartId;
 export type ReversePartSetting = reverse.PartSetting;
 export type ReverseBox = reverse.Box;
-/** `overlay`: the job's runner passed the bounding-box spike (spike/bbox/results.md) and at least one part has boxes, so the UI may show click-on-image regions. */
+export type ReverseRegion = reverse.Region;
+/** `overlay`: the job's runner passed the bounding-box spike (spike/bbox/results.md) and at least one part has regions, so the UI may show click-on-image regions. */
 export type ReversePartsResult = { parts: Array<ReversePart & { setting: ReversePartSetting }>; upgraded: boolean; overlay: boolean };
 
 export interface ReverseJobInput {

@@ -166,15 +166,14 @@ export function PartsPanel({
       effectiveParts.map((p) => ({
         id: p.id,
         label: p.label,
-        locations: p.locations,
-        ...(p.boxes ? { boxes: p.boxes } : {}),
+        ...(p.regions ? { regions: p.regions } : {}),
         changed: isPartChanged(p, p.setting),
       })),
     [effectiveParts],
   );
 
   const revealPart = useCallback(
-    (partId: ReversePartId) => {
+    (partId: ReversePartId, keyboard = false) => {
       if (!data) return;
       const part = data.parts.find((p) => p.id === partId);
       if (!part) return;
@@ -187,6 +186,7 @@ export function PartsPanel({
         const el = rowRefs.current.get(partId);
         if (el) {
           el.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
+          if (keyboard) el.querySelector<HTMLButtonElement>('button[role="radio"]')?.focus({preventScroll: true});
         }
         setLitPartId(partId);
         timer = setTimeout(() => setLitPartId((cur) => (cur === partId ? null : cur)), 1800);
@@ -207,9 +207,9 @@ export function PartsPanel({
   }, [focusPart, data, revealPart]);
 
   const handleSelectFromImage = useCallback(
-    (partId: ReversePartId) => {
+    (partId: ReversePartId, keyboard: boolean) => {
       setSelectedPartId(partId);
-      revealPart(partId);
+      revealPart(partId, keyboard);
     },
     [revealPart],
   );

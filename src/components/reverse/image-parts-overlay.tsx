@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { ReversePartId, Upload } from "@/server/contract";
 import {
@@ -23,11 +23,13 @@ export function ReverseImageOverlay({
   parts: OverlayPart[];
   selectedPartId: ReversePartId | null;
   hoveredPartId: ReversePartId | null;
-  onSelectPart: (partId: ReversePartId) => void;
+  onSelectPart: (partId: ReversePartId, keyboard: boolean) => void;
   onHoverPart: (partId: ReversePartId, hovering: boolean) => void;
   onClearSelection?: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const pillRef = useRef<HTMLDivElement>(null);
+  const [pillSize, setPillSize] = useState({ width: 0, height: 0 });
   const imgRef = useRef<HTMLImageElement>(null);
 
   const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(() =>
@@ -60,7 +62,7 @@ export function ReverseImageOverlay({
   }, [naturalSize, imgError]);
 
   const regions = useMemo(() => buildOverlayRegions(parts), [parts]);
-  const anyChanged = useMemo(() => parts.some((p) => p.changed && (p.boxes?.length ?? 0) > 0), [parts]);
+  const anyChanged = useMemo(() => parts.some((p) => p.changed && (p.regions?.length ?? 0) > 0), [parts]);
 
   const containedRect = useMemo(
     () =>
@@ -96,6 +98,17 @@ export function ReverseImageOverlay({
     return null;
   }, [hoveredBoxKey, hoveredPartId, keyboardFocusedBoxKey, regionByKey, regions, selectedPartId]);
 
+  useLayoutEffect(() => {
+    const el = pillRef.current;
+    if (!el) return;
+    const measure = () => setPillSize({width: el.offsetWidth, height: el.offsetHeight});
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [activePillRegion?.key]);
+
   const activePartId = activePillRegion?.partId ?? null;
 
   return (
@@ -106,7 +119,7 @@ export function ReverseImageOverlay({
       <div className="flex flex-col gap-0.5">
         <h2 className="text-sm font-bold">Gambar referensi</h2>
         <p className="text-xs text-pretty text-muted-foreground">
-          Arahkan ke bagian untuk melihat label, klik untuk mengedit.
+          Arahkan atau Tab ke bagian, lalu klik untuk memilihnya di daftar.
         </p>
       </div>
 
@@ -169,7 +182,7 @@ export function ReverseImageOverlay({
                         type="button"
                         aria-label={ariaLabel}
                         aria-pressed={selectedPartId === region.partId}
-                        onClick={() => onSelectPart(region.partId)}
+                        onClick={(event) => onSelectPart(region.partId, event.detail === 0)}
                         onMouseEnter={() => {
                           setHoveredBoxKey(region.key);
                           onHoverPart(region.partId, true);
@@ -213,27 +226,14 @@ export function ReverseImageOverlay({
                 </div>
 
                 {activePillRegion && (() => {
-                  const pos = getPillPosition(activePillRegion.box);
-                  const rightPct = 100 - (activePillRegion.leftPct + activePillRegion.widthPct);
-                  const bottomPct = 100 - activePillRegion.topPct;
-                  const topEdgePct = activePillRegion.topPct + activePillRegion.heightPct;
-                  const pillStyle: React.CSSProperties = {
-                    ...(pos.horizontal === "start"
-                      ? { left: `${activePillRegion.leftPct}%` }
-                      : { right: `${rightPct}%` }),
-                    ...(pos.vertical === "above"
-                      ? { bottom: `${bottomPct}%`, marginBottom: "6px" }
-                      : pos.vertical === "below"
-                        ? { top: `${topEdgePct}%`, marginTop: "6px" }
-                        : {
-                            top: `${activePillRegion.topPct}%`,
-                            marginTop: "6px",
-                            ...(pos.horizontal === "start" ? { marginLeft: "6px" } : { marginRight: "6px" }),
-                          }),
-                  };
+                  const width = boxSize.width * containedRect.widthPct / 100;
+                  const height = boxSize.height * containedRect.heightPct / 100;
+                  const pos = getPillPosition(activePillRegion.box, width, height, pillSize.width, pillSize.height);
+                  const pillStyle: React.CSSProperties = { left: pos.left, top: pos.top };
 
                   return (
                     <div
+                      ref={pillRef}
                       aria-hidden
                       style={pillStyle}
                       className="pointer-events-none absolute z-20 flex max-w-[calc(100%-12px)] items-center gap-1.5 rounded-full bg-[#121212]/90 px-2.5 py-1 text-[11px] leading-none font-semibold whitespace-nowrap text-white shadow-md backdrop-blur-[2px]"

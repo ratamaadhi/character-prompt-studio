@@ -151,7 +151,7 @@ describe('reverse box overlay',()=>{
     expect((await s.reverseParts(runnerId)).overlay).toBe(runnerId==='codex'||runnerId==='claude-code');
    }
    await s.regenerate('codex','elements');
-   expect((await s.reverseParts('codex')).parts.find(p=>p.id==='element:0')?.boxes).toEqual([[50,60,70,80]]);
+   expect((await s.reverseParts('codex')).parts.find(p=>p.id==='element:0')?.regions).toEqual([{box:[50,60,70,80],location:"right"}]);
    const noBoxes=db.job('codex'); noBoxes.analysis={...analysis,elements:[{...analysis.elements[0],boxes:[[4,4,4,8]]}]}; db.saveJob(noBoxes);
    expect((await s.reverseParts('codex')).overlay).toBe(false);
    noBoxes.analysis={...analysis,elements:[{kind:'prop',description:'old',locations:[]}]}; db.saveJob(noBoxes);
