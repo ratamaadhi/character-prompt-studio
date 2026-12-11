@@ -370,7 +370,7 @@ export function PromptPanel({
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {raw === null ? (
             <>
-              <Button ref={copyBtn} aria-label={title ? `Salin prompt ${title}` : `Salin prompt ${index + 1}`} className="flex-1 sm:flex-none" onClick={() => copyBtn.current && onCopy(copyBtn.current)}>
+              <Button ref={copyBtn} aria-label={title ? `Salin prompt ${title.charAt(0)}${title.slice(1).toLowerCase()}` : `Salin prompt ${index + 1}`} className="flex-1 sm:flex-none" onClick={() => copyBtn.current && onCopy(copyBtn.current)}>
                 Salin prompt
               </Button>
               {onEditBlocks && (
