@@ -20,6 +20,8 @@ import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } fro
 import { ComposerBlockEditor } from "@/components/composer/block-editor";
 import { SAVED_PREFIX, SavedCharacterOptions } from "@/components/composer/saved-character";
 import { useRunner } from "@/lib/runner-context";
+import { composerRunReason, presetMapping, presetSummary, sameComposerInput } from "@/lib/composer-input";
+import { thumbnailUrl } from "@/lib/media-url";
 import { jobNumber, useJob } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 import { COMPOSER_DRAFT_KEY, parseComposerDraft, reconcileComposerUploads, serializeComposerDraft } from "@/lib/composer-draft";
@@ -58,7 +60,7 @@ const LABELS = ["@image_1", "@image_2", "@image_3", "@image_4"] as const satisfi
 function ComposerPage() {
   const { job: jobId, character: characterParam } = Route.useSearch();
   const navigate = useNavigate({ from: "/composer" });
-  const { selection, choice } = useRunner();
+  const { selection } = useRunner();
   const { job: loaded, setJob, reload, loadFailed } = useJob(jobId);
   const job = loaded?.menu === "composer" ? loaded : null;
 
@@ -207,16 +209,16 @@ function ComposerPage() {
   });
   // The server only accepts @image_1..n without holes.
   const gap = present.some((l, i) => l !== LABELS[i]);
-  const canRun =
-    draftReady && !draftUnverified && !!selection && present.length > 0 && missing.length === 0 && !gap && !characterGone && (!savedCharacterId || !!saved) && !starting && job?.status !== "running";
+  const runReason = composerRunReason({ draftReady, draftUnverified, selection: !!selection, present, gap, missing: missing.map((m) => m.label), characterGone, characterLoading: !!savedCharacterId && !saved, starting, running: job?.status === "running" });
+  const canRun = !runReason;
+  // Problems the user has to fix read as errors; waiting or not-started-yet states stay quiet.
+  const runBlocked = draftReady && (draftUnverified || (!!selection && present.length > 0 && (gap || characterGone || (missing.length > 0))));
 
   function choosePreset(p: Preset) {
     setPreset(p);
     // A saved character keeps its tile: swap it with the preset's @image_1.
     const keep = savedCharacterId ? mapping.identity : "@image_1";
-    const move = (l: ImageLabel | null | undefined) => (l === "@image_1" ? keep : l === keep ? "@image_1" : l);
-    const d = defaultMappings[p];
-    const next = { identity: keep, outfit: move(d.outfit), pose: move(d.pose), background: move(d.background), light: move(d.light) };
+    const next = presetMapping(p, keep);
     setMapping(next);
     if (JSON.stringify(mapping) !== JSON.stringify(next)) {
       const previousPreset = preset, previousMapping = { ...mapping };
@@ -298,6 +300,9 @@ function ComposerPage() {
   const result = job?.status === "done" ? job.result : undefined;
   const analysis = job?.analysis as Analysis | undefined;
   const jobInput = job?.input.menu === "composer" ? job.input : undefined;
+  const currentInput: ComposerJobInput = { menu: "composer", images: LABELS.flatMap((label, i) => uploads[i] ? [{ label, uploadId: uploads[i]!.id }] : []), preset, mapping, notes, variants, style, ...(savedCharacterId ? { savedCharacterId } : {}) };
+  const inputChanged = !!jobInput && seededFrom === job?.id && !sameComposerInput(currentInput, jobInput);
+  const warningItems = [...new Set([...(result?.warnings ?? []), ...(result?.policySwaps?.length ? [`Kata diganti agar lolos filter Flow: ${result.policySwaps.join("; ")}`] : [])])];
   const jobCharacter = saved?.find((c) => c.id === jobInput?.savedCharacterId);
   const attachments: PanelAttachment[] = useMemo(
     () =>
@@ -322,6 +327,7 @@ function ComposerPage() {
           <span className="font-numeral text-lg">JOB {jobNumber(job?.number)}</span>
         </div>
 
+        <div className="space-y-2">
         <GooSegments label="Preset" value={preset} className="grid grid-cols-2 gap-1 rounded-[16px] bg-chip p-1">
           {PRESETS.map((p) => (
             <button
@@ -340,6 +346,8 @@ function ComposerPage() {
             </button>
           ))}
         </GooSegments>
+        <p className="text-xs text-muted-foreground">{presetSummary(preset, savedCharacterId ? mapping.identity : undefined)}</p>
+        </div>
 
         <section aria-label="Gambar referensi">
           <div className="grid grid-cols-4 gap-2 max-[359px]:grid-cols-2">
@@ -373,6 +381,7 @@ function ComposerPage() {
 
         <section aria-label="Pemetaan slot">
           <h2 className="mb-1 text-xs font-bold text-muted-foreground">Pemetaan slot</h2>
+          <p className="mb-1 text-xs text-muted-foreground">KUNCI = sama persis · SALIN = disalin dari gambar</p>
           <div className="flex flex-col gap-0.5">
             {SLOTS.map((s) => {
               const value = mapping[s.key] ?? mapping.identity;
@@ -411,8 +420,10 @@ function ComposerPage() {
                     <SelectContent {...(isIdentity ? { onCloseAutoFocus: finishIdentitySelect } : {})}>
                       {LABELS.map((l, i) => (
                         <SelectItem key={l} value={l} disabled={!uploads[i]}>
-                          {l}
-                          {uploads[i] ? "" : " · kosong"}
+                          <span className="inline-flex items-center gap-2">
+                            {uploads[i] && <img src={thumbnailUrl(uploads[i]!.url)} alt="" className="h-8 w-6 rounded object-cover" />}
+                            {l}{uploads[i] ? "" : " · kosong"}
+                          </span>
                         </SelectItem>
                       ))}
                       {isIdentity && <SavedCharacterOptions characters={saved ?? []} onPreview={previewSavedCharacter} />}
@@ -441,16 +452,6 @@ function ComposerPage() {
               <span>Karakter Tersimpan tidak bisa dimuat.</span>
               <Button variant="secondary" size="sm" onClick={() => void loadSaved()}>Coba lagi</Button>
             </div>
-          )}
-          {characterGone && (
-            <p className="mt-2 text-xs font-semibold text-destructive">Karakter tersimpan ini sudah dihapus. Pilih identitas lain.</p>
-          )}
-          {draftUnverified && <p className="mt-2 text-xs font-semibold text-destructive">Gambar draf belum dapat diverifikasi. Ganti gambarnya atau muat ulang halaman.</p>}
-          {gap && <p className="mt-2 text-xs font-semibold text-destructive">Isi kotak gambar berurutan dari @image_1, tanpa celah.</p>}
-          {missing.length > 0 && present.length > 0 && (
-            <p className="mt-2 text-xs font-semibold text-destructive">
-              {missing.map((m) => m.label).join(", ")} menunjuk gambar yang belum diunggah.
-            </p>
           )}
         </section>
 
@@ -511,11 +512,11 @@ function ComposerPage() {
         </div>
         {/* Stays at the foot of the rail when the controls are taller than the window. */}
         <div className="flex shrink-0 flex-col gap-2 bg-card lg:sticky lg:-bottom-5 lg:-mx-5 lg:-mt-2 lg:-mb-5 lg:px-5 lg:pt-2 lg:pb-5">
-          <Button size="lg" disabled={!canRun} onClick={run} aria-keyshortcuts="Meta+Enter Control+Enter" title="⌘/Ctrl+Enter">
+          <Button size="lg" disabled={!canRun} onClick={run} aria-describedby={runReason ? "composer-run-reason" : undefined} aria-keyshortcuts="Meta+Enter Control+Enter" title="⌘/Ctrl+Enter">
             {starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}
           </Button>
           <p className="text-center text-xs text-muted-foreground">⌘/Ctrl+Enter untuk analisis{result && !result.refusal ? " · G untuk fokus ke hasil" : ""}</p>
-          {!selection && choice === undefined && <p className="text-center text-xs text-muted-foreground">Pilih runner di bar atas dulu.</p>}
+          {runReason && <p id="composer-run-reason" className={cn("text-center text-xs", runBlocked ? "font-semibold text-destructive" : "text-muted-foreground")}>{runReason}</p>}
         </div>
       </aside>
 
@@ -537,11 +538,13 @@ function ComposerPage() {
             {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint="Periksa runner, gambar, dan pemetaan slot." />}
             {result && !result.refusal && (
               <>
+                <div role="status" className={cn("text-sm text-muted-foreground", !inputChanged && "sr-only")}>{inputChanged ? "Input berubah · hasil belum diperbarui" : ""}</div>
+                {warningItems.length > 0 && <a href="#composer-warnings" className="self-start rounded-full text-sm font-semibold underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring">{warningItems.length} perlu dicek</a>}
                 <section ref={resultRef} tabIndex={-1} aria-label="Hasil Composer" className={cn("grid gap-4 outline-none focus-visible:ring-2 focus-visible:ring-ring", job.panels.length > 1 && "@3xl:grid-cols-2")}>
                   {job.panels.map((p) => {
                     const variant = analysis?.variants[p.index];
                     return (
-                      <PromptPanel warnings={result?.warnings}
+                      <PromptPanel warnings={result?.warnings} inputChanged={inputChanged}
                         key={p.index}
                         index={p.index}
                         wide={job.panels.length === 1}
@@ -565,7 +568,7 @@ function ComposerPage() {
                   })}
                 </section>
                 <FlowStrip attachments={attachments} {...(result.attachmentGuide ? { guide: result.attachmentGuide } : {})} pulse={pulse} />
-                <Warnings items={[...(result.warnings ?? []), ...(result.policySwaps?.length ? [`Kata diganti agar lolos filter Flow: ${result.policySwaps.join("; ")}`] : [])]} />
+                <Warnings id="composer-warnings" items={warningItems} />
               </>
             )}
           </>

@@ -46,6 +46,7 @@ export function PromptPanel({
   subtitle,
   text,
   warnings,
+  inputChanged = false,
   edited,
   copiedAt,
   attachments,
@@ -73,6 +74,7 @@ export function PromptPanel({
   wide?: boolean;
   /** The job's warnings; "Blok … dipotong" entries mark trimmed blocks on the meter. */
   warnings?: string[] | undefined;
+  inputChanged?: boolean;
   /** Optional panel kind, e.g. "BASE", "SHEET", "MOTION". */
   title?: string;
   /** Optional muted subtitle below `title`. */
@@ -367,6 +369,7 @@ export function PromptPanel({
             </span>
           )}
         </span>
+        {inputChanged && <span className="w-full text-xs text-muted-foreground">Input berubah · hasil belum diperbarui</span>}
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {raw === null ? (
             <>

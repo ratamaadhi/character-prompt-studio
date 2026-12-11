@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import type { ComposerJobInput } from "@/server/contract";
+import { composerRunReason, presetSummary, sameComposerInput } from "./composer-input";
+
+const input: ComposerJobInput = { menu: "composer", preset: "outfit", mapping: { identity: "@image_1", outfit: "@image_2" }, images: [{ label: "@image_1", uploadId: "a" }, { label: "@image_2", uploadId: "b" }], notes: "hello" };
+describe("sameComposerInput", () => {
+  it("normalizes defaults, whitespace, mapping fallbacks and image order", () => {
+    expect(sameComposerInput(input, { ...input, images: [...input.images].reverse(), mapping: { identity: "@image_1", outfit: "@image_2", pose: "@image_1" }, notes: " hello ", variants: 1, style: "raw-mobile" })).toBe(true);
+  });
+  it.each([
+    { preset: "pose" }, { mapping: { identity: "@image_2" } }, { images: [{ label: "@image_1", uploadId: "b" }, { label: "@image_2", uploadId: "a" }] },
+    { notes: "other" }, { variants: 2 }, { style: "cinematic" }, { savedCharacterId: "c" },
+  ] as Partial<ComposerJobInput>[])("detects changed input %o", (change) => {
+    expect(sameComposerInput(input, { ...input, ...change })).toBe(false);
+  });
+});
+it("summarizes actual preset mapping", () => {
+  expect(presetSummary("background")).toContain("Background, Cahaya & grade dari @image_2");
+});
+it("reports the first blocking reason and clears it when ready", () => {
+  const state = { draftReady: true, draftUnverified: false, selection: true, present: ["@image_1"], gap: false, missing: [] as string[], characterGone: false, characterLoading: false, starting: false, running: false };
+  expect(composerRunReason(state)).toBeUndefined();
+  expect(composerRunReason({ ...state, present: [], selection: false })).toBe("Pilih runner di bar atas.");
+  expect(composerRunReason({ ...state, present: [] })).toBe("Tambah gambar di @image_1.");
+  expect(composerRunReason({ ...state, gap: true })).toContain("berurutan");
+  expect(composerRunReason({ ...state, characterGone: true })).toContain("dihapus");
+  expect(composerRunReason({ ...state, draftReady: false })).toContain("Memverifikasi");
+});

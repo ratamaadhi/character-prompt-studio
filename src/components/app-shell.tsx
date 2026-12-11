@@ -268,7 +268,7 @@ function RunnerPicker() {
   return (
     <div className="flex items-center gap-1 rounded-full bg-chip p-1">
       <Select value={choice.key} onValueChange={setChoiceKey}>
-        <SelectTrigger aria-label="Runner" className="h-8 rounded-full border-0 bg-card px-3 text-sm font-semibold shadow-none">
+        <SelectTrigger aria-label="Runner berikutnya" title="Runner berikutnya" className="h-8 rounded-full border-0 bg-card px-3 text-sm font-semibold shadow-none">
           <SelectValue />
         </SelectTrigger>
         <SelectContent motion="goo" position="popper" align="start" sideOffset={8}>
