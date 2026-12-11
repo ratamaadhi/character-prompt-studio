@@ -13,6 +13,7 @@ import {
   SunMoonIcon,
   UserRoundIcon,
   WandSparklesIcon,
+  XIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { GooDefs, GooTabs, type GooTabItem } from "@/components/goo";
@@ -48,12 +49,18 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [override, setOverride] = useState<boolean | null>(null);
   useEffect(() => setOverride(null), [active]);
   const open = override ?? (active === "/history" || active === "/archive");
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav || nav.getClientRects().length === 0 || !active) return;
+    nav.querySelector<HTMLElement>(`[data-nav-key="${active}"]`)?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }, [active]);
 
   const stripItems: GooTabItem[] = ALL_NAV.map((n) => ({
     key: n.to,
     label: n.label,
     render: ({ className, children }) => (
-      <Link to={n.to} className={className}>
+      <Link to={n.to} data-nav-key={n.to} className={cn(className, "scroll-mx-4")}>
         {children}
       </Link>
     ),
@@ -62,13 +69,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh">
       <GooDefs />
-      <header className="sticky top-0 z-40 flex flex-wrap items-center gap-x-4 gap-y-2 bg-background/90 px-4 py-3 backdrop-blur lg:h-16 lg:flex-nowrap lg:px-6 lg:py-0">
-        <Link to="/composer" className="flex shrink-0 items-center gap-2 text-[15px] font-bold tracking-tight">
+      <header className="sticky top-0 z-40 flex flex-wrap items-center gap-x-4 gap-y-2 bg-background/90 px-4 py-2 backdrop-blur lg:h-16 lg:flex-nowrap lg:px-6 lg:py-0">
+        <Link
+          to="/composer"
+          className="order-1 -mx-2 inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-2 text-[15px] font-bold tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:order-none"
+        >
           <Logo className="h-5 w-auto" />
-          Character Prompt Studio
+          <span className="sr-only sm:not-sr-only">Character Prompt Studio</span>
         </Link>
         <HeaderSearch />
-        <div className="ml-auto flex min-w-0 items-center gap-2 lg:ml-0">
+        <div className="order-2 flex min-w-0 flex-1 items-center justify-end gap-2 lg:order-none lg:flex-initial lg:shrink-0">
           <RunnerPicker />
           <ThemeToggle />
           <Button asChild variant="ghost" size="icon" aria-label="Pengaturan">
@@ -77,7 +87,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
           </Button>
         </div>
-        <nav aria-label="Menu" className="-mx-4 w-[calc(100%+2rem)] overflow-x-auto px-4 lg:hidden">
+        <nav
+          ref={navRef}
+          aria-label="Menu"
+          className="order-4 -mx-4 -my-2 w-[calc(100%+2rem)] overflow-x-auto px-4 py-2 [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden"
+        >
           <GooTabs items={stripItems} activeKey={active} />
         </nav>
       </header>
@@ -219,6 +233,7 @@ function HeaderSearch() {
   const inArchive = useRouterState({ select: (s) => s.location.pathname.startsWith("/archive") });
   const q = useRouterState({ select: (s) => (/^\/(history|archive)/.test(s.location.pathname) ? (s.location.search as { q?: string }).q : undefined) });
   const [value, setValue] = useState(q ?? "");
+  const [focused, setFocused] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => setValue(q ?? ""), [q]);
 
@@ -234,10 +249,16 @@ function HeaderSearch() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  function clearSearch() {
+    setValue("");
+    if (q) void navigate({ to: inArchive ? "/archive" : "/history", search: {} });
+    input.current?.focus();
+  }
+
   return (
     <form
       role="search"
-      className="relative w-full lg:mx-auto lg:w-full lg:max-w-md"
+      className="relative order-3 w-full min-w-0 basis-full lg:order-none lg:mx-auto lg:w-auto lg:max-w-md lg:flex-1"
       onSubmit={(e) => {
         e.preventDefault();
         const term = value.trim();
@@ -250,13 +271,32 @@ function HeaderSearch() {
         type="search"
         value={value}
         onChange={(e) => setValue(e.target.value)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && (value || q)) {
+            e.preventDefault();
+            clearSearch();
+          }
+        }}
         aria-label={inArchive ? "Cari di arsip" : "Cari di riwayat"}
         placeholder="Cari prompt atau nomor job…"
-        className="h-9 w-full rounded-full bg-chip pr-10 pl-10 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-9 w-full rounded-full bg-chip pr-10 pl-10 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
       />
-      <kbd aria-hidden className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-[6px] bg-card px-1.5 text-[11px] font-semibold text-muted-foreground">
-        /
-      </kbd>
+      {value ? (
+        <button
+          type="button"
+          aria-label="Hapus pencarian"
+          onClick={clearSearch}
+          className="absolute top-1/2 right-1.5 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors outline-none hover:bg-card hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <XIcon className="size-3.5" aria-hidden />
+        </button>
+      ) : !focused ? (
+        <kbd aria-hidden className="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded-[6px] bg-card px-1.5 text-[11px] font-semibold text-muted-foreground sm:inline-block">
+          /
+        </kbd>
+      ) : null}
     </form>
   );
 }
@@ -265,19 +305,25 @@ function RunnerPicker() {
   const { choices, choice, selection, setChoiceKey, setModel } = useRunner();
   const installed = choices?.filter((c) => c.installed) ?? [];
 
-  if (choices === null) return <span className="text-sm text-muted-foreground">Memeriksa runner…</span>;
+  if (choices === null) return <span className="truncate text-sm text-muted-foreground">Memeriksa runner…</span>;
   if (!choice)
     return (
-      <Link to="/settings" className="text-sm font-semibold underline underline-offset-4">
+      <Link to="/settings" className="truncate text-sm font-semibold underline underline-offset-4">
         Belum ada runner, buka Pengaturan
       </Link>
     );
 
   return (
-    <div className="flex items-center gap-1 rounded-full bg-chip p-1">
+    <div className="flex min-w-0 items-center gap-1 rounded-full bg-chip p-1">
       <Select value={choice.key} onValueChange={setChoiceKey}>
-        <SelectTrigger aria-label="Runner berikutnya" title="Runner berikutnya" className="h-8 rounded-full border-0 bg-card px-3 text-sm font-semibold shadow-none">
-          <SelectValue />
+        <SelectTrigger
+          aria-label="Runner berikutnya"
+          title={choice.version ? `Runner: ${choice.label} (${choice.version})` : `Runner: ${choice.label}`}
+          className="h-8 min-w-0 max-w-28 rounded-full border-0 bg-card px-3 text-sm font-semibold shadow-none *:data-[slot=select-value]:min-w-0 min-[360px]:max-w-36 min-[360px]:shrink-0 sm:max-w-44 dark:bg-card dark:hover:bg-card"
+        >
+          <SelectValue>
+            <span className="truncate">{choice.label}</span>
+          </SelectValue>
         </SelectTrigger>
         <SelectContent motion="goo" position="popper" align="start" sideOffset={8}>
           <SelectGroup>
@@ -285,7 +331,7 @@ function RunnerPicker() {
             {installed.map((c) => (
               <SelectItem key={c.key} value={c.key}>
                 {c.label}
-                {c.version ? <span className="hidden text-muted-foreground sm:inline"> {c.version}</span> : null}
+                {c.version ? <span className="text-muted-foreground"> {c.version}</span> : null}
               </SelectItem>
             ))}
           </SelectGroup>
@@ -295,7 +341,7 @@ function RunnerPicker() {
         models={choice.models}
         value={selection?.model ?? ""}
         label="Model"
-        className="h-8 max-w-44 bg-transparent sm:max-w-64"
+        className="h-8 min-w-0 max-w-44 bg-transparent sm:max-w-64"
         align="end"
         note={(m) => (m.vision === null ? "belum dites" : m.vision.passed ? null : "tanpa vision")}
         isDisabled={(m) => m.vision?.passed === false}
@@ -319,27 +365,36 @@ function ThemeToggle() {
   }, []);
   const next: Record<ThemePref, ThemePref> = { system: "light", light: "dark", dark: "system" };
   const label: Record<ThemePref, string> = { system: "Tema: ikuti sistem", light: "Tema: terang", dark: "Tema: gelap" };
+  const hint: Record<ThemePref, string> = {
+    system: "Tema: ikuti sistem · klik untuk terang",
+    light: "Tema: terang · klik untuk gelap",
+    dark: "Tema: gelap · klik untuk ikuti sistem",
+  };
   const Icon = pref === "light" ? SunIcon : pref === "dark" ? MoonIcon : SunMoonIcon;
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={label[pref]}
-      title={label[pref]}
-      onClick={() => {
-        const p = next[pref];
-        setPref(p);
-        if (p === "system") delete document.documentElement.dataset.theme;
-        else document.documentElement.dataset.theme = p;
-        try {
-          if (p === "system") localStorage.removeItem(THEME_KEY);
-          else localStorage.setItem(THEME_KEY, p);
-        } catch {
-          /* not remembered */
-        }
-      }}
-    >
-      <Icon />
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={label[pref]}
+          onClick={() => {
+            const p = next[pref];
+            setPref(p);
+            if (p === "system") delete document.documentElement.dataset.theme;
+            else document.documentElement.dataset.theme = p;
+            try {
+              if (p === "system") localStorage.removeItem(THEME_KEY);
+              else localStorage.setItem(THEME_KEY, p);
+            } catch {
+              /* not remembered */
+            }
+          }}
+        >
+          <Icon />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{hint[pref]}</TooltipContent>
+    </Tooltip>
   );
 }

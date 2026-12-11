@@ -1,6 +1,7 @@
 import { CheckIcon, ChevronDownIcon, SearchIcon } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useEffect, useId, useState } from "react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { RunnerModel } from "@/server/contract";
 
@@ -39,6 +40,7 @@ export function ModelPicker({
     return terms.every((t) => text.includes(t));
   });
   const selected = models.find((m) => m.id === value);
+  const displayLabel = selected?.label ?? (value || "Bawaan runner");
 
   useEffect(() => {
     if (open) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: "nearest" });
@@ -60,17 +62,22 @@ export function ModelPicker({
 
   return (
     <Popover.Root open={open} onOpenChange={toggle}>
-      <Popover.Trigger
-        aria-label={label}
-        disabled={disabled}
-        className={cn(
-          "flex h-9 items-center justify-between gap-1.5 rounded-full pr-2 pl-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
-          className,
-        )}
-      >
-        <span className="truncate">{selected?.label ?? (value || "Default")}</span>
-        <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      </Popover.Trigger>
+      <Tooltip open={open ? false : undefined}>
+        <TooltipTrigger asChild>
+          <Popover.Trigger
+            aria-label={label}
+            disabled={disabled}
+            className={cn(
+              "flex h-9 items-center justify-between gap-1.5 rounded-full pr-2 pl-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+              className,
+            )}
+          >
+            <span className="truncate">{displayLabel}</span>
+            <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          </Popover.Trigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">Model: {displayLabel}</TooltipContent>
+      </Tooltip>
       <Popover.Portal>
         <Popover.Content
           align={align}
