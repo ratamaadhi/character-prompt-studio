@@ -3,7 +3,9 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, screen, shell } from "electron";
 import { buildContextMenuTemplate } from "./context-menu.ts";
 import { isSameApp, mediaFileName, mediaIdFromUrl } from "./open-media.ts";
-import { existsSync, readFileSync } from "node:fs";
+import { accessSync, constants as fsConstants, existsSync, readFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, relative, resolve, isAbsolute } from "node:path";
@@ -13,6 +15,8 @@ import { createRotatingLog, describeError, type RotatingLog } from "./log.ts";
 import { buildMenuTemplate } from "./menu.ts";
 import { loadLoginShellPath } from "./shell-path.ts";
 import { loadWindowState, resolveWindowBounds, saveWindowState, MIN_SIZE, type WindowState } from "./window-state.ts";
+import { UpdaterController } from "./updater/controller.ts";
+import { createNativeUpdater } from "./updater/native.ts";
 
 const SCHEME = "app";
 const ORIGIN = `${SCHEME}://local`;
@@ -76,6 +80,7 @@ async function start() {
   );
   if (!devUrl) await registerAppProtocol();
   createWindow();
+  void updater.start().catch((err) => log.error(`updater start: ${describeError(err)}`));
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
@@ -146,6 +151,37 @@ function openAbout() {
   win.webContents.send(IPC.navigate, "/about");
 }
 
+const execFileAsync = promisify(execFile);
+
+// In-app updater (D18). Inert in dev (not packaged); see desktop/updater/controller.ts.
+const updater = new UpdaterController({
+  current: app.getVersion(),
+  platform: process.platform,
+  arch: process.arch,
+  exePath: app.getPath("exe"),
+  env: { APPIMAGE: process.env.APPIMAGE },
+  dataDir,
+  pid: process.pid,
+  packaged: app.isPackaged,
+  fetch: (url) =>
+    net.fetch(url, url.startsWith("https://api.github.com/") ? { headers: { Accept: "application/vnd.github+json" } } : undefined),
+  run: async (cmd, args) => ({ stdout: (await execFileAsync(cmd, args)).stdout }),
+  isWritable: (dir) => {
+    try {
+      accessSync(dir, fsConstants.W_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  log,
+  native: () => createNativeUpdater(log),
+  quit: () => app.quit(),
+});
+updater.onChange((state) => {
+  for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.updateChanged, state);
+});
+
 function registerIpc() {
   // Only this app's own pages may call the bridge.
   const trusted = (event: Electron.IpcMainInvokeEvent) => {
@@ -157,6 +193,12 @@ function registerIpc() {
   };
   ipcMain.handle(IPC.info, (event) => (trusted(event) ? desktopInfo() : null));
   ipcMain.handle(IPC.openLogFolder, (event) => (trusted(event) ? openLogFolder() : false));
+  ipcMain.handle(IPC.updateState, (event) => (trusted(event) ? updater.state() : null));
+  ipcMain.handle(IPC.updateCheck, (event) => (trusted(event) ? updater.check() : null));
+  ipcMain.handle(IPC.updateInstall, (event) => (trusted(event) ? updater.install() : false));
+  ipcMain.handle(IPC.updateSetPrerelease, (event, value: unknown) =>
+    trusted(event) && typeof value === "boolean" ? updater.setAllowPrerelease(value) : null,
+  );
   ipcMain.handle(IPC.ffmpegLicense, (event) => {
     const dir = process.env.PROMPT_STUDIO_FFMPEG_DIR;
     if (!trusted(event) || !dir) return null;

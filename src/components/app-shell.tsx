@@ -26,6 +26,7 @@ import { useRunner } from "@/lib/runner-context";
 import { SAVED_CHARACTERS_EVENT } from "@/lib/saved-characters";
 import { cn } from "@/lib/utils";
 import { listSavedCharacters } from "@/server/api";
+import { UpdateBanner } from "@/components/update-banner";
 import type { SavedCharacter } from "@/server/contract";
 
 const NAV = [
@@ -80,6 +81,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Button>
         </div>
       </header>
+      <UpdateBanner />
       <div className="lg:flex">
         <Sidebar open={open} active={active} onToggle={() => setOverride(!open)} />
         <div className="min-w-0 flex-1">{children}</div>
