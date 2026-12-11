@@ -1,7 +1,9 @@
+import { ChevronDownIcon } from "lucide-react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { cn } from "@/lib/utils";
 import type { Analysis } from "@/core/prompt/reverse";
 import type { ReverseJobInput, ReversePartId, Upload } from "@/server/contract";
 import { cancelJob, markCopied, setPanelText, startJob } from "@/server/api";
@@ -43,12 +45,14 @@ function ReversePage() {
   const [selectedPartId, setSelectedPartId] = useState<ReversePartId | null>(null);
   const [hoveredPartId, setHoveredPartId] = useState<ReversePartId | null>(null);
   const [focusPart, setFocusPart] = useState<{ id: ReversePartId; seq: number; keyboard?: boolean } | null>(null);
+  const [arahanOpen, setArahanOpen] = useState(false);
   const imageUploaded = useCallback((u: Upload) => { setImage(u); setUploadError(undefined); }, []);
 
   useEffect(() => {
     setSelectedPartId(null);
     setHoveredPartId(null);
     setFocusPart(null);
+    setArahanOpen(false);
   }, [jobId]);
 
   useEffect(() => {
@@ -97,20 +101,25 @@ function ReversePage() {
       setSeededFrom(id);
       await navigate({ search: { job: id } });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Analisis tidak bisa dimulai.");
+      toast.error(e instanceof Error ? e.message : "Analisis tidak bisa dimulai.", { position: "bottom-center" });
     } finally { setStarting(false); }
   }
 
   const { drip, overlay } = useCopyDrip(() => {});
   async function copy(index: number, text: string, button: HTMLElement) {
-    if (/\[[A-Z][A-Z0-9 ]*\]/.test(text)) toast("Isi dulu [PLACEHOLDER] di prompt ini sebelum menempel di Flow.");
-    try { await navigator.clipboard.writeText(text); } catch { toast.error("Clipboard tidak bisa diakses browser."); return; }
+    try { await navigator.clipboard.writeText(text); } catch { toast.error("Clipboard tidak bisa diakses browser.", { position: "bottom-center" }); return; }
+    const tokens = Array.from(new Set(text.match(/\[[A-Z][A-Z0-9 ]*\]/g) ?? []));
+    if (tokens.length > 0) {
+      const shown = tokens.slice(0, 3).join(", ");
+      const extra = tokens.length > 3 ? ` (+${tokens.length - 3} lainnya)` : "";
+      toast(`Tersalin. Isi dulu ${shown}${extra} sebelum menempel di Flow.`, { position: "bottom-center" });
+    }
     drip(button);
     if (!job) return;
     try {
       const updated = await markCopied({ data: { jobId: job.id, index } });
       setJob((shown) => (shown?.id === updated.id ? updated : shown));
-    } catch { toast.error("Prompt tersalin, tetapi tanda salin gagal disimpan."); }
+    } catch { toast.error("Prompt tersalin, tetapi tanda salin gagal disimpan.", { position: "bottom-center" }); }
   }
   const result = job?.status === "done" ? job.result : undefined;
   const kind = (job?.analysis as Analysis | undefined)?.kind;
@@ -206,7 +215,21 @@ function ReversePage() {
     agentNotes.trim() !== (job.input.options.agentNotes ?? "").trim() ||
     notes.trim() !== (job.input.options.notes ?? "").trim()
   );
+  const arahanCount = (agentNotes.trim() ? 1 : 0) + (notes.trim() ? 1 : 0);
+  const arahanDirty = !!job && job.input.menu === "reverse" && (
+    agentNotes.trim() !== (job.input.options.agentNotes ?? "").trim() ||
+    notes.trim() !== (job.input.options.notes ?? "").trim()
+  );
   const hasResult = !!result && !result.refusal;
+  const hasPlaceholderIn02 = orderedPanels.some((p) => p.index === 1 && /\[[A-Z][A-Z0-9 ]*\]/.test(p.text));
+  const hasPlaceholderIn03 = orderedPanels.some((p) => p.index === 2 && /\[[A-Z][A-Z0-9 ]*\]/.test(p.text));
+  const guideItems = useMemo(() => {
+    if (!result?.attachmentGuide?.length || !hasPlaceholderIn03) return result?.attachmentGuide;
+    const target = hasPlaceholderIn02 ? "di Template gaya dan Instruksi edit" : "di Instruksi edit";
+    return result.attachmentGuide.map((item) =>
+      item.includes("di Template gaya") ? item.replace("di Template gaya", target) : item,
+    );
+  }, [hasPlaceholderIn02, hasPlaceholderIn03, result?.attachmentGuide]);
 
   return (
     <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:pr-6 lg:pl-0 lg:pt-4">
@@ -222,7 +245,7 @@ function ReversePage() {
             emptyText="Tambah gambar"
             onUploaded={imageUploaded}
             onError={setUploadError}
-            onRemove={() => setImage(undefined)}
+            onRemove={job ? undefined : () => setImage(undefined)}
             renderPreview={overlayActive ? (upload, { busy }) => (
               <ReverseImageOverlay
                 upload={upload}
@@ -255,13 +278,38 @@ function ReversePage() {
         <section className="flex flex-col gap-3">
           <Toggle label="Merek di gambar milik saya" checked={ownBrand} onChange={setOwnBrand} />
         </section>
-        <section>
-          <label htmlFor="reverse-agent-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Arahan untuk agent</label>
-          <Textarea id="reverse-agent-notes" value={agentNotes} onChange={(e) => setAgentNotes(e.target.value)} placeholder="mis. fokus ke outfit, abaikan teks kecil di koran" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none" />
-        </section>
-        <section>
-          <label htmlFor="reverse-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Arahan untuk template</label>
-          <Textarea id="reverse-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="mis. subjek wanita berhijab merah, suasana senja" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none" />
+        <section className="flex flex-col gap-3">
+          <button
+            type="button"
+            aria-expanded={arahanOpen}
+            aria-controls="reverse-arahan-fields"
+            onClick={() => setArahanOpen((open) => !open)}
+            className="-mx-2 flex items-center justify-between gap-2 rounded-full px-2 py-1 text-left outline-none hover:bg-chip focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-muted-foreground">Arahan tambahan</span>
+              {arahanDirty ? (
+                <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground">diubah</span>
+              ) : arahanCount > 0 && (
+                <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-semibold text-muted-foreground tabular-nums">
+                  {arahanCount} terisi
+                </span>
+              )}
+            </span>
+            <ChevronDownIcon aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform", arahanOpen && "rotate-180")} />
+          </button>
+          {arahanOpen && (
+            <div id="reverse-arahan-fields" className="flex flex-col gap-3">
+              <div>
+                <label htmlFor="reverse-agent-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Arahan untuk agent</label>
+                <Textarea id="reverse-agent-notes" value={agentNotes} onChange={(e) => setAgentNotes(e.target.value)} placeholder="mis. fokus ke outfit, abaikan teks kecil di koran" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none" />
+              </div>
+              <div>
+                <label htmlFor="reverse-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Arahan untuk template</label>
+                <Textarea id="reverse-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="mis. subjek wanita berhijab merah, suasana senja" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none" />
+              </div>
+            </div>
+          )}
         </section>
         {job && (
           <p className={reanalyzeDirty ? "-mt-2 text-xs font-semibold text-pretty text-foreground" : "-mt-2 text-xs text-pretty text-muted-foreground"}>
@@ -319,7 +367,7 @@ function ReversePage() {
                     </div>
                   );
                 })}
-                <ReverseGuide items={result.attachmentGuide} />
+                <ReverseGuide items={guideItems} />
                 <Warnings items={result.warnings} />
               </div>
               <PartsPanel

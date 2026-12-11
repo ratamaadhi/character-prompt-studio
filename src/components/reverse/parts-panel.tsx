@@ -1,6 +1,6 @@
 import { ChevronDownIcon, Loader2Icon, PencilIcon, RotateCcwIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { GooSegments, prefersReducedMotion } from "@/components/goo";
 import {
@@ -125,10 +125,11 @@ export function PartsPanel({
     const partId = refocusRowRef.current;
     refocusRowRef.current = null;
     const row = rowRefs.current.get(partId);
-    const radio =
+    const focusTarget =
       row?.querySelector<HTMLButtonElement>('button[role="radio"][aria-checked="true"]') ??
-      row?.querySelector<HTMLButtonElement>('button[role="radio"]');
-    radio?.focus({ preventScroll: true });
+      row?.querySelector<HTMLButtonElement>('button[role="radio"]') ??
+      row?.querySelector<HTMLButtonElement>("button");
+    focusTarget?.focus({ preventScroll: true });
   }, [editingPartId]);
 
   useEffect(() => {
@@ -256,7 +257,7 @@ export function PartsPanel({
           const msg = `Template gaya dan Instruksi edit diperbarui · ${partsPhrase}${panelPhrase}.`;
           setAnnouncement((prev) => (prev === msg ? `${msg}\u00A0` : msg));
         } catch (e) {
-          toast.error(e instanceof Error ? e.message : "Pengaturan bagian tidak bisa disimpan.");
+          toast.error(e instanceof Error ? e.message : "Pengaturan bagian tidak bisa disimpan.", { position: "bottom-center" });
         } finally {
           setSaving(false);
         }
@@ -479,7 +480,11 @@ export function PartsPanel({
         </Button>
       </div>
       <p className="-mt-2 text-xs text-pretty text-muted-foreground">
-        Ubah tiap bagian untuk merakit ulang Template gaya dan Instruksi edit.
+        Ubah tiap bagian untuk merakit ulang Template gaya dan Instruksi edit.{" "}
+        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+          <span aria-hidden className="size-1.5 rounded-full bg-foreground/50" />
+          <span>= bawaan.</span>
+        </span>
       </p>
 
       {partsData.upgraded && (
@@ -508,7 +513,7 @@ export function PartsPanel({
                   {group.items.length > 1 && (
                     <span className="text-xs text-muted-foreground tabular-nums">{group.items.length}</span>
                   )}
-                  {changedCount > 0 && (
+                  {changedCount > 0 && (group.items.length > 1 || !isOpen) && (
                     <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground tabular-nums">
                       {group.items.length > 1 ? `${changedCount} diubah` : "diubah"}
                     </span>
@@ -628,6 +633,7 @@ function PartRow({
   const activeMode: PartMode = isEditing ? "custom" : part.setting.mode;
   const multiLocation = part.locations.length > 1;
   const poseLocation = part.group === "pose" && part.locations.length === 1 ? part.locations[0] : undefined;
+  const emptyDirection = part.group === "direction" && !part.original.trim();
   const initialDraft = part.setting.mode === "custom" ? (part.setting.text ?? "") : "";
 
   return (
@@ -653,7 +659,7 @@ function PartRow({
             <div className="mb-1 flex items-center justify-between gap-2">
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 {!labelInHeader && <span className="text-xs font-semibold text-muted-foreground">{part.label}</span>}
-                {!labelInHeader && poseLocation && <span className="text-xs text-muted-foreground">· {poseLocation}</span>}
+                {!labelInHeader && poseLocation && <span className="text-xs text-muted-foreground">· “{poseLocation}”</span>}
                 {changed && (
                   <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground">
                     {part.defaultMode === "custom" && part.setting.mode === "custom" ? "diubah" : `diubah dari ${MODE_LABELS[part.defaultMode]}`}
@@ -683,15 +689,21 @@ function PartRow({
             <p title={part.original} className="line-clamp-2 text-sm font-semibold text-pretty text-foreground">
               {part.original}
             </p>
-          ) : (
+          ) : !(emptyDirection && (isEditing || part.setting.mode === "custom")) && (
             <p className="text-sm text-pretty text-muted-foreground">
-              {part.group === "direction" ? "Belum ada arahan. Pilih Tulis sendiri untuk menambahkannya." : "Kosong"}
+              {part.group === "direction" ? "Belum ada arahan." : "Kosong"}
             </p>
           )}
 
           {multiLocation && (
             <p className="mt-1 text-xs text-pretty text-muted-foreground">
-              <span className="font-semibold text-foreground/80">Lokasi:</span> {part.locations.join(" · ")}
+              <span className="font-semibold text-foreground/80">Lokasi:</span>{" "}
+              {part.locations.map((loc, idx) => (
+                <Fragment key={`${loc}-${idx}`}>
+                  {idx > 0 && " · "}
+                  <span>“{loc}”</span>
+                </Fragment>
+              ))}
             </p>
           )}
 
@@ -708,40 +720,58 @@ function PartRow({
           )}
         </div>
 
-        <GooSegments
-          label={`Mode untuk ${part.label}`}
-          value={activeMode}
-          activation="manual"
-          className="inline-flex max-w-full shrink-0 flex-wrap gap-0.5 self-start rounded-[16px] bg-chip p-1"
-        >
-          {part.modes.map((m) => (
-            <button
-              key={m}
+        {emptyDirection && part.setting.mode !== "remove" ? (
+          !isEditing && part.setting.mode === "keep" && (
+            <Button
               type="button"
-              role="radio"
-              aria-checked={activeMode === m}
-              aria-disabled={saving || refining || undefined}
-              tabIndex={activeMode === m ? 0 : -1}
-              title={m === part.defaultMode ? "Mode bawaan" : undefined}
-              onClick={() => onModeClick(m)}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold whitespace-nowrap transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:pointer-events-none aria-disabled:opacity-50",
-                activeMode === m ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
-              )}
+              variant="secondary"
+              size="sm"
+              className="self-start"
+              disabled={saving || refining}
+              onClick={(event) => {
+                event.stopPropagation();
+                onOpenEdit();
+              }}
             >
-              {MODE_LABELS[m]}
-              {m === part.defaultMode && (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className={cn("size-1.5 shrink-0 rounded-full", activeMode === m ? "bg-foreground/70" : "bg-foreground/50")}
-                  />
-                  <span className="sr-only"> (bawaan)</span>
-                </>
-              )}
-            </button>
-          ))}
-        </GooSegments>
+              <PencilIcon /> Tambah arahan
+            </Button>
+          )
+        ) : (
+          <GooSegments
+            label={`Mode untuk ${part.label}`}
+            value={activeMode}
+            activation="manual"
+            className="inline-flex max-w-full shrink-0 flex-wrap gap-0.5 self-start rounded-[16px] bg-chip p-1"
+          >
+            {part.modes.map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={activeMode === m}
+                aria-disabled={saving || refining || undefined}
+                tabIndex={activeMode === m ? 0 : -1}
+                title={m === part.defaultMode ? "Mode bawaan" : undefined}
+                onClick={() => onModeClick(m)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold whitespace-nowrap transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:pointer-events-none aria-disabled:opacity-50",
+                  activeMode === m ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {MODE_LABELS[m]}
+                {m === part.defaultMode && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className={cn("size-1.5 shrink-0 rounded-full", activeMode === m ? "bg-foreground/70" : "bg-foreground/50")}
+                    />
+                    <span className="sr-only"> (bawaan)</span>
+                  </>
+                )}
+              </button>
+            ))}
+          </GooSegments>
+        )}
       </div>
 
       {isEditing && (
