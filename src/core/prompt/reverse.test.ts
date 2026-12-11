@@ -96,7 +96,7 @@ describe("reverse", () => {
   it("keeps the style and swaps subject, outfit and text by default in the template", () => {
     const [, template] = assemble(crosswalk, input).prompts;
     expect(template).toContain("Subject: [SUBJECT], standing with hands in pockets");
-    expect(template).toContain("Wearing [OUTFIT].");
+    expect(template).toContain("Wearing [OUTFIT 1].");
     expect(template).toContain("Setting: a busy city crosswalk");
     expect(template).toContain('Render the text "[HEADLINE]"');
     expect(template).toContain("Texture: accurate motion blur on moving people");
@@ -268,7 +268,7 @@ describe('reverse regressions', () => {
   const configured:Input={...input,replace:['outfit','scene','text'],parts:{subject:{mode:'custom',text:'robot'},'outfit:0':{mode:'custom',text:'jacket'},'outfit:1':{mode:'keep'},scene:{mode:'custom',text:'beach'},'text:0':{mode:'custom',text:'new'},'element:1':{mode:'placeholder'},direction:{mode:'custom',text:'use warm light'}}};
   const r=assemble(a,configured); const edit=editInstruction(a,configured);
   for(const fragment of ['Replace the subject with robot.','Replace the subject\'s outfit with jacket.','Replace the setting with beach.','Change the body text to "new"','Replace city (left, right) with [PANEL 1].','Use warm light.']) expect(edit).toContain(fragment);
-  expect(r.prompts[0]).toContain('Panel: city, left, also shown as right.'); expect(r.prompts[1]).toContain('Wearing jacket, also shown as flat-lay.'); expect(r.prompts[1]).toContain('Shown 2 times: center, standing; left, sitting.');
+  expect(r.prompts[0]).toContain('Panel: city, left, also shown as right; alley.'); expect(r.prompts[1]).toContain('Wearing jacket, also shown as flat-lay.'); expect(r.prompts[1]).toContain('Shown 2 times: center, standing; left, sitting.');
   expect(editInstruction(a,{...input,replace:[],parts:{'text:0':{mode:'custom',text:'new'}}})).toContain('Change the text "old" to "new"');
   expect(editInstruction(a,{...input,parts:{direction:{mode:'remove'}}})).not.toContain('original');
   const long={...a,elements:Array.from({length:30},(_,i)=>({kind:(i%2?'prop':'panel') as 'prop'|'panel',description:`item ${i} with multiple visual details and more objects surrounding it`,locations:[]}))};
@@ -373,4 +373,53 @@ describe("bounding boxes", () => {
     expect(buildSlotRequest("outfit",input,value,true).schema.safeParse({outfit:value.outfit,refusal:null}).success).toBe(true);
   });
 
+});
+
+
+describe("reverse assembly fixes", () => {
+  it.each([1, 2])("uses the same outfit tokens in template and edit instructions for %i items", count => {
+    const a: Analysis = {...crosswalk, outfit: Array.from({length: count}, (_, i) => ({description: `garment ${i}`, locations: []}))};
+    const result = assemble(a, {...input, parts: {'pose:0': {mode: 'placeholder'}}});
+    const tokens = count === 1 ? ['[OUTFIT]'] : ['[OUTFIT 1]', '[OUTFIT 2]'];
+    for (const token of tokens) { expect(result.prompts[1]).toContain(token); expect(result.prompts[2]).toContain(token); }
+  });
+  it('treats a single outfit location as a location, not another depiction', () => {
+    const a: Analysis = {...crosswalk, outfit: [{description:'a black top', locations:['lower frame']}]};
+    const r = assemble(a, {...input, replace: []});
+    expect(r.prompts[0]).toContain('Wearing a black top, lower frame.');
+    expect(r.prompts[1]).not.toContain('also shown as lower frame');
+  });
+  it('merges unchanged elements of each kind while preserving changed spans', () => {
+    const elements: Analysis['elements'] = ['panel','prop','figure','scenery'].flatMap(kind => [
+      {kind: kind as 'panel'|'prop'|'figure'|'scenery', description: `${kind} one`, locations:['center']},
+      {kind: kind as 'panel'|'prop'|'figure'|'scenery', description: `${kind} two`, locations:['foreground']},
+      {kind: kind as 'panel'|'prop'|'figure'|'scenery', description: `${kind} three`, locations:[]},
+    ]);
+    const r = assemble({...crosswalk, elements}, {...input, parts: {'element:11': {mode:'custom',text:'new building'}}});
+    for (const kind of ['Panel','Prop','Figure','Scenery']) expect(r.prompts[1]).toContain(`${kind}: ${kind.toLowerCase()} one, center; ${kind.toLowerCase()} two, foreground`);
+    const c = r.changes!.find(c => c.part === 'element:11')!;
+    expect(r.prompts[1]!.slice(c.start,c.end)).toBe('Scenery: new building.');
+  });
+  it('does not introduce a subject into subjectless outfit edits and instructs the model accordingly', () => {
+    const a: Analysis = {...crosswalk, subject:null, outfit:[{description:'a coat', locations:[]}], style:{composition:'vertical framing',camera:'eye level',lighting:'daylight',color:'muted',texture:'paper',mood:'quiet'}, anchors:[], scene:'street', text:[], elements:[]};
+    const r = assemble(a, {...input, parts:{'outfit:0':{mode:'custom',text:'a jacket'}}});
+    expect(r.prompts.join(' ')).not.toMatch(/the subject/i);
+    expect(r.prompts[2]).toContain('Replace the outfit with a jacket.');
+    expect(buildAnalysisRequest(input).system).toContain('When subject is null, do not refer to a subject in anchors or any style field.');
+  });
+  it('attributes independent subject and pose spans precisely', () => {
+    const r = assemble(crosswalk, {...input, parts:{subject:{mode:'custom',text:'a robot'}, 'pose:0':{mode:'placeholder'}}});
+    expect(r.changes!.map(c => [c.part, r.prompts[1]!.slice(c.start,c.end)])).toEqual([['subject','a robot'],['pose:0','[POSE 1]']]);
+    const poseOnly = assemble(crosswalk, {...input, parts:{'pose:0':{mode:'placeholder'}}});
+    expect(poseOnly.changes!.map(c => [c.part, poseOnly.prompts[1]!.slice(c.start,c.end)])).toEqual([['pose:0','[POSE 1]']]);
+  });
+  it('marks every removed part at a zero-width position without adding prompt text', () => {
+    const a: Analysis = {...crosswalk, outfit:[{description:'shirt',locations:[]}], elements:[{kind:'prop',description:'cup',locations:[]},{kind:'graphic',description:'tape',locations:[]}], text:[{content:'title',role:'headline',placement:'top',typography:'bold'}]};
+    const r = assemble(a, {...input, notes:'original', parts:{'outfit:0':{mode:'remove'},scene:{mode:'remove'},'element:0':{mode:'remove'},'element:1':{mode:'remove'},'text:0':{mode:'remove'},direction:{mode:'remove'}}});
+    const removed=r.changes!.filter(c => c.removed);
+    expect(removed.map(c=>c.part)).toEqual(['outfit:0','scene','element:0','element:1','text:0','direction']);
+    for (const c of removed) {expect(c.start).toBe(c.end); expect(c.start).toBeLessThanOrEqual(r.prompts[1]!.length);}
+    expect(r.prompts[1]).not.toMatch(/shirt|Setting:|Prop:|Graphic elements:|Render the text|Direction:/);
+    expect(r.prompts[1]).not.toMatch(/  /);
+  });
 });

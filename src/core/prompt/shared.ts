@@ -4,7 +4,8 @@ import type { ImageInput } from "../runner/types.ts";
 export type ImageLabel = `@image_${number}`;
 export interface LabeledImage { label: ImageLabel; image: ImageInput; name?: string }
 export interface Attachment { order: number; label: string; image: ImageInput; name?: string }
-export type PromptResult = ({ prompts: string[]; attachments: Attachment[]; refusal: null } | { prompts: []; attachments: Attachment[]; refusal: string }) & { warnings?: string[]; policySwaps?: string[]; attachmentGuide?: string[]; changes?: Array<{panel: number; start: number; end: number; part: import("./reverse.ts").PartId}> };
+/** Change offsets address the template; removed marks an insertion point with start === end and no prompt text. */
+export type PromptResult = ({ prompts: string[]; attachments: Attachment[]; refusal: null } | { prompts: []; attachments: Attachment[]; refusal: string }) & { warnings?: string[]; policySwaps?: string[]; attachmentGuide?: string[]; changes?: Array<{panel: number; start: number; end: number; part: import("./reverse.ts").PartId; removed?: boolean}> };
 export type VariantCount = 1 | 2 | 3 | 4;
 export const safety = "Only adult human subjects; never name or guess the identity of a real person. Human subjects must be fully clothed. Animals must be safe and non-distressed. If these rules cannot be met, provide a refusal reason written in Indonesian (Bahasa Indonesia), because it is shown to the user; otherwise set refusal to null. Describe visible evidence only, avoid invented details, and write in English.";
 export const refusalField = z.string().nullable();
