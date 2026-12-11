@@ -1,7 +1,7 @@
 {
   "name": "prompt-studio",
   "productName": "Character Prompt Studio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Web app desktop lokal untuk menganalisis foto/video referensi menjadi prompt Google Flow.",
   "author": "ratamaadhi",
   "private": true,
