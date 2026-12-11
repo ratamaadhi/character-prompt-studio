@@ -1,0 +1,13 @@
+{
+  "runner": "antigravity",
+  "image": "city",
+  "timestamp": "2026-12-11T08:11:39.116Z",
+  "status": "skipped",
+  "reason": "Antigravity ACP not authenticated (session/new failed (-32000): Authentication required)",
+  "model": "gemini-4-hydrogen-low",
+  "durationMs": 1215,
+  "toolCalls": [],
+  "usage": null,
+  "rawText": "",
+  "parsed": null
+}

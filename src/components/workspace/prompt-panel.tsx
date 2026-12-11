@@ -1,11 +1,11 @@
 import { CheckIcon, ChevronDownIcon, PencilLineIcon, SlidersHorizontalIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { prefersReducedMotion } from "@/components/goo";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
-import { BLOCK_WORD_LIMIT, PromptText, blockWords } from "@/lib/prompt-marks";
+import { BLOCK_WORD_LIMIT, PromptText, blockWords, type PromptChange } from "@/lib/prompt-marks";
 import { clockTime } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +43,7 @@ export interface PanelBlock {
 export function PromptPanel({
   index,
   title,
+  subtitle,
   text,
   warnings,
   edited,
@@ -55,15 +56,27 @@ export function PromptPanel({
   onCopy,
   onEditBlocks,
   onSaveText,
+  changes,
+  litPart,
+  selectedPart,
+  partLabels,
+  onClickChange,
+  onHoverChange,
+  collapsedPx = COLLAPSED_PX,
+  className,
   wide = false,
+  reverseManualHint = false,
 }: {
   index: number;
+  reverseManualHint?: boolean;
   /** A lone panel: frame on the left, caption on the right once its container is wide enough. */
   wide?: boolean;
   /** The job's warnings; "Blok … dipotong" entries mark trimmed blocks on the meter. */
   warnings?: string[] | undefined;
   /** Optional panel kind, e.g. "BASE", "SHEET", "MOTION". */
   title?: string;
+  /** Optional muted subtitle below `title`. */
+  subtitle?: string;
   text: string;
   edited: boolean;
   copiedAt?: string;
@@ -75,6 +88,14 @@ export function PromptPanel({
   onCopy: (button: HTMLElement) => void;
   onEditBlocks?: () => void;
   onSaveText?: (text: string) => Promise<void>;
+  changes?: PromptChange[];
+  litPart?: string | null;
+  selectedPart?: string | null;
+  partLabels?: Partial<Record<string, string>>;
+  onClickChange?: (part: string) => void;
+  onHoverChange?: (part: string | null) => void;
+  collapsedPx?: number;
+  className?: string;
 }) {
   // The draft remembers the text it started from, so it is dropped (not saved into
   // the wrong job) when the panel starts showing another prompt.
@@ -109,71 +130,164 @@ export function PromptPanel({
     }
   }
   const copyBtn = useRef<HTMLButtonElement>(null);
+  const changeHintId = useId();
+  const [copiedSnapshot, setCopiedSnapshot] = useState<{ copiedAt: string; text: string } | null>(() =>
+    copiedAt ? { copiedAt, text } : null,
+  );
+  useEffect(() => {
+    if (!copiedAt) {
+      setCopiedSnapshot(null);
+      return;
+    }
+    setCopiedSnapshot((prev) => (prev?.copiedAt === copiedAt ? prev : { copiedAt, text }));
+  }, [copiedAt, text]);
+  const staleAfterCopy = !!copiedSnapshot && copiedSnapshot.copiedAt === copiedAt && text !== copiedSnapshot.text;
   const counted = blocks.map((b) => ({ ...b, ...blockWords(b.name, b.text, warnings, b.assembled) }));
   const caption = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [long, setLong] = useState(false);
+  const prevCollapsedPx = useRef(collapsedPx);
+
+  useEffect(() => {
+    if (collapsedPx < prevCollapsedPx.current) setExpanded(false);
+    prevCollapsedPx.current = collapsedPx;
+  }, [collapsedPx]);
 
   // Collapse only captions that are actually taller than the clamp, and re-check
   // when the panel resizes (column width changes the line count).
   useLayoutEffect(() => {
     const el = caption.current;
     if (!el) return;
-    const check = () => setLong(el.scrollHeight > COLLAPSED_PX + 24);
+    const slack = collapsedPx < 150 ? 12 : 24;
+    const check = () => setLong(el.scrollHeight > collapsedPx + slack);
     check();
     const ro = new ResizeObserver(check);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [text, raw]);
+  }, [text, raw, collapsedPx]);
   const clamped = long && !expanded;
 
-  return (
-    <article className={cn("flex flex-col overflow-hidden rounded-[18px] bg-card", wide && "@3xl:grid @3xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)] @3xl:grid-rows-[1fr_auto]")}>
-      <div className={cn("relative m-2 mb-0 flex min-h-36 gap-2 rounded-[14px] bg-frame p-3", wide && "@3xl:row-span-2 @3xl:mb-2 @3xl:flex-col")}>
-        <ol className={cn("flex flex-wrap content-start gap-2", attachments.length > 2 && "mr-16 gap-1.5")} aria-label="Lampiran">
-          {attachments.map((a) => (
-            <li
-              key={`${a.order}-${a.label}`}
-              onMouseEnter={() => onHoverLabel?.(a.label)}
-              onMouseLeave={() => onHoverLabel?.(null)}
-              className={cn(
-                "flex w-[72px] flex-col overflow-hidden rounded-[10px] bg-card transition-shadow",
-                litLabel === a.label && "ring-3 ring-foreground/60",
-              )}
-            >
-              <div className="aspect-[3/4] overflow-hidden bg-chip"><AttachmentThumb attachment={a} /></div>
-              <span className="px-0.5 py-1 text-center text-[11px] font-semibold tracking-tight whitespace-nowrap tabular-nums">
-                {a.order} · {a.label}
-              </span>
-            </li>
-          ))}
-        </ol>
-        {camera && (
-          <div className="flex min-w-0 flex-1 flex-col justify-end pb-1 pl-2">
-            <svg aria-hidden viewBox="0 0 120 44" className="mb-1 h-9 w-24 text-foreground/70" fill="none">
-              <path d="M4 38 C 30 6, 80 2, 110 18" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-              <path d="M101 10 L112 19 L99 24" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <p title={camera} className="line-clamp-2 text-xs break-words text-muted-foreground">kamera: {camera}</p>
-          </div>
-        )}
-        <div className="absolute top-2.5 right-3 flex flex-col items-end">
-          <span className="font-numeral text-[44px] leading-none">{String(index + 1).padStart(2, "0")}</span>
-          {title && <span className="mt-1 text-[11px] font-bold tracking-wide text-muted-foreground">{title}</span>}
-        </div>
-      </div>
+  // Expand collapsed caption when a hovered/selected part's span is under the clamp,
+  // and scroll into view when selected.
+  useEffect(() => {
+    const active = litPart ?? selectedPart;
+    if (!active || raw !== null) return;
+    const container = caption.current;
+    if (!container) return;
+    const span = Array.from(container.querySelectorAll<HTMLElement>("[data-part]")).find(
+      (el) => el.dataset.part === active,
+    );
+    if (!span) return;
+    if (clamped) {
+      const containerRect = container.getBoundingClientRect();
+      const spanRect = span.getBoundingClientRect();
+      const relativeBottom = spanRect.bottom - containerRect.top;
+      if (relativeBottom > collapsedPx * 0.7) {
+        setExpanded(true);
+      }
+    }
+  }, [litPart, selectedPart, raw, clamped, collapsedPx]);
 
-      <div className="flex-1 px-5 pt-4 pb-3">
+  useEffect(() => {
+    if (!selectedPart || raw !== null) return;
+    const raf = requestAnimationFrame(() => {
+      const container = caption.current;
+      if (!container) return;
+      const span = Array.from(container.querySelectorAll<HTMLElement>("[data-part]")).find(
+        (el) => el.dataset.part === selectedPart,
+      );
+      if (!span) return;
+      const rect = span.getBoundingClientRect();
+      if (rect.top < 80 || rect.bottom > window.innerHeight - 24) {
+        span.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [selectedPart, raw, expanded]);
+
+  const hasFrame = attachments.length > 0 || !!camera;
+
+  return (
+    <article className={cn("flex flex-col overflow-hidden rounded-[18px] bg-card", wide && hasFrame && "@3xl:grid @3xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)] @3xl:grid-rows-[1fr_auto]", className)}>
+      {hasFrame ? (
+        <div className={cn("relative m-2 mb-0 flex min-h-36 gap-2 rounded-[14px] bg-frame p-3", wide && "@3xl:row-span-2 @3xl:mb-2 @3xl:flex-col")}>
+          <ol className={cn("flex flex-wrap content-start gap-2", attachments.length > 2 && "mr-16 gap-1.5")} aria-label="Lampiran">
+            {attachments.map((a) => (
+              <li
+                key={`${a.order}-${a.label}`}
+                onMouseEnter={() => onHoverLabel?.(a.label)}
+                onMouseLeave={() => onHoverLabel?.(null)}
+                className={cn(
+                  "flex w-[72px] flex-col overflow-hidden rounded-[10px] bg-card transition-shadow",
+                  litLabel === a.label && "ring-3 ring-foreground/60",
+                )}
+              >
+                <div className="aspect-[3/4] overflow-hidden bg-chip"><AttachmentThumb attachment={a} /></div>
+                <span className="px-0.5 py-1 text-center text-[11px] font-semibold tracking-tight whitespace-nowrap tabular-nums">
+                  {a.order} · {a.label}
+                </span>
+              </li>
+            ))}
+          </ol>
+          {camera && (
+            <div className="flex min-w-0 flex-1 flex-col justify-end pb-1 pl-2">
+              <svg aria-hidden viewBox="0 0 120 44" className="mb-1 h-9 w-24 text-foreground/70" fill="none">
+                <path d="M4 38 C 30 6, 80 2, 110 18" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                <path d="M101 10 L112 19 L99 24" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <p title={camera} className="line-clamp-2 text-xs break-words text-muted-foreground">kamera: {camera}</p>
+            </div>
+          )}
+          <div className="absolute top-2.5 right-3 flex flex-col items-end">
+            <span className="font-numeral text-[44px] leading-none">{String(index + 1).padStart(2, "0")}</span>
+            {title && <h2 className="mt-1 text-[11px] font-bold tracking-wide text-muted-foreground">{title}</h2>}
+            {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+          </div>
+        </div>
+      ) : (
+        /* Nothing to attach and no camera note: drop the empty frame and stamp the panel number in a compact header row. */
+        <div className="flex items-baseline justify-between gap-3 px-5 pt-4">
+          {title ? (
+            <div className="flex flex-col gap-0.5">
+              <h2 className="text-[11px] font-bold tracking-wide text-muted-foreground">{title}</h2>
+              {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+            </div>
+          ) : <span />}
+          <span className="font-numeral text-[44px] leading-none">{String(index + 1).padStart(2, "0")}</span>
+        </div>
+      )}
+
+      <div className={cn("flex-1 px-5 pb-3", hasFrame ? "pt-4" : "pt-3")}>
         {raw === null ? (
           <>
             <p
               ref={caption}
               id={`panel-${index}-caption`}
-              className="overflow-hidden text-[15px] leading-[1.6] whitespace-pre-line text-pretty"
-              style={clamped ? { maxHeight: COLLAPSED_PX, maskImage: "linear-gradient(to bottom, #000 70%, transparent)" } : undefined}
+              onFocusCapture={(event) => {
+                if (clamped && event.target instanceof HTMLElement && event.target.matches('button, [role="button"]')) {
+                  setExpanded(true);
+                }
+              }}
+              className="max-w-[56ch] overflow-clip text-[15px] leading-[1.6] whitespace-pre-line text-pretty"
+              style={clamped ? { maxHeight: collapsedPx, maskImage: "linear-gradient(to bottom, rgb(0 0 0) 70%, transparent)" } : undefined}
             >
-              <PromptText text={text} litLabel={litLabel} onHoverLabel={onHoverLabel} />
+              <PromptText
+                text={text}
+                litLabel={litLabel}
+                onHoverLabel={onHoverLabel}
+                changes={changes}
+                litPart={litPart}
+                partLabels={partLabels}
+                changeHintId={onClickChange ? changeHintId : undefined}
+                onClickChange={onClickChange}
+                onHoverChange={onHoverChange}
+              />
             </p>
+            {onClickChange && changes && changes.length > 0 && (
+              <span id={changeHintId} className="sr-only">
+                Klik untuk membuka bagian di daftar.
+              </span>
+            )}
             {long && (
               <button
                 type="button"
@@ -222,7 +336,7 @@ export function PromptPanel({
             </p>
           </>
         )}
-        {edited && raw === null && <p className="mt-2 text-xs font-semibold text-muted-foreground">Diedit manual · sinkron blok dilepas</p>}
+        {edited && raw === null && <p className="mt-2 text-xs font-semibold text-muted-foreground">{reverseManualHint ? "Diedit manual. Perubahan bagian berikutnya akan meminta konfirmasi untuk mengganti edit ini." : "Diedit manual · sinkron blok dilepas"}</p>}
       </div>
 
       <footer className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 pb-4">
@@ -242,13 +356,21 @@ export function PromptPanel({
         </div>
         <span role="status" className="contents">
           {copiedAt && raw === null && (
-            <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground tabular-nums">DISALIN {clockTime(copiedAt)}</span>
+            <span
+              className={cn(
+                "rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide tabular-nums",
+                staleAfterCopy ? "text-muted-foreground" : "text-foreground",
+              )}
+            >
+              DISALIN {clockTime(copiedAt)}
+              {staleAfterCopy && <span className="font-semibold tracking-normal normal-case"> · sebelum diubah</span>}
+            </span>
           )}
         </span>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {raw === null ? (
             <>
-              <Button ref={copyBtn} className="flex-1 sm:flex-none" onClick={() => copyBtn.current && onCopy(copyBtn.current)}>
+              <Button ref={copyBtn} aria-label={title ? `Salin prompt ${title.charAt(0)}${title.slice(1).toLowerCase()}` : `Salin prompt ${index + 1}`} className="flex-1 sm:flex-none" onClick={() => copyBtn.current && onCopy(copyBtn.current)}>
                 Salin prompt
               </Button>
               {onEditBlocks && (
@@ -299,7 +421,7 @@ export function FlowStrip({ attachments, guide, pulse }: { attachments: PanelAtt
         ))}
       </div>
       {guide && guide.length > 0 && (
-        <ul className="mt-3 space-y-1 text-sm text-muted-foreground">
+        <ul className="mt-3 space-y-1 text-sm text-pretty text-muted-foreground">
           {guide.map((g) => (
             <li key={g}>{g}</li>
           ))}
@@ -314,7 +436,7 @@ export function ReverseGuide({ items }: { items?: string[] | undefined }) {
   if (!items?.length) return null;
   return (
     <section data-drip-target aria-label="Panduan Flow" className="rounded-[18px] bg-chip px-5 py-4">
-      <ul className="space-y-1 text-sm text-muted-foreground">
+      <ul className="space-y-1 text-sm text-pretty text-muted-foreground">
         {items.map((g) => <li key={g}>{g}</li>)}
       </ul>
     </section>

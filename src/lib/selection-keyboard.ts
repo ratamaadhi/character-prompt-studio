@@ -1,7 +1,11 @@
 import type { KeyboardEvent } from "react";
 
-/** Move focus and selection within an automatically activated radio group or tab list. */
-export function handleSelectionKeys(event: KeyboardEvent<HTMLElement>, role: "radio" | "tab") {
+/** Move focus (and selection when auto-activated) within a radio group or tab list. */
+export function handleSelectionKeys(
+  event: KeyboardEvent<HTMLElement>,
+  role: "radio" | "tab",
+  activation: "auto" | "manual" = "auto",
+) {
   const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(`[role="${role}"]:not(:disabled)`));
   const current = options.indexOf(event.target as HTMLButtonElement);
   if (current < 0 || options.length === 0) return;
@@ -34,5 +38,5 @@ export function handleSelectionKeys(event: KeyboardEvent<HTMLElement>, role: "ra
 
   event.preventDefault();
   options[next]?.focus();
-  options[next]?.click();
+  if (activation === "auto") options[next]?.click();
 }

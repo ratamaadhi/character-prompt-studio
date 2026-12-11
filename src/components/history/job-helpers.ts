@@ -28,9 +28,40 @@ export const REPLACE_LABELS: Record<reverse.Replaceable, string> = {
   text: "Teks",
 };
 
-/** Replika, then Template gaya. No word meters: D17 exempts Reverse from the 80-word block limit. */
-export function reversePanelMeta(panelIndex: number): { title: string; blocks: PanelBlock[] } {
-  return { title: panelIndex === 0 ? "REPLIKA" : "TEMPLATE GAYA", blocks: [] };
+/** Replika, Template gaya, then Instruksi edit (when parts changed). No word meters: D17 exempts Reverse from the 80-word block limit. */
+export function reversePanelMeta(panelIndex: number): { title: string; subtitle?: string; blocks: PanelBlock[] } {
+  if (panelIndex === 2) return { title: "INSTRUKSI EDIT", subtitle: "untuk Edit di Flow", blocks: [] };
+  const title = panelIndex === 0 ? "REPLIKA" : "TEMPLATE GAYA";
+  return { title, blocks: [] };
+}
+
+/** Derives Flow guide lines for Reverse from the assembled guide and active panels. */
+export function reverseGuideItems(
+  items: string[] | undefined,
+  panels: ReadonlyArray<{ index: number; text: string }>,
+): string[] | undefined {
+  if (!items?.length) return items;
+  const hasEditPanel = panels.some((p) => p.index === 2);
+  if (!hasEditPanel) return items;
+
+  const hasPlaceholderIn02 = panels.some((p) => p.index === 1 && /\[[A-Z][A-Z0-9 ]*\]/.test(p.text));
+  const hasPlaceholderIn03 = panels.some((p) => p.index === 2 && /\[[A-Z][A-Z0-9 ]*\]/.test(p.text));
+  const placeholderTarget = hasPlaceholderIn02 ? "di Template gaya dan Instruksi edit" : "di Instruksi edit";
+
+  const out: string[] = [];
+  for (const item of items) {
+    if (item.startsWith("Setiap prompt berdiri sendiri")) {
+      out.push(
+        "Replika dan Template gaya berdiri sendiri; tidak perlu melampirkan gambar.",
+        "Instruksi edit: buka gambar asli di Flow, tekan Edit, lalu tempel.",
+      );
+    } else if (hasPlaceholderIn03 && item.includes("di Template gaya")) {
+      out.push(item.replace("di Template gaya", placeholderTarget));
+    } else {
+      out.push(item);
+    }
+  }
+  return out;
 }
 
 export const PRESET_LABELS: Record<composer.Preset, string> = {
@@ -195,7 +226,7 @@ export function characterPanelMeta(job: Job, panelIndex: number): { title?: stri
 export function jobPanelMeta(
   job: Job,
   panelIndex: number,
-): { title?: string; camera?: string; blocks: PanelBlock[] } {
+): { title?: string; subtitle?: string; camera?: string; blocks: PanelBlock[] } {
   if (job.input.menu === "composer") {
     const analysis = job.analysis as composer.Analysis | undefined;
     const variant = analysis?.variants?.[panelIndex];
@@ -249,10 +280,18 @@ export function jobInputChips(job: Job): string[] {
 
   if (job.input.menu === "reverse") {
     const opts = job.input.options;
-    const replace = opts.replace ?? ["outfit", "text"];
-    const chips = [`Diganti: subjek${replace.map((r) => `, ${REPLACE_LABELS[r].toLowerCase()}`).join("")}`];
+    const customCount = Object.keys(opts.parts ?? {}).length;
+    const chips: string[] = [];
+    if (customCount > 0) {
+      chips.push(`${customCount} bagian diubah`);
+    } else if (opts.replace) {
+      chips.push(`Diganti: subjek${opts.replace.map((r) => `, ${REPLACE_LABELS[r].toLowerCase()}`).join("")}`);
+    } else {
+      chips.push("Bagian: default");
+    }
     if (job.input.savedCharacterId) chips.push("Subjek: Karakter tersimpan");
     if (opts.ownBrand) chips.push("Merek milik saya");
+    if (opts.agentNotes?.trim()) chips.push(`Arahan agent: ${opts.agentNotes.trim()}`);
     return chips;
   }
 

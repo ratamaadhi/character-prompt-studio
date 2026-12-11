@@ -1,0 +1,210 @@
+{
+  "runner": "claude-code",
+  "image": "alley",
+  "timestamp": "2026-12-11T08:12:40.621Z",
+  "status": "ok",
+  "model": "claude-sonnet-5-5",
+  "durationMs": 13400,
+  "toolCalls": [
+    "StructuredOutput"
+  ],
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2228,
+    "cache_read_input_tokens": 636,
+    "output_tokens": 1999,
+    "output_tokens_details": {
+      "thinking_tokens": 629
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 2228,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1999,
+        "cache_read_input_tokens": 636,
+        "cache_creation_input_tokens": 2228,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2228
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "rawText": "{\n  \"elements\": [\n    {\n      \"kind\": \"panel\",\n      \"description\": \"Sketched alley scene framed on a gray wall\",\n      \"box\": [\n        95,\n        214,\n        924,\n        788\n      ]\n    },\n    {\n      \"kind\": \"scenery\",\n      \"description\": \"Diagonal sunlight beam across the upper wall\",\n      \"box\": [\n        380,\n        0,\n        1000,\n        398\n      ]\n    },\n    {\n      \"kind\": \"scenery\",\n      \"description\": \"Diagonal sunlight streaks across the lower wall\",\n      \"box\": [\n        0,\n        734,\n        435,\n        994\n      ]\n    },\n    {\n      \"kind\": \"scenery\",\n      \"description\": \"Left climbing vine tree with green leaves\",\n      \"box\": [\n        88,\n        214,\n        516,\n        772\n      ]\n    },\n    {\n      \"kind\": \"scenery\",\n      \"description\": \"Right leafy green shrub\",\n      \"box\": [\n        543,\n        497,\n        924,\n        765\n      ]\n    },\n    {\n      \"kind\": \"scenery\",\n      \"description\": \"Left row of buildings along the alley\",\n      \"box\": [\n        238,\n        375,\n        584,\n        772\n      ]\n    },\n    {\n      \"kind\": \"scenery\",\n      \"description\": \"Right row of buildings with balconies\",\n      \"box\": [\n        591,\n        229,\n        842,\n        768\n      ]\n    },\n    {\n      \"kind\": \"scenery\",\n      \"description\": \"Tall blank building wall on the right edge\",\n      \"box\": [\n        740,\n        229,\n        842,\n        772\n      ]\n    },\n    {\n      \"kind\": \"scenery\",\n      \"description\": \"Distant buildings at the end of the alley\",\n      \"box\": [\n        469,\n        440,\n        598,\n        696\n      ]\n    },\n    {\n      \"kind\": \"scenery\",\n      \"description\": \"Paved stone alley ground\",\n      \"box\": [\n        245,\n        688,\n        761,\n        780\n      ]\n    },\n    {\n      \"kind\": \"prop\",\n      \"description\": \"Upper overhead wire across the alley\",\n      \"box\": [\n        367,\n        310,\n        747,\n        348\n      ]\n    },\n    {\n      \"kind\": \"prop\",\n      \"description\": \"Lower overhead wire across the alley\",\n      \"box\": [\n        469,\n        420,\n        639,\n        440\n      ]\n    },\n    {\n      \"kind\": \"prop\",\n      \"description\": \"Upper right balcony with railing\",\n      \"box\": [\n        641,\n        367,\n        713,\n        436\n      ]\n    },\n    {\n      \"kind\": \"prop\",\n      \"description\": \"Lower right balcony with plants\",\n      \"box\": [\n        632,\n        455,\n        713,\n        524\n      ]\n    },\n    {\n      \"kind\": \"prop\",\n      \"description\": \"Left balcony with railing\",\n      \"box\": [\n        356,\n        434,\n        432,\n        501\n      ]\n    },\n    {\n      \"kind\": \"prop\",\n      \"description\": \"Doorways on the left buildings\",\n      \"box\": [\n        306,\n        642,\n        360,\n        742\n      ]\n    }\n  ]\n}",
+  "parsed": {
+    "elements": [
+      {
+        "kind": "panel",
+        "description": "Sketched alley scene framed on a gray wall",
+        "box": [
+          95,
+          214,
+          924,
+          788
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Diagonal sunlight beam across the upper wall",
+        "box": [
+          380,
+          0,
+          1000,
+          398
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Diagonal sunlight streaks across the lower wall",
+        "box": [
+          0,
+          734,
+          435,
+          994
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Left climbing vine tree with green leaves",
+        "box": [
+          88,
+          214,
+          516,
+          772
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Right leafy green shrub",
+        "box": [
+          543,
+          497,
+          924,
+          765
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Left row of buildings along the alley",
+        "box": [
+          238,
+          375,
+          584,
+          772
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Right row of buildings with balconies",
+        "box": [
+          591,
+          229,
+          842,
+          768
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Tall blank building wall on the right edge",
+        "box": [
+          740,
+          229,
+          842,
+          772
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Distant buildings at the end of the alley",
+        "box": [
+          469,
+          440,
+          598,
+          696
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Paved stone alley ground",
+        "box": [
+          245,
+          688,
+          761,
+          780
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Upper overhead wire across the alley",
+        "box": [
+          367,
+          310,
+          747,
+          348
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Lower overhead wire across the alley",
+        "box": [
+          469,
+          420,
+          639,
+          440
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Upper right balcony with railing",
+        "box": [
+          641,
+          367,
+          713,
+          436
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Lower right balcony with plants",
+        "box": [
+          632,
+          455,
+          713,
+          524
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Left balcony with railing",
+        "box": [
+          356,
+          434,
+          432,
+          501
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Doorways on the left buildings",
+        "box": [
+          306,
+          642,
+          360,
+          742
+        ]
+      }
+    ]
+  }
+}

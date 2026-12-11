@@ -1,5 +1,5 @@
 import { FilmIcon, ImagePlusIcon, Loader2Icon, XIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import type { Upload } from "@/server/contract";
@@ -38,6 +38,7 @@ export function MediaTile({
   emptyText = "Tambah",
   pasteFallback = false,
   onError,
+  renderPreview,
 }: {
   upload: Upload | undefined;
   label?: string;
@@ -52,6 +53,8 @@ export function MediaTile({
   pasteFallback?: boolean;
   /** Receives rejection messages for inline display; without it they appear as toasts. */
   onError?: (message: string) => void;
+  /** Replaces the default thumbnail preview when an interactive overlay is active. */
+  renderPreview?: ((upload: Upload, state: { busy: boolean }) => ReactNode) | undefined;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const uploading = useRef(false);
@@ -105,7 +108,7 @@ export function MediaTile({
     } else if (uploading.current) {
       toast.info("Gambar sedang diunggah. Coba lagi sebentar.");
     } else if (fallback && upload) {
-      toast.info("Klik gambar yang ingin diganti, lalu tempel di pratinjau.");
+      toast.info(renderPreview ? "Buka pratinjau (ikon kaca pembesar) lalu tempel di sana untuk menggantinya." : "Klik gambar yang ingin diganti, lalu tempel di pratinjau.");
     } else {
       void send(file);
     }
@@ -152,7 +155,9 @@ export function MediaTile({
     >
       {upload ? (
         <>
-          {upload.kind === "video" ? (
+          {renderPreview ? (
+            renderPreview(upload, { busy })
+          ) : upload.kind === "video" ? (
             <VideoPreview src={upload.url} name={upload.name} label={label} durationSeconds={upload.durationSeconds} />
           ) : (
             <ImagePreview src={upload.url} name={upload.name} label={label} replaceable busy={busy} />
@@ -166,13 +171,13 @@ export function MediaTile({
               }}
               aria-label={`Hapus ${label ?? upload.name}`}
               disabled={busy}
-              className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-foreground text-background opacity-0 outline-none transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 [@media(hover:none)]:opacity-100"
+              className="absolute top-1.5 right-1.5 z-30 grid size-6 place-items-center rounded-full bg-foreground text-background opacity-0 outline-none transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 [@media(hover:none)]:opacity-100"
             >
               <XIcon className="size-3.5" />
             </button>
           )}
           {busy && (
-            <span role="status" className="absolute inset-0 grid place-items-center bg-card/80 text-xs font-semibold">
+            <span role="status" className="absolute inset-0 z-40 grid place-items-center bg-card/80 text-xs font-semibold">
               Mengunggah…
             </span>
           )}
@@ -194,7 +199,7 @@ export function MediaTile({
         </button>
       )}
       {label && (
-        <span className="pointer-events-none absolute bottom-1 left-0.5 rounded-full bg-card px-1 py-0.5 text-[11px] font-semibold whitespace-nowrap @min-[6rem]:left-1.5 @min-[6rem]:px-2">
+        <span className="pointer-events-none absolute bottom-1 left-0.5 z-10 rounded-full bg-card px-1 py-0.5 text-[11px] font-semibold whitespace-nowrap @min-[6rem]:left-1.5 @min-[6rem]:px-2">
           {label}
         </span>
       )}

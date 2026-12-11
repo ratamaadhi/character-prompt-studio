@@ -1,0 +1,2284 @@
+{
+  "runners": {
+    "claude-code": {
+      "status": "ok",
+      "model": "claude-sonnet-5-5",
+      "images": {
+        "collage": {
+          "status": "ok",
+          "durationMs": 32735,
+          "toolCalls": [
+            "StructuredOutput"
+          ],
+          "anomalies": [],
+          "truthCount": 12,
+          "predCount": 64,
+          "matchedCount": 12,
+          "foundCount": 12,
+          "pctFound": 100,
+          "medianMatchedIou": 0.8495588332535596,
+          "medianAllIou": 0.8495588332535596,
+          "unconstrainedFoundCount": 12,
+          "unconstrainedMedianIou": 0.8495588332535596,
+          "matches": [
+            {
+              "id": "subject",
+              "kind": "subject",
+              "truthBox": [
+                78,
+                36,
+                448,
+                706
+              ],
+              "bestAnyIou": 0.9238260255731497,
+              "match": {
+                "predIdx": 6,
+                "predDesc": "Main cutout man pointing, sunglasses",
+                "predKind": "subject",
+                "predBox": [
+                  83,
+                  59,
+                  439,
+                  710
+                ],
+                "iou": 0.9238260255731497,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "goals_note",
+              "kind": "panel",
+              "truthBox": [
+                364,
+                0,
+                594,
+                214
+              ],
+              "bestAnyIou": 0.8494220805101634,
+              "match": {
+                "predIdx": 8,
+                "predDesc": "'My goals' checklist note",
+                "predKind": "text",
+                "predBox": [
+                  359,
+                  10,
+                  586,
+                  202
+                ],
+                "iou": 0.8494220805101634,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "apple_logo",
+              "kind": "graphic",
+              "truthBox": [
+                832,
+                5,
+                990,
+                106
+              ],
+              "bestAnyIou": 0.7659724673490999,
+              "match": {
+                "predIdx": 15,
+                "predDesc": "Apple logo circle badge",
+                "predKind": "graphic",
+                "predBox": [
+                  850,
+                  3,
+                  998,
+                  98
+                ],
+                "iou": 0.7659724673490999,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "night_bridge_panel",
+              "kind": "panel",
+              "truthBox": [
+                495,
+                24,
+                780,
+                344
+              ],
+              "bestAnyIou": 0.9238677410391776,
+              "match": {
+                "predIdx": 9,
+                "predDesc": "Night bridge photo of man",
+                "predKind": "panel",
+                "predBox": [
+                  478,
+                  29,
+                  781,
+                  345
+                ],
+                "iou": 0.9238677410391776,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "solo_dev_life_text",
+              "kind": "text",
+              "truthBox": [
+                6,
+                352,
+                212,
+                558
+              ],
+              "bestAnyIou": 0.8870134190972607,
+              "match": {
+                "predIdx": 18,
+                "predDesc": "Large 'SOLO DEV LIFE' chalk lettering",
+                "predKind": "text",
+                "predBox": [
+                  15,
+                  355,
+                  220,
+                  563
+                ],
+                "iou": 0.8870134190972607,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "desk_setup_panel",
+              "kind": "panel",
+              "truthBox": [
+                435,
+                360,
+                922,
+                588
+              ],
+              "bestAnyIou": 0.8551280665730033,
+              "match": {
+                "predIdx": 20,
+                "predDesc": "Desk workspace setup photo",
+                "predKind": "panel",
+                "predBox": [
+                  444,
+                  365,
+                  894,
+                  576
+                ],
+                "iou": 0.8551280665730033,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "leopard_bag",
+              "kind": "prop",
+              "truthBox": [
+                8,
+                568,
+                192,
+                704
+              ],
+              "bestAnyIou": 0.773270773422128,
+              "match": {
+                "predIdx": 30,
+                "predDesc": "Leopard print shoulder bag",
+                "predKind": "prop",
+                "predBox": [
+                  34,
+                  573,
+                  190,
+                  713
+                ],
+                "iou": 0.773270773422128,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "skateboard",
+              "kind": "prop",
+              "truthBox": [
+                355,
+                646,
+                514,
+                795
+              ],
+              "bestAnyIou": 0.9277784812798109,
+              "match": {
+                "predIdx": 35,
+                "predDesc": "Worn skateboard",
+                "predKind": "prop",
+                "predBox": [
+                  356,
+                  654,
+                  513,
+                  794
+                ],
+                "iou": 0.9277784812798109,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "outfit_flatlay_panel",
+              "kind": "panel",
+              "truthBox": [
+                490,
+                578,
+                905,
+                795
+              ],
+              "bestAnyIou": 0.8496955859969558,
+              "match": {
+                "predIdx": 37,
+                "predDesc": "Outfit flatlay panel",
+                "predKind": "panel",
+                "predBox": [
+                  518,
+                  573,
+                  903,
+                  781
+                ],
+                "iou": 0.8496955859969558,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "iced_coffee",
+              "kind": "prop",
+              "truthBox": [
+                8,
+                810,
+                178,
+                948
+              ],
+              "bestAnyIou": 0.7686233611442194,
+              "match": {
+                "predIdx": 47,
+                "predDesc": "Iced coffee cup with straw",
+                "predKind": "prop",
+                "predBox": [
+                  12,
+                  788,
+                  166,
+                  944
+                ],
+                "iou": 0.7686233611442194,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "rainy_street_panel",
+              "kind": "panel",
+              "truthBox": [
+                172,
+                815,
+                372,
+                950
+              ],
+              "bestAnyIou": 0.7285650821856953,
+              "match": {
+                "predIdx": 49,
+                "predDesc": "Rainy night alley photo",
+                "predKind": "panel",
+                "predBox": [
+                  171,
+                  785,
+                  376,
+                  938
+                ],
+                "iou": 0.7285650821856953,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "mountain_cabin_panel",
+              "kind": "panel",
+              "truthBox": [
+                624,
+                824,
+                994,
+                945
+              ],
+              "bestAnyIou": 0.8077318075117371,
+              "match": {
+                "predIdx": 56,
+                "predDesc": "Mountain cabin landscape photo",
+                "predKind": "panel",
+                "predBox": [
+                  630,
+                  804,
+                  996,
+                  951
+                ],
+                "iou": 0.8077318075117371,
+                "matchType": "desc"
+              }
+            }
+          ],
+          "diagnostics": {
+            "yxyxFound": 1,
+            "yxyxMedianIou": 0.2390903897688489,
+            "scale1000Found": 0,
+            "pixelsFound": 4
+          }
+        },
+        "city": {
+          "status": "ok",
+          "durationMs": 16554,
+          "toolCalls": [
+            "StructuredOutput"
+          ],
+          "anomalies": [],
+          "truthCount": 9,
+          "predCount": 20,
+          "matchedCount": 9,
+          "foundCount": 7,
+          "pctFound": 77.77777777777779,
+          "medianMatchedIou": 0.6553966189856957,
+          "medianAllIou": 0.6553966189856957,
+          "unconstrainedFoundCount": 7,
+          "unconstrainedMedianIou": 0.6553966189856957,
+          "matches": [
+            {
+              "id": "central_tower",
+              "kind": "scenery",
+              "truthBox": [
+                400,
+                0,
+                745,
+                745
+              ],
+              "bestAnyIou": 0.7704507117746283,
+              "match": {
+                "predIdx": 0,
+                "predDesc": "Tall glass skyscraper with amber reflections, sketchy lines",
+                "predKind": "scenery",
+                "predBox": [
+                  417,
+                  0,
+                  823,
+                  750
+                ],
+                "iou": 0.7704507117746283,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "left_building",
+              "kind": "scenery",
+              "truthBox": [
+                134,
+                205,
+                376,
+                650
+              ],
+              "bestAnyIou": 0.8312828148264243,
+              "match": {
+                "predIdx": 1,
+                "predDesc": "Hazy gray rectangular building on left",
+                "predKind": "scenery",
+                "predBox": [
+                  135,
+                  208,
+                  375,
+                  733
+                ],
+                "iou": 0.8312828148264243,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "left_tree",
+              "kind": "scenery",
+              "truthBox": [
+                0,
+                180,
+                248,
+                840
+              ],
+              "bestAnyIou": 0.8160763627229339,
+              "match": {
+                "predIdx": 5,
+                "predDesc": "Large bare tree in left foreground",
+                "predKind": "scenery",
+                "predBox": [
+                  0,
+                  80,
+                  262,
+                  835
+                ],
+                "iou": 0.8160763627229339,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "mid_left_tree",
+              "kind": "scenery",
+              "truthBox": [
+                195,
+                520,
+                388,
+                755
+              ],
+              "bestAnyIou": 0.48362914783375593,
+              "match": {
+                "predIdx": 6,
+                "predDesc": "Bare tree mid-left along walkway",
+                "predKind": "scenery",
+                "predBox": [
+                  238,
+                  540,
+                  345,
+                  745
+                ],
+                "iou": 0.48362914783375593,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "right_tree",
+              "kind": "scenery",
+              "truthBox": [
+                690,
+                520,
+                895,
+                755
+              ],
+              "bestAnyIou": 0.5480020757654385,
+              "match": {
+                "predIdx": 8,
+                "predDesc": "Bare tree on right plaza",
+                "predKind": "scenery",
+                "predBox": [
+                  715,
+                  525,
+                  835,
+                  745
+                ],
+                "iou": 0.5480020757654385,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "left_silhouette",
+              "kind": "figure",
+              "truthBox": [
+                344,
+                725,
+                370,
+                782
+              ],
+              "bestAnyIou": 0.831758034026465,
+              "match": {
+                "predIdx": 10,
+                "predDesc": "Silhouette walking on central path",
+                "predKind": "figure",
+                "predBox": [
+                  346,
+                  723,
+                  371,
+                  780
+                ],
+                "iou": 0.831758034026465,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "center_silhouettes",
+              "kind": "figure",
+              "truthBox": [
+                380,
+                728,
+                424,
+                762
+              ],
+              "bestAnyIou": 0.6553966189856957,
+              "match": {
+                "predIdx": 11,
+                "predDesc": "Distant small pedestrian silhouettes",
+                "predKind": "figure",
+                "predBox": [
+                  380,
+                  727,
+                  422,
+                  752
+                ],
+                "iou": 0.6553966189856957,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "right_silhouettes",
+              "kind": "figure",
+              "truthBox": [
+                795,
+                718,
+                875,
+                795
+              ],
+              "bestAnyIou": 0.44415584415584414,
+              "match": {
+                "predIdx": 13,
+                "predDesc": "Silhouette standing on right",
+                "predKind": "figure",
+                "predBox": [
+                  806,
+                  718,
+                  842,
+                  794
+                ],
+                "iou": 0.44415584415584414,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "foreground_curb",
+              "kind": "scenery",
+              "truthBox": [
+                508,
+                814,
+                880,
+                904
+              ],
+              "bestAnyIou": 0.5749932741458165,
+              "match": {
+                "predIdx": 15,
+                "predDesc": "Long bench/planter on right",
+                "predKind": "prop",
+                "predBox": [
+                  516,
+                  778,
+                  825,
+                  897
+                ],
+                "iou": 0.5749932741458165,
+                "matchType": "desc"
+              }
+            }
+          ],
+          "diagnostics": {
+            "yxyxFound": 0,
+            "yxyxMedianIou": 0.1364419849405788,
+            "scale1000Found": 0,
+            "pixelsFound": 3
+          }
+        },
+        "alley": {
+          "status": "ok",
+          "durationMs": 13400,
+          "toolCalls": [
+            "StructuredOutput"
+          ],
+          "anomalies": [],
+          "truthCount": 10,
+          "predCount": 16,
+          "matchedCount": 10,
+          "foundCount": 10,
+          "pctFound": 100,
+          "medianMatchedIou": 0.8911599784903028,
+          "medianAllIou": 0.8911599784903028,
+          "unconstrainedFoundCount": 10,
+          "unconstrainedMedianIou": 0.8911599784903028,
+          "matches": [
+            {
+              "id": "left_vines",
+              "kind": "scenery",
+              "truthBox": [
+                90,
+                215,
+                505,
+                776
+              ],
+              "bestAnyIou": 0.9612073984132,
+              "match": {
+                "predIdx": 3,
+                "predDesc": "Left climbing vine tree with green leaves",
+                "predKind": "scenery",
+                "predBox": [
+                  88,
+                  214,
+                  516,
+                  772
+                ],
+                "iou": 0.9612073984132,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "right_foliage",
+              "kind": "scenery",
+              "truthBox": [
+                548,
+                495,
+                920,
+                772
+              ],
+              "bestAnyIou": 0.945380063723259,
+              "match": {
+                "predIdx": 4,
+                "predDesc": "Right leafy green shrub",
+                "predKind": "scenery",
+                "predBox": [
+                  543,
+                  497,
+                  924,
+                  765
+                ],
+                "iou": 0.945380063723259,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "right_building",
+              "kind": "scenery",
+              "truthBox": [
+                588,
+                232,
+                835,
+                772
+              ],
+              "bestAnyIou": 0.9485005620625884,
+              "match": {
+                "predIdx": 6,
+                "predDesc": "Right row of buildings with balconies",
+                "predKind": "scenery",
+                "predBox": [
+                  591,
+                  229,
+                  842,
+                  768
+                ],
+                "iou": 0.9485005620625884,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "left_building",
+              "kind": "scenery",
+              "truthBox": [
+                220,
+                330,
+                508,
+                772
+              ],
+              "bestAnyIou": 0.6807097315010033,
+              "match": {
+                "predIdx": 5,
+                "predDesc": "Left row of buildings along the alley",
+                "predKind": "scenery",
+                "predBox": [
+                  238,
+                  375,
+                  584,
+                  772
+                ],
+                "iou": 0.6807097315010033,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "distant_buildings",
+              "kind": "scenery",
+              "truthBox": [
+                465,
+                438,
+                608,
+                702
+              ],
+              "bestAnyIou": 0.8747616020343293,
+              "match": {
+                "predIdx": 8,
+                "predDesc": "Distant buildings at the end of the alley",
+                "predKind": "scenery",
+                "predBox": [
+                  469,
+                  440,
+                  598,
+                  696
+                ],
+                "iou": 0.8747616020343293,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "alley_pavement",
+              "kind": "scenery",
+              "truthBox": [
+                240,
+                700,
+                755,
+                785
+              ],
+              "bestAnyIou": 0.8087695997779848,
+              "match": {
+                "predIdx": 9,
+                "predDesc": "Paved stone alley ground",
+                "predKind": "scenery",
+                "predBox": [
+                  245,
+                  688,
+                  761,
+                  780
+                ],
+                "iou": 0.8087695997779848,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "upper_wire",
+              "kind": "prop",
+              "truthBox": [
+                295,
+                309,
+                748,
+                345
+              ],
+              "bestAnyIou": 0.7622650160476846,
+              "match": {
+                "predIdx": 10,
+                "predDesc": "Upper overhead wire across the alley",
+                "predKind": "prop",
+                "predBox": [
+                  367,
+                  310,
+                  747,
+                  348
+                ],
+                "iou": 0.7622650160476846,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "upper_right_balcony",
+              "kind": "prop",
+              "truthBox": [
+                642,
+                365,
+                715,
+                438
+              ],
+              "bestAnyIou": 0.9075583549462763,
+              "match": {
+                "predIdx": 12,
+                "predDesc": "Upper right balcony with railing",
+                "predKind": "prop",
+                "predBox": [
+                  641,
+                  367,
+                  713,
+                  436
+                ],
+                "iou": 0.9075583549462763,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "lower_right_balcony",
+              "kind": "prop",
+              "truthBox": [
+                632,
+                450,
+                715,
+                524
+              ],
+              "bestAnyIou": 0.9099641810485184,
+              "match": {
+                "predIdx": 13,
+                "predDesc": "Lower right balcony with plants",
+                "predKind": "prop",
+                "predBox": [
+                  632,
+                  455,
+                  713,
+                  524
+                ],
+                "iou": 0.9099641810485184,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "left_balcony",
+              "kind": "prop",
+              "truthBox": [
+                354,
+                432,
+                435,
+                498
+              ],
+              "bestAnyIou": 0.8726228919985648,
+              "match": {
+                "predIdx": 14,
+                "predDesc": "Left balcony with railing",
+                "predKind": "prop",
+                "predBox": [
+                  356,
+                  434,
+                  432,
+                  501
+                ],
+                "iou": 0.8726228919985648,
+                "matchType": "desc"
+              }
+            }
+          ],
+          "diagnostics": {
+            "yxyxFound": 0,
+            "yxyxMedianIou": 0.2935842669391623,
+            "scale1000Found": 0,
+            "pixelsFound": 0
+          }
+        },
+        "pov": {
+          "status": "ok",
+          "durationMs": 14807,
+          "toolCalls": [
+            "StructuredOutput"
+          ],
+          "anomalies": [],
+          "truthCount": 10,
+          "predCount": 23,
+          "matchedCount": 10,
+          "foundCount": 9,
+          "pctFound": 90,
+          "medianMatchedIou": 0.7411955055649877,
+          "medianAllIou": 0.7411955055649877,
+          "unconstrainedFoundCount": 9,
+          "unconstrainedMedianIou": 0.7411955055649877,
+          "matches": [
+            {
+              "id": "pov_hand",
+              "kind": "figure",
+              "truthBox": [
+                68,
+                698,
+                398,
+                864
+              ],
+              "bestAnyIou": 0.973293768545994,
+              "match": {
+                "predIdx": 0,
+                "predDesc": "Hand holding takeaway coffee cup in foreground",
+                "predKind": "subject",
+                "predBox": [
+                  67,
+                  700,
+                  400,
+                  865
+                ],
+                "iou": 0.973293768545994,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "coffee_cup",
+              "kind": "prop",
+              "truthBox": [
+                212,
+                655,
+                452,
+                845
+              ],
+              "bestAnyIou": 0.7142763157894737,
+              "match": {
+                "predIdx": 1,
+                "predDesc": "White paper coffee cup with black lid",
+                "predKind": "prop",
+                "predBox": [
+                  218,
+                  659,
+                  449,
+                  800
+                ],
+                "iou": 0.7142763157894737,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "pov_shoe",
+              "kind": "figure",
+              "truthBox": [
+                498,
+                778,
+                578,
+                858
+              ],
+              "bestAnyIou": 0.6695652173913044,
+              "match": {
+                "predIdx": 3,
+                "predDesc": "Black leather shoe stepping forward",
+                "predKind": "outfit",
+                "predBox": [
+                  493,
+                  781,
+                  573,
+                  881
+                ],
+                "iou": 0.6695652173913044,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "subway_train",
+              "kind": "scenery",
+              "truthBox": [
+                535,
+                325,
+                1000,
+                775
+              ],
+              "bestAnyIou": 0.7681146953405018,
+              "match": {
+                "predIdx": 9,
+                "predDesc": "Motion-blurred commuter train with orange stripe",
+                "predKind": "prop",
+                "predBox": [
+                  556,
+                  338,
+                  1000,
+                  700
+                ],
+                "iou": 0.7681146953405018,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "orange_circle",
+              "kind": "graphic",
+              "truthBox": [
+                702,
+                168,
+                822,
+                240
+              ],
+              "bestAnyIou": 0.9150462962962963,
+              "match": {
+                "predIdx": 7,
+                "predDesc": "Orange circle sun graphic",
+                "predKind": "graphic",
+                "predBox": [
+                  702,
+                  171,
+                  820,
+                  238
+                ],
+                "iou": 0.9150462962962963,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "orange_rect",
+              "kind": "graphic",
+              "truthBox": [
+                408,
+                326,
+                480,
+                364
+              ],
+              "bestAnyIou": 0.783625730994152,
+              "match": {
+                "predIdx": 8,
+                "predDesc": "Small orange rectangle accent",
+                "predKind": "graphic",
+                "predBox": [
+                  411,
+                  331,
+                  478,
+                  363
+                ],
+                "iou": 0.783625730994152,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "schedule_panel",
+              "kind": "panel",
+              "truthBox": [
+                142,
+                190,
+                345,
+                332
+              ],
+              "bestAnyIou": 0.6277952231420687,
+              "match": {
+                "predIdx": 14,
+                "predDesc": "Light geometric collage panel with schedule",
+                "predKind": "panel",
+                "predBox": [
+                  140,
+                  140,
+                  360,
+                  320
+                ],
+                "iou": 0.6277952231420687,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "time_text",
+              "kind": "text",
+              "truthBox": [
+                195,
+                204,
+                290,
+                232
+              ],
+              "bestAnyIou": 0.23204649232046493,
+              "match": {
+                "predIdx": 5,
+                "predDesc": "Schedule text: 09:15 Meeting Focus Plan Execute",
+                "predKind": "text",
+                "predBox": [
+                  204,
+                  206,
+                  302,
+                  300
+                ],
+                "iou": 0.23204649232046493,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "left_commuter",
+              "kind": "figure",
+              "truthBox": [
+                192,
+                476,
+                295,
+                622
+              ],
+              "bestAnyIou": 0.7930773117736231,
+              "match": {
+                "predIdx": 17,
+                "predDesc": "Pedestrian silhouette walking on left",
+                "predKind": "figure",
+                "predBox": [
+                  189,
+                  475,
+                  278,
+                  625
+                ],
+                "iou": 0.7930773117736231,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "center_commuters",
+              "kind": "figure",
+              "truthBox": [
+                414,
+                502,
+                540,
+                595
+              ],
+              "bestAnyIou": 0.5527358490566038,
+              "match": {
+                "predIdx": 18,
+                "predDesc": "Group of distant commuter silhouettes",
+                "predKind": "figure",
+                "predBox": [
+                  344,
+                  500,
+                  556,
+                  600
+                ],
+                "iou": 0.5527358490566038,
+                "matchType": "desc"
+              }
+            }
+          ],
+          "diagnostics": {
+            "yxyxFound": 2,
+            "yxyxMedianIou": 0.07138941192258579,
+            "scale1000Found": 0,
+            "pixelsFound": 0
+          }
+        }
+      },
+      "totalDurationMs": 77496,
+      "summary": {
+        "okImages": 4,
+        "totalTruth": 41,
+        "totalFound": 38,
+        "pctFound": 92.6829268292683,
+        "medianMatchedIou": 0.8077318075117371,
+        "medianAllIou": 0.8077318075117371,
+        "avgDurationMs": 19374,
+        "passMatched": true,
+        "passAll": true
+      }
+    },
+    "codex": {
+      "status": "ok",
+      "model": "gpt-6.2-sol",
+      "images": {
+        "collage": {
+          "status": "ok",
+          "durationMs": 69915,
+          "toolCalls": [],
+          "anomalies": [],
+          "truthCount": 12,
+          "predCount": 117,
+          "matchedCount": 12,
+          "foundCount": 12,
+          "pctFound": 100,
+          "medianMatchedIou": 0.8849898630887785,
+          "medianAllIou": 0.8849898630887785,
+          "unconstrainedFoundCount": 12,
+          "unconstrainedMedianIou": 0.8849898630887785,
+          "matches": [
+            {
+              "id": "subject",
+              "kind": "subject",
+              "truthBox": [
+                78,
+                36,
+                448,
+                706
+              ],
+              "bestAnyIou": 0.9655379250775776,
+              "match": {
+                "predIdx": 4,
+                "predDesc": "Large foreground figure in sunglasses pointing outward",
+                "predKind": "figure",
+                "predBox": [
+                  81,
+                  39,
+                  443,
+                  712
+                ],
+                "iou": 0.9655379250775776,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "goals_note",
+              "kind": "panel",
+              "truthBox": [
+                364,
+                0,
+                594,
+                214
+              ],
+              "bestAnyIou": 0.8838565022421525,
+              "match": {
+                "predIdx": 13,
+                "predDesc": "Torn beige goals checklist",
+                "predKind": "panel",
+                "predBox": [
+                  354,
+                  0,
+                  583,
+                  207
+                ],
+                "iou": 0.8838565022421525,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "apple_logo",
+              "kind": "graphic",
+              "truthBox": [
+                832,
+                5,
+                990,
+                106
+              ],
+              "bestAnyIou": 0.8108682811577083,
+              "match": {
+                "predIdx": 23,
+                "predDesc": "Circular Apple badge with bitten-apple silhouette",
+                "predKind": "graphic",
+                "predBox": [
+                  847,
+                  1,
+                  994,
+                  101
+                ],
+                "iou": 0.8108682811577083,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "night_bridge_panel",
+              "kind": "panel",
+              "truthBox": [
+                495,
+                24,
+                780,
+                344
+              ],
+              "bestAnyIou": 0.8969514601420678,
+              "match": {
+                "predIdx": 17,
+                "predDesc": "Upper-middle torn night portrait on an overpass",
+                "predKind": "panel",
+                "predBox": [
+                  473,
+                  25,
+                  784,
+                  350
+                ],
+                "iou": 0.8969514601420678,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "solo_dev_life_text",
+              "kind": "text",
+              "truthBox": [
+                6,
+                352,
+                212,
+                558
+              ],
+              "bestAnyIou": 0.9441016333938294,
+              "match": {
+                "predIdx": 40,
+                "predDesc": "Large stacked chalk title: SOLO DEV LIFE",
+                "predKind": "text",
+                "predBox": [
+                  8,
+                  354,
+                  218,
+                  560
+                ],
+                "iou": 0.9441016333938294,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "desk_setup_panel",
+              "kind": "panel",
+              "truthBox": [
+                435,
+                360,
+                922,
+                588
+              ],
+              "bestAnyIou": 0.9320220469037069,
+              "match": {
+                "predIdx": 45,
+                "predDesc": "Torn photo of a warmly lit computer workspace",
+                "predKind": "panel",
+                "predBox": [
+                  438,
+                  364,
+                  900,
+                  588
+                ],
+                "iou": 0.9320220469037069,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "leopard_bag",
+              "kind": "prop",
+              "truthBox": [
+                8,
+                568,
+                192,
+                704
+              ],
+              "bestAnyIou": 0.8484199250133905,
+              "match": {
+                "predIdx": 65,
+                "predDesc": "Leopard-print shoulder bag with a dark strap",
+                "predKind": "prop",
+                "predBox": [
+                  12,
+                  572,
+                  199,
+                  715
+                ],
+                "iou": 0.8484199250133905,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "skateboard",
+              "kind": "prop",
+              "truthBox": [
+                355,
+                646,
+                514,
+                795
+              ],
+              "bestAnyIou": 0.9178358362476856,
+              "match": {
+                "predIdx": 74,
+                "predDesc": "Diagonal worn skateboard with visible wheels",
+                "predKind": "prop",
+                "predBox": [
+                  358,
+                  652,
+                  515,
+                  798
+                ],
+                "iou": 0.9178358362476856,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "outfit_flatlay_panel",
+              "kind": "panel",
+              "truthBox": [
+                490,
+                578,
+                905,
+                795
+              ],
+              "bestAnyIou": 0.8830830586415985,
+              "match": {
+                "predIdx": 77,
+                "predDesc": "Torn beige streetwear flat lay",
+                "predKind": "panel",
+                "predBox": [
+                  505,
+                  567,
+                  906,
+                  804
+                ],
+                "iou": 0.8830830586415985,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "iced_coffee",
+              "kind": "prop",
+              "truthBox": [
+                8,
+                810,
+                178,
+                948
+              ],
+              "bestAnyIou": 0.8031903427462815,
+              "match": {
+                "predIdx": 92,
+                "predDesc": "Clear takeaway cup of iced coffee with lid and black straw",
+                "predKind": "prop",
+                "predBox": [
+                  12,
+                  785,
+                  174,
+                  950
+                ],
+                "iou": 0.8031903427462815,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "rainy_street_panel",
+              "kind": "panel",
+              "truthBox": [
+                172,
+                815,
+                372,
+                950
+              ],
+              "bestAnyIou": 0.6655408761299295,
+              "match": {
+                "predIdx": 94,
+                "predDesc": "Torn photo of a rainy nighttime alley",
+                "predKind": "panel",
+                "predBox": [
+                  163,
+                  760,
+                  375,
+                  949
+                ],
+                "iou": 0.6655408761299295,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "mountain_cabin_panel",
+              "kind": "panel",
+              "truthBox": [
+                624,
+                824,
+                994,
+                945
+              ],
+              "bestAnyIou": 0.8861232239354044,
+              "match": {
+                "predIdx": 108,
+                "predDesc": "Evergreen trees and wooded slopes around the cabin",
+                "predKind": "scenery",
+                "predBox": [
+                  629,
+                  824,
+                  980,
+                  954
+                ],
+                "iou": 0.8861232239354044,
+                "matchType": "desc"
+              }
+            }
+          ],
+          "diagnostics": {
+            "yxyxFound": 4,
+            "yxyxMedianIou": 0.3208890343942703,
+            "scale1000Found": 0,
+            "pixelsFound": 4
+          }
+        },
+        "city": {
+          "status": "ok",
+          "durationMs": 25760,
+          "toolCalls": [],
+          "anomalies": [],
+          "truthCount": 9,
+          "predCount": 35,
+          "matchedCount": 9,
+          "foundCount": 6,
+          "pctFound": 66.66666666666666,
+          "medianMatchedIou": 0.7845373113114601,
+          "medianAllIou": 0.7845373113114601,
+          "unconstrainedFoundCount": 6,
+          "unconstrainedMedianIou": 0.7845373113114601,
+          "matches": [
+            {
+              "id": "central_tower",
+              "kind": "scenery",
+              "truthBox": [
+                400,
+                0,
+                745,
+                745
+              ],
+              "bestAnyIou": 0.7845373113114601,
+              "match": {
+                "predIdx": 1,
+                "predDesc": "Tall central glass tower with a dark angular face and amber reflections",
+                "predKind": "scenery",
+                "predBox": [
+                  419,
+                  0,
+                  815,
+                  746
+                ],
+                "iou": 0.7845373113114601,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "left_building",
+              "kind": "scenery",
+              "truthBox": [
+                134,
+                205,
+                376,
+                650
+              ],
+              "bestAnyIou": 0.8215278310940499,
+              "match": {
+                "predIdx": 2,
+                "predDesc": "Pale slab-shaped high-rise on the left",
+                "predKind": "scenery",
+                "predBox": [
+                  135,
+                  206,
+                  379,
+                  737
+                ],
+                "iou": 0.8215278310940499,
+                "matchType": "kind"
+              }
+            },
+            {
+              "id": "left_tree",
+              "kind": "scenery",
+              "truthBox": [
+                0,
+                180,
+                248,
+                840
+              ],
+              "bestAnyIou": 0.8271524749208706,
+              "match": {
+                "predIdx": 10,
+                "predDesc": "Tall leafless tree cropped by the left edge",
+                "predKind": "scenery",
+                "predBox": [
+                  0,
+                  73,
+                  253,
+                  827
+                ],
+                "iou": 0.8271524749208706,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "mid_left_tree",
+              "kind": "scenery",
+              "truthBox": [
+                195,
+                520,
+                388,
+                755
+              ],
+              "bestAnyIou": 0.48497409326424873,
+              "match": {
+                "predIdx": 11,
+                "predDesc": "Small bare tree beside the center-left walkway",
+                "predKind": "scenery",
+                "predBox": [
+                  206,
+                  595,
+                  347,
+                  751
+                ],
+                "iou": 0.48497409326424873,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "right_tree",
+              "kind": "scenery",
+              "truthBox": [
+                690,
+                520,
+                895,
+                755
+              ],
+              "bestAnyIou": 0.8125523183405133,
+              "match": {
+                "predIdx": 13,
+                "predDesc": "Leafless tree against the warm right-side facade",
+                "predKind": "scenery",
+                "predBox": [
+                  697,
+                  543,
+                  899,
+                  744
+                ],
+                "iou": 0.8125523183405133,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "left_silhouette",
+              "kind": "figure",
+              "truthBox": [
+                344,
+                725,
+                370,
+                782
+              ],
+              "bestAnyIou": 0.8148148148148148,
+              "match": {
+                "predIdx": 20,
+                "predDesc": "Prominent lone pedestrian on the central walkway",
+                "predKind": "figure",
+                "predBox": [
+                  348,
+                  725,
+                  371,
+                  782
+                ],
+                "iou": 0.8148148148148148,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "center_silhouettes",
+              "kind": "figure",
+              "truthBox": [
+                380,
+                728,
+                424,
+                762
+              ],
+              "bestAnyIou": 0.20053475935828877,
+              "match": {
+                "predIdx": 24,
+                "predDesc": "Right silhouette in the backlit central pair",
+                "predKind": "figure",
+                "predBox": [
+                  388,
+                  729,
+                  400,
+                  754
+                ],
+                "iou": 0.20053475935828877,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "right_silhouettes",
+              "kind": "figure",
+              "truthBox": [
+                795,
+                718,
+                875,
+                795
+              ],
+              "bestAnyIou": 0.42613636363636365,
+              "match": {
+                "predIdx": 26,
+                "predDesc": "Tall dark pedestrian in the right foreground group",
+                "predKind": "figure",
+                "predBox": [
+                  803,
+                  720,
+                  838,
+                  795
+                ],
+                "iou": 0.42613636363636365,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "foreground_curb",
+              "kind": "scenery",
+              "truthBox": [
+                508,
+                814,
+                880,
+                904
+              ],
+              "bestAnyIou": 0.6909510086455332,
+              "match": {
+                "predIdx": 15,
+                "predDesc": "Long recessed rectangular feature in the right foreground pavement",
+                "predKind": "scenery",
+                "predBox": [
+                  506,
+                  789,
+                  841,
+                  908
+                ],
+                "iou": 0.6909510086455332,
+                "matchType": "desc"
+              }
+            }
+          ],
+          "diagnostics": {
+            "yxyxFound": 0,
+            "yxyxMedianIou": 0.255630484736494,
+            "scale1000Found": 0,
+            "pixelsFound": 3
+          }
+        },
+        "alley": {
+          "status": "ok",
+          "durationMs": 18973,
+          "toolCalls": [],
+          "anomalies": [],
+          "truthCount": 10,
+          "predCount": 25,
+          "matchedCount": 10,
+          "foundCount": 10,
+          "pctFound": 100,
+          "medianMatchedIou": 0.8166339945123791,
+          "medianAllIou": 0.8166339945123791,
+          "unconstrainedFoundCount": 10,
+          "unconstrainedMedianIou": 0.8166339945123791,
+          "matches": [
+            {
+              "id": "left_vines",
+              "kind": "scenery",
+              "truthBox": [
+                90,
+                215,
+                505,
+                776
+              ],
+              "bestAnyIou": 0.8927925072767153,
+              "match": {
+                "predIdx": 11,
+                "predDesc": "Tall leafy climbing vine draping the left foreground wall",
+                "predKind": "scenery",
+                "predBox": [
+                  81,
+                  210,
+                  473,
+                  774
+                ],
+                "iou": 0.8927925072767153,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "right_foliage",
+              "kind": "scenery",
+              "truthBox": [
+                548,
+                495,
+                920,
+                772
+              ],
+              "bestAnyIou": 0.8970285044165768,
+              "match": {
+                "predIdx": 13,
+                "predDesc": "Dense foreground vine spreading from the right wall",
+                "predKind": "scenery",
+                "predBox": [
+                  570,
+                  492,
+                  926,
+                  766
+                ],
+                "iou": 0.8970285044165768,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "right_building",
+              "kind": "scenery",
+              "truthBox": [
+                588,
+                232,
+                835,
+                772
+              ],
+              "bestAnyIou": 0.7667606003014614,
+              "match": {
+                "predIdx": 9,
+                "predDesc": "Tall right foreground building with a broad blank side wall",
+                "predKind": "scenery",
+                "predBox": [
+                  640,
+                  229,
+                  839,
+                  778
+                ],
+                "iou": 0.7667606003014614,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "left_building",
+              "kind": "scenery",
+              "truthBox": [
+                220,
+                330,
+                508,
+                772
+              ],
+              "bestAnyIou": 0.614682620158183,
+              "match": {
+                "predIdx": 4,
+                "predDesc": "Tall cream foreground building on the left",
+                "predKind": "scenery",
+                "predBox": [
+                  235,
+                  339,
+                  417,
+                  777
+                ],
+                "iou": 0.614682620158183,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "distant_buildings",
+              "kind": "scenery",
+              "truthBox": [
+                465,
+                438,
+                608,
+                702
+              ],
+              "bestAnyIou": 0.7959140911471975,
+              "match": {
+                "predIdx": 6,
+                "predDesc": "Mid-distance cream building with rows of narrow windows",
+                "predKind": "scenery",
+                "predBox": [
+                  466,
+                  484,
+                  610,
+                  698
+                ],
+                "iou": 0.7959140911471975,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "alley_pavement",
+              "kind": "scenery",
+              "truthBox": [
+                240,
+                700,
+                755,
+                785
+              ],
+              "bestAnyIou": 0.8227312097007026,
+              "match": {
+                "predIdx": 3,
+                "predDesc": "Narrow stone-paved alley receding toward the center",
+                "predKind": "scenery",
+                "predBox": [
+                  238,
+                  686,
+                  763,
+                  783
+                ],
+                "iou": 0.8227312097007026,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "upper_wire",
+              "kind": "prop",
+              "truthBox": [
+                295,
+                309,
+                748,
+                345
+              ],
+              "bestAnyIou": 0.8105367793240557,
+              "match": {
+                "predIdx": 20,
+                "predDesc": "High sagging wire crossing between the facades",
+                "predKind": "prop",
+                "predBox": [
+                  245,
+                  306,
+                  748,
+                  346
+                ],
+                "iou": 0.8105367793240557,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "upper_right_balcony",
+              "kind": "prop",
+              "truthBox": [
+                642,
+                365,
+                715,
+                438
+              ],
+              "bestAnyIou": 0.6843059079376586,
+              "match": {
+                "predIdx": 17,
+                "predDesc": "Upper right iron balcony with shallow projecting base",
+                "predKind": "prop",
+                "predBox": [
+                  651,
+                  363,
+                  716,
+                  424
+                ],
+                "iou": 0.6843059079376586,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "lower_right_balcony",
+              "kind": "prop",
+              "truthBox": [
+                632,
+                450,
+                715,
+                524
+              ],
+              "bestAnyIou": 0.9195332626155478,
+              "match": {
+                "predIdx": 18,
+                "predDesc": "Lower right iron balcony with green plants",
+                "predKind": "prop",
+                "predBox": [
+                  633,
+                  449,
+                  720,
+                  524
+                ],
+                "iou": 0.9195332626155478,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "left_balcony",
+              "kind": "prop",
+              "truthBox": [
+                354,
+                432,
+                435,
+                498
+              ],
+              "bestAnyIou": 0.8469055374592834,
+              "match": {
+                "predIdx": 15,
+                "predDesc": "Projecting left balcony with iron railing and planter",
+                "predKind": "prop",
+                "predBox": [
+                  349,
+                  433,
+                  430,
+                  500
+                ],
+                "iou": 0.8469055374592834,
+                "matchType": "desc"
+              }
+            }
+          ],
+          "diagnostics": {
+            "yxyxFound": 0,
+            "yxyxMedianIou": 0.21645833561034505,
+            "scale1000Found": 0,
+            "pixelsFound": 0
+          }
+        },
+        "pov": {
+          "status": "ok",
+          "durationMs": 29681,
+          "toolCalls": [],
+          "anomalies": [],
+          "truthCount": 10,
+          "predCount": 44,
+          "matchedCount": 10,
+          "foundCount": 6,
+          "pctFound": 60,
+          "medianMatchedIou": 0.6241413049636735,
+          "medianAllIou": 0.6241413049636735,
+          "unconstrainedFoundCount": 6,
+          "unconstrainedMedianIou": 0.6241413049636735,
+          "matches": [
+            {
+              "id": "pov_hand",
+              "kind": "figure",
+              "truthBox": [
+                68,
+                698,
+                398,
+                864
+              ],
+              "bestAnyIou": 0.8728387096774194,
+              "match": {
+                "predIdx": 0,
+                "predDesc": "Foreground hand gripping the takeaway cup",
+                "predKind": "subject",
+                "predBox": [
+                  72,
+                  689,
+                  400,
+                  876
+                ],
+                "iou": 0.8728387096774194,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "coffee_cup",
+              "kind": "prop",
+              "truthBox": [
+                212,
+                655,
+                452,
+                845
+              ],
+              "bestAnyIou": 0.5231569817866435,
+              "match": {
+                "predIdx": 1,
+                "predDesc": "Gray takeaway coffee cup",
+                "predKind": "prop",
+                "predBox": [
+                  207,
+                  707,
+                  444,
+                  811
+                ],
+                "iou": 0.5231569817866435,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "pov_shoe",
+              "kind": "figure",
+              "truthBox": [
+                498,
+                778,
+                578,
+                858
+              ],
+              "bestAnyIou": 0.7251256281407035,
+              "match": {
+                "predIdx": 5,
+                "predDesc": "Black lace-up shoe on the extended foot",
+                "predKind": "outfit",
+                "predBox": [
+                  478,
+                  780,
+                  572,
+                  858
+                ],
+                "iou": 0.7251256281407035,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "subway_train",
+              "kind": "scenery",
+              "truthBox": [
+                535,
+                325,
+                1000,
+                775
+              ],
+              "bestAnyIou": 0.8191540671461824,
+              "match": {
+                "predIdx": 6,
+                "predDesc": "Motion-blurred train with an orange side stripe",
+                "predKind": "prop",
+                "predBox": [
+                  551,
+                  340,
+                  1000,
+                  840
+                ],
+                "iou": 0.8191540671461824,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "orange_circle",
+              "kind": "graphic",
+              "truthBox": [
+                702,
+                168,
+                822,
+                240
+              ],
+              "bestAnyIou": 0.8802083333333334,
+              "match": {
+                "predIdx": 23,
+                "predDesc": "Solid burnt-orange circle over the upper-right glass facade",
+                "predKind": "graphic",
+                "predBox": [
+                  702,
+                  172,
+                  819,
+                  237
+                ],
+                "iou": 0.8802083333333334,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "orange_rect",
+              "kind": "graphic",
+              "truthBox": [
+                408,
+                326,
+                480,
+                364
+              ],
+              "bestAnyIou": 0.7451396253092966,
+              "match": {
+                "predIdx": 24,
+                "predDesc": "Small tilted orange rectangle near the center-left",
+                "predKind": "graphic",
+                "predBox": [
+                  412,
+                  332,
+                  483,
+                  363
+                ],
+                "iou": 0.7451396253092966,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "schedule_panel",
+              "kind": "panel",
+              "truthBox": [
+                142,
+                190,
+                345,
+                332
+              ],
+              "bestAnyIou": 0.4806417621265169,
+              "match": {
+                "predIdx": 19,
+                "predDesc": "Pale calendar-like panel angled over the left facade",
+                "predKind": "panel",
+                "predBox": [
+                  143,
+                  94,
+                  390,
+                  330
+                ],
+                "iou": 0.4806417621265169,
+                "matchType": "kind"
+              }
+            },
+            {
+              "id": "time_text",
+              "kind": "text",
+              "truthBox": [
+                195,
+                204,
+                290,
+                232
+              ],
+              "bestAnyIou": 0.24267858772009854,
+              "match": {
+                "predIdx": 27,
+                "predDesc": "Calendar time and list: 09:15, two meeting lines, FOCUS, PLAN, EXECUTE",
+                "predKind": "text",
+                "predBox": [
+                  181,
+                  204,
+                  294,
+                  301
+                ],
+                "iou": 0.24267858772009854,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "left_commuter",
+              "kind": "figure",
+              "truthBox": [
+                192,
+                476,
+                295,
+                622
+              ],
+              "bestAnyIou": 0.429020429544264,
+              "match": {
+                "predIdx": 32,
+                "predDesc": "Rounded dark silhouette beside the left-side figure",
+                "predKind": "figure",
+                "predBox": [
+                  211,
+                  500,
+                  298,
+                  578
+                ],
+                "iou": 0.429020429544264,
+                "matchType": "desc"
+              }
+            },
+            {
+              "id": "center_commuters",
+              "kind": "figure",
+              "truthBox": [
+                414,
+                502,
+                540,
+                595
+              ],
+              "bestAnyIou": 0.3345280764635603,
+              "match": {
+                "predIdx": 35,
+                "predDesc": "Tall dark walker near the middle of the platform",
+                "predKind": "figure",
+                "predBox": [
+                  419,
+                  512,
+                  468,
+                  592
+                ],
+                "iou": 0.3345280764635603,
+                "matchType": "desc"
+              }
+            }
+          ],
+          "diagnostics": {
+            "yxyxFound": 0,
+            "yxyxMedianIou": 0.07271465742838987,
+            "scale1000Found": 0,
+            "pixelsFound": 0
+          }
+        }
+      },
+      "totalDurationMs": 144329,
+      "summary": {
+        "okImages": 4,
+        "totalTruth": 41,
+        "totalFound": 34,
+        "pctFound": 82.92682926829268,
+        "medianMatchedIou": 0.8125523183405133,
+        "medianAllIou": 0.8125523183405133,
+        "avgDurationMs": 36082,
+        "passMatched": true,
+        "passAll": true
+      }
+    },
+    "opencode": {
+      "status": "error",
+      "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "images": {
+        "collage": {
+          "status": "error",
+          "reason": "{\"type\":\"provider.internal\",\"message\":\"content safety screening is temporarily unavailable\",\"status\":503,\"response\":{\"body\":\"{\\\"error\\\":{\\\"message\\\":\\\"content safety screening is temporarily unavailable\\\"}}\"}}",
+          "durationMs": 95337
+        },
+        "city": {
+          "status": "error",
+          "reason": "{\"type\":\"provider.internal\",\"message\":\"content safety screening is temporarily unavailable\",\"status\":503,\"response\":{\"body\":\"{\\\"error\\\":{\\\"message\\\":\\\"content safety screening is temporarily unavailable\\\"}}\"}}",
+          "durationMs": 95427
+        },
+        "alley": {
+          "status": "error",
+          "reason": "{\"type\":\"provider.internal\",\"message\":\"content safety screening is temporarily unavailable\",\"status\":503,\"response\":{\"body\":\"{\\\"error\\\":{\\\"message\\\":\\\"content safety screening is temporarily unavailable\\\"}}\"}}",
+          "durationMs": 88486
+        },
+        "pov": {
+          "status": "error",
+          "reason": "{\"type\":\"provider.internal\",\"message\":\"content safety screening is temporarily unavailable\",\"status\":503,\"response\":{\"body\":\"{\\\"error\\\":{\\\"message\\\":\\\"content safety screening is temporarily unavailable\\\"}}\"}}",
+          "durationMs": 89276
+        }
+      },
+      "totalDurationMs": 368526,
+      "reason": "No successful image outputs"
+    },
+    "antigravity": {
+      "status": "skipped",
+      "model": "gemini-4-hydrogen-low",
+      "images": {
+        "collage": {
+          "status": "skipped",
+          "reason": "Antigravity ACP not authenticated (session/new failed (-32000): Authentication required)",
+          "durationMs": 1215
+        },
+        "city": {
+          "status": "skipped",
+          "reason": "Antigravity ACP not authenticated (session/new failed (-32000): Authentication required)",
+          "durationMs": 1215
+        },
+        "alley": {
+          "status": "skipped",
+          "reason": "Antigravity ACP not authenticated (session/new failed (-32000): Authentication required)",
+          "durationMs": 1215
+        },
+        "pov": {
+          "status": "skipped",
+          "reason": "Antigravity ACP not authenticated (session/new failed (-32000): Authentication required)",
+          "durationMs": 1215
+        }
+      },
+      "totalDurationMs": 4860,
+      "reason": "Antigravity ACP not authenticated (session/new failed (-32000): Authentication required)"
+    },
+    "openai-compatible": {
+      "status": "skipped",
+      "model": null,
+      "images": {
+        "collage": {
+          "status": "skipped",
+          "reason": "PROMPT_STUDIO_API_BASE_URL / MODEL / KEY env vars not set",
+          "durationMs": null
+        },
+        "city": {
+          "status": "skipped",
+          "reason": "PROMPT_STUDIO_API_BASE_URL / MODEL / KEY env vars not set",
+          "durationMs": null
+        },
+        "alley": {
+          "status": "skipped",
+          "reason": "PROMPT_STUDIO_API_BASE_URL / MODEL / KEY env vars not set",
+          "durationMs": null
+        },
+        "pov": {
+          "status": "skipped",
+          "reason": "PROMPT_STUDIO_API_BASE_URL / MODEL / KEY env vars not set",
+          "durationMs": null
+        }
+      },
+      "totalDurationMs": 0,
+      "reason": "PROMPT_STUDIO_API_BASE_URL / MODEL / KEY env vars not set"
+    }
+  }
+}

@@ -1,0 +1,1191 @@
+{
+  "runner": "codex",
+  "image": "collage",
+  "timestamp": "2026-12-11T08:12:47.819Z",
+  "status": "ok",
+  "model": "gpt-6.2-sol",
+  "durationMs": 69915,
+  "toolCalls": [],
+  "usage": {
+    "input_tokens": 10651,
+    "cached_input_tokens": 0,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3208,
+    "reasoning_output_tokens": 0
+  },
+  "rawText": "{\n  \"elements\": [\n    {\"kind\":\"scenery\",\"description\":\"Distressed black paper background with scratches and worn edges\",\"box\":[0,0,1000,1000]},\n    {\"kind\":\"panel\",\"description\":\"Large torn night-overpass photo behind the pointing figure\",\"box\":[0,44,563,357]},\n    {\"kind\":\"scenery\",\"description\":\"Night traffic and rows of streetlights in the left photo\",\"box\":[17,145,197,260]},\n    {\"kind\":\"scenery\",\"description\":\"Metal overpass railing behind the main figure\",\"box\":[1,258,522,339]},\n    {\"kind\":\"figure\",\"description\":\"Large foreground figure in sunglasses pointing outward\",\"box\":[81,39,443,712]},\n    {\"kind\":\"prop\",\"description\":\"Black rectangular sunglasses worn by the foreground figure\",\"box\":[220,66,296,93]},\n    {\"kind\":\"prop\",\"description\":\"Silver pendant necklace worn by the foreground figure\",\"box\":[258,131,320,182]},\n    {\"kind\":\"outfit\",\"description\":\"Oversized black tee layered over a light gray long-sleeve shirt\",\"box\":[111,91,435,375]},\n    {\"kind\":\"outfit\",\"description\":\"Baggy faded charcoal cargo jeans on the foreground figure\",\"box\":[192,329,438,673]},\n    {\"kind\":\"prop\",\"description\":\"Key ring and dangling strap clipped to the foreground jeans\",\"box\":[362,344,389,415]},\n    {\"kind\":\"outfit\",\"description\":\"Black shoes with thick pale soles on the foreground figure\",\"box\":[240,627,442,711]},\n    {\"kind\":\"text\",\"description\":\"Same me... bigger dreams\",\"box\":[29,0,214,65]},\n    {\"kind\":\"graphic\",\"description\":\"White sketch crown\",\"box\":[278,11,340,45]},\n    {\"kind\":\"panel\",\"description\":\"Torn beige goals checklist\",\"box\":[354,0,583,207]},\n    {\"kind\":\"text\",\"description\":\"My goals: eight handwritten checklist items\",\"box\":[376,9,572,191]},\n    {\"kind\":\"graphic\",\"description\":\"Dusty pink tape across the checklist top\",\"box\":[516,0,626,23]},\n    {\"kind\":\"graphic\",\"description\":\"Blue tape beneath the checklist\",\"box\":[449,186,545,227]},\n    {\"kind\":\"panel\",\"description\":\"Upper-middle torn night portrait on an overpass\",\"box\":[473,25,784,350]},\n    {\"kind\":\"figure\",\"description\":\"Sunglasses-wearing figure standing with hands in pockets at night\",\"box\":[589,80,721,342]},\n    {\"kind\":\"outfit\",\"description\":\"Layered dark tee, loose charcoal jeans, and sneakers in night portrait\",\"box\":[590,111,720,342]},\n    {\"kind\":\"scenery\",\"description\":\"Glowing overhead streetlamp in the night portrait\",\"box\":[678,44,711,113]},\n    {\"kind\":\"scenery\",\"description\":\"Traffic lights and metal railing in the night portrait\",\"box\":[483,130,738,314]},\n    {\"kind\":\"graphic\",\"description\":\"White outlined star beside the Apple badge\",\"box\":[784,12,835,47]},\n    {\"kind\":\"graphic\",\"description\":\"Circular Apple badge with bitten-apple silhouette\",\"box\":[847,1,994,101]},\n    {\"kind\":\"text\",\"description\":\"APPLE lettering in the circular badge\",\"box\":[880,69,964,80]},\n    {\"kind\":\"panel\",\"description\":\"Upper-right torn daytime crosswalk portrait\",\"box\":[745,68,998,381]},\n    {\"kind\":\"figure\",\"description\":\"Sunglasses-wearing figure walking across the street\",\"box\":[811,106,944,365]},\n    {\"kind\":\"outfit\",\"description\":\"Dark layered tee, cargo jeans, and sneakers in crosswalk portrait\",\"box\":[812,144,943,365]},\n    {\"kind\":\"figure\",\"description\":\"Blurred background pedestrian left of the crosswalk figure\",\"box\":[791,166,841,292]},\n    {\"kind\":\"figure\",\"description\":\"Blurred pedestrians behind the crosswalk figure on the right\",\"box\":[930,155,986,296]},\n    {\"kind\":\"scenery\",\"description\":\"City building facades behind the crosswalk figure\",\"box\":[802,74,991,176]},\n    {\"kind\":\"scenery\",\"description\":\"Yellow traffic signal at the right of the crosswalk photo\",\"box\":[947,123,970,150]},\n    {\"kind\":\"scenery\",\"description\":\"White zebra-crossing stripes beneath the walking figure\",\"box\":[750,252,972,374]},\n    {\"kind\":\"text\",\"description\":\"grunge on a torn paper label\",\"box\":[715,102,809,138]},\n    {\"kind\":\"text\",\"description\":\"cozy on a torn paper label\",\"box\":[725,156,801,191]},\n    {\"kind\":\"text\",\"description\":\"Y2K on a torn paper label\",\"box\":[723,210,799,245]},\n    {\"kind\":\"graphic\",\"description\":\"Chalk plus signs and equals sign between style labels\",\"box\":[742,138,773,265]},\n    {\"kind\":\"graphic\",\"description\":\"Blue tape along the lower portrait edges\",\"box\":[694,340,783,377]},\n    {\"kind\":\"graphic\",\"description\":\"Olive tape on the crosswalk photo's lower-right corner\",\"box\":[915,353,1000,389]},\n    {\"kind\":\"text\",\"description\":\"good outfits / better mood on torn paper\",\"box\":[8,295,174,363]},\n    {\"kind\":\"text\",\"description\":\"Large stacked chalk title: SOLO DEV LIFE\",\"box\":[8,354,218,560]},\n    {\"kind\":\"graphic\",\"description\":\"Chalk star beside LIFE\",\"box\":[7,514,41,546]},\n    {\"kind\":\"graphic\",\"description\":\"Chalk underline beneath SOLO DEV LIFE\",\"box\":[74,535,214,571]},\n    {\"kind\":\"text\",\"description\":\"Apple setup\",\"box\":[462,350,635,382]},\n    {\"kind\":\"graphic\",\"description\":\"Curved chalk arrow from Apple setup toward the desk\",\"box\":[446,374,614,403]},\n    {\"kind\":\"panel\",\"description\":\"Torn photo of a warmly lit computer workspace\",\"box\":[438,364,900,588]},\n    {\"kind\":\"prop\",\"description\":\"Wood desktop\",\"box\":[458,504,849,562]},\n    {\"kind\":\"prop\",\"description\":\"Open silver Apple laptop\",\"box\":[543,475,635,530]},\n    {\"kind\":\"prop\",\"description\":\"Wide monitor displaying code\",\"box\":[627,434,803,514]},\n    {\"kind\":\"prop\",\"description\":\"Black keyboard\",\"box\":[660,508,784,531]},\n    {\"kind\":\"prop\",\"description\":\"Dark mouse beside the keyboard\",\"box\":[775,509,802,523]},\n    {\"kind\":\"prop\",\"description\":\"Large dark desk mat\",\"box\":[606,514,804,540]},\n    {\"kind\":\"prop\",\"description\":\"Black articulated desk lamp\",\"box\":[468,402,602,520]},\n    {\"kind\":\"prop\",\"description\":\"Pen cups and upright tools on the left side of the desk\",\"box\":[461,470,539,534]},\n    {\"kind\":\"prop\",\"description\":\"Small pen holder to the right of the monitor\",\"box\":[797,479,829,513]},\n    {\"kind\":\"prop\",\"description\":\"Over-ear headphones on a stand\",\"box\":[827,463,887,514]},\n    {\"kind\":\"prop\",\"description\":\"Black mesh desk chair\",\"box\":[712,503,890,574]},\n    {\"kind\":\"prop\",\"description\":\"Dark shelves holding books and storage boxes\",\"box\":[688,368,889,473]},\n    {\"kind\":\"prop\",\"description\":\"Trailing plant above the monitor\",\"box\":[645,371,716,441]},\n    {\"kind\":\"prop\",\"description\":\"Small leafy plant on the right shelf\",\"box\":[837,418,887,473]},\n    {\"kind\":\"graphic\",\"description\":\"Chalk arrow curving up toward the desktop\",\"box\":[434,553,511,580]},\n    {\"kind\":\"text\",\"description\":\"code + coffee = flow\",\"box\":[906,386,989,497]},\n    {\"kind\":\"panel\",\"description\":\"Vertical torn beige note beside the workspace\",\"box\":[856,498,993,648]},\n    {\"kind\":\"text\",\"description\":\"Code, Design, Music, Photos, Film, Coffee, Food, Workspace\",\"box\":[882,509,974,639]},\n    {\"kind\":\"panel\",\"description\":\"Torn beige accessory flat-lay backing\",\"box\":[9,568,281,796]},\n    {\"kind\":\"prop\",\"description\":\"Leopard-print shoulder bag with a dark strap\",\"box\":[12,572,199,715]},\n    {\"kind\":\"prop\",\"description\":\"Black rectangular sunglasses on the accessory flat lay\",\"box\":[105,706,233,745]},\n    {\"kind\":\"prop\",\"description\":\"Metal key ring with a black fabric strap\",\"box\":[39,718,173,791]},\n    {\"kind\":\"prop\",\"description\":\"Silver chain with a rectangular pendant\",\"box\":[215,718,284,780]},\n    {\"kind\":\"graphic\",\"description\":\"White butterfly sketch\",\"box\":[132,573,207,619]},\n    {\"kind\":\"graphic\",\"description\":\"Small chalk heart beside the bag strap\",\"box\":[169,625,193,649]},\n    {\"kind\":\"graphic\",\"description\":\"Chalk heart beside the foreground figure's legs\",\"box\":[425,594,459,623]},\n    {\"kind\":\"graphic\",\"description\":\"Chalk heart above the iced coffee cup\",\"box\":[17,771,47,800]},\n    {\"kind\":\"graphic\",\"description\":\"Olive tape along the left edge above the bag\",\"box\":[0,562,49,618]},\n    {\"kind\":\"prop\",\"description\":\"Diagonal worn skateboard with visible wheels\",\"box\":[358,652,515,798]},\n    {\"kind\":\"text\",\"description\":\"skate & create\",\"box\":[341,679,406,732]},\n    {\"kind\":\"graphic\",\"description\":\"Curved chalk arrow pointing down beside the skateboard\",\"box\":[321,717,351,755]},\n    {\"kind\":\"panel\",\"description\":\"Torn beige streetwear flat lay\",\"box\":[505,567,906,804]},\n    {\"kind\":\"outfit\",\"description\":\"Oversized black short-sleeve tee\",\"box\":[526,589,730,736]},\n    {\"kind\":\"outfit\",\"description\":\"Light gray long-sleeve shirt\",\"box\":[568,661,728,786]},\n    {\"kind\":\"outfit\",\"description\":\"Charcoal baggy cargo jeans laid flat\",\"box\":[707,590,887,778]},\n    {\"kind\":\"outfit\",\"description\":\"Pair of black slip-on sneakers with white soles\",\"box\":[740,738,872,788]},\n    {\"kind\":\"prop\",\"description\":\"Thin necklace with a narrow pendant above the shirts\",\"box\":[706,589,754,640]},\n    {\"kind\":\"prop\",\"description\":\"Ring and black strap beside the gray shirt\",\"box\":[518,703,562,780]},\n    {\"kind\":\"graphic\",\"description\":\"Blue tape across the streetwear panel's upper-left edge\",\"box\":[498,563,626,606]},\n    {\"kind\":\"graphic\",\"description\":\"Olive tape behind the upper-left corner of the flat lay\",\"box\":[457,594,550,628]},\n    {\"kind\":\"graphic\",\"description\":\"Pink diagonal tape beside the streetwear panel\",\"box\":[898,644,986,728]},\n    {\"kind\":\"graphic\",\"description\":\"Small tan tape strip beside the skateboard\",\"box\":[472,733,523,761]},\n    {\"kind\":\"graphic\",\"description\":\"Blue tape below the skateboard and streetwear cutouts\",\"box\":[453,766,542,798]},\n    {\"kind\":\"text\",\"description\":\"Y2K / streetwear\",\"box\":[569,773,741,811]},\n    {\"kind\":\"text\",\"description\":\"oversized / baggy / cool\",\"box\":[592,796,832,829]},\n    {\"kind\":\"graphic\",\"description\":\"Double-ended chalk arrow above the cabin panel\",\"box\":[893,777,963,802]},\n    {\"kind\":\"prop\",\"description\":\"Clear takeaway cup of iced coffee with lid and black straw\",\"box\":[12,785,174,950]},\n    {\"kind\":\"text\",\"description\":\"ICED COFFEE = HAPPINESS printed on the cup\",\"box\":[69,863,148,917]},\n    {\"kind\":\"panel\",\"description\":\"Torn photo of a rainy nighttime alley\",\"box\":[163,760,375,949]},\n    {\"kind\":\"figure\",\"description\":\"Lone silhouette carrying a blue umbrella\",\"box\":[255,847,292,904]},\n    {\"kind\":\"scenery\",\"description\":\"Dark building facades along the rainy alley's left side\",\"box\":[166,775,268,909]},\n    {\"kind\":\"scenery\",\"description\":\"Lit alley facades, hanging lights, and overhead cables\",\"box\":[232,770,353,876]},\n    {\"kind\":\"scenery\",\"description\":\"Wet pavement reflecting alley lights\",\"box\":[185,873,367,939]},\n    {\"kind\":\"text\",\"description\":\"rainy days on a torn paper strip\",\"box\":[202,916,367,962]},\n    {\"kind\":\"panel\",\"description\":\"Torn nighttime Japanese street photo\",\"box\":[367,786,610,934]},\n    {\"kind\":\"text\",\"description\":\"日本 on a narrow vertical paper label\",\"box\":[339,806,396,877]},\n    {\"kind\":\"scenery\",\"description\":\"Left-side buildings and vertical illuminated signs in the Japanese street\",\"box\":[377,792,470,894]},\n    {\"kind\":\"scenery\",\"description\":\"Right-side buildings, illuminated signs, and lanterns in the Japanese street\",\"box\":[472,790,600,898]},\n    {\"kind\":\"figure\",\"description\":\"Crowd of small pedestrians in the Japanese street\",\"box\":[392,875,590,924]},\n    {\"kind\":\"figure\",\"description\":\"Closer pedestrian in a light top at the street's right side\",\"box\":[529,883,556,922]},\n    {\"kind\":\"panel\",\"description\":\"Torn mountain cabin landscape photo\",\"box\":[616,798,986,962]},\n    {\"kind\":\"scenery\",\"description\":\"Layered mountain ridges under a cloudy dusk sky\",\"box\":[634,805,978,910]},\n    {\"kind\":\"scenery\",\"description\":\"Evergreen trees and wooded slopes around the cabin\",\"box\":[629,824,980,954]},\n    {\"kind\":\"scenery\",\"description\":\"Wood cabin with glowing windows\",\"box\":[832,856,980,925]},\n    {\"kind\":\"scenery\",\"description\":\"Cabin deck, wooden railing, and steps\",\"box\":[801,895,952,934]},\n    {\"kind\":\"text\",\"description\":\"different style / same soul\",\"box\":[21,942,191,995]},\n    {\"kind\":\"text\",\"description\":\"Just one dev / with a big vision\",\"box\":[367,929,625,990]},\n    {\"kind\":\"graphic\",\"description\":\"Chalk star beside the bottom-center caption\",\"box\":[303,952,346,985]},\n    {\"kind\":\"graphic\",\"description\":\"Chalk underline below the big vision caption\",\"box\":[467,967,645,993]},\n    {\"kind\":\"text\",\"description\":\"small mountain home\",\"box\":[731,944,980,980]},\n    {\"kind\":\"graphic\",\"description\":\"Long chalk underline beneath the mountain home caption\",\"box\":[756,966,977,993]}\n  ]\n}",
+  "parsed": {
+    "elements": [
+      {
+        "kind": "scenery",
+        "description": "Distressed black paper background with scratches and worn edges",
+        "box": [
+          0,
+          0,
+          1000,
+          1000
+        ]
+      },
+      {
+        "kind": "panel",
+        "description": "Large torn night-overpass photo behind the pointing figure",
+        "box": [
+          0,
+          44,
+          563,
+          357
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Night traffic and rows of streetlights in the left photo",
+        "box": [
+          17,
+          145,
+          197,
+          260
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Metal overpass railing behind the main figure",
+        "box": [
+          1,
+          258,
+          522,
+          339
+        ]
+      },
+      {
+        "kind": "figure",
+        "description": "Large foreground figure in sunglasses pointing outward",
+        "box": [
+          81,
+          39,
+          443,
+          712
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Black rectangular sunglasses worn by the foreground figure",
+        "box": [
+          220,
+          66,
+          296,
+          93
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Silver pendant necklace worn by the foreground figure",
+        "box": [
+          258,
+          131,
+          320,
+          182
+        ]
+      },
+      {
+        "kind": "outfit",
+        "description": "Oversized black tee layered over a light gray long-sleeve shirt",
+        "box": [
+          111,
+          91,
+          435,
+          375
+        ]
+      },
+      {
+        "kind": "outfit",
+        "description": "Baggy faded charcoal cargo jeans on the foreground figure",
+        "box": [
+          192,
+          329,
+          438,
+          673
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Key ring and dangling strap clipped to the foreground jeans",
+        "box": [
+          362,
+          344,
+          389,
+          415
+        ]
+      },
+      {
+        "kind": "outfit",
+        "description": "Black shoes with thick pale soles on the foreground figure",
+        "box": [
+          240,
+          627,
+          442,
+          711
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "Same me... bigger dreams",
+        "box": [
+          29,
+          0,
+          214,
+          65
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "White sketch crown",
+        "box": [
+          278,
+          11,
+          340,
+          45
+        ]
+      },
+      {
+        "kind": "panel",
+        "description": "Torn beige goals checklist",
+        "box": [
+          354,
+          0,
+          583,
+          207
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "My goals: eight handwritten checklist items",
+        "box": [
+          376,
+          9,
+          572,
+          191
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Dusty pink tape across the checklist top",
+        "box": [
+          516,
+          0,
+          626,
+          23
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Blue tape beneath the checklist",
+        "box": [
+          449,
+          186,
+          545,
+          227
+        ]
+      },
+      {
+        "kind": "panel",
+        "description": "Upper-middle torn night portrait on an overpass",
+        "box": [
+          473,
+          25,
+          784,
+          350
+        ]
+      },
+      {
+        "kind": "figure",
+        "description": "Sunglasses-wearing figure standing with hands in pockets at night",
+        "box": [
+          589,
+          80,
+          721,
+          342
+        ]
+      },
+      {
+        "kind": "outfit",
+        "description": "Layered dark tee, loose charcoal jeans, and sneakers in night portrait",
+        "box": [
+          590,
+          111,
+          720,
+          342
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Glowing overhead streetlamp in the night portrait",
+        "box": [
+          678,
+          44,
+          711,
+          113
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Traffic lights and metal railing in the night portrait",
+        "box": [
+          483,
+          130,
+          738,
+          314
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "White outlined star beside the Apple badge",
+        "box": [
+          784,
+          12,
+          835,
+          47
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Circular Apple badge with bitten-apple silhouette",
+        "box": [
+          847,
+          1,
+          994,
+          101
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "APPLE lettering in the circular badge",
+        "box": [
+          880,
+          69,
+          964,
+          80
+        ]
+      },
+      {
+        "kind": "panel",
+        "description": "Upper-right torn daytime crosswalk portrait",
+        "box": [
+          745,
+          68,
+          998,
+          381
+        ]
+      },
+      {
+        "kind": "figure",
+        "description": "Sunglasses-wearing figure walking across the street",
+        "box": [
+          811,
+          106,
+          944,
+          365
+        ]
+      },
+      {
+        "kind": "outfit",
+        "description": "Dark layered tee, cargo jeans, and sneakers in crosswalk portrait",
+        "box": [
+          812,
+          144,
+          943,
+          365
+        ]
+      },
+      {
+        "kind": "figure",
+        "description": "Blurred background pedestrian left of the crosswalk figure",
+        "box": [
+          791,
+          166,
+          841,
+          292
+        ]
+      },
+      {
+        "kind": "figure",
+        "description": "Blurred pedestrians behind the crosswalk figure on the right",
+        "box": [
+          930,
+          155,
+          986,
+          296
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "City building facades behind the crosswalk figure",
+        "box": [
+          802,
+          74,
+          991,
+          176
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Yellow traffic signal at the right of the crosswalk photo",
+        "box": [
+          947,
+          123,
+          970,
+          150
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "White zebra-crossing stripes beneath the walking figure",
+        "box": [
+          750,
+          252,
+          972,
+          374
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "grunge on a torn paper label",
+        "box": [
+          715,
+          102,
+          809,
+          138
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "cozy on a torn paper label",
+        "box": [
+          725,
+          156,
+          801,
+          191
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "Y2K on a torn paper label",
+        "box": [
+          723,
+          210,
+          799,
+          245
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Chalk plus signs and equals sign between style labels",
+        "box": [
+          742,
+          138,
+          773,
+          265
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Blue tape along the lower portrait edges",
+        "box": [
+          694,
+          340,
+          783,
+          377
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Olive tape on the crosswalk photo's lower-right corner",
+        "box": [
+          915,
+          353,
+          1000,
+          389
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "good outfits / better mood on torn paper",
+        "box": [
+          8,
+          295,
+          174,
+          363
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "Large stacked chalk title: SOLO DEV LIFE",
+        "box": [
+          8,
+          354,
+          218,
+          560
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Chalk star beside LIFE",
+        "box": [
+          7,
+          514,
+          41,
+          546
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Chalk underline beneath SOLO DEV LIFE",
+        "box": [
+          74,
+          535,
+          214,
+          571
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "Apple setup",
+        "box": [
+          462,
+          350,
+          635,
+          382
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Curved chalk arrow from Apple setup toward the desk",
+        "box": [
+          446,
+          374,
+          614,
+          403
+        ]
+      },
+      {
+        "kind": "panel",
+        "description": "Torn photo of a warmly lit computer workspace",
+        "box": [
+          438,
+          364,
+          900,
+          588
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Wood desktop",
+        "box": [
+          458,
+          504,
+          849,
+          562
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Open silver Apple laptop",
+        "box": [
+          543,
+          475,
+          635,
+          530
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Wide monitor displaying code",
+        "box": [
+          627,
+          434,
+          803,
+          514
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Black keyboard",
+        "box": [
+          660,
+          508,
+          784,
+          531
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Dark mouse beside the keyboard",
+        "box": [
+          775,
+          509,
+          802,
+          523
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Large dark desk mat",
+        "box": [
+          606,
+          514,
+          804,
+          540
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Black articulated desk lamp",
+        "box": [
+          468,
+          402,
+          602,
+          520
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Pen cups and upright tools on the left side of the desk",
+        "box": [
+          461,
+          470,
+          539,
+          534
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Small pen holder to the right of the monitor",
+        "box": [
+          797,
+          479,
+          829,
+          513
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Over-ear headphones on a stand",
+        "box": [
+          827,
+          463,
+          887,
+          514
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Black mesh desk chair",
+        "box": [
+          712,
+          503,
+          890,
+          574
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Dark shelves holding books and storage boxes",
+        "box": [
+          688,
+          368,
+          889,
+          473
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Trailing plant above the monitor",
+        "box": [
+          645,
+          371,
+          716,
+          441
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Small leafy plant on the right shelf",
+        "box": [
+          837,
+          418,
+          887,
+          473
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Chalk arrow curving up toward the desktop",
+        "box": [
+          434,
+          553,
+          511,
+          580
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "code + coffee = flow",
+        "box": [
+          906,
+          386,
+          989,
+          497
+        ]
+      },
+      {
+        "kind": "panel",
+        "description": "Vertical torn beige note beside the workspace",
+        "box": [
+          856,
+          498,
+          993,
+          648
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "Code, Design, Music, Photos, Film, Coffee, Food, Workspace",
+        "box": [
+          882,
+          509,
+          974,
+          639
+        ]
+      },
+      {
+        "kind": "panel",
+        "description": "Torn beige accessory flat-lay backing",
+        "box": [
+          9,
+          568,
+          281,
+          796
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Leopard-print shoulder bag with a dark strap",
+        "box": [
+          12,
+          572,
+          199,
+          715
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Black rectangular sunglasses on the accessory flat lay",
+        "box": [
+          105,
+          706,
+          233,
+          745
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Metal key ring with a black fabric strap",
+        "box": [
+          39,
+          718,
+          173,
+          791
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Silver chain with a rectangular pendant",
+        "box": [
+          215,
+          718,
+          284,
+          780
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "White butterfly sketch",
+        "box": [
+          132,
+          573,
+          207,
+          619
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Small chalk heart beside the bag strap",
+        "box": [
+          169,
+          625,
+          193,
+          649
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Chalk heart beside the foreground figure's legs",
+        "box": [
+          425,
+          594,
+          459,
+          623
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Chalk heart above the iced coffee cup",
+        "box": [
+          17,
+          771,
+          47,
+          800
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Olive tape along the left edge above the bag",
+        "box": [
+          0,
+          562,
+          49,
+          618
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Diagonal worn skateboard with visible wheels",
+        "box": [
+          358,
+          652,
+          515,
+          798
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "skate & create",
+        "box": [
+          341,
+          679,
+          406,
+          732
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Curved chalk arrow pointing down beside the skateboard",
+        "box": [
+          321,
+          717,
+          351,
+          755
+        ]
+      },
+      {
+        "kind": "panel",
+        "description": "Torn beige streetwear flat lay",
+        "box": [
+          505,
+          567,
+          906,
+          804
+        ]
+      },
+      {
+        "kind": "outfit",
+        "description": "Oversized black short-sleeve tee",
+        "box": [
+          526,
+          589,
+          730,
+          736
+        ]
+      },
+      {
+        "kind": "outfit",
+        "description": "Light gray long-sleeve shirt",
+        "box": [
+          568,
+          661,
+          728,
+          786
+        ]
+      },
+      {
+        "kind": "outfit",
+        "description": "Charcoal baggy cargo jeans laid flat",
+        "box": [
+          707,
+          590,
+          887,
+          778
+        ]
+      },
+      {
+        "kind": "outfit",
+        "description": "Pair of black slip-on sneakers with white soles",
+        "box": [
+          740,
+          738,
+          872,
+          788
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Thin necklace with a narrow pendant above the shirts",
+        "box": [
+          706,
+          589,
+          754,
+          640
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Ring and black strap beside the gray shirt",
+        "box": [
+          518,
+          703,
+          562,
+          780
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Blue tape across the streetwear panel's upper-left edge",
+        "box": [
+          498,
+          563,
+          626,
+          606
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Olive tape behind the upper-left corner of the flat lay",
+        "box": [
+          457,
+          594,
+          550,
+          628
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Pink diagonal tape beside the streetwear panel",
+        "box": [
+          898,
+          644,
+          986,
+          728
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Small tan tape strip beside the skateboard",
+        "box": [
+          472,
+          733,
+          523,
+          761
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Blue tape below the skateboard and streetwear cutouts",
+        "box": [
+          453,
+          766,
+          542,
+          798
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "Y2K / streetwear",
+        "box": [
+          569,
+          773,
+          741,
+          811
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "oversized / baggy / cool",
+        "box": [
+          592,
+          796,
+          832,
+          829
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Double-ended chalk arrow above the cabin panel",
+        "box": [
+          893,
+          777,
+          963,
+          802
+        ]
+      },
+      {
+        "kind": "prop",
+        "description": "Clear takeaway cup of iced coffee with lid and black straw",
+        "box": [
+          12,
+          785,
+          174,
+          950
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "ICED COFFEE = HAPPINESS printed on the cup",
+        "box": [
+          69,
+          863,
+          148,
+          917
+        ]
+      },
+      {
+        "kind": "panel",
+        "description": "Torn photo of a rainy nighttime alley",
+        "box": [
+          163,
+          760,
+          375,
+          949
+        ]
+      },
+      {
+        "kind": "figure",
+        "description": "Lone silhouette carrying a blue umbrella",
+        "box": [
+          255,
+          847,
+          292,
+          904
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Dark building facades along the rainy alley's left side",
+        "box": [
+          166,
+          775,
+          268,
+          909
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Lit alley facades, hanging lights, and overhead cables",
+        "box": [
+          232,
+          770,
+          353,
+          876
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Wet pavement reflecting alley lights",
+        "box": [
+          185,
+          873,
+          367,
+          939
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "rainy days on a torn paper strip",
+        "box": [
+          202,
+          916,
+          367,
+          962
+        ]
+      },
+      {
+        "kind": "panel",
+        "description": "Torn nighttime Japanese street photo",
+        "box": [
+          367,
+          786,
+          610,
+          934
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "日本 on a narrow vertical paper label",
+        "box": [
+          339,
+          806,
+          396,
+          877
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Left-side buildings and vertical illuminated signs in the Japanese street",
+        "box": [
+          377,
+          792,
+          470,
+          894
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Right-side buildings, illuminated signs, and lanterns in the Japanese street",
+        "box": [
+          472,
+          790,
+          600,
+          898
+        ]
+      },
+      {
+        "kind": "figure",
+        "description": "Crowd of small pedestrians in the Japanese street",
+        "box": [
+          392,
+          875,
+          590,
+          924
+        ]
+      },
+      {
+        "kind": "figure",
+        "description": "Closer pedestrian in a light top at the street's right side",
+        "box": [
+          529,
+          883,
+          556,
+          922
+        ]
+      },
+      {
+        "kind": "panel",
+        "description": "Torn mountain cabin landscape photo",
+        "box": [
+          616,
+          798,
+          986,
+          962
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Layered mountain ridges under a cloudy dusk sky",
+        "box": [
+          634,
+          805,
+          978,
+          910
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Evergreen trees and wooded slopes around the cabin",
+        "box": [
+          629,
+          824,
+          980,
+          954
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Wood cabin with glowing windows",
+        "box": [
+          832,
+          856,
+          980,
+          925
+        ]
+      },
+      {
+        "kind": "scenery",
+        "description": "Cabin deck, wooden railing, and steps",
+        "box": [
+          801,
+          895,
+          952,
+          934
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "different style / same soul",
+        "box": [
+          21,
+          942,
+          191,
+          995
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "Just one dev / with a big vision",
+        "box": [
+          367,
+          929,
+          625,
+          990
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Chalk star beside the bottom-center caption",
+        "box": [
+          303,
+          952,
+          346,
+          985
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Chalk underline below the big vision caption",
+        "box": [
+          467,
+          967,
+          645,
+          993
+        ]
+      },
+      {
+        "kind": "text",
+        "description": "small mountain home",
+        "box": [
+          731,
+          944,
+          980,
+          980
+        ]
+      },
+      {
+        "kind": "graphic",
+        "description": "Long chalk underline beneath the mountain home caption",
+        "box": [
+          756,
+          966,
+          977,
+          993
+        ]
+      }
+    ]
+  }
+}

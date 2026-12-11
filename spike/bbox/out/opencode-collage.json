@@ -1,0 +1,13 @@
+{
+  "runner": "opencode",
+  "image": "collage",
+  "timestamp": "2026-12-11T08:13:13.239Z",
+  "status": "error",
+  "reason": "{\"type\":\"provider.internal\",\"message\":\"content safety screening is temporarily unavailable\",\"status\":503,\"response\":{\"body\":\"{\\\"error\\\":{\\\"message\\\":\\\"content safety screening is temporarily unavailable\\\"}}\"}}",
+  "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "durationMs": 95337,
+  "toolCalls": [],
+  "usage": null,
+  "rawText": "",
+  "parsed": null
+}

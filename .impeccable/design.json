@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-07T17:19:43.172Z",
+  "generatedAt": "2026-12-11T12:42:10.439Z",
   "title": "Design System: Prompt Studio",
   "extensions": {
     "colorMeta": {
@@ -380,6 +380,11 @@
         "name": "selected-job-ring",
         "value": "inset 0 0 0 2px var(--muted-foreground)",
         "purpose": "Keeps the selected Riwayat card outlined inside the scrolling list."
+      },
+      {
+        "name": "goo-select",
+        "value": "drop-shadow(0 8px 12px rgb(0 0 0 / 0.22))",
+        "purpose": "Separates the filtered shapes of a goo select from the surface below."
       }
     ],
     "motion": [
@@ -417,6 +422,11 @@
         "name": "reduced-motion",
         "value": "animation/transition 0.01ms, trail snaps, drip skipped, instant caption scroll",
         "purpose": "prefers-reduced-motion: reduce."
+      },
+      {
+        "name": "goo-select-open",
+        "value": "transform and border-radius 360ms cubic-bezier(.58, 0, .22, 1)",
+        "purpose": "Opens the goo select shape when reduced motion is not requested."
       }
     ],
     "breakpoints": [
@@ -464,6 +474,13 @@
       "css": ".ds-btn-secondary{font-family:'Host Grotesk Variable',ui-sans-serif,system-ui,sans-serif;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 16px;border:0;border-radius:9999px;background:var(--secondary,#e6e6e6);color:var(--secondary-foreground,#121212);font-size:14px;font-weight:600;cursor:pointer;transition:background .15s}.ds-btn-secondary:hover{background:color-mix(in oklch,var(--secondary,#e6e6e6),var(--foreground,#121212) 5%)}.ds-btn-secondary:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ring,#121212) 50%,transparent)}.ds-btn-secondary:active{transform:translateY(1px)}"
     },
     {
+      "name": "Destructive Button",
+      "kind": "button",
+      "description": "Brick-tinted pill reserved for delete confirmations.",
+      "html": "<button class=\"ds-btn-destructive\">Hapus</button>",
+      "css": ".ds-btn-destructive{font-family:'Host Grotesk Variable',ui-sans-serif,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 16px;border:0;border-radius:9999px;background:color-mix(in srgb,var(--destructive,#c5321d) 10%,transparent);color:var(--destructive,#c5321d);font-size:14px;font-weight:600;cursor:pointer}.ds-btn-destructive:hover{background:color-mix(in srgb,var(--destructive,#c5321d) 20%,transparent)}.ds-btn-destructive:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--destructive,#c5321d) 20%,transparent)}.ds-btn-destructive:active{transform:translateY(1px)}.ds-btn-destructive:disabled{opacity:.5;pointer-events:none}"
+    },
+    {
       "name": "Field",
       "kind": "input",
       "refersTo": "field",
@@ -491,9 +508,9 @@
       "name": "Storyboard Panel",
       "kind": "card",
       "refersTo": "card",
-      "description": "Signature unit: tinted frame with ordered attachments and a wide numeral, the 15px prompt caption, then meters and Salin prompt.",
+      "description": "Numbered storyboard frame, readable prompt caption and word meter; copy comes first and fills the action row on narrow screens.",
       "html": "<article class=\"ds-panel\"><div class=\"ds-panel-frame\"><ol class=\"ds-panel-atts\"><li><div class=\"ds-panel-thumb\"></div><span>1 · @image_1</span></li><li><div class=\"ds-panel-thumb\"></div><span>2 · @image_2</span></li></ol><span class=\"ds-panel-num\">01</span></div><p class=\"ds-panel-caption\">Full-body shot of the woman <b class=\"ds-lock\">locked from @image_1</b>, wearing the linen dress <span class=\"ds-copy\">copied from @image_2</span>, standing in soft window light.</p><footer class=\"ds-panel-foot\"><span class=\"ds-meter\">Identitas 42/80 <span class=\"ds-meter-track\"><span style=\"width:52%\"></span></span></span><button class=\"ds-panel-copy\">Salin prompt</button></footer></article>",
-      "css": ".ds-panel{font-family:'Host Grotesk Variable',ui-sans-serif,system-ui,sans-serif;width:420px;display:flex;flex-direction:column;overflow:hidden;border-radius:18px;background:var(--card,#fff);color:var(--foreground,#121212)}.ds-panel-frame{position:relative;margin:8px 8px 0;min-height:144px;padding:12px;border-radius:14px;background:var(--frame,#f3f3f3)}.ds-panel-atts{display:flex;gap:8px;margin:0;padding:0;list-style:none}.ds-panel-atts li{width:72px;overflow:hidden;border-radius:10px;background:var(--card,#fff);font-size:11px;font-weight:600}.ds-panel-atts span{display:block;padding:4px 6px}.ds-panel-thumb{aspect-ratio:3/4;background:var(--chip,#e6e6e6)}.ds-panel-num{position:absolute;top:10px;right:12px;font-family:'Archivo Variable',ui-sans-serif,sans-serif;font-weight:800;font-stretch:125%;font-size:44px;line-height:1;font-variant-numeric:tabular-nums}.ds-panel-caption{margin:0;padding:16px 20px 12px;font-size:15px;line-height:1.6;text-wrap:pretty}.ds-lock{color:var(--sodium-text,#9a5b00);font-weight:700}.ds-copy{font-weight:600}.ds-panel-foot{display:flex;align-items:center;gap:12px;padding:0 20px 16px}.ds-meter{margin-right:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted-foreground,#5f5f5f);font-variant-numeric:tabular-nums}.ds-meter-track{width:32px;height:4px;overflow:hidden;border-radius:9999px;background:var(--chip,#e6e6e6)}.ds-meter-track span{display:block;height:100%;border-radius:9999px;background:color-mix(in srgb,var(--foreground,#121212) 50%,transparent)}.ds-panel-copy{height:36px;padding:0 16px;border:0;border-radius:9999px;background:var(--liquid,#121212);color:var(--on-liquid,#fff);font:inherit;font-size:14px;font-weight:600;cursor:pointer}.ds-panel-copy:hover{background:color-mix(in srgb,var(--liquid,#121212) 80%,transparent)}.ds-panel-copy:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ring,#121212) 50%,transparent)}"
+      "css": ".ds-panel{font-family:'Host Grotesk Variable',ui-sans-serif,system-ui,sans-serif;width:420px;display:flex;flex-direction:column;overflow:hidden;border-radius:18px;background:var(--card,#fff);color:var(--foreground,#121212)}.ds-panel-frame{position:relative;margin:8px 8px 0;min-height:144px;padding:12px;border-radius:14px;background:var(--frame,#f3f3f3)}.ds-panel-atts{display:flex;gap:8px;margin:0;padding:0;list-style:none}.ds-panel-atts li{width:72px;overflow:hidden;border-radius:10px;background:var(--card,#fff);font-size:11px;font-weight:600}.ds-panel-atts span{display:block;padding:4px 6px}.ds-panel-thumb{aspect-ratio:3/4;background:var(--chip,#e6e6e6)}.ds-panel-num{position:absolute;top:10px;right:12px;font-family:'Archivo Variable',ui-sans-serif,sans-serif;font-weight:800;font-stretch:125%;font-size:44px;line-height:1;font-variant-numeric:tabular-nums}.ds-panel-caption{margin:0;padding:16px 20px 12px;font-size:15px;line-height:1.6;text-wrap:pretty}.ds-lock{color:var(--sodium-text,#9a5b00);font-weight:700}.ds-copy{font-weight:600}.ds-panel-foot{display:flex;align-items:center;gap:12px;padding:0 20px 16px}.ds-meter{margin-right:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted-foreground,#5f5f5f);font-variant-numeric:tabular-nums}.ds-meter-track{width:32px;height:4px;overflow:hidden;border-radius:9999px;background:var(--chip,#e6e6e6)}.ds-meter-track span{display:block;height:100%;border-radius:9999px;background:color-mix(in srgb,var(--foreground,#121212) 50%,transparent)}.ds-panel-copy{height:36px;padding:0 16px;border:0;border-radius:9999px;background:var(--liquid,#121212);color:var(--on-liquid,#fff);font:inherit;font-size:14px;font-weight:600;cursor:pointer}.ds-panel-copy:hover{background:color-mix(in srgb,var(--liquid,#121212) 80%,transparent)}.ds-panel-copy:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ring,#121212) 50%,transparent)}.ds-panel-copy:active{transform:translateY(1px)}@media(max-width:639px){.ds-panel-foot{flex-wrap:wrap}.ds-panel-copy{flex:1 1 100%}}"
     },
     {
       "name": "Flow Attachment Strip",
@@ -526,7 +543,7 @@
     "rules": [
       {
         "name": "Accent",
-        "body": "Reserve sodium for locked sources and the active tab. Primary controls and goo motion use the liquid role, which becomes sodium in dark mode. Copy feedback, focus and other routine status cues use neutrals.",
+        "body": "Reserve sodium for locked sources, the active tab and the first segment of the logo. Primary controls and goo motion use the liquid role, which becomes sodium in dark mode. Copy feedback, focus and other routine status cues use neutrals.",
         "section": "colors"
       },
       {
