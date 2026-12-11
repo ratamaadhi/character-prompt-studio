@@ -407,6 +407,7 @@ export function assemble(raw: Analysis, input: Input): PromptResult {
   const replica=render(true).map(c=>c.text).join(" "); let templateChunks=render(false);
   if(templateChunks.map(c=>c.text).join(" ").split(/\s+/).length>320 && ps.some(p=>["panel","prop","scenery"].includes(p.kind??"")&&!changed(p,input))) {templateChunks=render(false,true); warnings.push("Beberapa bagian diringkas agar prompt tidak terlalu panjang.");}
   let template=""; const changes:NonNullable<PromptResult["changes"]>=[]; for(const c of templateChunks) {if(template) template+=" "; const start=template.length; template+=c.text; if(c.part) changes.push({panel:1,start,end:template.length,part:c.part}); if(c.extraPart) changes.push({panel:1,start,end:template.length,part:c.extraPart});}
-  const instruction=editInstruction(analysis,input); const prompts=[replica,template,...(instruction?[instruction]:[])];
+  // Instruksi edit appears only once the user changes a part (owner decision); its lines are still measured against the original image.
+  const instruction=ps.some(p=>changed(p,input)) ? editInstruction(analysis,input) : ""; const prompts=[replica,template,...(instruction?[instruction]:[])];
   return {prompts,attachments:[],refusal:null,warnings,changes,attachmentGuide:["Setiap prompt berdiri sendiri; tidak perlu melampirkan gambar di Flow.",...(/\[[A-Z][A-Z0-9 ]*\]/.test(prompts.slice(1).join(" "))?["Isi setiap [PLACEHOLDER] di Template gaya sebelum menyalin ke Flow."]:[])]};
 }

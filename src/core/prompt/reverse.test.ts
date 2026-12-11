@@ -234,7 +234,7 @@ it('assembles each permitted mode and edit-instruction variant', async()=>{
  const a:Analysis={...poster,elements:[{kind:'panel',description:'photo panel',locations:['left']},{kind:'prop',description:'coffee cup',locations:['desk']},{kind:'figure',description:'silhouette',locations:['street']},{kind:'scenery',description:'tree',locations:['right']},{kind:'graphic',description:'red circle',locations:[]}],direction:'original direction'};
  for(const p of parts(a,input)) for(const mode of p.modes) {
   const setting={mode,...(mode==='custom'?{text:'replacement'}:{})}; const configured={...input,parts:{[p.id]:setting}}; const result=assemble(a,configured);
-  expect(result.prompts).toHaveLength(editInstruction(a,configured) ? 3 : 2);
+  expect(result.prompts).toHaveLength(editInstruction(a,configured) && (mode==='custom' || mode!==p.defaultMode) ? 3 : 2);
   if(mode==='custom' && p.group!=='subject') expect(result.prompts[1]).toContain('replacement');
  }
  const configured={...input,parts:{'pose:0':{mode:'custom' as const,text:'jumping'},'element:0':{mode:'placeholder' as const},'element:4':{mode:'remove' as const},'text:0':{mode:'keep' as const},direction:{mode:'custom' as const,text:'Use warm light'}}};
@@ -300,6 +300,15 @@ it('renders each part mode and its edit instruction consistently',async()=>{
 });
 
 
+
+it('shows Instruksi edit only after a part is changed, measured against the original image', () => {
+ const untouched=assemble(crosswalk,input);
+ expect(untouched.prompts).toHaveLength(2);
+ const posed=assemble(crosswalk,{...input,parts:{'pose:0':{mode:'custom',text:'jumping'}}});
+ expect(posed.prompts).toHaveLength(3);
+ expect(posed.prompts[2]).toContain('[SUBJECT]');
+ expect(posed.prompts[2]).toContain('jumping');
+});
 
 it('builds edit instructions against the original image, independently of template highlights', async()=>{
  const {editInstruction}=await import('./reverse.ts');

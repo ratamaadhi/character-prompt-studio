@@ -51,4 +51,4 @@ Version 2 supports absent subjects, multiple appearances and shared locations, u
 
 Version 2.1 adds normalized bounding boxes for subject appearances, outfit and element locations, and text. Boxes support image selection and never enter assembled prompt text; older analyses remain valid.
 
-Edit instructions compare effective part modes with the original image: kept parts produce no edit line; placeholder, custom, and remove modes produce lines where applicable. The third prompt appears only when at least one line exists. Template highlights continue to compare settings with template defaults.
+Edit instructions compare effective part modes with the original image: kept parts produce no edit line; placeholder, custom, and remove modes produce lines where applicable. The third prompt appears only after the user changes at least one part from its default (owner decision 2026-12-11), so an untouched job keeps two prompts even though its default placeholders differ from the image; once it appears, it also lists those default placeholders. Template highlights continue to compare settings with template defaults.
