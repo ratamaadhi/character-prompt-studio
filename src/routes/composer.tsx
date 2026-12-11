@@ -90,6 +90,8 @@ function ComposerPage() {
   const [readyContext, setReadyContext] = useState<string>();
   const [unverified, setUnverified] = useState<string[]>([]);
   const notesRef = useRef<HTMLTextAreaElement>(null);
+  // Last caret in Catatan, so a chip clicked after leaving the field still inserts where the user was typing.
+  const notesSel = useRef<[number, number] | null>(null);
   const resultRef = useRef<HTMLElement>(null);
   const railRef = useRef<HTMLElement>(null);
   const [railHasMore, setRailHasMore] = useState(false);
@@ -304,7 +306,8 @@ function ComposerPage() {
       if (event.defaultPrevented || event.repeat || event.isComposing || overlayOpen()) return;
       if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key === "Enter") {
         const { canRun, run, editing } = shortcuts.current;
-        if (editing === null && canRun) { event.preventDefault(); void run(); }
+        // An open "Edit teks" owns ⌘/Ctrl+Enter (save), even after focus moves to its buttons.
+        if (editing === null && canRun && !document.querySelector("[data-raw-editor]")) { event.preventDefault(); void run(); }
       } else if (["g", "c"].includes(event.key.toLowerCase()) && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
         const target = event.target instanceof HTMLElement ? event.target : null;
         if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.closest('[role="textbox"], [role="combobox"], [role="searchbox"]'))) return;
@@ -503,6 +506,7 @@ function ComposerPage() {
           </label>
           <Textarea
             ref={notesRef}
+            onSelect={(e) => { notesSel.current = [e.currentTarget.selectionStart, e.currentTarget.selectionEnd]; }}
             id="notes"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
@@ -516,10 +520,18 @@ function ComposerPage() {
                   key={l}
                   type="button"
                   onClick={() => {
-                    const next = `${notes}${notes && !notes.endsWith(" ") ? " " : ""}${l} `;
+                    // Insert at the caret (or replace the selection), like any text insertion.
+                    const el = notesRef.current;
+                    const [start, end] = (notesSel.current ?? [notes.length, notes.length]).map((n) => Math.min(n, notes.length));
+                    const before = notes.slice(0, start);
+                    const after = notes.slice(end);
+                    const insert = `${before && !/\s$/.test(before) ? " " : ""}${l}${after.startsWith(" ") ? "" : " "}`;
+                    const next = before + insert + after;
+                    const caret = before.length + insert.length;
                     setNotes(next);
-                    notesRef.current?.focus();
-                    requestAnimationFrame(() => notesRef.current?.setSelectionRange(next.length, next.length));
+                    el?.focus();
+                    notesSel.current = [caret, caret];
+                    requestAnimationFrame(() => notesRef.current?.setSelectionRange(caret, caret));
                   }}
                   onMouseEnter={() => setLit(l)}
                   onMouseLeave={() => setLit(null)}

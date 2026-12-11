@@ -9,6 +9,7 @@ import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview
 import { promptTextHash } from "@/core/prompt/shared";
 import { BLOCK_WORD_LIMIT, PromptText, blockWords, type PromptChange } from "@/lib/prompt-marks";
 import { clockTime } from "@/lib/use-job";
+import { formatBlockEditorError as formatRunnerError } from "@/lib/runner-error";
 import { cn } from "@/lib/utils";
 
 export interface PanelAttachment {
@@ -148,7 +149,8 @@ export function PromptPanel({
       await onSaveText?.(raw);
       closeEditor();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Teks tidak bisa disimpan.");
+      const err = formatRunnerError(e, "Teks tidak bisa disimpan.", "Draf masih terbuka; coba Simpan teks lagi.");
+      toast.error(err.message, err.detail ? { description: err.detail } : undefined);
     } finally {
       setSaving(false);
     }
@@ -354,6 +356,7 @@ export function PromptPanel({
               }}
               aria-invalid={empty || undefined}
               aria-describedby={`panel-${index}-editor-hint`}
+              data-raw-editor
               className="max-h-[60dvh] min-h-48 rounded-[12px] border-0 bg-chip px-3 py-2.5 text-[15px] leading-[1.6] shadow-none md:text-[15px] dark:bg-frame"
               aria-label="Teks prompt"
             />
