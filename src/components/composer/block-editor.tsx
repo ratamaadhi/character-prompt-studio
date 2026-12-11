@@ -1,7 +1,7 @@
 import { ChevronDownIcon, Loader2Icon, RefreshCwIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import type { Analysis, Slot } from "@/core/prompt/composer";
+import type { Analysis, Mapping, Slot } from "@/core/prompt/composer";
 import type { Job } from "@/server/contract";
 import { previewComposerAnalysis, regenerateComposerDraft, updateAnalysis } from "@/server/api";
 import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog";
@@ -10,9 +10,12 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { policySwapWarning } from "@/lib/composer-input";
 import { BLOCK_WORD_LIMIT, PromptText, wordCount } from "@/lib/prompt-marks";
 import { cn } from "@/lib/utils";
 import { formatBlockEditorError, type BlockEditorError } from "@/lib/runner-error";
+
+type SectionKey = "identity" | "variants" | "outfit" | "scene" | "light" | "direction" | "preview";
 
 const SCENE_VERBS: { value: Analysis["scene"]["verb"]; hint: string }[] = [
   { value: "features", hint: "Memuat objek utama latar secara alami" },
@@ -36,6 +39,40 @@ function cleanAnalysisDraft(analysis: Analysis): Analysis {
     outfit: cleanLines(analysis.outfit),
     scene: { ...analysis.scene, objects: cleanLines(analysis.scene.objects) },
   };
+}
+
+function isSlotModified(a: Analysis, b: Analysis, slot: Slot, variantIndex: number): boolean {
+  switch (slot) {
+    case "identity":
+      return a.identity.identityString !== b.identity.identityString
+        || a.identity.traitString !== b.identity.traitString;
+    case "variants": {
+      const cur = a.variants[variantIndex];
+      const base = b.variants[variantIndex];
+      if (!cur || !base) return false;
+      return cur.poseLead !== base.poseLead || cur.poseDetail !== base.poseDetail || cur.camera !== base.camera;
+    }
+    case "outfit":
+      return JSON.stringify(a.outfit) !== JSON.stringify(b.outfit);
+    case "scene":
+      return a.scene.verb !== b.scene.verb
+        || JSON.stringify(a.scene.objects) !== JSON.stringify(b.scene.objects);
+    case "light":
+      return a.light.description !== b.light.description || a.light.grade !== b.light.grade;
+    case "direction":
+      return a.direction !== b.direction;
+    default:
+      return false;
+  }
+}
+
+function slotSource(job: Job, key: keyof Mapping): string | undefined {
+  if (job.input.menu !== "composer") return undefined;
+  const mapping = job.input.mapping;
+  const label = mapping[key] ?? mapping.identity;
+  if (!label) return undefined;
+  const locked = key === "identity" || label === mapping.identity;
+  return locked ? `terkunci ${label}` : `dari ${label}`;
 }
 
 /**
@@ -77,10 +114,30 @@ export function ComposerBlockEditor({
   const previewReqId = useRef(0);
   const wasPreviewOpen = useRef(false);
   const scrollAfterOpenRef = useRef(false);
+  const sheetContentRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLDivElement>(null);
+  const sectionRefs = useRef<Partial<Record<SectionKey, HTMLElement | null>>>({});
   const previewSectionRef = useRef<HTMLElement>(null);
+  const previewToggleRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const fieldsetRef = useRef<HTMLFieldSetElement>(null);
+  const scrollRafRef = useRef<number | null>(null);
+  const [navOffset, setNavOffset] = useState(60);
+  const [activeSection, setActiveSection] = useState<SectionKey>("identity");
   const v = draft.variants[variantIndex];
+  const hasVariants = Boolean(v);
+  const sections = useMemo<Array<{ key: SectionKey; label: string; slot?: Slot }>>(
+    () => [
+      { key: "identity", label: "Identitas", slot: "identity" },
+      ...(hasVariants ? [{ key: "variants" as const, label: "Pose", slot: "variants" as const }] : []),
+      { key: "outfit", label: "Outfit", slot: "outfit" },
+      { key: "scene", label: "Latar", slot: "scene" },
+      { key: "light", label: "Cahaya", slot: "light" },
+      { key: "direction", label: "Arahan", slot: "direction" },
+      { key: "preview", label: "Pratinjau" },
+    ],
+    [hasVariants],
+  );
   const dirty = regenerated || JSON.stringify(draft) !== JSON.stringify(analysis);
   const cleanedDraftKey = JSON.stringify(cleanAnalysisDraft(draft));
   const prevDraftKey = useRef(cleanedDraftKey);
@@ -105,9 +162,10 @@ export function ComposerBlockEditor({
       previewComposerAnalysis({ data: { jobId: job.id, analysis: JSON.parse(cleanedDraftKey) as Analysis } })
         .then((res) => {
           if (previewReqId.current !== reqId) return;
+          const swapWarning = policySwapWarning(res.policySwaps);
           setPreviewData({
             prompt: res.prompts[variantIndex] ?? "",
-            warnings: [...res.warnings, ...(res.policySwaps.length ? [`Kata diganti agar lolos filter Flow: ${res.policySwaps.join("; ")}`] : [])],
+            warnings: swapWarning ? [...res.warnings, swapWarning] : res.warnings,
             refusal: res.refusal,
           });
           setPreviewError(null);
@@ -124,6 +182,91 @@ export function ComposerBlockEditor({
     }, delay);
     return () => clearTimeout(timer);
   }, [previewOpen, cleanedDraftKey, previewNonce, job.id, variantIndex]);
+
+  useEffect(() => {
+    const navEl = navRef.current;
+    if (!navEl) return;
+    const updateOffset = () => setNavOffset(navEl.offsetHeight + 8);
+    updateOffset();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(updateOffset);
+    observer.observe(navEl);
+    return () => observer.disconnect();
+  }, []);
+
+  const updateActiveSection = useCallback(() => {
+    const container = sheetContentRef.current;
+    if (!container) return;
+    const keys = sections.map((s) => s.key);
+    if (container.scrollTop + container.clientHeight >= container.scrollHeight - 8) {
+      const last = keys.at(-1);
+      if (last) setActiveSection(last);
+      return;
+    }
+    const threshold = container.getBoundingClientRect().top + navOffset + 16;
+    let current: SectionKey = keys[0] ?? "identity";
+    for (const key of keys) {
+      const el = sectionRefs.current[key];
+      if (!el) continue;
+      if (el.getBoundingClientRect().top <= threshold) {
+        current = key;
+      } else {
+        break;
+      }
+    }
+    setActiveSection(current);
+  }, [navOffset, sections]);
+
+  useEffect(() => {
+    updateActiveSection();
+  }, [updateActiveSection, previewOpen]);
+
+  useEffect(() => () => {
+    if (scrollRafRef.current !== null) cancelAnimationFrame(scrollRafRef.current);
+  }, []);
+
+  function handleSheetScroll() {
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      updateActiveSection();
+    });
+  }
+
+  function setSectionRef(key: SectionKey) {
+    return (el: HTMLElement | null) => {
+      sectionRefs.current[key] = el;
+      if (key === "preview") previewSectionRef.current = el;
+    };
+  }
+
+  function jumpToSection(key: SectionKey) {
+    setActiveSection(key);
+    if (key === "preview" && !previewOpen) {
+      scrollAfterOpenRef.current = true;
+      setPreviewOpen(true);
+    }
+    requestAnimationFrame(() => {
+      const el = sectionRefs.current[key];
+      if (!el) return;
+      el.scrollIntoView({
+        block: "start",
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+      });
+      if (key === "preview") {
+        previewToggleRef.current?.focus({ preventScroll: true });
+        return;
+      }
+      const firstControl = el.querySelector<HTMLElement>(
+        "textarea:not(:disabled), input:not(:disabled), button[role='combobox']:not(:disabled)",
+      );
+      if (firstControl) {
+        firstControl.focus({ preventScroll: true });
+      } else {
+        el.querySelector<HTMLElement>("h3")?.focus({ preventScroll: true });
+      }
+    });
+  }
 
   useEffect(() => {
     if (!previewOpen) return;
@@ -172,28 +315,7 @@ export function ComposerBlockEditor({
   }
 
   function isSlotDirty(slot: Slot): boolean {
-    switch (slot) {
-      case "identity":
-        return draft.identity.identityString !== slotBaseline.identity.identityString
-          || draft.identity.traitString !== slotBaseline.identity.traitString;
-      case "variants": {
-        const cur = draft.variants[variantIndex];
-        const base = slotBaseline.variants[variantIndex];
-        if (!cur || !base) return false;
-        return cur.poseLead !== base.poseLead || cur.poseDetail !== base.poseDetail || cur.camera !== base.camera;
-      }
-      case "outfit":
-        return JSON.stringify(draft.outfit) !== JSON.stringify(slotBaseline.outfit);
-      case "scene":
-        return draft.scene.verb !== slotBaseline.scene.verb
-          || JSON.stringify(draft.scene.objects) !== JSON.stringify(slotBaseline.scene.objects);
-      case "light":
-        return draft.light.description !== slotBaseline.light.description || draft.light.grade !== slotBaseline.light.grade;
-      case "direction":
-        return draft.direction !== slotBaseline.direction;
-      default:
-        return false;
-    }
+    return isSlotModified(draft, slotBaseline, slot, variantIndex);
   }
 
   function regenerate(slot: Slot) {
@@ -269,6 +391,8 @@ export function ComposerBlockEditor({
   return (
     <Sheet open onOpenChange={(o) => { if (!o) close(); }}>
       <SheetContent
+        ref={sheetContentRef}
+        onScroll={handleSheetScroll}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           const firstField = fieldsetRef.current?.querySelector<HTMLElement>("textarea:not(:disabled), input:not(:disabled)");
@@ -278,7 +402,7 @@ export function ComposerBlockEditor({
             titleRef.current?.focus({ preventScroll: true });
           }
         }}
-        className="w-full gap-0 overflow-y-auto border-0 bg-background sm:max-w-xl"
+        className="w-full gap-0 overflow-y-auto overscroll-contain border-0 bg-background sm:max-w-xl"
       >
         <SheetHeader className="pb-2">
           <SheetTitle ref={titleRef} tabIndex={-1} className="flex items-baseline gap-2.5 text-[15px] font-bold outline-none">
@@ -291,12 +415,46 @@ export function ComposerBlockEditor({
           </SheetDescription>
         </SheetHeader>
 
+        <div ref={navRef} className="sticky top-0 z-10 bg-background/95 px-4 pt-1 pb-2 backdrop-blur">
+          <nav aria-label="Navigasi blok" className="flex flex-wrap items-center gap-1 rounded-[16px] bg-card p-1">
+            {sections.map((section) => {
+              const active = activeSection === section.key;
+              const changed = section.slot ? isSlotModified(draft, analysis, section.slot, variantIndex) : false;
+              return (
+                <button
+                  key={section.key}
+                  type="button"
+                  aria-current={active ? "location" : undefined}
+                  onClick={() => jumpToSection(section.key)}
+                  className={cn(
+                    "inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                    active
+                      ? "bg-chip text-foreground"
+                      : "text-muted-foreground hover:bg-chip/60 hover:text-foreground",
+                  )}
+                >
+                  <span>{section.label}</span>
+                  {changed && (
+                    <>
+                      <span aria-hidden className="size-1.5 rounded-full bg-foreground/70" />
+                      <span className="sr-only">(diubah)</span>
+                    </>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
         <fieldset ref={fieldsetRef} disabled={saving || busySlot !== null} className="flex flex-col gap-3 px-4 pt-1 pb-3">
           <Block
             title="Identitas"
             slot="identity"
+            source={slotSource(job, "identity")}
             limit={frozen ? "none" : "hard"}
             busy={busySlot}
+            sectionRef={setSectionRef("identity")}
+            scrollMarginTop={navOffset}
             {...(frozen ? {} : { onRegenerate: regenerate })}
             text={frozen ? (frozenText ?? "") : draft.identity.identityString}
             note={frozen
@@ -321,8 +479,11 @@ export function ComposerBlockEditor({
             <Block
               title="Pose & kamera"
               slot="variants"
+              source={slotSource(job, "pose")}
               limit="hard"
               busy={busySlot}
+              sectionRef={setSectionRef("variants")}
+              scrollMarginTop={navOffset}
               onRegenerate={regenerate}
               text={`${v.poseLead} ${v.poseDetail}`}
               note={multiPanel
@@ -334,10 +495,30 @@ export function ComposerBlockEditor({
               <Field label="Kamera" value={v.camera} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.camera = s))} rows={2} />
             </Block>
           )}
-          <Block title="Outfit" slot="outfit" limit="hard" busy={busySlot} onRegenerate={regenerate} text={draft.outfit.join(" ")}>
+          <Block
+            title="Outfit"
+            slot="outfit"
+            source={slotSource(job, "outfit")}
+            limit="hard"
+            busy={busySlot}
+            sectionRef={setSectionRef("outfit")}
+            scrollMarginTop={navOffset}
+            onRegenerate={regenerate}
+            text={draft.outfit.join(" ")}
+          >
             <Field label="Satu item per baris" value={lines(draft.outfit)} onChange={(s) => patch((a) => void (a.outfit = unlines(s)))} rows={4} />
           </Block>
-          <Block title="Latar" slot="scene" limit="soft" busy={busySlot} onRegenerate={regenerate} text={`${draft.scene.verb} ${draft.scene.objects.join(" ")}`}>
+          <Block
+            title="Latar"
+            slot="scene"
+            source={slotSource(job, "background")}
+            limit="soft"
+            busy={busySlot}
+            sectionRef={setSectionRef("scene")}
+            scrollMarginTop={navOffset}
+            onRegenerate={regenerate}
+            text={`${draft.scene.verb} ${draft.scene.objects.join(" ")}`}
+          >
             <div>
               <span id="composer-scene-verb-label" className="mb-1.5 block text-xs font-semibold text-muted-foreground">
                 Kata sambung latar (Inggris)
@@ -372,7 +553,17 @@ export function ComposerBlockEditor({
             </div>
             <Field label="Satu objek per baris" value={lines(draft.scene.objects)} onChange={(s) => patch((a) => void (a.scene.objects = unlines(s)))} rows={4} />
           </Block>
-          <Block title="Cahaya & grade" slot="light" limit="soft" busy={busySlot} onRegenerate={regenerate} text={`${draft.light.description} ${draft.light.grade}`}>
+          <Block
+            title="Cahaya & grade"
+            slot="light"
+            source={slotSource(job, "light")}
+            limit="soft"
+            busy={busySlot}
+            sectionRef={setSectionRef("light")}
+            scrollMarginTop={navOffset}
+            onRegenerate={regenerate}
+            text={`${draft.light.description} ${draft.light.grade}`}
+          >
             <Field label="Cahaya" value={draft.light.description} onChange={(s) => patch((a) => void (a.light.description = s))} rows={2} />
             <Field label="Grade" value={draft.light.grade} onChange={(s) => patch((a) => void (a.light.grade = s))} rows={1} />
           </Block>
@@ -381,6 +572,8 @@ export function ComposerBlockEditor({
             slot="direction"
             limit="soft"
             busy={busySlot}
+            sectionRef={setSectionRef("direction")}
+            scrollMarginTop={navOffset}
             onRegenerate={regenerate}
             text={draft.direction}
             note="Terjemahan Catatan dari rail untuk job ini. Analisis ulang membaca Catatan di rail, bukan Arahan."
@@ -390,9 +583,14 @@ export function ComposerBlockEditor({
         </fieldset>
 
         <div className="px-4 pb-4">
-          <section ref={previewSectionRef} className="scroll-mb-20 rounded-[18px] bg-card p-4">
+          <section
+            ref={setSectionRef("preview")}
+            style={{ scrollMarginTop: navOffset }}
+            className="scroll-mb-20 rounded-[18px] bg-card p-4"
+          >
             <div className="flex flex-wrap items-center gap-2">
               <button
+                ref={previewToggleRef}
                 type="button"
                 aria-expanded={previewOpen}
                 aria-controls="block-editor-preview"
@@ -403,7 +601,7 @@ export function ComposerBlockEditor({
                 className="-mx-1.5 flex min-h-8 flex-1 items-center justify-between gap-2 rounded-full px-1.5 text-left text-sm font-bold transition-colors outline-none hover:text-foreground/80 focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 <span>Pratinjau hasil</span>
-                <ChevronDownIcon className={cn("size-4 text-muted-foreground transition-transform", previewOpen && "rotate-180")} />
+                <ChevronDownIcon aria-hidden className={cn("size-4 text-muted-foreground transition-transform", previewOpen && "rotate-180")} />
               </button>
               {previewOpen && (
                 <Button
@@ -413,7 +611,7 @@ export function ComposerBlockEditor({
                   disabled={previewLoading}
                   onClick={() => setPreviewNonce((n) => n + 1)}
                 >
-                  {previewLoading ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />} Perbarui pratinjau
+                  {previewLoading ? <Loader2Icon aria-hidden className="animate-spin" /> : <RefreshCwIcon aria-hidden />} Perbarui pratinjau
                 </Button>
               )}
             </div>
@@ -467,7 +665,7 @@ export function ComposerBlockEditor({
           <Button onClick={save} disabled={saving || busySlot !== null}>
             {saving ? (
               <>
-                <Loader2Icon className="animate-spin" /> Menyimpan…
+                <Loader2Icon aria-hidden className="animate-spin" /> Menyimpan…
               </>
             ) : (
               "Simpan & rakit ulang"
@@ -483,28 +681,46 @@ export function ComposerBlockEditor({
 function Block({
   title,
   slot,
+  source,
   text,
   note,
   limit = "soft",
   busy,
+  sectionRef,
+  scrollMarginTop,
   onRegenerate,
   children,
 }: {
   title: string;
   slot: Slot;
+  source?: string | undefined;
   text: string;
   note?: string;
   limit?: "hard" | "soft" | "none";
   busy: Slot | null;
+  sectionRef?: (el: HTMLElement | null) => void;
+  scrollMarginTop?: number;
   onRegenerate?: (slot: Slot) => void;
   children: React.ReactNode;
 }) {
   const words = wordCount(text);
   const over = words > BLOCK_WORD_LIMIT;
   return (
-    <section aria-busy={busy === slot || undefined} className="rounded-[18px] bg-card p-4">
-      <div className="mb-2 flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1">
-        <h3 className="text-sm font-bold">{title}</h3>
+    <section
+      ref={sectionRef}
+      style={scrollMarginTop ? { scrollMarginTop } : undefined}
+      aria-busy={busy === slot || undefined}
+      className="rounded-[18px] bg-card p-4"
+    >
+      <div className="mb-2 flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1">
+        <h3 tabIndex={-1} className="rounded-sm text-sm font-bold outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          {title}
+        </h3>
+        {source && (
+          <span className="rounded-full bg-chip px-2 py-0.5 text-xs font-medium whitespace-nowrap text-muted-foreground">
+            {source}
+          </span>
+        )}
         <span
           className={cn(
             "text-xs whitespace-nowrap tabular-nums",
@@ -525,12 +741,12 @@ function Block({
           <Button
             variant="ghost"
             size="sm"
-            className="ml-auto h-8 px-3 text-muted-foreground hover:text-foreground"
+            className="ml-auto h-8 shrink-0 px-3 text-muted-foreground hover:text-foreground"
             aria-label={`Ulang ${title}`}
             disabled={busy !== null}
             onClick={() => onRegenerate(slot)}
           >
-            {busy === slot ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />} {busy === slot ? "Mengulang…" : "Ulang"}
+            {busy === slot ? <Loader2Icon aria-hidden className="animate-spin" /> : <RefreshCwIcon aria-hidden />} {busy === slot ? "Mengulang…" : "Ulang"}
           </Button>
         )}
       </div>
