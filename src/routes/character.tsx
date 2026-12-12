@@ -329,7 +329,7 @@ function CharacterPage() {
           </>
         }
       >
-        <RailHeader title="Karakter" number={job?.number} loading={loadingJob} />
+        <RailHeader title="Karakter" number={job?.number} name={job?.name} loading={loadingJob} />
 
         <section aria-label="Foto karakter" className="flex gap-3">
           <MediaTile

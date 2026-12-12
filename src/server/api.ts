@@ -17,6 +17,7 @@ export const startJob = createServerFn({method:'POST'}).validator((data:StartJob
 export const getJob = createServerFn().validator((data:{id:string})=>data).handler(async ({data})=>serializableJob(await (await import('./service.server.ts')).service().job(data.id)));
 export const listJobs = createServerFn().handler(async ()=>(await import('./service.server.ts')).service().list());
 export const setJobsArchived = createServerFn({method:'POST'}).validator((data:{ids:string[];archived:boolean})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().setArchived(data.ids,data.archived));
+export const renameJob = createServerFn({method:'POST'}).validator((data:{id:string;name:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().renameJob(data.id,data.name));
 export const cancelJob = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>serializableJob((await import('./service.server.ts')).service().cancel(data.id)));
 export const duplicateJob = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>{const s=(await import('./service.server.ts')).service(); const job=s.db.job(data.id); return s.start({runner:job.runner,input:job.input});});
 export const regenerateSlot = createServerFn({method:'POST'}).validator((data:{jobId:string;slot:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().regenerate(data.jobId,data.slot).then(serializableJob));

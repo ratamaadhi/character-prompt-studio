@@ -390,6 +390,7 @@ function ComposerPage() {
         <RailHeader
           title="Composer"
           number={job?.number}
+          name={job?.name}
           loading={loadingJob}
           action={inputChanged && jobInput && (
             <button

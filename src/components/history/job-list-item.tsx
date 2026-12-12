@@ -20,6 +20,7 @@ interface JobListItemProps {
   onCancel: () => void;
   onDuplicate: () => void;
   selection: ReturnType<typeof useJobSelection>;
+  onRename: () => void;
   onArchive: () => void;
 }
 
@@ -34,6 +35,7 @@ export function JobListItem({
   onCancel,
   onDuplicate,
   selection,
+  onRename,
   onArchive,
 }: JobListItemProps) {
   const status = detail?.status ?? summary.status;
@@ -73,7 +75,7 @@ export function JobListItem({
         selection.active && (picked ? "ring-2 ring-foreground ring-inset lg:ring-foreground" : "opacity-50"),
       )}
     >
-      <CardMenu job={current} selected={picked} onSelect={() => selection.toggle(summary.id)} onArchive={onArchive} className="top-2.5 right-2.5" />
+      <CardMenu job={current} selected={picked} onSelect={() => selection.toggle(summary.id)} onRename={onRename} onArchive={onArchive} className="top-2.5 right-2.5" />
       <button
         type="button"
         data-history-select
@@ -82,6 +84,7 @@ export function JobListItem({
         aria-describedby={hasSummary ? summaryId : undefined}
         className="flex w-full flex-wrap items-center justify-between gap-2 pr-8 text-left outline-none after:absolute after:inset-0 after:z-10 after:rounded-[18px] focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
       >
+        {summary.name && <span className="basis-full truncate text-[15px] leading-snug font-bold">{summary.name}</span>}
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-numeral text-base leading-none">JOB {number}</span>
           <span className={cn("rounded-full bg-chip px-2.5 py-0.5 text-xs font-semibold text-foreground", badgeOnChipClass)}>
