@@ -42,7 +42,7 @@ app), **remove**. "Test" names the `describe` block in the test file; `—` mean
 |---|---|---|---|---|---|
 | 19 | Human: Age (only if credible) | keep | Nullable; Subject says `adult` when null | `humanSchema.age`, `humanSubject` | templates, subject details |
 | 20 | Human: Ethnicity/Look (only if clear) | keep | Nullable | `humanSchema.ethnicityLook` | subject details |
-| 21 | Human: Skin tone and micro-texture | keep | Two fields, placed as in Template A | `skinTone`, `skinTexture` | golden |
+| 21 | Human: Skin tone and micro-texture | adapt | Two fields, placed as in Template A. `skinTexture` is null when fine texture is not visible, and clauses asking for smooth or even skin are dropped so they cannot fight the realism tail (D20) | `skinTone`, `skinTextureClauses` | golden, realism hygiene |
 | 22 | Human: Hair / Headwear incl. wrap style | keep | Generic headwear description stays (D8) | `humanSchema.hair`, `HUMAN_AUDIT` | analysis request |
 | 23 | Human: Face (shape, brows, eyes, nose, lips, makeup) | keep | Makeup is its own nullable field | `face`, `makeup` | golden |
 | 24 | Human: Build as clothed, governed by Intensity Knob | adapt | Knob replaces observed build only for `she`; its wording is female-specific | `humanSchema.build`, `knobFor` | intensity |
@@ -113,9 +113,10 @@ Hijab Harmony, "pinned hijab" and hardcoded She/Woman. The only occurrence in th
    "natural species-appropriate anatomy" so a bird or fish is not given four paws.
 3. **Neutral anchor outfit (row 18).** Owner chose it (2026-12-08): heather grey ribbed top and fitted
    shorts only, barefoot, no glasses or accessories. Fixed text; `she` gets a cropped scoop-neck top and
-   bike shorts, `he`/`they` a tank top and mid-thigh shorts.
+   bike shorts, `he`/`they` a tank top and mid-thigh shorts. The shorts name a smooth cotton(-spandex)
+   jersey (D20) because generators otherwise render them ribbed like the top.
 4. **Tailoring wording (rows 56, 57).** The skill lists terms but no finished level-3 clause; the app
    composes one from them.
 5. **Extra code guards (rows 12, 13, 44).** Minor-age wording and empty human clothing refuse; banned
    words are stripped. The skill states these as instructions only.
-6. **`skin/fur` (row 45).** The `raw-mobile` preset is emitted verbatim, so humans get `skin/fur` too.
+6. **`skin/fur` (row 45).** Superseded by D20: texture now comes from `realism.ts` per subject.

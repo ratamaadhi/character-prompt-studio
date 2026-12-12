@@ -43,13 +43,14 @@ const sheetLayout = (name: string) =>
 // D20: Camera & Style and Negative come from the shared realism rules, not the source skill.
 const RAW_MOBILE_HUMAN =
   "[Camera & Style: Shot on iPhone 17, wide-angle, direct flash, soft shadows, f/2.2, " +
-  "high-detail skin surface with visible pores and natural imperfections, unedited smartphone capture, " +
+  "high-detail skin surface with visible pores and natural imperfections, slight natural facial asymmetry, a few stray flyaway hairs, unedited smartphone capture, " +
   "slight sensor noise, mild lens distortion, imperfect auto white balance, photorealistic.]";
 const sheetCamera = (labels: string, texture: string) =>
   `[Camera & Style: Photographic reference sheet, bold uppercase black labels ${labels} in panel corners, ` +
   "full-frame DSLR, 85mm, f/8, flat diffuse studio lighting, soft natural contact shadows, " +
   `${texture}, unretouched studio capture, true-to-life colour, soft natural light falloff, photorealistic.]`;
-const SKIN = "high-detail skin surface with visible pores and natural imperfections";
+const SKIN =
+  "high-detail skin surface with visible pores and natural imperfections, slight natural facial asymmetry, a few stray flyaway hairs";
 const ANIMAL_TEXTURE = "natural fur, feather or scale texture with uneven sheen";
 const HUMAN_NEGATIVE = "[Negative: waxy airbrushed skin, plastic sheen, oversharpened detail, CGI render look.]";
 
@@ -678,5 +679,35 @@ describe("D8 removals", () => {
   it("never hardcodes she, her or woman", () => {
     expect(outputs(man)).not.toMatch(/\b(she|her|woman)\b/i);
     expect(outputs(cat)).not.toMatch(/\b(she|her|woman)\b/i);
+  });
+});
+
+describe("realism hygiene", () => {
+  it("drops skin texture that asks for smooth skin and accepts null", () => {
+    const unresolved = { ...human, human: { ...human.human!, skinTexture: "Even appearance, fine texture not clearly resolved" } };
+    expect(block(run(unresolved).base, "Subject")).not.toMatch(/even appearance|not clearly resolved/i);
+    const none = { ...human, human: { ...human.human!, skinTexture: null } };
+    expect(block(run(none).base, "Subject")).toMatch(/minimal makeup\.\]$/);
+    expect(block(run(human).base, "Subject")).toContain("visible pores, small mole on left cheek");
+  });
+
+  it("lowercases sentence-style capitals mid-block but keeps names", () => {
+    const capitalised: Analysis = {
+      ...human,
+      human: { ...human.human!, age: null, hair: "Long straight black hair", face: "Oval face, Soft arched brows" },
+      clothing: "Black ribbed tank top, Calvin Klein wide-leg trousers",
+    };
+    const { base } = run(capitalised);
+    expect(block(base, "Subject")).toMatch(/^\[Subject: adult Indonesian woman, /);
+    expect(block(base, "Subject")).toContain("long straight black hair, oval face, soft arched brows");
+    expect(block(base, "Clothing")).toContain("[Clothing: black ribbed tank top, Calvin Klein wide-leg trousers");
+  });
+
+  it("names a smooth jersey for the neutral anchor shorts", () => {
+    for (const pronoun of ["she", "he", "they"] as const) {
+      const subject = { ...human, human: { ...human.human!, pronoun } };
+      const clothing = block(run(subject, { sheetAsIdentityAnchor: true }).sheet, "Clothing");
+      expect(clothing).toMatch(/smooth cotton(?:-spandex)? jersey/);
+    }
   });
 });

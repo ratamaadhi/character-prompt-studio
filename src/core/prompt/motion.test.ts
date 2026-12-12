@@ -115,7 +115,7 @@ describe("motion prompt module (v2.1.0)", () => {
       "The scene is set in the exact outdoor paved setting with the textured grey concrete wall from @image_1, " +
       "while the camera matches the smooth backward tracking movement and eye-level angle from @video_1. " +
       "Seamless temporal consistency across all frames, natural fluid kinematics with real weight, " +
-      "high-detail skin surface with visible pores and natural imperfections, handheld smartphone footage, " +
+      "high-detail skin surface with visible pores and natural imperfections, slight natural facial asymmetry, a few stray flyaway hairs, handheld smartphone footage, " +
       "subtle camera shake, natural motion blur, slight sensor noise, photorealistic. " +
       "Avoid waxy airbrushed skin, plastic sheen, oversharpened detail, CGI render look, " +
       "face morphing, jittery limbs, floaty weightless motion.";

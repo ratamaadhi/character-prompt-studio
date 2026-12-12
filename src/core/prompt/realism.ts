@@ -12,7 +12,7 @@ export type VideoStyle = Exclude<Style, "editorial">;
 
 const SURFACE: Record<Surface, string> = {
   // Composer's policy-safe swap rewrites "skin surface with visible pores" (source matching skill).
-  skin: "high-detail skin surface with visible pores and natural imperfections",
+  skin: "high-detail skin surface with visible pores and natural imperfections, slight natural facial asymmetry, a few stray flyaway hairs",
   animal: "natural fur, feather or scale texture with uneven sheen",
   fabric: "high-detail fabric texture with visible weave, realistic cloth creasing and slight pilling",
 };

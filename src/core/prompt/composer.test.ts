@@ -59,7 +59,7 @@ describe("composer", () => {
       "The background, copied from @image_2, features a bright window on the left and dark black curtains on the right. " +
       "Soft, directional window daylight illuminates the subject from the left, matching the moody, cinematic, slightly desaturated color grade copied from @image_2. " +
       "Garments naturally drape with realistic contact shadows and perspective matching the environment. " +
-      "Realism copied from @image_2. High-detail skin surface with visible pores and natural imperfections, unedited smartphone capture, slight sensor noise, mild lens distortion, imperfect auto white balance, photorealistic. " +
+      "Realism copied from @image_2. High-detail skin surface with visible pores and natural imperfections, slight natural facial asymmetry, a few stray flyaway hairs, unedited smartphone capture, slight sensor noise, mild lens distortion, imperfect auto white balance, photorealistic. " +
       "Avoid waxy airbrushed skin, plastic sheen, oversharpened detail, and CGI render look."
     );
   });

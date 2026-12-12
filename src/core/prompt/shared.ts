@@ -37,13 +37,16 @@ export function refused(reason: string | null, images: LabeledImage[]): PromptRe
  * Fit a model-written fragment into the middle of a template sentence. Models often
  * start fragments as if they were sentences ("The adult woman…", "Standing…"), which
  * reads as "the exact The adult woman". Lowercases a capitalised first word while
- * keeping acronyms and brand casing ("LED", "iPhone"); `dropArticle` removes a leading
- * the/a/an where the template already supplies one ("the exact …", "her exact …").
+ * keeping acronyms, brand casing and multi-word names ("LED", "iPhone", "Calvin Klein");
+ * `dropArticle` removes a leading the/a/an where the template already supplies one
+ * ("the exact …", "her exact …").
  */
 export function inline(text: string, { dropArticle = false } = {}): string {
   let value = text.trim();
   if (dropArticle) value = value.replace(/^(?:the|an?)\s+/i, "");
-  return value.replace(/^[A-Z](?=[a-z]|[\s,])/, (c) => c.toLowerCase());
+  const [first = "", second = ""] = value.split(/\s+/);
+  if (!/^[A-Z][^A-Z]*$/.test(first) || /^[A-Z]/.test(second)) return value;
+  return value.charAt(0).toLowerCase() + value.slice(1);
 }
 /** Start a sentence with a fragment the model may have written in lowercase. */
 export function capitalize(text: string): string {

@@ -15,6 +15,7 @@ import {
   type LabeledImage,
   type PromptResult,
   type Style,
+  inline,
 } from "./shared.ts";
 import { avoid, realism, type Surface } from "./realism.ts";
 
@@ -58,7 +59,7 @@ const humanSchema = z.strictObject({
   descriptor: text("Adult noun for the subject: 'woman', 'man' or 'person'"),
   pronoun: z.enum(["she", "he", "they"]).describe("From visible presentation; 'they' if unclear"),
   skinTone: text("Skin tone"),
-  skinTexture: text("Realistic micro-texture: pores, freckles, moles, natural imperfections"),
+  skinTexture: maybeText("Visible micro-texture: pores, freckles, moles, marks; null when fine texture is not clearly visible"),
   hair: text("Length, colour, texture, styling, or headwear/hijab wrap style"),
   face: text("Face shape, brow structure, eye colour, nose, lip fullness"),
   makeup: maybeText("Makeup level; null if not visible"),
@@ -117,7 +118,8 @@ const HUMAN_AUDIT = [
   "Human subject: extract in this order into `human` (set `animal` to null):",
   "- Age (only if credibly visible).",
   "- Ethnicity / Look (only if visually clear).",
-  "- Skin: tone and realistic micro-texture (pores, freckles, moles, natural imperfections).",
+  "- Skin: tone and visible micro-texture (pores, freckles, moles, marks). When fine texture is",
+  "  not clearly visible, set `skinTexture` to null; never describe skin as smooth, even or flawless.",
   "- Hair / Headwear: length, color, texture, styling, or headwear/hijab wrap style.",
   "- Face: shape, brow structure, eye color, nose, lip fullness, makeup level.",
   "- Build: silhouette and proportions as clothed.",
@@ -271,12 +273,12 @@ const TAILORING_LEVEL_3 = {
 };
 
 const UNISEX_NEUTRAL_OUTFIT =
-  "plain heather grey ribbed tank top, plain heather grey fitted mid-thigh shorts";
+  "plain heather grey ribbed tank top, plain heather grey smooth cotton jersey mid-thigh shorts";
 /** Same colour and fabric for everyone; only the cut differs. */
 const NEUTRAL_OUTFIT: Record<Human["pronoun"], string> = {
   she:
     "plain heather grey ribbed scoop-neck cropped tank top, " +
-    "plain heather grey high-waisted fitted bike shorts",
+    "plain heather grey high-waisted smooth cotton-spandex jersey bike shorts",
   he: UNISEX_NEUTRAL_OUTFIT,
   they: UNISEX_NEUTRAL_OUTFIT,
 };
@@ -355,11 +357,20 @@ function clean(value: string): string {
     .replace(/[\s.,;:]+$/, "");
 }
 
-function part(value: string | null, priority: Priority): Clause[] {
+/** Split a field into clauses, lowercasing sentence-style capitals mid-block unless `keepCase`. */
+function part(value: string | null, priority: Priority, { keepCase = false } = {}): Clause[] {
   return clean(value ?? "")
     .split(/,\s+/)
     .filter(Boolean)
-    .map((clause) => ({ text: clause, priority }));
+    .map((clause) => ({ text: keepCase ? clause : inline(clause), priority }));
+}
+
+// Models that cannot resolve fine texture say so ("even appearance, texture not resolved"),
+// which asks the generator for smooth skin and fights the realism tail (D20).
+const SMOOTH_SKIN = /\b(?:not (?:clearly )?(?:visible|resolved|discernible)|unclear|unresolved|smooth|even|flawless|airbrushed|poreless|porcelain)\b/i;
+
+function skinTextureClauses(value: string | null): Clause[] {
+  return part(value, 2).filter((clause) => !SMOOTH_SKIN.test(clause.text));
 }
 
 function removeRevealing(clause: Clause, report: Report): Clause {
@@ -465,19 +476,19 @@ type Knob = ReturnType<typeof knobFor>;
 function humanSubject(human: Human, knob: Knob): Clause[] {
   const lead = [human.age ?? "adult", human.ethnicityLook, human.descriptor];
   return [
-    ...part(lead.filter(Boolean).join(" "), 0),
+    ...part(lead.filter(Boolean).join(" "), 0, { keepCase: true }),
     ...part(human.skinTone, 1),
     ...(knob ? part(knob.build, 0) : part(human.build, 1)),
     ...part(human.hair, 1),
     ...part(human.face, 1),
     ...part(human.makeup, 2),
-    ...part(human.skinTexture, 2),
+    ...skinTextureClauses(human.skinTexture),
   ];
 }
 
 function animalSubject(animal: Animal): Clause[] {
   return [
-    ...part(animal.breed, 0),
+    ...part(animal.breed, 0, { keepCase: true }),
     ...part(animal.coat, 1),
     ...part(animal.skull, 1),
     ...part(animal.ears, 1),
