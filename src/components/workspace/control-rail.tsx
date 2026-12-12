@@ -79,24 +79,27 @@ function useScrollCue(
   return hasMoreBelow;
 }
 
-/** Page name on the left, job number on the right; `action` sits between them. */
+/** Page name on the left, job name and number on the right; `action` sits between them. */
 export function RailHeader({
   title,
   number,
+  name,
   loading = false,
   action,
 }: {
   title: string;
   number: number | undefined;
+  name?: string | undefined;
   loading?: boolean;
   action?: ReactNode;
 }) {
   return (
     <div className="flex min-h-8 items-center justify-between gap-3">
-      <h1 className="text-sm font-bold">{title}</h1>
-      <div className="flex items-center gap-2">
+      <h1 className="shrink-0 text-sm font-bold">{title}</h1>
+      <div className="flex min-w-0 items-center gap-2">
         {action}
-        <span className="font-numeral text-lg">{loading ? "JOB …" : `JOB ${jobNumber(number)}`}</span>
+        {name && !loading && <span title={name} className="min-w-0 truncate text-sm font-semibold text-muted-foreground">{name}</span>}
+        <span className="shrink-0 font-numeral text-lg">{loading ? "JOB …" : `JOB ${jobNumber(number)}`}</span>
       </div>
     </div>
   );

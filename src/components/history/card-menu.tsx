@@ -1,4 +1,4 @@
-import { ArchiveIcon, ArchiveRestoreIcon, CircleCheckIcon, CircleXIcon, EllipsisVerticalIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, CircleCheckIcon, CircleXIcon, EllipsisVerticalIcon, PencilIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { jobNumber } from "@/lib/use-job";
@@ -6,10 +6,11 @@ import { cn } from "@/lib/utils";
 import type { JobSummary } from "@/server/contract";
 
 /** The three-dot menu in the top right corner of a job card. */
-export function CardMenu({ job, selected, onSelect, onArchive, className }: {
+export function CardMenu({ job, selected, onSelect, onRename, onArchive, className }: {
   job: JobSummary;
   selected: boolean;
   onSelect: () => void;
+  onRename: () => void;
   onArchive: () => void;
   className?: string;
 }) {
@@ -24,6 +25,10 @@ export function CardMenu({ job, selected, onSelect, onArchive, className }: {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-auto min-w-40">
           {running && <DropdownMenuLabel className="max-w-44 text-xs font-normal text-muted-foreground">Job masih berjalan.</DropdownMenuLabel>}
+          <DropdownMenuItem onSelect={onRename}>
+            <PencilIcon />
+            Ganti nama
+          </DropdownMenuItem>
           <DropdownMenuItem disabled={running} onSelect={onSelect}>
             {selected ? <CircleXIcon /> : <CircleCheckIcon />}
             {selected ? "Batal pilih" : "Pilih"}

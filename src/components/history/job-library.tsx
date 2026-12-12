@@ -11,8 +11,10 @@ import { Button } from "@/components/ui/button";
 import { JobDetail } from "@/components/history/job-detail";
 import { MENU_LABELS } from "@/components/history/job-helpers";
 import { JobListItem } from "@/components/history/job-list-item";
+import { RenameJobDialog } from "@/components/history/rename-job-dialog";
 import { SelectionTray } from "@/components/history/selection-tray";
 import { archiveJobs, useArchiveChanged } from "@/lib/job-archive";
+import { useJobRenamed, withJobName } from "@/lib/job-rename";
 import { useJobSelection } from "@/lib/use-job-selection";
 import { cn } from "@/lib/utils";
 
@@ -33,11 +35,11 @@ const FILTER_ROUTES: Record<Menu, "/character" | "/composer" | "/motion" | "/rev
   reverse: "/reverse",
 };
 
-/** The header search matches the job number, runner and prompt text. Until a job's
+/** The header search matches the job name, number, runner and prompt text. Until a job's
  *  full record loads, only the excerpt in its summary is searched. */
 function matches(job: JobSummary, query: string, detail: Job | undefined) {
   const text = detail?.panels.map((p) => p.text).join(" ") ?? job.firstPromptExcerpt ?? "";
-  return `job ${String(job.number).padStart(3, "0")} ${job.number} ${job.runnerLabel} ${text}`.toLowerCase().includes(query);
+  return `${job.name ?? ""} job ${String(job.number).padStart(3, "0")} ${job.number} ${job.runnerLabel} ${text}`.toLowerCase().includes(query);
 }
 
 export type LibrarySearch = { job?: string | undefined; q?: string | undefined };
@@ -59,6 +61,7 @@ export function JobLibrary({ archived, search, setSearch }: {
   const [filter, setFilter] = useState<MenuFilter>("all");
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<JobSummary | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [retryingDetail, setRetryingDetail] = useState(false);
   const [pulse, setPulse] = useState(false);
@@ -120,6 +123,7 @@ export function JobLibrary({ archived, search, setSearch }: {
   }, [refreshList]);
 
   useArchiveChanged(refreshList);
+  useJobRenamed((renamed) => setSummaries((rows) => rows && rows.map((row) => withJobName(row, renamed))));
 
   const ordered = useMemo(
     () => (summaries ?? []).filter((j) => !!j.archived === archived).sort((a, b) => b.number - a.number),
@@ -451,6 +455,7 @@ export function JobLibrary({ archived, search, setSearch }: {
                 onCancel={() => void handleCancel(summary.id)}
                 onDuplicate={() => void handleDuplicate(summary.id)}
                 selection={selection}
+                onRename={() => setRenaming(summary)}
                 onArchive={() => archive([summary])}
               />
             ))
@@ -463,6 +468,7 @@ export function JobLibrary({ archived, search, setSearch }: {
           onClear={selection.clear}
           onConfirm={() => archive(selection.selected)}
         />
+        <RenameJobDialog job={renaming} onClose={() => setRenaming(null)} />
       </section>
 
       <main

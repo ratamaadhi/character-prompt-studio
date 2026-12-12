@@ -186,6 +186,8 @@ export interface Job {
   id: string;
   /** Sequential, human-facing: JOB 014. */
   number: number;
+  /** Optional user-given name, shown beside the number. */
+  name?: string;
   menu: Menu;
   status: JobStatus;
   createdAt: string;
@@ -206,9 +208,12 @@ export interface Job {
   error?: JobError;
 }
 
+export const JOB_NAME_MAX = 60;
+
 export interface JobSummary {
   id: string;
   number: number;
+  name?: string;
   menu: Menu;
   status: JobStatus;
   createdAt: string;

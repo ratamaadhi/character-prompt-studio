@@ -294,7 +294,7 @@ function ReversePage() {
           </>
         }
       >
-        <RailHeader title="Reverse" number={job?.number} loading={loadingJob} />
+        <RailHeader title="Reverse" number={job?.number} name={job?.name} loading={loadingJob} />
         <section aria-label="Gambar referensi" className="flex flex-col gap-2">
           <MediaTile
             label="@image_1"

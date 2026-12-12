@@ -24,6 +24,7 @@ import * as reverse from '../core/prompt/reverse.ts';
 import { promptTextHash, type LabeledImage } from '../core/prompt/shared.ts';
 import { Store, store, uploadIds } from './store.server.ts';
 import type { MediaFile } from './media-response.server.ts';
+import { JOB_NAME_MAX } from './contract.ts';
 import type { ConnectionInput, Job, JobInput, JobSummary, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, Upload, ReversePartsResult } from './contract.ts';
 // libvips keeps recently read files open; on Windows an open file cannot be deleted, so a media
 // folder would survive "Hapus permanen". Nothing here rereads a file often enough to need the cache.
@@ -167,7 +168,9 @@ export class Service {
  }
  /** Hides or restores jobs; returns the ids that actually changed. Running jobs stay visible. */
  setArchived(ids:string[],archived:boolean) { const hidden=this.db.archivedIds(); const changed=[...new Set(ids)].filter(id=>hidden.has(id)!==archived && !(archived && this.db.job(id).status==='running')); for(const id of changed) this.db.setArchived(id,archived); return changed; }
- list():JobSummary[] {const hidden=this.db.archivedIds(); return this.db.jobs().map(j=>({...(hidden.has(j.id) ? {archived:true} : {}),id:j.id,number:j.number,menu:j.menu,status:j.status,createdAt:j.createdAt,runnerLabel:j.runner.label,thumbnailUrls:j.uploads.map(x=>x.url),firstPromptExcerpt:j.panels[0]?.text.slice(0,160),...(j.result?.refusal || j.error?.kind==='refused' ? {refused:true} : {})}));}
+ /** Names or renames a job, running or not; an empty name clears it. Returns the stored name. */
+ renameJob(id:string,name:string):string|null { const clean=name.trim().replace(/\s+/g,' '); if(clean.length>JOB_NAME_MAX) throw new Error(`Nama job maksimal ${JOB_NAME_MAX} karakter.`); this.db.job(id); this.db.setJobName(id,clean); return clean || null; }
+ list():JobSummary[] {const hidden=this.db.archivedIds(); return this.db.jobs().map(j=>({...(hidden.has(j.id) ? {archived:true} : {}),...(j.name ? {name:j.name} : {}),id:j.id,number:j.number,menu:j.menu,status:j.status,createdAt:j.createdAt,runnerLabel:j.runner.label,thumbnailUrls:j.uploads.map(x=>x.url),firstPromptExcerpt:j.panels[0]?.text.slice(0,160),...(j.result?.refusal || j.error?.kind==='refused' ? {refused:true} : {})}));}
  async update(id:string,analysis:unknown) {
   const job=this.db.job(id); if(job.status!=='done') throw new Error('Job belum selesai.');
   const input=await this.input(job.input);

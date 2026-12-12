@@ -3,10 +3,12 @@ import { ArrowUpRightIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { CardMenu } from "@/components/history/card-menu";
 import { formatJobTime, statusLabel } from "@/components/history/job-helpers";
+import { RenameJobDialog } from "@/components/history/rename-job-dialog";
 import { SelectionTray } from "@/components/history/selection-tray";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import { Button } from "@/components/ui/button";
 import { archiveJobs, useArchiveChanged } from "@/lib/job-archive";
+import { useJobRenamed, withJobName } from "@/lib/job-rename";
 import { jobNumber } from "@/lib/use-job";
 import { useJobSelection } from "@/lib/use-job-selection";
 import { cn } from "@/lib/utils";
@@ -31,6 +33,8 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useArchiveChanged(useCallback(() => setAttempt((value) => value + 1), []));
+  useJobRenamed((renamed) => setJobs((rows) => rows && rows.map((row) => withJobName(row, renamed))));
+  const [renaming, setRenaming] = useState<JobSummary | null>(null);
   const visible = useMemo(() => jobs ?? [], [jobs]);
   const selection = useJobSelection(visible, menu);
   const archive = (picked: JobSummary[]) => {
@@ -95,7 +99,7 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
                 selection.active && (picked ? "ring-2 ring-foreground ring-inset" : "opacity-50"),
               )}
             >
-              <CardMenu job={job} selected={picked} onSelect={() => selection.toggle(job.id)} onArchive={() => archive([job])} className="top-3 right-3" />
+              <CardMenu job={job} selected={picked} onSelect={() => selection.toggle(job.id)} onRename={() => setRenaming(job)} onArchive={() => archive([job])} className="top-3 right-3" />
               <div className={cn("flex h-24 gap-1.5 overflow-hidden rounded-[14px] p-2 pr-11", current ? "bg-card" : "bg-frame")}>
                 {job.thumbnailUrls.slice(0, 4).map((url, index) => (
                   <div key={`${url}-${index}`} className="relative z-10 aspect-[3/4] h-full shrink-0 overflow-hidden rounded-[8px] bg-chip">
@@ -129,6 +133,7 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
                     {current ? "Dibuka" : statusLabel(job.status, job.refused)}
                   </span>
                 </div>
+                {job.name && <p className="truncate text-sm leading-snug font-bold">{job.name}</p>}
                 <p className="line-clamp-3 text-sm leading-snug break-words text-pretty text-muted-foreground">
                   {job.firstPromptExcerpt || (job.status === "running" ? "Sedang menganalisis gambar…" : "Belum ada panel prompt.")}
                 </p>
@@ -141,6 +146,7 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
         })}
       </ul>
       <SelectionTray jobs={selection.selected} archived={false} onRemove={selection.toggle} onClear={selection.clear} onConfirm={() => archive(selection.selected)} />
+      <RenameJobDialog job={renaming} onClose={() => setRenaming(null)} />
     </section>
   );
 }

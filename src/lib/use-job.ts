@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Job } from "@/server/contract";
 import { getJob } from "@/server/api";
+import { useJobRenamed, withJobName } from "@/lib/job-rename";
 
 export function useJob(jobId: string | undefined) {
   const [job, setJob] = useState<Job | null>(null);
@@ -42,6 +43,8 @@ export function useJob(jobId: string | undefined) {
       clearTimeout(timer.current);
     };
   }, [jobId, load]);
+
+  useJobRenamed((renamed) => setJob((prev) => prev && withJobName(prev, renamed)));
 
   // The previous job stays in state while the next one loads; never show it under a new address.
   const current = job && job.id === jobId ? job : null;
