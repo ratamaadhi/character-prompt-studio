@@ -1,7 +1,10 @@
-import { FilmIcon, ImagePlusIcon, Loader2Icon, XIcon } from "lucide-react";
+import { FilmIcon, ImagePlusIcon, ImagesIcon, Loader2Icon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { GalleryPicker } from "@/components/gallery/gallery-picker";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
+import { isOverlayOpen, isTypingTarget } from "@/lib/shortcuts";
 import type { Upload } from "@/server/contract";
 import { uploadMedia } from "@/server/api";
 import { cn } from "@/lib/utils";
@@ -62,6 +65,7 @@ export function MediaTile({
   const uploading = useRef(false);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const tile = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
 
@@ -133,11 +137,31 @@ export function MediaTile({
       ref={tile}
       data-media-tile
       aria-busy={busy}
+      aria-keyshortcuts="g"
       className={cn(
         "group @container relative overflow-hidden rounded-[14px] bg-chip transition-[box-shadow,transform] duration-200",
         (lit || over) && "ring-3 ring-foreground/60",
         className,
       )}
+      onKeyDown={(e) => {
+        if (
+          e.key.toLowerCase() === "g" &&
+          !e.metaKey &&
+          !e.ctrlKey &&
+          !e.altKey &&
+          !e.shiftKey &&
+          !e.repeat &&
+          !e.nativeEvent.isComposing &&
+          !busy &&
+          !isOverlayOpen() &&
+          !isTypingTarget(e.target)
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          restoreFocus.current = true;
+          setPickerOpen(true);
+        }
+      }}
       onPaste={(event) => pasteImage(event)}
       onMouseEnter={() => onHover?.(true)}
       onMouseLeave={() => onHover?.(false)}
@@ -164,6 +188,24 @@ export function MediaTile({
           ) : (
             <ImagePreview src={upload.url} name={upload.name} label={label} replaceable busy={busy} />
           )}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => setPickerOpen(true)}
+                disabled={busy}
+                aria-label={`Ganti dari galeri${label ? ` (${label})` : ""}`}
+                className={cn(
+                  "absolute top-1.5 z-30 inline-flex h-6 items-center gap-1 rounded-full bg-foreground px-1.5 text-[11px] font-semibold text-background opacity-0 after:absolute after:-inset-1 outline-none transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 disabled:opacity-50 [@media(hover:none)]:opacity-100",
+                  onRemove ? "right-8" : "right-1.5",
+                )}
+              >
+                <ImagesIcon className="size-3.5 shrink-0" aria-hidden />
+                <span className="sr-only @min-[11rem]:not-sr-only">Ganti dari galeri</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Ganti dari galeri (G)</TooltipContent>
+          </Tooltip>
           {onRemove && (
             <button
               type="button"
@@ -185,22 +227,35 @@ export function MediaTile({
           )}
         </>
       ) : (
-        <button
-          type="button"
-          onClick={() => input.current?.click()}
-          disabled={busy}
-          aria-label={label ? `${busy ? "Mengunggah…" : emptyText} ${label}` : undefined}
+        <div
           className={cn(
-            "flex size-full flex-col items-center justify-center gap-1 rounded-[inherit] text-xs font-semibold text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            "flex size-full flex-col items-center justify-center rounded-[inherit]",
             // Keep the centred content clear of the @label pinned to the bottom.
             label && "pb-6",
           )}
         >
-          {busy ? <Loader2Icon className="size-5 animate-spin" /> : kind === "video" ? <FilmIcon className="size-5" /> : <ImagePlusIcon className="size-5" />}
-          {busy ? "Mengunggah…" : emptyText}
-        </button>
+          <button
+            type="button"
+            onClick={() => input.current?.click()}
+            disabled={busy}
+            aria-label={label ? `${busy ? "Mengunggah…" : emptyText} ${label}` : undefined}
+            className="flex w-full flex-1 flex-col items-center justify-center gap-1 rounded-t-[inherit] px-1 pt-1 text-xs font-semibold text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          >
+            {busy ? <Loader2Icon className="size-4 animate-spin @min-[6rem]:size-5" /> : kind === "video" ? <FilmIcon className="size-4 @min-[6rem]:size-5" /> : <ImagePlusIcon className="size-4 @min-[6rem]:size-5" />}
+            {busy ? "Mengunggah…" : emptyText}
+          </button>
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            disabled={busy}
+            aria-label={label ? `Pilih dari galeri untuk ${label}` : "Pilih dari galeri"}
+            className="relative z-20 mb-1 max-w-full rounded-full px-1.5 py-0.5 text-[10px] leading-tight font-semibold text-muted-foreground underline underline-offset-2 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 @min-[7rem]:text-[11px]"
+          >
+            Pilih dari galeri
+          </button>
+        </div>
       )}
-      {nameplate && <span title={nameplate} aria-label={`Karakter tersimpan: ${nameplate}`} className="pointer-events-none absolute top-1 left-1 z-20 max-w-[calc(100%-0.5rem)] group-hover:max-w-[calc(100%-2.25rem)] group-focus-within:max-w-[calc(100%-2.25rem)] [@media(hover:none)]:max-w-[calc(100%-2.25rem)] truncate rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">{nameplate}</span>}
+      {nameplate && <span title={nameplate} aria-label={`Karakter tersimpan: ${nameplate}`} className="pointer-events-none absolute top-1 left-1 z-20 max-w-[calc(100%-0.5rem)] group-hover:max-w-[calc(100%-4rem)] group-focus-within:max-w-[calc(100%-4rem)] [@media(hover:none)]:max-w-[calc(100%-4rem)] truncate rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">{nameplate}</span>}
       {label && (
         <span className="pointer-events-none absolute bottom-1 left-1/2 z-10 -translate-x-1/2 rounded-full bg-card px-1 py-0.5 text-[10px] font-semibold whitespace-nowrap @min-[4.5rem]:text-[11px] @min-[6rem]:left-1.5 @min-[6rem]:translate-x-0 @min-[6rem]:px-2">
           {label}
@@ -214,6 +269,21 @@ export function MediaTile({
         onChange={(e) => {
           void send(e.target.files?.[0]);
           e.target.value = "";
+        }}
+      />
+      <GalleryPicker
+        open={pickerOpen}
+        onOpenChange={setPickerOpen}
+        kind={kind}
+        onSelect={(selected) => {
+          restoreFocus.current = true;
+          onUploaded(selected);
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!restoreFocus.current) return;
+          restoreFocus.current = false;
+          event.preventDefault();
+          tile.current?.querySelector<HTMLButtonElement>("button")?.focus();
         }}
       />
     </div>

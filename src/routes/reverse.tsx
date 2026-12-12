@@ -18,6 +18,7 @@ import { ReverseImageOverlay } from "@/components/reverse/image-parts-overlay";
 import { PartsPanel } from "@/components/reverse/parts-panel";
 import { isPartChanged, useReverseParts } from "@/components/reverse/use-reverse-parts";
 import { useRunner } from "@/lib/runner-context";
+import { readReverseDraft, writeReverseDraft } from "@/lib/menu-draft";
 import { useJob } from "@/lib/use-job";
 
 export const Route = createFileRoute("/reverse")({
@@ -52,14 +53,36 @@ function ReversePage() {
   const [arahanOpen, setArahanOpen] = useState(false);
   const blockerId = useId();
   const agentNotesHelpId = useId();
+  const prevJobIdRef = useRef(jobId);
+  const draftReadyRef = useRef(false);
   const imageUploaded = useCallback((u: Upload) => { setImage(u); setUploadError(undefined); }, []);
 
   useEffect(() => {
+    const prev = prevJobIdRef.current;
+    prevJobIdRef.current = jobId;
+    if (prev !== undefined && jobId === undefined) {
+      setSeededFrom(undefined);
+      setImage(undefined);
+      setOwnBrand(false);
+      setAgentNotes("");
+      setNotes("");
+      writeReverseDraft(undefined);
+      draftReadyRef.current = true;
+    } else if (jobId === undefined && !draftReadyRef.current) {
+      draftReadyRef.current = true;
+      const draft = readReverseDraft();
+      if (draft) setImage(draft);
+    }
     setSelectedPartId(null);
     setHoveredPartId(null);
     setFocusPart(null);
     setArahanOpen(false);
   }, [jobId]);
+
+  useEffect(() => {
+    if (jobId !== undefined || !draftReadyRef.current) return;
+    writeReverseDraft(image);
+  }, [jobId, image]);
 
   useEffect(() => {
     if (!selectedPartId) return;
@@ -104,6 +127,7 @@ function ReversePage() {
     setStarting(true);
     try {
       const { jobId: id } = await startJob({ data: { runner: selection, input } });
+      writeReverseDraft(undefined);
       setSeededFrom(id);
       await navigate({ search: { job: id } });
     } catch (e) {

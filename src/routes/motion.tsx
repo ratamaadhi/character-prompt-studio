@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { attachmentGuideFor, type Analysis, type MotionSpeed, type MotionStyle, type SceneOverride } from "@/core/prompt/motion";
@@ -16,6 +16,7 @@ import { GettingStarted, GettingStartedSteps } from "@/components/workspace/gett
 import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { useRunner } from "@/lib/runner-context";
+import { readMotionDraft, writeMotionDraft } from "@/lib/menu-draft";
 import { jobNumber, useJob } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 
@@ -47,6 +48,8 @@ function MotionPage() {
   const [lit, setLit] = useState<string | null>(null);
   const [pulse, setPulse] = useState(false);
   const [uploadErrors, setUploadErrors] = useState<{ photo?: string | undefined; video?: string | undefined }>({});
+  const prevJobIdRef = useRef(jobId);
+  const draftReadyRef = useRef(false);
   const photoUploaded = useCallback((u: Upload) => { setPhoto(u); setUploadErrors((e) => ({ ...e, photo: undefined })); }, []);
   const videoUploaded = useCallback((u: Upload) => { setVideo(u); setUploadErrors((e) => ({ ...e, video: undefined })); }, []);
   const photoRejected = useCallback((message: string) => setUploadErrors((e) => ({ ...e, photo: message })), []);
@@ -57,6 +60,36 @@ function MotionPage() {
     void checkMotionAvailability().then((status) => setAvailability(status.available ? "available" : "missing"), () => setAvailability("error"));
   }, []);
   useEffect(() => { checkAvailability(); }, [checkAvailability]);
+
+  useEffect(() => {
+    const prev = prevJobIdRef.current;
+    prevJobIdRef.current = jobId;
+    if (prev !== undefined && jobId === undefined) {
+      setSeededFrom(undefined);
+      setPhoto(undefined);
+      setVideo(undefined);
+      setNotes("");
+      setVariants(1);
+      setStyle("raw-mobile");
+      setSpeed("normal");
+      setSceneMode("same-as-image");
+      setSceneDescription("");
+      writeMotionDraft({});
+      draftReadyRef.current = true;
+      return;
+    }
+    if (jobId === undefined && !draftReadyRef.current) {
+      draftReadyRef.current = true;
+      const draft = readMotionDraft();
+      if (draft.photo) setPhoto(draft.photo);
+      if (draft.video) setVideo(draft.video);
+    }
+  }, [jobId]);
+
+  useEffect(() => {
+    if (jobId !== undefined || !draftReadyRef.current) return;
+    writeMotionDraft({ photo, video });
+  }, [jobId, photo, video]);
 
   useEffect(() => {
     if (!job || job.input.menu !== "motion" || seededFrom === job.id) return;
@@ -97,6 +130,7 @@ function MotionPage() {
     setStarting(true);
     try {
       const { jobId: id } = await startJob({ data: { runner: selection, input } });
+      writeMotionDraft({});
       setSeededFrom(id);
       await navigate({ search: { job: id } });
     } catch (e) {

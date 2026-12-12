@@ -21,6 +21,7 @@ import { CharacterBlockEditor } from "@/components/character/block-editor";
 import { CharacterRoster } from "@/components/character/roster";
 import { SaveBar } from "@/components/character/save-bar";
 import { useRunner } from "@/lib/runner-context";
+import { readCharacterDraft, writeCharacterDraft } from "@/lib/menu-draft";
 import { useJob } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 
@@ -85,6 +86,7 @@ function CharacterPage() {
   const [seededFrom, setSeededFrom] = useState<string>();
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const prevJobIdRef = useRef(jobId);
+  const draftReadyRef = useRef(false);
   const styleId = useId();
   const layoutId = useId();
   const layoutHelpId = useId();
@@ -125,8 +127,21 @@ function CharacterPage() {
       setTailoring(false);
       setNotes("");
       setAdvancedOpen(false);
+      writeCharacterDraft(undefined);
+      draftReadyRef.current = true;
+      return;
+    }
+    if (jobId === undefined && !draftReadyRef.current) {
+      draftReadyRef.current = true;
+      const draft = readCharacterDraft();
+      if (draft) setUpload(draft);
     }
   }, [jobId]);
+
+  useEffect(() => {
+    if (jobId !== undefined || !draftReadyRef.current) return;
+    writeCharacterDraft(upload);
+  }, [jobId, upload]);
 
   // Reopening a job from Riwayat restores its inputs so it can be re-run or tweaked.
   useEffect(() => {
@@ -178,6 +193,7 @@ function CharacterPage() {
     setStarting(true);
     try {
       const { jobId: id } = await startJob({ data: { runner: selection, input } });
+      writeCharacterDraft(undefined);
       setSeededFrom(id);
       await navigate({ search: { job: id } });
     } catch (e) {
