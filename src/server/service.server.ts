@@ -26,7 +26,7 @@ import { Store, store, uploadIds } from './store.server.ts';
 import type { MediaFile } from './media-response.server.ts';
 import { Imagegen, defaultImagegenBackend, type ImagegenBackendFactory } from './imagegen.server.ts';
 import { JOB_NAME_MAX } from './contract.ts';
-import type { ConnectionInput, Job, JobInput, JobSummary, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, Upload, UploadOrigin, ReversePartsResult } from './contract.ts';
+import type { ConnectionInput, Job, JobInput, JobSummary, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, Upload, UploadOrigin, ReversePartsResult, GalleryItem } from './contract.ts';
 // libvips keeps recently read files open; on Windows an open file cannot be deleted, so a media
 // folder would survive "Hapus permanen". Nothing here rereads a file often enough to need the cache.
 sharp.cache(false);
@@ -96,7 +96,8 @@ export class Service {
   const t=await ensureThumbnail(u.original,join(this.db.dir,'media',id,`preview-${side}.webp`),side,'inside'); return {path:t.path,mime:t.mimeType,size:t.size};
  }
  /** Uploads without a hash lost their file before the gallery migration: nothing to show or reuse. */
- listGallery(trashed:boolean) { const refs=this.db.uploadReferences(); return this.db.uploads().filter(u=>u.view.sha256 && !!u.view.trashedAt===trashed).map(u=>({...u.view,usedBy:refs.get(u.view.id) ?? {jobs:[],characters:[]}})).sort((a,b)=>(b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '')); }
+ listGallery(trashed:boolean) { const refs=this.db.uploadReferences(); return this.db.uploads().filter(u=>u.view.sha256 && !!u.view.trashedAt===trashed).map(u=>({...u.view,usedBy:refs.get(u.view.id) ?? {jobs:[],characters:[]},...this.originJob(u.view)})).sort((a,b)=>(b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '')); }
+ private originJob(view:Upload): Pick<GalleryItem,'originJob'> { if(!view.origin) return {}; try { const job=this.db.job(view.origin.jobId); return {originJob:{id:job.id,number:job.number,menu:job.menu}}; } catch { return {}; } }
  setUploadsTrashed(ids:string[],trashed:boolean) { const changed:string[]=[]; for(const id of new Set(ids)) { const u=this.db.upload(id); if(!!u.view.trashedAt===trashed) continue; if(trashed) u.view.trashedAt=new Date().toISOString(); else delete u.view.trashedAt; this.db.saveUpload(u); changed.push(id); } return changed; }
  async deleteUploads(ids:string[]) {
   const refs=this.db.uploadReferences(), deleted:string[]=[], rejected:{id:string;reason:string}[]=[];

@@ -1,5 +1,5 @@
 import { ArrowUpRightIcon, PlayIcon, XIcon, ZoomInIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
 import { prefersReducedMotion } from "@/components/goo";
 import { Button } from "@/components/ui/button";
@@ -40,8 +40,9 @@ export function VideoPreview({ durationSeconds, ...details }: ImagePreviewDetail
   );
 }
 
-export function ImagePreview({ loading, ...details }: ImagePreviewDetails & {
+export function ImagePreview({ loading, actions, ...details }: ImagePreviewDetails & {
   loading?: "lazy";
+  actions?: ReactNode;
 }) {
   const { src, name, label } = details;
   return (
@@ -59,13 +60,15 @@ export function ImagePreview({ loading, ...details }: ImagePreviewDetails & {
           </span>
         </button>
       </Dialog.Trigger>
-      <ImagePreviewContent {...details} />
+      <ImagePreviewContent {...details} actions={actions} />
     </Dialog.Root>
   );
 }
 
-export function ImagePreviewContent({ src, name, label, replaceable = false, busy = false, kind = "image", onCloseAutoFocus }: ImagePreviewDetails & {
+export function ImagePreviewContent({ src, name, label, replaceable = false, busy = false, kind = "image", onCloseAutoFocus, actions }: ImagePreviewDetails & {
   onCloseAutoFocus?: (event: Event) => void;
+  /** Extra buttons before "Buka ukuran asli", e.g. Unduh and Pakai di… for a generated image. */
+  actions?: ReactNode;
 }) {
   return (
     <Dialog.Portal>
@@ -97,6 +100,7 @@ export function ImagePreviewContent({ src, name, label, replaceable = false, bus
               {busy ? "Mengunggah gambar…" : "Tempel gambar di sini untuk menggantinya."}
             </Dialog.Description>
           )}
+          {actions}
           <Button asChild variant="secondary" size="sm">
             <a href={src} target="_blank" rel="noreferrer">
               Buka ukuran asli <ArrowUpRightIcon />

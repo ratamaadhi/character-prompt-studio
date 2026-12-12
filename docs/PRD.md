@@ -135,7 +135,7 @@ Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md).
   - Generate berjalan di latar dengan status dan tombol Batal. Paling banyak 2 generate berjalan bersamaan, sisanya antre.
   - Timeout 6 menit.
   - Bila gagal, kartu menampilkan "Generate gagal" beserta alasan dari Codex bila ada, dan saran untuk mengecek kuota.
-- **Galeri:** hasil masuk dengan filter Unggahan / Hasil generate dan bisa dipakai di slot input. Detail hasil menautkan ke job dan prompt asalnya. Membuang hasil memindahkannya ke Sampah.
+- **Galeri:** hasil masuk dengan filter "Hasil generate" dan bisa dipakai di slot input. Detail hasil menautkan ke job dan prompt asalnya. Membuang hasil memindahkannya ke Sampah.
 - **Riwayat:** kartu job menampilkan thumbnail hasil terbaru dan jumlah hasil.
 - **Data per hasil:** teks prompt persis yang dikirim, urutan lampiran, rasio, versi Codex, model, waktu, dan durasi.
 - **Pengaturan → Generate gambar:**

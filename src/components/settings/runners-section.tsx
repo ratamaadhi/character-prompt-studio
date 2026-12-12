@@ -7,18 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { CliRunnerId } from "@/core/runner/detect";
 import { ModelPicker } from "@/components/model-picker";
-import { CardSkeleton, SectionError, SectionHeader, StatusPill } from "./shared";
-
-function formatTestedAt(iso: string) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString("id-ID", {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
+import { CardSkeleton, formatTestedAt, SectionError, SectionHeader, StatusPill } from "./shared";
 
 function visionLabel(vision: VisionStatus | null) {
   if (!vision) return "belum dites";

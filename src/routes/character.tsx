@@ -66,7 +66,7 @@ function CharacterPage() {
   const { job: jobId } = Route.useSearch();
   const navigate = useNavigate({ from: "/character" });
   const { selection, choices } = useRunner();
-  const { job: loaded, setJob, reload, loadFailed } = useJob(jobId);
+  const { job: loaded, setJob, reload, watch, loadFailed } = useJob(jobId);
   const loadingJob = !!jobId && !loaded && !loadFailed;
   const job = loaded?.input.menu === "character" ? loaded : null;
 
@@ -517,7 +517,7 @@ function CharacterPage() {
                 <div className="grid gap-4 @3xl:grid-cols-2">
                   {job.panels.map((p) => (
                     <PromptPanel
-                      draftKey={job.id}
+                      imagegen={{ job, onChange: watch }} draftKey={job.id}
                       warnings={result?.warnings}
                       key={`${job.id}-${p.index}`}
                       index={p.index}

@@ -2,11 +2,13 @@
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createCodexImageGenerator, imagegenAvailability, type GenerateImageRequest, type GeneratedImage, type ImageRatio, IMAGE_RATIOS } from '../core/runner/codex-imagegen.ts';
 import { resolveRunnerCommand } from '../core/runner/detect.ts';
 import { RunnerError, type ImageInput } from '../core/runner/types.ts';
 import type { Store } from './store.server.ts';
+import { panelName } from '../lib/imagegen-names.ts';
 import type { Generation, ImagegenStatus, Job, Upload, UploadOrigin } from './contract.ts';
 
 /** What the server needs from Codex; tests inject a fake. */
@@ -14,6 +16,10 @@ export interface ImagegenBackend {
   generate(req: GenerateImageRequest): Promise<GeneratedImage>;
   availability(): Promise<Pick<ImagegenStatus, 'state' | 'version' | 'reason'>>;
 }
+type Attachment = ImageInput & { label: string; name: string };
+const MISSING_HINT = 'Ganti gambarnya di menu asal lalu buat ulang prompt.';
+const MISSING = `Gambar referensi job ini sudah tidak ada. ${MISSING_HINT}`;
+
 export type ImagegenBackendFactory = (db: Store) => Promise<ImagegenBackend>;
 
 export const defaultImagegenBackend: ImagegenBackendFactory = async (db) => {
@@ -99,7 +105,7 @@ export class Imagegen {
     if (!panel) throw new Error('Prompt tidak ditemukan.');
     const generation: Generation = {
       id: randomUUID(), jobId, panelIndex, status: 'queued', ratio, createdAt: new Date().toISOString(),
-      sent: { prompt: panel.text, attachments: this.attachments(job, panelIndex).map((a, i) => ({ order: i + 1, name: a.name })) },
+      sent: { prompt: panel.text, attachments: this.checkedAttachments(job, panelIndex).map((a, i) => ({ order: i + 1, name: a.name })) },
     };
     this.db.saveGeneration(generation);
     this.queue.push(generation.id);
@@ -114,14 +120,34 @@ export class Imagegen {
     return this.db.generation(id);
   }
 
-  /** Images sent with a prompt: the Flow attachments in order; Reverse's edit instruction gets the original image. */
-  private attachments(job: Job, panelIndex: number): (ImageInput & { name: string })[] {
-    if (job.menu === 'reverse') {
-      if (panelIndex !== 2) return [];
-      const upload = this.db.upload(job.input.menu === 'reverse' ? job.input.uploadId : '');
-      return upload.prepared ? [{ ...upload.prepared, name: upload.view.name }] : [];
-    }
-    return (job.result?.attachments ?? []).slice().sort((a, b) => a.order - b.order).map((a) => ({ path: a.image.path, mimeType: a.image.mimeType, name: a.name ?? a.label }));
+  /**
+   * Images sent with a prompt: the Flow attachments in order; Reverse's edit instruction gets the original image.
+   * Each image is read from the upload the job uses now, by label: paths stored in the result go stale when
+   * uploads are merged (store migration v2) or replaced.
+   */
+  private attachments(job: Job, panelIndex: number): Attachment[] {
+    const input = job.input;
+    if (input.menu === 'reverse') return panelIndex === 2 ? [this.uploadImage(input.uploadId, '@image_1')] : [];
+    const byLabel = new Map(input.menu === 'composer' ? input.images.map((x) => [x.label, x.uploadId]) : input.menu === 'character' ? [['@image_1', input.uploadId]] : []);
+    return (job.result?.attachments ?? []).slice().sort((a, b) => a.order - b.order).map((a) => {
+      const id = byLabel.get(a.label);
+      return id ? this.uploadImage(id, a.label) : { path: a.image.path, mimeType: a.image.mimeType, label: a.label, name: a.name ?? a.label };
+    });
+  }
+
+  private uploadImage(id: string, label: string): Attachment {
+    const upload = this.db.upload(id);
+    if (!upload.prepared) throw new Error(`Gambar referensi ${label} tidak valid.`);
+    return { ...upload.prepared, label, name: upload.view.name };
+  }
+
+  /** Throws when an image is gone, so the user sees which one instead of a generic Codex failure. */
+  private checkedAttachments(job: Job, panelIndex: number): Attachment[] {
+    let images: Attachment[];
+    try { images = this.attachments(job, panelIndex); } catch (e) { throw new Error(MISSING, { cause: e }); }
+    const missing = images.find((a) => !existsSync(a.path));
+    if (missing) throw new Error(`Gambar referensi ${missing.label} sudah tidak ada. ${MISSING_HINT}`);
+    return images;
   }
 
   private pump() {
@@ -138,7 +164,7 @@ export class Imagegen {
       this.db.saveGeneration(g);
       const job = this.db.job(g.jobId);
       const status = await this.getStatus();
-      const result = await (await this.backend(this.db)).generate({ prompt: g.sent.prompt, images: this.attachments(job, g.panelIndex), ratio: g.ratio, workDir, signal: controller.signal });
+      const result = await (await this.backend(this.db)).generate({ prompt: g.sent.prompt, images: this.checkedAttachments(job, g.panelIndex), ratio: g.ratio, workDir, signal: controller.signal });
       const image = await this.ingest(await readFile(result.path), this.fileName(job, g), 'image/png', { kind: 'generated', jobId: job.id, panelIndex: g.panelIndex });
       this.finish(g, { status: 'done', uploadId: image.id, durationMs: result.durationMs, sent: { ...g.sent, prompt: result.sentPrompt }, ...(status.version ? { codexVersion: status.version } : {}) });
       if (!this.settings().test?.passed) this.recordTest(true);
@@ -146,7 +172,7 @@ export class Imagegen {
       const cancelled = controller.signal.aborted || (e instanceof RunnerError && e.kind === 'aborted');
       this.finish(g, { status: cancelled ? 'cancelled' : 'failed', error: cancelled ? ERRORS.aborted : message(e) });
       // Until one image has worked, a failure may mean the account has no image generation (Free plan).
-      if (!cancelled && !this.settings().test?.passed) this.recordTest(false, message(e));
+      if (!cancelled && e instanceof RunnerError && !this.settings().test?.passed) this.recordTest(false, message(e));
       if (e instanceof RunnerError && (e.kind === 'auth' || e.kind === 'unavailable')) void this.getStatus(true).catch(() => {});
     } finally {
       this.active.delete(id);
@@ -163,14 +189,8 @@ export class Imagegen {
   /** "JOB 014 Sheet 02.png": the job, the prompt, and the generation's place among that prompt's requests. */
   private fileName(job: Job, g: Generation): string {
     const place = this.db.generations(job.id).filter((x) => x.panelIndex === g.panelIndex).findIndex((x) => x.id === g.id) + 1;
-    return `JOB ${String(job.number).padStart(3, '0')} ${panelName(job, g.panelIndex)} ${String(place).padStart(2, '0')}.png`;
+    return `JOB ${String(job.number).padStart(3, '0')} ${panelName(job.menu, g.panelIndex)} ${String(place).padStart(2, '0')}.png`;
   }
-}
-
-export function panelName(job: Pick<Job, 'menu'>, index: number): string {
-  if (job.menu === 'character') return index === 0 ? 'Base' : 'Sheet';
-  if (job.menu === 'reverse') return ['Replika', 'Template', 'Instruksi edit'][index] ?? `Prompt ${index + 1}`;
-  return `Varian ${String(index + 1).padStart(2, '0')}`;
 }
 
 /** Indonesian text for the UI: the model's own reason when it gave one, else a fixed message per kind. */

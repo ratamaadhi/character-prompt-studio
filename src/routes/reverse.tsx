@@ -38,7 +38,7 @@ function ReversePage() {
   const { job: jobId } = Route.useSearch();
   const navigate = useNavigate({ from: "/reverse" });
   const { selection, choice } = useRunner();
-  const { job: loaded, setJob, reload, loadFailed } = useJob(jobId);
+  const { job: loaded, setJob, reload, watch, loadFailed } = useJob(jobId);
   const job = loaded?.menu === "reverse" ? loaded : null;
   const loadingJob = !!jobId && !loaded && !loadFailed;
   const [image, setImage] = useState<Upload>();
@@ -402,7 +402,7 @@ function ReversePage() {
                       className={p.index === 1 ? "scroll-mt-20" : undefined}
                     >
                       <PromptPanel
-                        draftKey={job.id}
+                        imagegen={{ job, onChange: watch }} draftKey={job.id}
                         reverseManualHint
                         warnings={result.warnings}
                         index={p.index}

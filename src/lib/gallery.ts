@@ -1,7 +1,8 @@
 import type { GalleryItem } from "@/server/contract";
 
 export type GallerySort = "lastUsed" | "created";
-export type GalleryKindFilter = "all" | "image" | "video";
+/** "generated": images the app made through Codex (D22). */
+export type GalleryKindFilter = "all" | "image" | "video" | "generated";
 
 export function filterAndSortGalleryItems(
   items: readonly GalleryItem[],
@@ -9,7 +10,7 @@ export function filterAndSortGalleryItems(
 ): GalleryItem[] {
   const term = query.trim().toLowerCase();
   const filtered = items.filter((item) => {
-    if (kind !== "all" && item.kind !== kind) return false;
+    if (kind === "generated" ? item.origin?.kind !== "generated" : kind !== "all" && item.kind !== kind) return false;
     if (term && !item.name.toLowerCase().includes(term)) return false;
     return true;
   });

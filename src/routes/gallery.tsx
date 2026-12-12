@@ -1,27 +1,12 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ChevronDownIcon, Trash2Icon } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Trash2Icon } from "lucide-react";
 import { useState } from "react";
-import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog";
 import { MediaBrowser } from "@/components/gallery/media-browser";
+import { UseInMenu } from "@/components/gallery/use-in-menu";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import type { GalleryKindFilter } from "@/lib/gallery";
+import { panelName } from "@/lib/imagegen";
 import { trashGalleryItems } from "@/lib/media-trash";
-import {
-  menuTargetDescription,
-  menuTargetRoute,
-  readSlotOccupant,
-  writeSlotToDraft,
-  type MenuSlotTarget,
-} from "@/lib/menu-draft";
 import { jobNumber } from "@/lib/use-job";
 import { useGallery, useGalleryAction } from "@/lib/use-gallery";
 import type { GalleryItem } from "@/server/contract";
@@ -31,117 +16,58 @@ export const Route = createFileRoute("/gallery")({
   component: GalleryPage,
 });
 
-const COMPOSER_SLOTS: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
-
 function GalleryPage() {
-  const navigate = useNavigate();
   const { items, error, load } = useGallery(false);
   const { busy, run } = useGalleryAction();
   const [kindFilter, setKindFilter] = useState<GalleryKindFilter>("all");
-  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
-
-  function applyTarget(target: MenuSlotTarget, item: GalleryItem) {
-    writeSlotToDraft(target, item);
-    void navigate({ to: menuTargetRoute(target) });
-  }
-
-  function requestUseIn(target: MenuSlotTarget, item: GalleryItem) {
-    const occupant = readSlotOccupant(target);
-    if (occupant && occupant.id !== item.id) {
-      setConfirm({
-        title: "Ganti isi slot?",
-        description: `Slot ${menuTargetDescription(target)} sudah berisi “${occupant.name}”. Ganti dengan “${item.name}”?`,
-        confirmLabel: "Ganti",
-        onConfirm: () => applyTarget(target, item),
-      });
-      return;
-    }
-    applyTarget(target, item);
-  }
 
   return (
-    <>
-      <MediaBrowser
-        title="Galeri"
-        items={items}
-        error={error}
-        onRetry={() => void load()}
-        kindFilter={kindFilter}
-        onKindFilterChange={setKindFilter}
-        renderActions={(item) => (
-          <>
-            <UseInMenu item={item} onPick={(target) => requestUseIn(target, item)} />
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => void run(async () => { await trashGalleryItems([item], true); })}>
-              <Trash2Icon />
-              Buang
-            </Button>
-          </>
-        )}
-        renderMetaExtra={(item) => <UsedByList item={item} />}
-      />
-      <ConfirmDialog request={confirm} onCancel={() => setConfirm(null)} />
-    </>
+    <MediaBrowser
+      title="Galeri"
+      items={items}
+      error={error}
+      onRetry={() => void load()}
+      kindFilter={kindFilter}
+      onKindFilterChange={setKindFilter}
+      renderActions={(item) => (
+        <>
+          <UseInMenu item={item} />
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => void run(async () => { await trashGalleryItems([item], true); })}>
+            <Trash2Icon />
+            Buang
+          </Button>
+        </>
+      )}
+      renderMetaExtra={(item) => (
+        <>
+          <GeneratedFrom item={item} />
+          <UsedByList item={item} />
+        </>
+      )}
+    />
   );
 }
 
-function UseInMenu({
-  item,
-  onPick,
-}: {
-  item: GalleryItem;
-  onPick: (target: MenuSlotTarget) => void;
-}) {
+/** Where a generated image came from: its job and prompt. */
+function GeneratedFrom({ item }: { item: GalleryItem }) {
+  if (!item.origin) return null;
+  const job = item.originJob;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button type="button">
-          Pakai di…
-          <ChevronDownIcon />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-auto min-w-52">
-        {item.kind === "image" && (
-          <>
-            <DropdownMenuItem onSelect={() => onPick({ menu: "character", slot: "upload" })}>
-              <span>Karakter</span>
-              <span className="ml-auto pl-3 text-xs text-muted-foreground">@image_1</span>
-            </DropdownMenuItem>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>Composer</DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="min-w-44">
-                {COMPOSER_SLOTS.map((slot) => {
-                  const occupant = readSlotOccupant({ menu: "composer", slot });
-                  return (
-                    <DropdownMenuItem key={slot} onSelect={() => onPick({ menu: "composer", slot })}>
-                      <span>@image_{slot + 1}</span>
-                      {occupant && (
-                        <span className="ml-auto max-w-28 truncate pl-3 text-xs text-muted-foreground">
-                          {occupant.name}
-                        </span>
-                      )}
-                    </DropdownMenuItem>
-                  );
-                })}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-            <DropdownMenuItem onSelect={() => onPick({ menu: "motion", slot: "photo" })}>
-              <span>Motion</span>
-              <span className="ml-auto pl-3 text-xs text-muted-foreground">Foto karakter</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onPick({ menu: "reverse", slot: "image" })}>
-              <span>Reverse</span>
-              <span className="ml-auto pl-3 text-xs text-muted-foreground">@image_1</span>
-            </DropdownMenuItem>
-          </>
-        )}
-        {item.kind === "video" && (
-          <DropdownMenuItem onSelect={() => onPick({ menu: "motion", slot: "video" })}>
-            <span>Motion</span>
-            <span className="ml-auto pl-3 text-xs text-muted-foreground">Video referensi</span>
-          </DropdownMenuItem>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div className="flex flex-col gap-1.5">
+      <p className="text-xs font-bold text-muted-foreground">Hasil generate dari</p>
+      {job ? (
+        <Link
+          to="/history"
+          search={{ job: job.id }}
+          className="inline-flex w-fit items-center gap-1.5 rounded-full bg-chip px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_8%)] focus-visible:ring-2 focus-visible:ring-ring outline-none"
+        >
+          <span className="font-numeral">JOB {jobNumber(job.number)}</span>
+          <span className="font-semibold">· {panelName(job.menu, item.origin.panelIndex)}</span>
+        </Link>
+      ) : (
+        <p className="text-xs text-muted-foreground">Job asalnya sudah tidak ada.</p>
+      )}
+    </div>
   );
 }
 

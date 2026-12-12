@@ -35,6 +35,8 @@ interface JobDetailProps {
   onCancel: () => Promise<void>;
   onDuplicate: () => Promise<void>;
   onCopy: (index: number, text: string, button: HTMLElement) => Promise<void>;
+  /** Reload this job, e.g. after asking for an image. */
+  onRefresh: () => void;
 }
 
 export function JobDetail({
@@ -45,6 +47,7 @@ export function JobDetail({
   onCancel,
   onDuplicate,
   onCopy,
+  onRefresh,
 }: JobDetailProps) {
   const [lit, setLit] = useState<string | null>(null);
   const attachments = useMemo(() => jobAttachments(job), [job]);
@@ -116,7 +119,7 @@ export function JobDetail({
               const meta = jobPanelMeta(job, p.index);
               const panelChanges = job.menu === "reverse" && !p.edited ? result?.changes?.filter((c) => c.panel === p.index) : undefined;
               return (
-                <PromptPanel draftKey={job.id} reverseManualHint={job.menu === "reverse"} warnings={result?.warnings}
+                <PromptPanel imagegen={{ job, onChange: onRefresh }} draftKey={job.id} reverseManualHint={job.menu === "reverse"} warnings={result?.warnings}
                   key={`${job.id}-${p.index}`}
                   index={p.index}
                   {...(meta.title ? { title: meta.title } : {})}

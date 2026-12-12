@@ -47,7 +47,7 @@ export function JobListItem({
   const excerpt = detail?.panels[0]?.text ?? summary.firstPromptExcerpt;
   const duration = detail?.durationMs ? formatDuration(detail.durationMs) : undefined;
   const number = jobNumber(summary.number);
-  const hasSummary = summary.thumbnailUrls.length > 0 || !!excerpt || status === "running" || !!detail?.error?.message || !!refusalText;
+  const hasSummary = summary.thumbnailUrls.length > 0 || !!summary.latestGenerationUrl || !!excerpt || status === "running" || !!detail?.error?.message || !!refusalText;
   const summaryId = `job-summary-${summary.id}`;
 
   // Secondary pills and buttons use bg-chip on bg-card, and switch to bg-card when sitting
@@ -98,7 +98,7 @@ export function JobListItem({
 
       {hasSummary && (
         <div className="flex items-start gap-2.5">
-          {summary.thumbnailUrls.length > 0 && (
+          {(summary.thumbnailUrls.length > 0 || summary.latestGenerationUrl) && (
             <div className="flex shrink-0 gap-1.5">
               {summary.thumbnailUrls.slice(0, 4).map((url, idx) => {
                 const upload = detail?.uploads.find((media) => media.url === url);
@@ -113,6 +113,11 @@ export function JobListItem({
                   </div>
                 );
               })}
+              {summary.latestGenerationUrl && (
+                <div className="relative z-20 ml-1.5 h-12 w-9 overflow-hidden rounded-[8px] bg-frame">
+                  <ImagePreview src={summary.latestGenerationUrl} name="Hasil generate terbaru" label={`JOB ${number} · hasil generate`} loading="lazy" />
+                </div>
+              )}
             </div>
           )}
           <div id={summaryId} className="min-w-0 flex-1">
@@ -139,6 +144,7 @@ export function JobListItem({
             {formatJobTime(summary.createdAt)}
           </time>
           {duration ? ` · ${duration}` : ""}
+          {summary.generationCount ? ` · ${summary.generationCount} gambar` : ""}
         </div>
         <div data-card-actions className="relative z-20 flex items-center gap-1.5">
           {status === "running" && (

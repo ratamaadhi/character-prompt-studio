@@ -94,7 +94,7 @@ Tidak ada UI di PR ini.
      - "Akun ini tidak mendapat generate gambar".
 4. **Riwayat** (`job-list-item.tsx`): thumbnail hasil terbaru dan jumlah hasil bila ada.
 5. **Galeri** (`media-browser.tsx`, halaman `/gallery`):
-   - filter sumber Unggahan / Hasil generate di samping filter jenis;
+   - pilihan "Hasil generate" sebagai tab keempat di filter jenis (Semua / Gambar / Video / Hasil generate);
    - detail hasil menautkan ke job dan nama prompt asalnya;
    - picker slot ikut menampilkan hasil generate.
 6. Semua teks UI dalam bahasa Indonesia. Patuhi `DESIGN.md`. Jarak antar baris tetap lega; jangan dipadatkan supaya muat.
