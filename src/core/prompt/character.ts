@@ -321,23 +321,24 @@ const notices = {
     "Sheet memakai outfit netral sebagai anchor identitas. Pasangan Base–Sheet ini tidak lagi " +
     "membuktikan konsistensi outfit; pakai Sheet hanya sebagai sumber identitas.",
   photoStyle:
-    "Sheet photo-style bukan turnaround: hanya satu tampak depan, jadi jangan dipakai untuk " +
-    "Motion (buat sheet 3-panel). Pose santainya juga membuat ganti outfit kurang rapi.",
-  animalLayout: "Hewan selalu memakai sheet quadruped 4-panel; pilihan layout diabaikan.",
+    'Layout "Gaya foto, tanpa label" bukan turnaround: hanya satu tampak depan, jadi jangan dipakai untuk ' +
+    'Motion (pilih "3 panel (A–C)"). Pose santainya juga membuat ganti outfit kurang rapi.',
+  animalLayout: 'Hewan selalu memakai sheet quadruped "4 panel (A–D)"; pilihan Layout Sheet diabaikan.',
   intensityUnused: "Intensitas hanya berlaku untuk subjek manusia perempuan; diabaikan.",
   revealingRemoved: "Kata bernuansa transparan atau kulit terbuka dihapus dari prompt.",
   truncated: (blocks: string[]) =>
     `Blok ${blocks.map((block) => BLOCK_NAMES[block] ?? block).join(", ")} dipotong ke maksimal 80 kata; detail sekunder dibuang.`,
   suggestedSwaps: (swaps: readonly Swap[]) =>
-    `Filter Google Flow bisa menolak prompt ini. Ganti: ${listSwaps(swaps)}.`,
+    `Filter Google Flow bisa menolak prompt ini. Ganti: ${listSwaps(swaps)}, ` +
+    'atau aktifkan "Ganti kata yang rawan ditolak filter Flow" di Opsi lanjutan.',
   appliedSwaps: (swaps: readonly Swap[]) =>
     `Kata diganti untuk filter Google Flow: ${listSwaps(swaps)}.`,
   levelThree: [
-    "Level 3 rawan ditolak filter: pilih gaya editorial atau studio-clean, atau render di level 2",
-    "lalu pakai gambarnya sebagai referensi. Bila satu blok masih gagal, mulai dari wording level",
-    "1 dan tambah satu klausa per generasi; klausa terakhir adalah pemicunya.",
+    'Intensitas 3 rawan ditolak filter: pilih Gaya Base "Editorial" atau "Studio bersih", atau render di Intensitas 2',
+    "lalu pakai gambarnya sebagai referensi. Bila satu blok masih gagal, mulai dari teks Intensitas 1",
+    "dan tambah satu klausa per percobaan render; klausa terakhir adalah pemicunya.",
   ].join(" "),
-  tailoringHint: "Untuk filter ketat, aktifkan wording tailoring.",
+  tailoringHint: 'Untuk filter ketat, aktifkan "Pakai istilah jahit untuk level 3".',
 };
 
 // ---------------------------------------------------------------------------
@@ -382,6 +383,7 @@ function removeRevealing(clause: Clause, report: Report): Clause {
 }
 
 const countWords = (value: string) => value.split(/\s+/).filter(Boolean).length;
+export const CLOTHING_WORD_LIMIT = WORD_LIMIT - countWords(CLOSING_PHRASE);
 const joinClauses = (clauses: Clause[]) => clauses.map((clause) => clause.text).join(", ");
 
 function dropOneDetail(clauses: Clause[]): boolean {
@@ -448,12 +450,28 @@ function safetyRefusal(analysis: Analysis): string | null {
   return null;
 }
 
-/** The intensity knob wording is female-specific, so it only applies to `she` subjects. */
-function knobFor(subject: Subject, input: Input) {
-  if (subject.species !== "human" || subject.human.pronoun !== "she") return null;
-  const level = input.intensity ?? 2;
-  const tailoring = level === 3 && input.tailoringWording === true;
+function knobForHuman(
+  human: Human,
+  options: Pick<Input, "intensity" | "tailoringWording">,
+) {
+  if (human.pronoun !== "she") return null;
+  const level = options.intensity ?? 2;
+  const tailoring = level === 3 && options.tailoringWording === true;
   return { level, tailoring, ...(tailoring ? TAILORING_LEVEL_3 : INTENSITY_KNOB[level]) };
+}
+
+/** The intensity knob wording is female-specific, so it only applies to `she` subjects. */
+export function intensityKnob(
+  analysis: Analysis,
+  options: Pick<Input, "intensity" | "tailoringWording"> = {},
+) {
+  return analysis.species === "human" && analysis.human
+    ? knobForHuman(analysis.human, options)
+    : null;
+}
+
+function knobFor(subject: Subject, input: Pick<Input, "intensity" | "tailoringWording">) {
+  return subject.species === "human" ? knobForHuman(subject.human, input) : null;
 }
 type Knob = ReturnType<typeof knobFor>;
 
@@ -482,29 +500,59 @@ function animalSubject(animal: Animal): Clause[] {
   ];
 }
 
-function subjectContent(subject: Subject, knob: Knob, report: Report): string {
+function subjectClauses(subject: Subject, knob: Knob, report: Report): Clause[] {
   const clauses =
     subject.species === "human"
       ? humanSubject(subject.human, knob)
       : animalSubject(subject.animal);
-  const safeClauses = clauses.map((clause) => removeRevealing(clause, report));
-  return fitToLimit("Subject", safeClauses, report);
+  return clauses.map((clause) => removeRevealing(clause, report));
 }
 
-/** The [Clothing] sentence, leaving room for the sheet's closing phrase within the limit. */
-function clothingText(analysis: Analysis, knob: Knob, report: Report): string {
-  const clauses = [
+function clothingClauses(analysis: Analysis, knob: Knob, report: Report): Clause[] {
+  return [
     ...part(analysis.clothing, 1),
     ...part(knob?.fit ?? null, 0),
     ...part(analysis.wornItems, 2),
   ].map((clause) => removeRevealing(clause, report));
-  const limit = WORD_LIMIT - countWords(CLOSING_PHRASE);
-  return sentence(fitToLimit("Clothing", clauses, report, limit) || "None");
 }
 
-function safeContent(block: string, clauses: Clause[], report: Report): string {
-  const safeClauses = clauses.map((clause) => removeRevealing(clause, report));
-  return fitToLimit(block, safeClauses, report);
+function poseClauses(analysis: Analysis, report: Report): Clause[] {
+  return [...part(analysis.pose, 1), ...part(analysis.heldItem, 1)].map((clause) =>
+    removeRevealing(clause, report),
+  );
+}
+
+function environmentClauses(analysis: Analysis): Clause[] {
+  return part(analysis.environment, 1);
+}
+
+function subjectContent(subject: Subject, knob: Knob, report: Report): string {
+  return fitToLimit("Subject", subjectClauses(subject, knob, report), report);
+}
+
+/** The [Clothing] sentence, leaving room for the sheet's closing phrase within the limit. */
+function clothingText(analysis: Analysis, knob: Knob, report: Report): string {
+  const clauses = clothingClauses(analysis, knob, report);
+  return sentence(fitToLimit("Clothing", clauses, report, CLOTHING_WORD_LIMIT) || "None");
+}
+
+/** Pre-truncation word counts per block matching the Base prompt (without Sheet's closing phrase on Clothing). */
+export function blockWordCounts(
+  analysis: Analysis,
+  options: Pick<Input, "intensity" | "tailoringWording"> = {},
+): { subject: number; clothing: number; pose: number; environment: number } {
+  const subject = subjectOf(analysis);
+  const knob = knobFor(subject, options);
+  const report: Report = { truncated: [], revealingRemoved: false };
+  const clothingBody =
+    joinClauses(clothingClauses(analysis, knob, report)) ||
+    (subject.species === "animal" ? "None" : "");
+  return {
+    subject: countWords(joinClauses(subjectClauses(subject, knob, report))),
+    clothing: countWords(clothingBody),
+    pose: countWords(joinClauses(poseClauses(analysis, report))),
+    environment: countWords(joinClauses(environmentClauses(analysis))),
+  };
 }
 
 function baseCamera(subject: Subject, style: Style): string {
@@ -544,11 +592,11 @@ function buildPrompts(analysis: Analysis, input: Input, report: Report): string[
   const clothing = clothingText(analysis, knob, report);
   const negative = subject.species === "animal" ? line("Negative", ANIMAL_NEGATIVE) : "";
 
-  const pose = [...part(analysis.pose, 1), ...part(analysis.heldItem, 1)];
-  const environment = part(analysis.environment, 1);
+  const pose = poseClauses(analysis, report);
+  const environment = environmentClauses(analysis);
   const base = joinLines([
     subjectLine,
-    contentLine("Pose", safeContent("Pose", pose, report)),
+    contentLine("Pose", fitToLimit("Pose", pose, report)),
     line("Clothing", clothing),
     contentLine("Environment", fitToLimit("Environment", environment, report)),
     line("Camera & Style", baseCamera(subject, input.style ?? "raw-mobile")),

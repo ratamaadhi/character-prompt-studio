@@ -390,14 +390,16 @@ describe("filter swaps", () => {
     expect(base).toContain("amateur raw mobile photo");
     expect(base).toContain("full bust");
     expect(warnings).toContain('"amateur" → "candid", "full bust" → "defined bust"');
+    expect(warnings).toContain('"Ganti kata yang rawan ditolak filter Flow" di Opsi lanjutan');
     expect(policySwaps).toEqual([]);
   });
 
   it("applies and lists the swaps on request", () => {
-    const { base, sheet, policySwaps } = run(human, { applyFilterSwaps: true });
+    const { base, sheet, warnings, policySwaps } = run(human, { applyFilterSwaps: true });
     expect(base).toContain("candid raw mobile photo");
     expect(base).toContain("defined bust");
     expect(`${base}\n${sheet}`).not.toMatch(/amateur|full bust/);
+    expect(warnings).not.toContain('"Ganti kata yang rawan ditolak filter Flow"');
     expect(policySwaps).toEqual(['"amateur" → "candid"', '"full bust" → "defined bust"']);
   });
 
@@ -409,10 +411,10 @@ describe("filter swaps", () => {
 
   it("gives level-3 advice and offers tailoring wording", () => {
     const { warnings } = run(human, { intensity: 3 });
-    expect(warnings).toContain("editorial atau studio-clean");
-    expect(warnings).toContain("render di level 2");
-    expect(warnings).toContain("mulai dari wording level 1");
-    expect(warnings).toContain("aktifkan wording tailoring");
+    expect(warnings).toContain('"Editorial" atau "Studio bersih"');
+    expect(warnings).toContain("Intensitas 2");
+    expect(warnings).toContain("Intensitas 1");
+    expect(warnings).toContain('"Pakai istilah jahit untuk level 3"');
   });
 
   it("uses tailoring terms at level 3 without stacked intensifiers", () => {
@@ -435,8 +437,9 @@ describe("filter swaps", () => {
 describe("warnings", () => {
   it("states the photo-style trade-off", () => {
     const { warnings } = run(human, { sheetVariant: "photo-style" });
+    expect(warnings).toContain("Gaya foto, tanpa label");
     expect(warnings).toContain("bukan turnaround");
-    expect(warnings).toContain("3-panel");
+    expect(warnings).toContain("3 panel (A–C)");
     expect(warnings).toContain("ganti outfit");
   });
 });
@@ -445,7 +448,8 @@ describe("animal specifics", () => {
   it.each(variants.slice(1))("falls back to Template D for %s", (sheetVariant) => {
     const { sheet, warnings } = run(cat, { sheetVariant });
     expect(block(sheet, "Layout")).toBe(templateLine("D", "Layout"));
-    expect(warnings).toContain("quadruped 4-panel");
+    expect(warnings).toContain("quadruped");
+    expect(warnings).toContain("4 panel (A–D)");
   });
 
   it("writes None when there are no accessories", () => {
@@ -565,6 +569,57 @@ describe("refusal", () => {
 
   it("rejects an analysis missing the fields of its species", () => {
     expect(() => character.assemble({ ...human, human: null }, input())).toThrow("`human`");
+  });
+});
+
+describe("editor helpers", () => {
+  it("exposes intensityKnob only for she subjects", () => {
+    expect(character.intensityKnob(human, {})).toEqual({
+      level: 2,
+      tailoring: false,
+      ...knobRow(2),
+    });
+    expect(character.intensityKnob(human, { intensity: 3, tailoringWording: true })).toEqual({
+      level: 3,
+      tailoring: true,
+      build: "full upper body, sharply defined waist, curved hip line",
+      fit: "princess seams tailored to the torso, fabric drawn taut across the front",
+    });
+    expect(character.intensityKnob(man, { intensity: 3 })).toBeNull();
+    expect(character.intensityKnob(cat, { intensity: 3 })).toBeNull();
+  });
+
+  it("matches assembled Base block word counts including knob and animal anatomy (without closing phrase)", () => {
+    expect(character.CLOTHING_WORD_LIMIT).toBe(76);
+    for (const [analysis, opts] of [
+      [human, { intensity: 1 as const }],
+      [human, { intensity: 3 as const, tailoringWording: true }],
+      [man, { intensity: 3 as const }],
+      [cat, {}],
+      [{ ...cat, animal: { ...cat.animal!, quadruped: false } }, {}],
+    ] as const) {
+      const { base } = run(analysis, opts);
+      const counts = character.blockWordCounts(analysis, opts);
+      expect(counts.subject).toBe(words(block(base, "Subject")));
+      expect(counts.clothing).toBe(words(block(base, "Clothing")));
+      expect(counts.pose).toBe(words(block(base, "Pose")));
+      expect(counts.environment).toBe(words(block(base, "Environment")));
+    }
+    expect(character.blockWordCounts({ ...man, clothing: "", wornItems: null }).clothing).toBe(0);
+    expect(character.blockWordCounts({ ...human, clothing: "", wornItems: null }).clothing).toBe(6);
+    expect(character.blockWordCounts({ ...cat, clothing: "", wornItems: null }).clothing).toBe(1);
+  });
+
+  it("applies CLOTHING_WORD_LIMIT (76) to Base even when sheetAsIdentityAnchor is on", () => {
+    const longClothing = Array(40).fill("cotton tee").join(", ");
+    const crowded = { ...human, clothing: longClothing };
+    const { base, warnings } = run(crowded, { sheetAsIdentityAnchor: true });
+    expect(words(block(base, "Clothing"))).toBeLessThanOrEqual(character.CLOTHING_WORD_LIMIT);
+    expect(warnings).toContain("Blok Pakaian dipotong");
+
+    const normal = run(human, { sheetAsIdentityAnchor: true, applyFilterSwaps: true });
+    const counts = character.blockWordCounts(human, {});
+    expect(counts.clothing).toBe(words(block(normal.base, "Clothing")));
   });
 });
 
