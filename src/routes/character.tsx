@@ -1,4 +1,3 @@
-import { ChevronDownIcon } from "lucide-react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -8,21 +7,21 @@ import type { Style } from "@/core/prompt/shared";
 import type { CharacterJobInput, SavedCharacter, Upload } from "@/server/contract";
 import { cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { GooSegments, useCopyDrip } from "@/components/goo";
 import { MediaTile } from "@/components/workspace/media-tile";
-import { GettingStarted } from "@/components/workspace/getting-started";
+import { GettingStarted, GettingStartedSteps } from "@/components/workspace/getting-started";
+import { ChipSelectTrigger, ChipTextarea, ControlRail, RailDisclosure, RailField, RailHeader, RailHint, RailNote, RailRow, RailToggle } from "@/components/workspace/control-rail";
 import { RecentHistory } from "@/components/workspace/recent-history";
 import { notifySavedCharactersChanged } from "@/lib/saved-characters";
 import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
-import { characterPanelMeta } from "@/components/history/job-helpers"; import { CharacterBlockEditor } from "@/components/character/block-editor";
+import { characterPanelMeta } from "@/components/history/job-helpers";
+import { CharacterBlockEditor } from "@/components/character/block-editor";
 import { CharacterRoster } from "@/components/character/roster";
 import { SaveBar } from "@/components/character/save-bar";
 import { useRunner } from "@/lib/runner-context";
-import { jobNumber, useJob } from "@/lib/use-job";
+import { useJob } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/character")({
@@ -55,7 +54,12 @@ const INTENSITY_DESCRIPTIONS: Record<Intensity, string> = {
   3: "Jam pasir ekstrem, tarikan kain atasan intens. Hanya subjek perempuan.",
 };
 
-/** Panel index → name and the prompt blocks whose word count is shown. */
+const CHARACTER_STEPS = [
+  ["Unggah", "Satu foto yang jelas dari orang dewasa atau hewan. Makin utuh badannya, makin akurat sheet-nya."],
+  ["Analisis", "Runner membaca foto, lalu app merakit panel Base (hero shot) dan Sheet (turnaround)."],
+  ["Simpan", "Salin kedua prompt ke Flow, beri nama karakternya, dan pakai lagi di Composer."],
+] as const;
+
 function CharacterPage() {
   const { job: jobId } = Route.useSearch();
   const navigate = useNavigate({ from: "/character" });
@@ -80,40 +84,15 @@ function CharacterPage() {
   const [pulse, setPulse] = useState(false);
   const [seededFrom, setSeededFrom] = useState<string>();
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [hasMoreBelow, setHasMoreBelow] = useState(false);
   const prevJobIdRef = useRef(jobId);
-  const asideRef = useRef<HTMLElement>(null);
-  const advancedContentRef = useRef<HTMLDivElement>(null);
-  const advancedOpenRef = useRef(advancedOpen);
-  advancedOpenRef.current = advancedOpen;
-  const skipToggleScrollRef = useRef(false);
   const styleId = useId();
   const layoutId = useId();
   const layoutHelpId = useId();
   const styleHelpId = useId();
   const intensityHelpId = useId();
+  const notesId = useId();
   const notesHelpId = useId();
   const blockerId = useId();
-
-  const updateScrollCue = useCallback(() => {
-    const el = asideRef.current;
-    if (!el) return;
-    setHasMoreBelow(el.scrollTop + el.clientHeight < el.scrollHeight - 1);
-  }, []);
-
-  useEffect(() => {
-    const el = asideRef.current;
-    if (!el) return;
-    updateScrollCue();
-    const ro = new ResizeObserver(updateScrollCue);
-    ro.observe(el);
-    for (const child of el.children) ro.observe(child);
-    window.addEventListener("resize", updateScrollCue);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", updateScrollCue);
-    };
-  }, [updateScrollCue]);
 
   const loadSaved = useCallback(async () => {
     setSavedError(null);
@@ -166,9 +145,7 @@ function CharacterPage() {
     setFilterSwaps(nextFilterSwaps);
     setTailoring(nextTailoring);
     setNotes(nextNotes);
-    const shouldOpenAdvanced = nextAnchor || nextFilterSwaps;
-    skipToggleScrollRef.current = shouldOpenAdvanced && !advancedOpenRef.current;
-    setAdvancedOpen(shouldOpenAdvanced);
+    setAdvancedOpen(nextAnchor || nextFilterSwaps);
     setSeededFrom(job.id);
   }, [job, seededFrom]);
 
@@ -302,17 +279,28 @@ function CharacterPage() {
   return (
     <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:pr-6 lg:pl-0 lg:pt-4">
       {overlay}
-      <aside
-        ref={asideRef}
-        onScroll={updateScrollCue}
-        className="flex min-w-0 flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:scroll-pb-44"
+      <ControlRail
+        footer={
+          <>
+            {photoChanged ? (
+              <RailNote>Foto diganti · Analisis membuat job baru.</RailNote>
+            ) : optionsDirty && upload ? (
+              <RailNote>Pengaturan diubah · Analisis ulang membuat job baru dengan pengaturan ini.</RailNote>
+            ) : null}
+            <Button
+              size="lg"
+              variant={hasResult && !reanalyzeDirty ? "secondary" : "default"}
+              disabled={!canRun}
+              aria-describedby={blocker ? blockerId : undefined}
+              onClick={run}
+            >
+              {starting ? "Memulai…" : job && upload && !photoChanged ? "Analisis ulang" : "Analisis"}
+            </Button>
+            {blocker && <RailNote id={blockerId}>{blocker}</RailNote>}
+          </>
+        }
       >
-        <div className="flex items-baseline justify-between gap-3">
-          <h1 className="text-sm font-bold">Karakter</h1>
-          <span className="font-numeral text-lg">
-            {loadingJob ? "JOB …" : `JOB ${jobNumber(job?.number)}`}
-          </span>
-        </div>
+        <RailHeader title="Karakter" number={job?.number} loading={loadingJob} />
 
         <section aria-label="Foto karakter" className="flex gap-3">
           <MediaTile
@@ -338,19 +326,19 @@ function CharacterPage() {
               setUpload(undefined);
             }}
           />
-          <p className="self-end text-xs text-pretty text-muted-foreground">
+          <RailHint className="self-end">
             {upload
               ? "Gunakan satu foto manusia dewasa atau hewan. Klik foto untuk pratinjau, × untuk menghapus."
               : "Gunakan satu foto manusia dewasa atau hewan. Tempel dengan ⌘V atau Ctrl+V."}
-          </p>
+          </RailHint>
         </section>
 
         <section aria-label="Pengaturan prompt" className="flex flex-col gap-3">
-          <Row label="Gaya Base" htmlFor={styleId}>
+          <RailRow label="Gaya Base" htmlFor={styleId}>
             <Select value={style} onValueChange={(v) => setStyle(v as Style)}>
-              <SelectTrigger id={styleId} aria-label="Gaya Base" aria-describedby={styleHelpId} className="h-9 w-full min-w-0 rounded-full border-0 bg-chip shadow-none hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] data-[size=default]:h-9 dark:bg-chip dark:hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)]">
+              <ChipSelectTrigger id={styleId} aria-describedby={styleHelpId} className="w-full">
                 <SelectValue />
-              </SelectTrigger>
+              </ChipSelectTrigger>
               <SelectContent>
                 {STYLES.map((s) => (
                   <SelectItem key={s.id} value={s.id}>
@@ -359,23 +347,16 @@ function CharacterPage() {
                 ))}
               </SelectContent>
             </Select>
-          </Row>
-          <p id={styleHelpId} className="-mt-1 text-xs text-pretty text-muted-foreground">
-            {STYLES.find((s) => s.id === style)?.hint}
-          </p>
-          <Row label="Layout Sheet" htmlFor={isAnimal ? undefined : layoutId}>
+          </RailRow>
+          <RailHint id={styleHelpId} className="-mt-1">{STYLES.find((s) => s.id === style)?.hint}</RailHint>
+          <RailRow label="Layout Sheet" htmlFor={isAnimal ? undefined : layoutId}>
             {isAnimal ? (
-              <p className="text-xs text-muted-foreground">Selalu 4 panel (A–D) untuk hewan</p>
+              <RailHint>Selalu 4 panel (A–D) untuk hewan</RailHint>
             ) : (
               <Select value={sheetVariant} onValueChange={(v) => setSheetVariant(v as SheetVariant)}>
-                <SelectTrigger
-                  id={layoutId}
-                  aria-label="Layout Sheet"
-                  aria-describedby={layoutHelpId}
-                  className="h-9 w-full min-w-0 rounded-full border-0 bg-chip shadow-none hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] data-[size=default]:h-9 dark:bg-chip dark:hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)]"
-                >
+                <ChipSelectTrigger id={layoutId} aria-describedby={layoutHelpId} className="w-full">
                   <SelectValue />
-                </SelectTrigger>
+                </ChipSelectTrigger>
                 <SelectContent>
                   {LAYOUTS.map((l) => (
                     <SelectItem key={l.id} value={l.id}>
@@ -385,20 +366,18 @@ function CharacterPage() {
                 </SelectContent>
               </Select>
             )}
-          </Row>
+          </RailRow>
           {!isAnimal && (
-            <p id={layoutHelpId} className="-mt-1 text-xs text-pretty text-muted-foreground">
-              {LAYOUTS.find((l) => l.id === sheetVariant)?.hint}
-            </p>
+            <RailHint id={layoutHelpId} className="-mt-1">{LAYOUTS.find((l) => l.id === sheetVariant)?.hint}</RailHint>
           )}
-          <Row label="Intensitas">
+          <RailRow label="Intensitas">
             {intensityNotApplicable ? (
-              <p className="text-xs text-muted-foreground">Hanya berlaku untuk subjek perempuan</p>
+              <RailHint>Hanya berlaku untuk subjek perempuan</RailHint>
             ) : (
               <GooSegments
                 label="Intensitas"
                 value={intensity}
-                className="grid grid-cols-4 gap-1 rounded-full bg-chip p-1"
+                className="grid w-full grid-cols-4 gap-1 rounded-full bg-chip p-1"
               >
                 {LEVELS.map((n) => (
                   <button
@@ -421,14 +400,12 @@ function CharacterPage() {
                 ))}
               </GooSegments>
             )}
-          </Row>
+          </RailRow>
           {!intensityNotApplicable && (
             <>
-              <p id={intensityHelpId} className="-mt-1 text-xs text-pretty text-muted-foreground">
-                {INTENSITY_DESCRIPTIONS[intensity]}
-              </p>
+              <RailHint id={intensityHelpId} className="-mt-1">{INTENSITY_DESCRIPTIONS[intensity]}</RailHint>
               {intensity === 3 && (
-                <Toggle
+                <RailToggle
                   label="Pakai istilah jahit untuk level 3"
                   description="Hanya mengubah frasa bentuk tubuh dan pas atasan di level 3 ke istilah jahit (garis pinggang, jahitan torso, tarikan kain)."
                   checked={tailoring}
@@ -439,108 +416,46 @@ function CharacterPage() {
           )}
         </section>
 
-        <div>
-          <label htmlFor="notes" className="mb-1.5 block text-xs font-bold text-muted-foreground">
-            Catatan
-          </label>
-          <Textarea
-            id="notes"
+        <RailField
+          label="Catatan"
+          htmlFor={notesId}
+          hintId={notesHelpId}
+          hint="Memandu analisis; berlaku saat Analisis atau Analisis ulang dijalankan."
+        >
+          <ChipTextarea
+            id={notesId}
             aria-describedby={notesHelpId}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="mis. pertahankan kacamata dan jam tangan"
-            className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none dark:bg-chip"
           />
-          <p id={notesHelpId} className="mt-1.5 text-xs text-pretty text-muted-foreground">
-            Memandu analisis; berlaku saat Analisis atau Analisis ulang dijalankan.
-          </p>
-        </div>
+        </RailField>
 
-        <details
+        <RailDisclosure
+          label="Opsi lanjutan"
+          status={advancedCount > 0 ? `${advancedCount} aktif` : undefined}
           open={advancedOpen}
-          onToggle={(e) => {
-            const open = e.currentTarget.open;
-            const skipScroll = skipToggleScrollRef.current;
-            skipToggleScrollRef.current = false;
-            setAdvancedOpen(open);
-            updateScrollCue();
-            if (open && !skipScroll) {
-              const target = advancedContentRef.current;
-              if (!target) return;
-              const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-              requestAnimationFrame(() => {
-                target.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
-              });
-            }
-          }}
-          className="group flex flex-col"
+          onOpenChange={setAdvancedOpen}
         >
-          <summary className="-mx-2 flex cursor-pointer list-none items-center justify-between gap-2 rounded-full px-2 py-2 text-left outline-none hover:bg-chip focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold text-muted-foreground">Opsi lanjutan</span>
-              {advancedCount > 0 && (
-                <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                  {advancedCount} aktif
-                </span>
-              )}
-            </span>
-            <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-          </summary>
-          <div ref={advancedContentRef} className="mt-3 flex flex-col gap-3.5">
-            <Toggle
-              label="Sheet sebagai anchor identitas (outfit netral)"
-              description="Base tetap memakai outfit foto; Sheet memakai tank top & celana pendek abu-abu polos tanpa aksesori."
-              checked={anchor}
-              onChange={setAnchor}
-            />
-            <Toggle
-              label="Ganti kata yang rawan ditolak filter Flow"
-              description="Mengganti kata pemicu seperti 'amateur', 'full bust', 'voluptuous' di seluruh prompt."
-              checked={filterSwaps}
-              onChange={setFilterSwaps}
-            />
-          </div>
-        </details>
-
-        <div
-          className={cn(
-            "relative flex flex-col gap-2 bg-card transition-[background-color,box-shadow] lg:sticky lg:-bottom-5 lg:-mx-5 lg:-mb-5 lg:px-5 lg:pt-3 lg:pb-5 lg:before:pointer-events-none lg:before:absolute lg:before:inset-x-0 lg:before:bg-gradient-to-t lg:before:from-card lg:before:to-transparent",
-            hasMoreBelow
-              ? "lg:before:-top-6 lg:before:h-6 lg:shadow-[0_-14px_28px_-4px_rgb(0_0_0/0.16)] dark:lg:bg-[color-mix(in_oklch,var(--card),var(--foreground)_3.5%)] dark:lg:shadow-[0_-18px_36px_-2px_rgb(0_0_0/0.85)]"
-              : "lg:before:-top-5 lg:before:h-5 lg:before:via-card/75",
-          )}
-        >
-          {photoChanged ? (
-            <p className="text-center text-xs text-pretty text-muted-foreground">
-              Foto diganti · Analisis membuat job baru.
-            </p>
-          ) : optionsDirty && upload ? (
-            <p className="text-center text-xs text-pretty text-muted-foreground">
-              Pengaturan diubah · Analisis ulang membuat job baru dengan pengaturan ini.
-            </p>
-          ) : null}
-          <Button
-            size="lg"
-            variant={hasResult && !reanalyzeDirty ? "secondary" : "default"}
-            className="shrink-0"
-            disabled={!canRun}
-            aria-describedby={blocker ? blockerId : undefined}
-            onClick={run}
-          >
-            {starting ? "Memulai…" : job && upload && !photoChanged ? "Analisis ulang" : "Analisis"}
-          </Button>
-          {blocker && (
-            <p id={blockerId} className="text-center text-xs text-pretty text-muted-foreground">
-              {blocker}
-            </p>
-          )}
-        </div>
-      </aside>
+          <RailToggle
+            label="Sheet sebagai anchor identitas (outfit netral)"
+            description="Base tetap memakai outfit foto; Sheet memakai tank top & celana pendek abu-abu polos tanpa aksesori."
+            checked={anchor}
+            onChange={setAnchor}
+          />
+          <RailToggle
+            label="Ganti kata yang rawan ditolak filter Flow"
+            description="Mengganti kata pemicu seperti 'amateur', 'full bust', 'voluptuous' di seluruh prompt."
+            checked={filterSwaps}
+            onChange={setFilterSwaps}
+          />
+        </RailDisclosure>
+      </ControlRail>
 
       <main className="@container flex min-w-0 flex-col gap-4">
         {!jobId ? (
           <GettingStarted menu="character" hasSaved={(saved?.length ?? 0) > 0}>
-            <EmptyState />
+            <GettingStartedSteps steps={CHARACTER_STEPS} />
           </GettingStarted>
         ) : !job ? (
           <JobUnavailable jobId={jobId} other={loaded} failed={loadFailed} onRetry={reload} />
@@ -608,75 +523,6 @@ function CharacterPage() {
       </main>
 
       {job && analysis && editing && <CharacterBlockEditor job={job} analysis={analysis} onClose={() => setEditing(false)} onSaved={setJob} />}
-    </div>
-  );
-}
-
-function Row({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
-  return (
-    <div className="flex items-center gap-2">
-      {htmlFor ? (
-        <label htmlFor={htmlFor} className="w-28 shrink-0 text-sm text-muted-foreground">
-          {label}
-        </label>
-      ) : (
-        <span className="w-28 shrink-0 text-sm text-muted-foreground">{label}</span>
-      )}
-      <div className="min-w-0 flex-1">{children}</div>
-    </div>
-  );
-}
-
-function Toggle({
-  label,
-  description,
-  checked,
-  onChange,
-}: {
-  label: string;
-  description?: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  const descId = useId();
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label className="flex cursor-pointer items-center justify-between gap-3">
-        <span className="text-sm text-pretty">{label}</span>
-        <Switch
-          checked={checked}
-          onCheckedChange={onChange}
-          aria-describedby={description ? descId : undefined}
-        />
-      </label>
-      {description && (
-        <p id={descId} className="text-xs text-pretty text-muted-foreground">
-          {description}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function EmptyState() {
-  const steps = [
-    ["Unggah", "Satu foto yang jelas dari orang dewasa atau hewan. Makin utuh badannya, makin akurat sheet-nya."],
-    ["Analisis", "Runner membaca foto, lalu app merakit panel Base (hero shot) dan Sheet (turnaround)."],
-    ["Simpan", "Salin kedua prompt ke Flow, beri nama karakternya, dan pakai lagi di Composer."],
-  ];
-  return (
-    <div className="grid gap-4 @3xl:grid-cols-3">
-      {steps.map(([t, d], i) => (
-        <div key={t} className="flex min-h-56 flex-col rounded-[18px] bg-card p-2">
-          <div className="flex h-24 items-start justify-end rounded-[14px] bg-frame p-3">
-            <span className="font-numeral text-[44px] leading-none text-muted-foreground">{String(i + 1).padStart(2, "0")}</span>
-          </div>
-          <div className="px-3 pt-4 pb-2">
-            <p className="font-bold">{t}</p>
-            <p className="mt-1 text-sm text-pretty text-muted-foreground">{d}</p>
-          </div>
-        </div>
-      ))}
     </div>
   );
 }

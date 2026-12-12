@@ -29,3 +29,24 @@ export function GettingStarted({ children, menu, hasSaved = false }: { children:
     </details>
   );
 }
+
+/** The numbered how-it-works cards inside "Petunjuk awal": [title, description] per step. */
+export function GettingStartedSteps({ steps }: { steps: readonly (readonly [string, string])[] }) {
+  return (
+    <div className="grid gap-4 @3xl:grid-cols-3">
+      {steps.map(([title, description], i) => (
+        <div key={title} className="flex min-h-56 flex-col rounded-[18px] bg-card p-2">
+          <div className="flex h-24 items-start justify-end rounded-[14px] bg-frame p-3">
+            <span className="font-numeral text-[44px] leading-none text-muted-foreground">
+              {String(i + 1).padStart(2, "0")}
+            </span>
+          </div>
+          <div className="px-3 pt-4 pb-2">
+            <p className="font-bold">{title}</p>
+            <p className="mt-1 text-sm text-pretty text-muted-foreground">{description}</p>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

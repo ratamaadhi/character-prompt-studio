@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useCopyDrip } from "@/components/goo";
 import { MediaTile } from "@/components/workspace/media-tile";
 import { RecentHistory } from "@/components/workspace/recent-history";
-import { GettingStarted } from "@/components/workspace/getting-started";
+import { GettingStarted, GettingStartedSteps } from "@/components/workspace/getting-started";
 import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { useRunner } from "@/lib/runner-context";
@@ -24,6 +24,8 @@ export const Route = createFileRoute("/motion")({
   head: () => ({ meta: [{ title: "Motion · Character Prompt Studio" }] }),
   component: MotionPage,
 });
+
+const MOTION_STEPS = [["Unggah", "Masukkan foto karakter dan video referensi hingga 15 detik."], ["Atur", "Pilih gaya dan kecepatan gerak. Identitas dan outfit tetap mengikuti foto."], ["Analisis", "Runner membaca sembilan frame video dan menulis prompt untuk disalin ke Flow."]] as const;
 
 function MotionPage() {
   const { job: jobId } = Route.useSearch();
@@ -153,7 +155,7 @@ function MotionPage() {
         </div>
       </aside>
       <main className="@container flex min-w-0 flex-col gap-4">
-        {!jobId ? <GettingStarted menu="motion"><EmptyState /></GettingStarted>
+        {!jobId ? <GettingStarted menu="motion"><GettingStartedSteps steps={MOTION_STEPS} /></GettingStarted>
         : !job ? (
           <JobUnavailable jobId={jobId} other={loaded} failed={loadFailed} onRetry={reload} />
         ) : <>
@@ -170,9 +172,4 @@ function MotionPage() {
       </main>
     </div>
   );
-}
-
-function EmptyState() {
-  const steps = [["Unggah", "Masukkan foto karakter dan video referensi hingga 15 detik."], ["Atur", "Pilih gaya dan kecepatan gerak. Identitas dan outfit tetap mengikuti foto."], ["Analisis", "Runner membaca sembilan frame video dan menulis prompt untuk disalin ke Flow."]];
-  return <div className="grid gap-4 lg:grid-cols-3">{steps.map(([title, description], i) => <div key={title} className="flex min-h-56 flex-col rounded-[18px] bg-card p-2"><div className="flex h-24 items-start justify-end rounded-[14px] bg-frame p-3"><span className="font-numeral text-[44px] leading-none text-muted-foreground">{String(i + 1).padStart(2, "0")}</span></div><div className="px-3 pt-4 pb-2"><p className="font-bold">{title}</p><p className="mt-1 text-sm text-pretty text-muted-foreground">{description}</p></div></div>)}</div>;
 }

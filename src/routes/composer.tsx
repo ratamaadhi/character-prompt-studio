@@ -8,13 +8,13 @@ import type { ImageLabel, Style, VariantCount } from "@/core/prompt/shared";
 import type { ComposerJobInput, SavedCharacter, Upload } from "@/server/contract";
 import { availableComposerUploads, cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { GooSegments, useCopyDrip } from "@/components/goo";
 import { ImagePreviewContent } from "@/components/workspace/image-preview";
 import { MediaTile } from "@/components/workspace/media-tile";
 import { RecentHistory } from "@/components/workspace/recent-history";
-import { GettingStarted } from "@/components/workspace/getting-started";
+import { GettingStarted, GettingStartedSteps } from "@/components/workspace/getting-started";
+import { ChipSelectTrigger, ChipTextarea, ControlRail, RailField, RailHeader, RailHint, RailNote, RailRow } from "@/components/workspace/control-rail";
 import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { ComposerBlockEditor } from "@/components/composer/block-editor";
@@ -23,7 +23,7 @@ import { useRunner } from "@/lib/runner-context";
 import { composerRunReason, presetMapping, presetSummary, sameComposerInput, policySwapWarning } from "@/lib/composer-input";
 import { formatBlockEditorError } from "@/lib/runner-error";
 import { thumbnailUrl } from "@/lib/media-url";
-import { jobNumber, useJob } from "@/lib/use-job";
+import { useJob } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 import { COMPOSER_CHARACTER_DRAFT_INDEX, composerDraftKey, characterDraftKeysAfterSave, COMPOSER_JOB_DRAFT_PREFIX, jobDraftKeysAfterSave, parseComposerDraft, reconcileComposerUploads, serializeComposerDraft } from "@/lib/composer-draft";
 
@@ -60,12 +60,19 @@ const LABELS = ["@image_1", "@image_2", "@image_3", "@image_4"] as const satisfi
 
 let draftSaveWarningShown = false;
 
+const COMPOSER_STEPS = [
+    ["Unggah", "Masukkan sampai 4 gambar. Gambar pertama biasanya sheet atau foto karakter."],
+    ["Petakan", "Pilih gambar untuk tiap slot. KUNCI menjaga identitas, SALIN mengambil outfit, pose, latar, atau cahaya."],
+    ["Analisis", "Runner membaca gambar dan menulis panel prompt. Salin, lalu lampirkan di Flow sesuai urutan."],
+  ] as const;
+
 function ComposerPage() {
   const { job: jobId, character: characterParam } = Route.useSearch();
   const navigate = useNavigate({ from: "/composer" });
   const { selection, choices } = useRunner();
   const { job: loaded, setJob, reload, loadFailed } = useJob(jobId);
   const job = loaded?.menu === "composer" ? loaded : null;
+  const loadingJob = !!jobId && !loaded && !loadFailed;
 
   const [uploads, setUploads] = useState<(Upload | undefined)[]>([undefined, undefined, undefined, undefined]);
   const [preset, setPreset] = useState<Preset>("matching");
@@ -93,19 +100,6 @@ function ComposerPage() {
   // Last caret in Catatan, so a chip clicked after leaving the field still inserts where the user was typing.
   const notesSel = useRef<[number, number] | null>(null);
   const resultRef = useRef<HTMLElement>(null);
-  const railRef = useRef<HTMLElement>(null);
-  const [railHasMore, setRailHasMore] = useState(false);
-  useEffect(() => {
-    const rail = railRef.current;
-    if (!rail) return;
-    const update = () => setRailHasMore(rail.scrollTop + rail.clientHeight < rail.scrollHeight - 1);
-    const observer = new ResizeObserver(update);
-    observer.observe(rail);
-    Array.from(rail.children).forEach((child) => observer.observe(child));
-    rail.addEventListener("scroll", update);
-    update();
-    return () => { observer.disconnect(); rail.removeEventListener("scroll", update); };
-  }, []);
   const context = jobId ? `job:${jobId}` : `draft:${characterParam ?? ""}`;
   const draftReady = readyContext === context;
 
@@ -363,28 +357,60 @@ function ComposerPage() {
     [result, job, jobInput, jobCharacter, urlOf],
   );
 
+  /** Puts the rail back to the opened job's input, with an undo toast. */
+  function restoreJobInput() {
+    if (!job || !jobInput) return;
+    const before = { uploads, preset, mapping, notes, variants, style, savedCharacterId, unverified };
+    const byId = new Map(job.uploads.map((upload) => [upload.id, upload]));
+    setUploads(LABELS.map((label) => byId.get(jobInput.images.find((image) => image.label === label)?.uploadId ?? "")));
+    setPreset(jobInput.preset); setMapping(jobInput.mapping); setNotes(jobInput.notes ?? "");
+    setVariants(jobInput.variants ?? 1); setStyle(jobInput.style ?? "raw-mobile");
+    setSavedCharacterId(jobInput.savedCharacterId); setUnverified([]);
+    toast.info("Input dikembalikan ke isi job.", { action: { label: "Urungkan", onClick: () => {
+      setUploads(before.uploads); setPreset(before.preset); setMapping(before.mapping); setNotes(before.notes);
+      setVariants(before.variants); setStyle(before.style); setSavedCharacterId(before.savedCharacterId); setUnverified(before.unverified);
+    } } });
+  }
+
   return (
     <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:pr-6 lg:pl-0 lg:pt-4">
       {overlay}
-      <aside ref={railRef} className="flex min-w-0 flex-col gap-3 self-start rounded-[18px] [&>*]:shrink-0 bg-card px-5 py-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:scroll-pb-28">
-        <div className="flex min-h-8 items-center justify-between gap-2">
-          <h1 className="text-sm font-bold">Composer</h1>
-          {inputChanged && jobInput && <button type="button" aria-label="Kembalikan input job" className="min-h-8 rounded-full px-2 text-xs font-semibold text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={() => {
-            const before = { uploads, preset, mapping, notes, variants, style, savedCharacterId, unverified };
-            const byId = new Map(job!.uploads.map((upload) => [upload.id, upload]));
-            setUploads(LABELS.map((label) => byId.get(jobInput.images.find((image) => image.label === label)?.uploadId ?? "")));
-            setPreset(jobInput.preset); setMapping(jobInput.mapping); setNotes(jobInput.notes ?? "");
-            setVariants(jobInput.variants ?? 1); setStyle(jobInput.style ?? "raw-mobile");
-            setSavedCharacterId(jobInput.savedCharacterId); setUnverified([]);
-            toast.info("Input dikembalikan ke isi job.", { action: { label: "Urungkan", onClick: () => {
-              setUploads(before.uploads); setPreset(before.preset); setMapping(before.mapping); setNotes(before.notes);
-              setVariants(before.variants); setStyle(before.style); setSavedCharacterId(before.savedCharacterId); setUnverified(before.unverified);
-            } } });
-          }}>Kembalikan</button>}
-          <span className="font-numeral text-lg">JOB {jobNumber(job?.number)}</span>
-        </div>
+      <ControlRail
+        footer={
+          <>
+            {inputChanged && <RailNote>Input diubah · Analisis ulang membuat job baru dengan input ini.</RailNote>}
+            <Button
+              size="lg"
+              variant={result && !result.refusal && !inputChanged ? "secondary" : "default"}
+              disabled={!canRun}
+              onClick={run}
+              aria-describedby={runReason ? "composer-run-reason" : undefined}
+              aria-keyshortcuts="Meta+Enter Control+Enter"
+              title={job ? "⌘/Ctrl+Enter: analisis ulang" : "⌘/Ctrl+Enter: analisis"}
+            >
+              {starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"} <kbd className="ml-2 font-sans text-xs font-normal opacity-70">⌘/Ctrl+Enter</kbd>
+            </Button>
+            {runReason && <RailNote id="composer-run-reason" tone={runReason.tone === "error" ? "error" : "muted"}>{runReason.text}</RailNote>}
+          </>
+        }
+      >
+        <RailHeader
+          title="Composer"
+          number={job?.number}
+          loading={loadingJob}
+          action={inputChanged && jobInput && (
+            <button
+              type="button"
+              aria-label="Kembalikan input job"
+              className="min-h-8 rounded-full px-2 text-xs font-semibold text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              onClick={restoreJobInput}
+            >
+              Kembalikan
+            </button>
+          )}
+        />
 
-        <div className="space-y-2">
+        <section aria-label="Preset" className="flex flex-col gap-2">
         <GooSegments label="Preset" value={preset} className="grid grid-cols-2 gap-1 rounded-[16px] bg-chip p-1">
           {PRESETS.map((p) => (
             <button
@@ -403,13 +429,13 @@ function ComposerPage() {
             </button>
           ))}
         </GooSegments>
-        {/* The slot rows below already spell out the preset; only say so when the mapping departs from it. */}
-        {presetSummary(preset, savedCharacterId ? mapping.identity : undefined, mapping) !== presetSummary(preset, savedCharacterId ? mapping.identity : undefined) && (
-          <p className="text-xs leading-4 text-muted-foreground">{presetSummary(preset, savedCharacterId ? mapping.identity : undefined, mapping)}</p>
-        )}
-        </div>
+          {/* The slot rows below already spell out the preset; only say so when the mapping departs from it. */}
+          {presetSummary(preset, savedCharacterId ? mapping.identity : undefined, mapping) !== presetSummary(preset, savedCharacterId ? mapping.identity : undefined) && (
+            <RailHint>{presetSummary(preset, savedCharacterId ? mapping.identity : undefined, mapping)}</RailHint>
+          )}
+        </section>
 
-        <section aria-label="Gambar referensi" className="space-y-1.5">
+        <section aria-label="Gambar referensi" className="flex flex-col gap-2">
           <div className="grid grid-cols-4 gap-2 max-[359px]:grid-cols-2">
             {LABELS.map((label, i) => {
               const plate = label === mapping.identity ? savedCharacter?.name : undefined;
@@ -435,11 +461,10 @@ function ComposerPage() {
               );
             })}
           </div>
-          <p className="text-xs text-muted-foreground">Tempel ke kotak kosong dengan ⌘V atau Ctrl+V.</p>
+          <RailHint>Tempel ke kotak kosong dengan ⌘V atau Ctrl+V.</RailHint>
         </section>
 
-        <section aria-label="Pemetaan slot">
-          <h2 className="mb-1 text-xs font-bold text-muted-foreground">Pemetaan slot</h2>
+        <RailField label="Pemetaan slot">
           <div className="flex flex-col gap-1.5">
             {SLOTS.map((s) => {
               const value = mapping[s.key] ?? mapping.identity;
@@ -450,9 +475,8 @@ function ComposerPage() {
               // The next box to fill is a normal step (muted); a slot pointing at a hole between filled boxes is an error.
               const slotHole = slotEmpty && LABELS.indexOf(value as (typeof LABELS)[number]) < Math.max(...present.map((l) => LABELS.indexOf(l as (typeof LABELS)[number])));
               return (
-                <div key={s.key} className="flex items-center gap-2">
-                  {/* "Cahaya" keeps the label column narrow enough for "@image_2 kosong" and "Nama · @image_1" at full size. */}
-                  <span className="w-20 shrink-0 whitespace-nowrap text-sm text-muted-foreground" title={s.label}>{s.key === "light" ? "Cahaya" : s.label}</span>
+                // "Cahaya" keeps the label column narrow enough for "@image_2 kosong" and "Nama · @image_1" at full size.
+                <RailRow key={s.key} label={<span title={s.label}>{s.key === "light" ? "Cahaya" : s.label}</span>} labelClassName="w-20 whitespace-nowrap">
                   <Select
                     {...(isIdentity ? { open: identityOpen, onOpenChange: setIdentityOpen } : {})}
                     value={isIdentity && savedCharacterId ? `${SAVED_PREFIX}${savedCharacterId}` : value}
@@ -467,20 +491,19 @@ function ComposerPage() {
                       setMapping((m) => ({ ...m, [s.key]: v as ImageLabel }));
                     }}
                   >
-                    <SelectTrigger
+                    <ChipSelectTrigger
                       ref={isIdentity ? identityTrigger : undefined}
-                      size="sm"
                       aria-label={isIdentity && savedCharacter ? `${s.label}, ${savedCharacter.name}, ${value}` : s.label}
                       title={isIdentity && savedCharacter ? `${savedCharacter.name} · ${value}` : undefined}
                       aria-description={`Gambar sumber slot ini: ${value}${present.includes(value as (typeof LABELS)[number]) ? "" : ", kosong"}.`}
-                      className="data-[size=sm]:h-9 min-w-0 flex-1 text-[13px] [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:flex-1 [&_[data-slot=select-value]]:gap-1 rounded-full border-0 bg-chip shadow-none hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] dark:bg-chip dark:hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] sm:min-w-[6.75rem]"
+                      className="flex-1 sm:min-w-[6.75rem] [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:flex-1 [&_[data-slot=select-value]]:gap-1"
                       onMouseEnter={() => setLit(value)}
                       onMouseLeave={() => setLit(null)}
                       onFocus={() => setLit(value)}
                       onBlur={() => setLit(null)}
                     >
                       <SelectValue>{isIdentity && characterGone ? "Terhapus" : isIdentity && savedCharacter ? <><span className="min-w-0 truncate">{savedCharacter.name}</span><span className="shrink-0">· {value}</span></> : <span className={cn(slotHole ? "text-destructive" : slotEmpty && "text-muted-foreground")}>{value}{slotEmpty && " kosong"}</span>}</SelectValue>
-                    </SelectTrigger>
+                    </ChipSelectTrigger>
                     <SelectContent {...(isIdentity ? { onCloseAutoFocus: finishIdentitySelect } : {})}>
                       {LABELS.map((l, i) => (
                         <SelectItem key={l} value={l} disabled={!uploads[i]}>
@@ -502,23 +525,23 @@ function ComposerPage() {
                   >
                     {locked ? "KUNCI" : "SALIN"}
                   </span>
-                </div>
+                </RailRow>
               );
             })}
           </div>
           {savedError && (
-            <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs text-destructive">
+            <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-destructive">
               <span>Karakter Tersimpan tidak bisa dimuat.</span>
               <Button variant="secondary" size="sm" onClick={() => void loadSaved()}>Coba lagi</Button>
             </div>
           )}
-        </section>
+        </RailField>
 
         <div className="flex gap-2">
           <Select value={String(variants)} onValueChange={(v) => setVariants(Number(v) as VariantCount)}>
-            <SelectTrigger aria-label="Jumlah varian" className="data-[size=default]:h-9 rounded-full border-0 bg-chip dark:bg-chip dark:hover:bg-chip shadow-none">
+            <ChipSelectTrigger aria-label="Jumlah varian">
               <SelectValue>{variants} varian</SelectValue>
-            </SelectTrigger>
+            </ChipSelectTrigger>
             <SelectContent>
               {[1, 2, 3, 4].map((n) => (
                 <SelectItem key={n} value={String(n)}>
@@ -528,9 +551,9 @@ function ComposerPage() {
             </SelectContent>
           </Select>
           <Select value={style} onValueChange={(v) => setStyle(v as Style)}>
-            <SelectTrigger aria-label="Gaya" title={STYLES.find((s) => s.id === style)?.description} className="data-[size=default]:h-9 flex-1 rounded-full border-0 bg-chip dark:bg-chip dark:hover:bg-chip shadow-none">
+            <ChipSelectTrigger aria-label="Gaya" title={STYLES.find((s) => s.id === style)?.description} className="flex-1">
               <SelectValue>{STYLES.find((s) => s.id === style)?.label}</SelectValue>
-            </SelectTrigger>
+            </ChipSelectTrigger>
             <SelectContent>
               {STYLES.map((s) => (
                 <SelectItem key={s.id} value={s.id}>
@@ -541,21 +564,17 @@ function ComposerPage() {
           </Select>
         </div>
 
-        <section>
-          <label htmlFor="notes" className="mb-1 block text-xs font-bold text-muted-foreground">
-            Catatan
-          </label>
-          <Textarea
+        <RailField label="Catatan" htmlFor="notes">
+          <ChipTextarea
             ref={notesRef}
             onSelect={(e) => { notesSel.current = [e.currentTarget.selectionStart, e.currentTarget.selectionEnd]; }}
             id="notes"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="mis. tas dari @image_3, dekat jendela"
-            className="min-h-16 h-16 resize-y py-2 rounded-[12px] border-0 bg-chip dark:bg-chip shadow-none"
           />
           {present.length > 0 && (
-            <div className="mt-1 grid grid-cols-4 gap-1">
+            <div className="grid grid-cols-4 gap-1">
               {present.map((l) => (
                 <button
                   key={l}
@@ -583,20 +602,12 @@ function ComposerPage() {
               ))}
             </div>
           )}
-        </section>
-
-        {/* Stays at the foot of the rail when the controls are taller than the window. */}
-        <div className={cn("flex shrink-0 flex-col gap-2 bg-card lg:sticky lg:-bottom-4 lg:-mx-5 lg:-mt-1 lg:-mb-4 lg:px-5 lg:pt-1 lg:pb-4", railHasMore && "lg:before:pointer-events-none lg:before:absolute lg:before:inset-x-0 lg:before:bottom-full lg:before:h-8 lg:before:bg-gradient-to-t lg:before:from-card lg:before:to-transparent")} >
-          <Button size="lg" disabled={!canRun} onClick={run} aria-describedby={runReason ? "composer-run-reason" : undefined} aria-keyshortcuts="Meta+Enter Control+Enter" title={job ? "⌘/Ctrl+Enter: analisis ulang" : "⌘/Ctrl+Enter: analisis"}>
-            {starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"} <kbd className="ml-2 text-xs font-normal opacity-70">⌘/Ctrl+Enter</kbd>
-          </Button>
-          {runReason && <p id="composer-run-reason" className={cn("text-center text-xs", runReason.tone === "error" ? "font-semibold text-destructive" : "text-muted-foreground")}>{runReason.text}</p>}
-        </div>
-      </aside>
+        </RailField>
+      </ControlRail>
 
       <main className="@container flex min-w-0 flex-col gap-4">
         {!jobId ? (
-          <GettingStarted menu="composer"><EmptyState /></GettingStarted>
+          <GettingStarted menu="composer"><GettingStartedSteps steps={COMPOSER_STEPS} /></GettingStarted>
         ) : !job ? (
           <JobUnavailable jobId={jobId} other={loaded} failed={loadFailed} onRetry={reload} />
         ) : (
@@ -679,29 +690,6 @@ function ComposerPage() {
           onSaved={(j) => setJob(j)}
         />
       )}
-    </div>
-  );
-}
-
-function EmptyState() {
-  const steps = [
-    ["Unggah", "Masukkan sampai 4 gambar. Gambar pertama biasanya sheet atau foto karakter."],
-    ["Petakan", "Pilih gambar untuk tiap slot. KUNCI menjaga identitas, SALIN mengambil outfit, pose, latar, atau cahaya."],
-    ["Analisis", "Runner membaca gambar dan menulis panel prompt. Salin, lalu lampirkan di Flow sesuai urutan."],
-  ];
-  return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      {steps.map(([t, d], i) => (
-        <div key={t} className="flex min-h-56 flex-col rounded-[18px] bg-card p-2">
-          <div className="flex h-24 items-start justify-end rounded-[14px] bg-frame p-3">
-            <span className="font-numeral text-[44px] leading-none text-muted-foreground">{String(i + 1).padStart(2, "0")}</span>
-          </div>
-          <div className="px-3 pt-4 pb-2">
-            <p className="font-bold">{t}</p>
-            <p className="mt-1 text-sm text-pretty text-muted-foreground">{d}</p>
-          </div>
-        </div>
-      ))}
     </div>
   );
 }
