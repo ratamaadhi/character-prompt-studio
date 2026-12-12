@@ -14,20 +14,21 @@ export interface Thumbnail {
 const pending = new Map<string, Promise<Thumbnail>>();
 
 /**
- * Return a small WebP copy of an image at `outPath`, creating it on first use.
- * The shorter side is scaled to `side` px (never upscaled) so `object-cover` tiles stay sharp;
- * EXIF orientation is applied and metadata dropped. The source file is never modified.
+ * Return a WebP copy of an image at `outPath`, creating it on first use. By default the shorter
+ * side is scaled to `side` px so `object-cover` tiles stay sharp; `fit: "inside"` scales the longer
+ * side instead, for a preview shown whole. Never upscaled; EXIF orientation is applied and metadata
+ * dropped. The source file is never modified.
  */
-export function ensureThumbnail(srcPath: string, outPath: string, side: number): Promise<Thumbnail> {
+export function ensureThumbnail(srcPath: string, outPath: string, side: number, fit: "outside" | "inside" = "outside"): Promise<Thumbnail> {
   let job = pending.get(outPath);
   if (!job) {
-    job = create(srcPath, outPath, side).finally(() => pending.delete(outPath));
+    job = create(srcPath, outPath, side, fit).finally(() => pending.delete(outPath));
     pending.set(outPath, job);
   }
   return job;
 }
 
-async function create(srcPath: string, outPath: string, side: number): Promise<Thumbnail> {
+async function create(srcPath: string, outPath: string, side: number, fit: "outside" | "inside"): Promise<Thumbnail> {
   const existing = await stat(outPath).catch(() => undefined);
   if (existing?.isFile()) return { path: outPath, mimeType: "image/webp", size: existing.size };
 
@@ -37,7 +38,7 @@ async function create(srcPath: string, outPath: string, side: number): Promise<T
     await mkdir(dirname(outPath), { recursive: true, mode: 0o700 });
     const info = await sharp(srcPath)
       .rotate()
-      .resize({ width: side, height: side, fit: "outside", withoutEnlargement: true })
+      .resize({ width: side, height: side, fit, withoutEnlargement: true })
       .webp({ quality: 78 })
       .toFile(temp);
     // Same as the original upload: private to the user.

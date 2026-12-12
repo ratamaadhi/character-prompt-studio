@@ -1,15 +1,17 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, existsSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync, writeFileSync, chmodSync, copyFileSync, statSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { loadEnvFile } from 'node:process';
 try { loadEnvFile(); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-import type { ConnectionInput, ConnectionView, Job, SavedCharacter, Upload, VisionStatus } from './contract.ts';
+import type { ConnectionInput, ConnectionView, Job, JobInput, SavedCharacter, Upload, VisionStatus } from './contract.ts';
 import type { StructuredMode } from '../core/runner/openai-compatible.ts';
 import type { CliRunnerId, RunnerOverrides } from '../core/runner/detect.ts';
 
 export interface StoredUpload { view: Upload; original: string; mime: string; prepared?: { path: string; mimeType: 'image/png'|'image/jpeg'|'image/webp' } }
+export function uploadIds(input: JobInput): string[] { return input.menu==='character' || input.menu==='reverse' ? [input.uploadId] : input.menu==='composer' ? input.images.map(x=>x.uploadId) : [input.photoUploadId,input.videoUploadId]; }
+export interface UploadReferences { jobs: {id:string;number:number}[]; characters: {id:string;name:string}[] }
 export interface Connection { id: string; name: string; baseUrl: string; defaultModel: string; apiKey: string; structuredMode?: StructuredMode; env?: boolean }
 export function maskKey(key: string): string { return key ? (key.length <= 4 ? '…' : `${key.startsWith('sk-') ? 'sk-' : ''}…${key.slice(-4)}`) : 'Tidak ada key'; }
 export class Store {
@@ -17,9 +19,62 @@ export class Store {
   readonly db: DatabaseSync;
   constructor(dir = process.env.PROMPT_STUDIO_DATA_DIR || join(homedir(), '.prompt-studio')) {
     this.dir = dir; mkdirSync(dir, { recursive: true, mode: 0o700 });
-    this.db = new DatabaseSync(join(dir, 'studio.sqlite'));
-    this.db.exec(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS uploads (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS jobs (number INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, data TEXT NOT NULL, raw TEXT); CREATE TABLE IF NOT EXISTS panels (job_id TEXT NOT NULL, idx INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(job_id,idx)); CREATE TABLE IF NOT EXISTS connections (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS vision (selection TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS characters (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS archived (job_id TEXT PRIMARY KEY, archived_at TEXT NOT NULL); PRAGMA user_version=1;`);
+    const path=join(dir, 'studio.sqlite'), existed=existsSync(path);
+    this.db = new DatabaseSync(path);
+    const version=Number(this.db.prepare('PRAGMA user_version').get()!.user_version);
+    if(version<2 && existed) { const checkpoint=this.db.prepare('PRAGMA wal_checkpoint(FULL)').get(); if(Number(checkpoint?.busy)!==0) throw new Error('Cadangan database gagal karena database sedang digunakan.'); copyFileSync(path, `${path}.bak-${Date.now()}-${randomUUID().slice(0,8)}`); }
+    this.db.exec(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS uploads (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS jobs (number INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, data TEXT NOT NULL, raw TEXT); CREATE TABLE IF NOT EXISTS panels (job_id TEXT NOT NULL, idx INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(job_id,idx)); CREATE TABLE IF NOT EXISTS connections (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS vision (selection TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS characters (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS archived (job_id TEXT PRIMARY KEY, archived_at TEXT NOT NULL);`);
     this.db.exec('CREATE TABLE IF NOT EXISTS runner_paths (id TEXT PRIMARY KEY, path TEXT NOT NULL)');
+    if(version<2) this.migrateGallery();
+  }
+  private migrateGallery() {
+    const uploads=this.uploads(), jobs=this.jobs(), characters=this.characters();
+    const groups=new Map<string,StoredUpload[]>();
+    for(const upload of uploads) {
+      try {
+        const bytes=readFileSync(upload.original), date=statSync(upload.original).mtime.toISOString();
+        upload.view.sha256=createHash('sha256').update(bytes).digest('hex'); upload.view.createdAt=date; upload.view.lastUsedAt=date;
+        const group=groups.get(upload.view.sha256) ?? []; group.push(upload); groups.set(upload.view.sha256,group);
+      } catch(e) { if((e as NodeJS.ErrnoException).code!=='ENOENT') throw e; }
+    }
+    const replacements=new Map<string,StoredUpload>(), duplicates:StoredUpload[]=[];
+    for(const group of groups.values()) {
+      group.sort((a,b)=>a.view.createdAt!.localeCompare(b.view.createdAt!) || a.view.id.localeCompare(b.view.id));
+      const canonical=group[0]!;
+      for(const upload of group) replacements.set(upload.view.id,canonical);
+      duplicates.push(...group.slice(1));
+    }
+    for(const job of jobs) {
+      const ids=new Set([...uploadIds(job.input),...job.uploads.map(x=>x.id)]);
+      for(const id of ids) { const canonical=replacements.get(id); if(canonical && job.createdAt>canonical.view.lastUsedAt!) canonical.view.lastUsedAt=job.createdAt; }
+      const replace=(id:string)=>replacements.get(id)?.view.id ?? id;
+      const input=job.input;
+      if(input.menu==='character' || input.menu==='reverse') input.uploadId=replace(input.uploadId);
+      else if(input.menu==='composer') input.images.forEach(x=>x.uploadId=replace(x.uploadId));
+      else { input.photoUploadId=replace(input.photoUploadId); input.videoUploadId=replace(input.videoUploadId); }
+      job.uploads=job.uploads.map(x=>replacements.get(x.id)?.view ?? x);
+    }
+    for(const character of characters) character.sourceUpload=replacements.get(character.sourceUpload.id)?.view ?? character.sourceUpload;
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for(const upload of uploads) if(!duplicates.includes(upload)) this.saveUpload(upload);
+      for(const job of jobs) this.db.prepare('UPDATE jobs SET data=? WHERE id=?').run(JSON.stringify(job),job.id);
+      for(const character of characters) this.saveCharacter(character);
+      for(const upload of duplicates) this.db.prepare('DELETE FROM uploads WHERE id=?').run(upload.view.id);
+      this.db.exec('PRAGMA user_version=2; COMMIT');
+    } catch(e) { this.db.exec('ROLLBACK'); throw e; }
+    for(const upload of duplicates) rmSync(join(this.dir,'media',upload.view.id),{recursive:true,force:true});
+  }
+  uploads(): StoredUpload[] { return this.db.prepare('SELECT data FROM uploads').all().map(r=>JSON.parse(r.data as string)); }
+  saveUpload(v:StoredUpload) { this.db.prepare('UPDATE uploads SET data=? WHERE id=?').run(JSON.stringify(v),v.view.id); }
+  uploadByHash(hash:string) { return this.uploads().find(u=>u.view.sha256===hash); }
+  deleteUpload(id:string) { this.db.prepare('DELETE FROM uploads WHERE id=?').run(id); }
+  uploadReferences(): Map<string,UploadReferences> {
+    const refs=new Map<string,UploadReferences>();
+    const get=(id:string)=>{ let value=refs.get(id); if(!value) { value={jobs:[],characters:[]}; refs.set(id,value); } return value; };
+    for(const job of this.jobs()) for(const id of new Set([...uploadIds(job.input),...job.uploads.map(x=>x.id)])) get(id).jobs.push({id:job.id,number:job.number});
+    for(const character of this.characters()) get(character.sourceUpload.id).characters.push({id:character.id,name:character.name});
+    return refs;
   }
   runnerPaths(): RunnerOverrides { return Object.fromEntries(this.db.prepare('SELECT id, path FROM runner_paths').all().map(row => [row.id, row.path])) as RunnerOverrides; }
   setRunnerPath(id: CliRunnerId, path: string) {

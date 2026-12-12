@@ -17,6 +17,11 @@ import type * as reverse from "../core/prompt/reverse.ts";
 /** A file the user dropped in. The original is kept; a ≤2048 px copy is what runners get. */
 export interface Upload {
   id: string;
+  /** Missing only for legacy uploads whose original file is unavailable. */
+  sha256?: string;
+  createdAt?: string;
+  lastUsedAt?: string;
+  trashedAt?: string;
   kind: "image" | "video";
   /** Original file name, for display. */
   name: string;
@@ -27,6 +32,8 @@ export interface Upload {
   /** Video only. */
   durationSeconds?: number;
 }
+
+export type GalleryItem = Upload & { usedBy: { jobs: {id:string;number:number}[]; characters: {id:string;name:string}[] } };
 
 // ---------- Runners & connections ----------
 

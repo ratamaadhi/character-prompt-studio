@@ -8,3 +8,10 @@ export const THUMBNAIL_SIDE = 480;
 export function thumbnailUrl(url: string): string {
   return `${url}${url.includes("?") ? "&" : "?"}thumb=${THUMBNAIL_SIDE}`;
 }
+
+/** Maximum long side of the cached image preview. */
+export const PREVIEW_SIDE = 1280;
+
+export function previewUrl(url: string): string {
+  return `${url}${url.includes("?") ? "&" : "?"}preview=${PREVIEW_SIDE}`;
+}

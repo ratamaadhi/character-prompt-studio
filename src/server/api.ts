@@ -37,3 +37,7 @@ export const refineReversePart = createServerFn({method:'POST'}).validator((data
 export const regenerateComposerDraft = createServerFn({method:'POST'}).validator((data:{jobId:string;slot:string;analysis:unknown})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().composerDraftRegenerate(data.jobId,data.slot,data.analysis));
 export const previewComposerAnalysis = createServerFn({method:'POST'}).validator((data:{jobId:string;analysis:unknown})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().composerPreview(data.jobId,data.analysis));
 export const availableComposerUploads = createServerFn({method:'POST'}).validator((data:{ids:string[]})=>({ids:Array.isArray(data?.ids)?data.ids.filter((id):id is string=>typeof id==='string' && id.length>0).slice(0,4):[]})).handler(async ({data})=>(await import('./service.server.ts')).service().availableUploads(data.ids));
+
+export const listGallery = createServerFn().validator((data:{trashed:boolean})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().listGallery(data.trashed));
+export const setUploadsTrashed = createServerFn({method:'POST'}).validator((data:{ids:string[];trashed:boolean})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().setUploadsTrashed(data.ids,data.trashed));
+export const deleteUploads = createServerFn({method:'POST'}).validator((data:{ids:string[]})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().deleteUploads(data.ids));
