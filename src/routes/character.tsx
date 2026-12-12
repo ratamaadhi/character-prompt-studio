@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/
 import { GooSegments, useCopyDrip } from "@/components/goo";
 import { MediaTile } from "@/components/workspace/media-tile";
 import { GettingStarted, GettingStartedSteps } from "@/components/workspace/getting-started";
-import { ChipSelectTrigger, ChipTextarea, ControlRail, RailDisclosure, RailField, RailHeader, RailHint, RailNote, RailRow, RailToggle } from "@/components/workspace/control-rail";
+import { ChipSelectTrigger, ChipTextarea, ControlRail, RailDisclosure, RailField, RailHeader, RailHint, RailNote, RailRow, RailRunButton, RailToggle } from "@/components/workspace/control-rail";
 import { RecentHistory } from "@/components/workspace/recent-history";
 import { notifySavedCharactersChanged } from "@/lib/saved-characters";
 import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
@@ -287,15 +287,13 @@ function CharacterPage() {
             ) : optionsDirty && upload ? (
               <RailNote>Pengaturan diubah · Analisis ulang membuat job baru dengan pengaturan ini.</RailNote>
             ) : null}
-            <Button
-              size="lg"
-              variant={hasResult && !reanalyzeDirty ? "secondary" : "default"}
+            <RailRunButton
+              label={starting ? "Memulai…" : job && upload && !photoChanged ? "Analisis ulang" : "Analisis"}
+              onRun={() => void run()}
               disabled={!canRun}
-              aria-describedby={blocker ? blockerId : undefined}
-              onClick={run}
-            >
-              {starting ? "Memulai…" : job && upload && !photoChanged ? "Analisis ulang" : "Analisis"}
-            </Button>
+              secondary={hasResult && !reanalyzeDirty}
+              describedBy={blocker ? blockerId : undefined}
+            />
             {blocker && <RailNote id={blockerId}>{blocker}</RailNote>}
           </>
         }

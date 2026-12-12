@@ -10,7 +10,7 @@ import { prefersReducedMotion, useCopyDrip } from "@/components/goo";
 import { MediaTile } from "@/components/workspace/media-tile";
 import { RecentHistory } from "@/components/workspace/recent-history";
 import { GettingStarted, GettingStartedSteps } from "@/components/workspace/getting-started";
-import { ChipTextarea, ControlRail, RailDisclosure, RailField, RailHeader, RailHint, RailNote, RailToggle } from "@/components/workspace/control-rail";
+import { ChipTextarea, ControlRail, RailDisclosure, RailField, RailHeader, RailHint, RailNote, RailRunButton, RailToggle } from "@/components/workspace/control-rail";
 import { PromptPanel, ReverseGuide } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { REVERSE_KIND_LABELS, reverseGuideItems, reversePanelMeta } from "@/components/history/job-helpers";
@@ -245,15 +245,13 @@ function ReversePage() {
             {reanalyzeDirty && (
               <RailNote>Pengaturan diubah · Analisis ulang membuat job baru dengan pengaturan ini.</RailNote>
             )}
-            <Button
-              size="lg"
-              variant={hasResult && !reanalyzeDirty ? "secondary" : "default"}
+            <RailRunButton
+              label={starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}
+              onRun={() => void run()}
               disabled={!canRun}
-              aria-describedby={blocker ? blockerId : undefined}
-              onClick={run}
-            >
-              {starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}
-            </Button>
+              secondary={hasResult && !reanalyzeDirty}
+              describedBy={blocker ? blockerId : undefined}
+            />
             {blocker && <RailNote id={blockerId}>{blocker}</RailNote>}
           </>
         }

@@ -1,9 +1,11 @@
 import { ChevronDownIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { prefersReducedMotion } from "@/components/goo";
+import { Button } from "@/components/ui/button";
 import { SelectTrigger } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { useRunShortcut, useRunShortcutLabel } from "@/lib/shortcuts";
 import { jobNumber } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 
@@ -249,6 +251,44 @@ export function RailDisclosure({
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * The rail's "Analisis" button. It also answers ⌘/Ctrl+Enter while enabled and shows that
+ * shortcut in a quiet hint. Secondary once a result exists and nothing has changed since.
+ */
+export function RailRunButton({
+  label,
+  onRun,
+  disabled,
+  secondary = false,
+  describedBy,
+}: {
+  label: string;
+  onRun: () => void;
+  disabled: boolean;
+  secondary?: boolean;
+  describedBy?: string | undefined;
+}) {
+  useRunShortcut(onRun, !disabled);
+  const shortcut = useRunShortcutLabel();
+  return (
+    <Button
+      size="lg"
+      variant={secondary ? "secondary" : "default"}
+      disabled={disabled}
+      aria-describedby={describedBy}
+      aria-keyshortcuts="Meta+Enter Control+Enter"
+      onClick={onRun}
+    >
+      {label}
+      {shortcut && (
+        <kbd aria-hidden className="ml-2 font-sans text-xs font-normal opacity-60">
+          {shortcut}
+        </kbd>
+      )}
+    </Button>
   );
 }
 

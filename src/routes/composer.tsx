@@ -14,7 +14,7 @@ import { ImagePreviewContent } from "@/components/workspace/image-preview";
 import { MediaTile } from "@/components/workspace/media-tile";
 import { RecentHistory } from "@/components/workspace/recent-history";
 import { GettingStarted, GettingStartedSteps } from "@/components/workspace/getting-started";
-import { ChipSelectTrigger, ChipTextarea, ControlRail, RailField, RailHeader, RailHint, RailNote, RailRow } from "@/components/workspace/control-rail";
+import { ChipSelectTrigger, ChipTextarea, ControlRail, RailField, RailHeader, RailHint, RailNote, RailRow, RailRunButton } from "@/components/workspace/control-rail";
 import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { ComposerBlockEditor } from "@/components/composer/block-editor";
@@ -23,6 +23,7 @@ import { useRunner } from "@/lib/runner-context";
 import { composerRunReason, presetMapping, presetSummary, sameComposerInput, policySwapWarning } from "@/lib/composer-input";
 import { formatBlockEditorError } from "@/lib/runner-error";
 import { thumbnailUrl } from "@/lib/media-url";
+import { isOverlayOpen, isTypingTarget } from "@/lib/shortcuts";
 import { useJob } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 import { COMPOSER_CHARACTER_DRAFT_INDEX, composerDraftKey, characterDraftKeysAfterSave, COMPOSER_JOB_DRAFT_PREFIX, jobDraftKeysAfterSave, parseComposerDraft, reconcileComposerUploads, serializeComposerDraft } from "@/lib/composer-draft";
@@ -284,9 +285,10 @@ function ComposerPage() {
     }
   }
 
+  // G focuses the results and C copies the focused (or first) panel. ⌘/Ctrl+Enter lives in RailRunButton.
   // Read through a ref so the window listener is attached once but always sees the latest state.
-  const shortcuts = useRef({ canRun, run, editing, copyFocused: () => {} });
-  shortcuts.current = { canRun, run, editing, copyFocused: () => {
+  const shortcuts = useRef({ copyFocused: () => {} });
+  shortcuts.current = { copyFocused: () => {
     const section = resultRef.current;
     const articles = section?.querySelectorAll("article");
     const article = (document.activeElement instanceof Element ? document.activeElement.closest("article") : null);
@@ -294,19 +296,14 @@ function ComposerPage() {
     target?.querySelector<HTMLButtonElement>('button[aria-label^="Salin prompt"]')?.click();
   } };
   useEffect(() => {
-    // Open menus, listboxes and dialogs own the keyboard (typeahead, Enter to choose).
-    const overlayOpen = () => !!document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]');
     function keydown(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.repeat || event.isComposing || overlayOpen()) return;
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key === "Enter") {
-        const { canRun, run, editing } = shortcuts.current;
-        // An open "Edit teks" owns ⌘/Ctrl+Enter (save), even after focus moves to its buttons.
-        if (editing === null && canRun && !document.querySelector("[data-raw-editor]")) { event.preventDefault(); void run(); }
-      } else if (["g", "c"].includes(event.key.toLowerCase()) && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
-        const target = event.target instanceof HTMLElement ? event.target : null;
-        if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.closest('[role="textbox"], [role="combobox"], [role="searchbox"]'))) return;
-        if (resultRef.current) { event.preventDefault(); if (event.key.toLowerCase() === "g") resultRef.current.focus(); else shortcuts.current.copyFocused(); }
-      }
+      if (event.defaultPrevented || event.repeat || event.isComposing || isOverlayOpen()) return;
+      const key = event.key.toLowerCase();
+      if (!["g", "c"].includes(key) || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if (isTypingTarget(event.target) || !resultRef.current) return;
+      event.preventDefault();
+      if (key === "g") resultRef.current.focus();
+      else shortcuts.current.copyFocused();
     }
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
@@ -379,17 +376,13 @@ function ComposerPage() {
         footer={
           <>
             {inputChanged && <RailNote>Input diubah · Analisis ulang membuat job baru dengan input ini.</RailNote>}
-            <Button
-              size="lg"
-              variant={result && !result.refusal && !inputChanged ? "secondary" : "default"}
+            <RailRunButton
+              label={starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}
+              onRun={() => void run()}
               disabled={!canRun}
-              onClick={run}
-              aria-describedby={runReason ? "composer-run-reason" : undefined}
-              aria-keyshortcuts="Meta+Enter Control+Enter"
-              title={job ? "⌘/Ctrl+Enter: analisis ulang" : "⌘/Ctrl+Enter: analisis"}
-            >
-              {starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"} <kbd className="ml-2 font-sans text-xs font-normal opacity-70">⌘/Ctrl+Enter</kbd>
-            </Button>
+              secondary={!!result && !result.refusal && !inputChanged}
+              describedBy={runReason ? "composer-run-reason" : undefined}
+            />
             {runReason && <RailNote id="composer-run-reason" tone={runReason.tone === "error" ? "error" : "muted"}>{runReason.text}</RailNote>}
           </>
         }
