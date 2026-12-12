@@ -102,6 +102,22 @@ Di luar v1: Cinematic Narrative (input naskah, bukan foto).
 - Riwayat job: input, pemetaan slot, runner+model, output asli, hasil editan; bisa dibuka lagi dan diduplikasi.
 - Arsip: menyembunyikan job dari Riwayat dan grid tiap menu tanpa menghapus apa pun, lalu bisa dikembalikan dari halaman Arsip (`/archive`). Satu job lewat menu titik tiga di kartunya, atau banyak lewat Cmd/Ctrl+klik dan Shift+klik; tiap aksi bisa diurungkan. Job yang masih berjalan tidak bisa diarsipkan.
 
+## Galeri
+
+Ditambahkan 2026-12-12 (D21).
+
+- Semua unggahan gambar dan video, termasuk yang tidak pernah dipakai job, tampil di halaman **Galeri** (`/gallery`, di sidebar di bawah Riwayat). Satu isi file = satu entri (dedupe SHA-256).
+- Satu tampilan dipakai di tiga tempat: kolom cari nama file dan urutan di atas, grid thumbnail di kiri, pratinjau di kanan. Bedanya hanya aksi di pratinjau:
+  - **Picker** (dari media tile): hanya jenis media slot itu; `Pakai di slot ini`.
+  - **Galeri**: filter Semua/Gambar/Video; `Pakai di…` (menu → slot, konfirmasi bila slot sudah berisi, menu yang jenisnya tidak cocok tidak muncul), `Buang`, dan daftar job pemakai yang bisa diklik.
+  - **Sampah** (`/trash`, ikon di sidebar antara Arsip dan Ciutkan): `Pulihkan` dan `Hapus permanen`.
+- Urutan: terakhir dipakai (unggah, unggah ulang, atau job yang memakainya dimulai); Galeri juga bisa diurut menurut terakhir diunggah.
+- Grid: thumbnail persegi (WebP 480px), nama file hanya di tooltip, badge durasi untuk video, jarak lega. Pratinjau: gambar utuh dengan rasio asli dari WebP 1280px; video asli diputar tanpa suara dan berulang setelah dipilih; nama, resolusi, durasi, tanggal terakhir dipakai.
+- Klik memilih, klik ganda atau Enter memakai, panah berpindah, Esc menutup, kolom cari langsung fokus. Di jendela sempit pratinjau disembunyikan dan aksi pindah ke bar bawah.
+- Media tile: "Pilih dari galeri" saat kosong, "Ganti dari galeri" saat berisi, tombol `G` saat tile fokus. Picker tidak mengunggah; unggah tetap lewat tile.
+- Buang memindahkan ke Sampah dengan toast "Urungkan". Hapus permanen dan Kosongkan Sampah hanya untuk media yang tidak dipakai job atau Karakter Tersimpan; sisanya diberi alasan "Dipakai di JOB 012". Tanpa pengosongan otomatis.
+- Pesan kosong: belum ada unggahan, dan tidak ada yang cocok dengan pencarian.
+
 ## Aturan prompt
 
 - Modul prompt adalah fork dari skill sumber di [`reference/source-skills/`](reference/source-skills/), disimpan berversi di repo, bebas dari aturan khusus Hermes.
