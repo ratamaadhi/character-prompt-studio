@@ -95,8 +95,9 @@ export function createCodexImageGenerator(opts: { command?: string; env?: Record
         images: req.images,
         jsonSchema: STATUS_SCHEMA,
         enable: ["image_generation"],
+        // Known as soon as the thread starts, so a killed run still has its folder removed below.
+        onEvent: (event) => { threadDir ??= generatedDir(codexHome, [event]); },
       });
-      threadDir = generatedDir(codexHome, events);
       const files = threadDir ? await readdir(threadDir).catch(() => []) : [];
       if (files.length > 1) throw new RunnerError("codex", "runner-failed", "Codex menghasilkan lebih dari satu gambar.");
       if (files.length === 0) throw noImage(events, proc);

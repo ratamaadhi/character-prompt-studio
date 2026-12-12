@@ -76,6 +76,10 @@ switch (scenario) {
     item({ type: "agent_message", text: '{"status":"failed","reason":"image generation failed: usage limit reached"}' });
     completed();
     break;
+  case "image-hang":
+    generated(1);
+    setInterval(() => {}, 1000);
+    break;
   case "image-none":
     item({ type: "agent_message", text: '{"status":"generated","reason":null}' });
     completed();

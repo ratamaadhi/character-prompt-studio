@@ -123,6 +123,11 @@ describe("codex image generation", () => {
     expect(await readdir(join(home, "generated_images"))).toEqual([]);
   });
 
+  it("removes the thread folder of a run that was stopped", async () => {
+    await expect(generator("image-hang").generateImage(request({ timeoutMs: 300 }))).rejects.toMatchObject(failure("timeout"));
+    expect(await readdir(join(home, "generated_images"))).toEqual([]);
+  });
+
   it("stops on abort and on timeout", async () => {
     const controller = new AbortController();
     const run = generator("hang").generateImage(request({ signal: controller.signal }));
