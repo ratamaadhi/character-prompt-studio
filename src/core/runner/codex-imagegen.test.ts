@@ -124,7 +124,14 @@ describe("codex image generation", () => {
   });
 
   it("removes the thread folder of a run that was stopped", async () => {
-    await expect(generator("image-hang").generateImage(request({ timeoutMs: 300 }))).rejects.toMatchObject(failure("timeout"));
+    // Stop only once the fake has written its image: a fixed timeout raced the fake's start-up on slow
+    // runners, which were stopped before the folder existed.
+    const controller = new AbortController();
+    const run = generator("image-hang").generateImage(request({ signal: controller.signal }));
+    const image = join(home, "generated_images", "t1", "call_0.png");
+    await expect.poll(() => readFile(image, "utf8").catch(() => null), { timeout: 10_000 }).toBe("png-0");
+    controller.abort();
+    await expect(run).rejects.toMatchObject(failure("aborted"));
     expect(await readdir(join(home, "generated_images"))).toEqual([]);
   });
 
