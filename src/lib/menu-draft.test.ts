@@ -6,6 +6,7 @@ import {
   menuTargetRoute,
   readCharacterDraft,
   readMotionDraft,
+  reconcileMotionDraft,
   readReverseDraft,
   readSlotOccupant,
   writeSlotToDraft,
@@ -48,6 +49,12 @@ describe("menu-draft", () => {
     expect(readMotionDraft(storage)).toEqual({ photo: img1, video: vid1 });
     expect(readSlotOccupant({ menu: "motion", slot: "photo" }, storage)?.id).toBe("img-1");
     expect(readSlotOccupant({ menu: "motion", slot: "video" }, storage)?.id).toBe("vid-1");
+  });
+
+  it("retains only validated motion slots and rejects mismatched kinds", () => {
+    const draft = { photo: img1, video: vid1 };
+    expect(reconcileMotionDraft(draft, [vid1])).toEqual({ photo: undefined, video: vid1 });
+    expect(reconcileMotionDraft(draft, [{ ...vid1, kind: "image" }])).toEqual({ photo: undefined, video: undefined });
   });
 
   it("updates a single composer slot while keeping existing composer draft settings", () => {

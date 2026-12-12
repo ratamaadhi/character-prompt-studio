@@ -1,10 +1,12 @@
+import { FilterTabs } from "@/components/filter-tabs";
+import { useDesktop } from "@/lib/use-desktop";
 import { Link } from "@tanstack/react-router";
 import { ArchiveIcon, ArrowLeftIcon, HistoryIcon, Loader2Icon, RefreshCwIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Job, JobSummary, Menu } from "@/server/contract";
 import { cancelJob, duplicateJob, getJob, listJobs, markCopied } from "@/server/api";
-import { GooSegments, useCopyDrip } from "@/components/goo";
+import { useCopyDrip } from "@/components/goo";
 import { Button } from "@/components/ui/button";
 import { JobDetail } from "@/components/history/job-detail";
 import { MENU_LABELS } from "@/components/history/job-helpers";
@@ -161,15 +163,7 @@ export function JobLibrary({ archived, search, setSearch }: {
     return filtered[0]?.id;
   }, [missingRequestedJob, searchJobId, filtered, ordered]);
 
-  const [isDesktop, setIsDesktop] = useState(false);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1024px)");
-    const sync = () => setIsDesktop(mq.matches);
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  }, []);
+  const isDesktop = useDesktop();
 
   const hasDisplayedDetail = !!(displayedId && details[displayedId]);
 
@@ -400,44 +394,7 @@ export function JobLibrary({ archived, search, setSearch }: {
       >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <h1 className="text-sm font-bold">{archived ? "Arsip" : "Riwayat"}</h1>
-          <GooSegments
-            kind="tab"
-            label="Filter menu"
-            value={filter}
-            className="flex max-w-full min-w-0 items-center gap-0.5 overflow-x-auto rounded-full bg-chip p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {FILTERS.map((item) => {
-              const active = filter === item.id;
-              const count = counts[item.id];
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  id={`history-filter-${item.id}`}
-                  aria-selected={active}
-                  aria-controls="history-filtered-list"
-                  tabIndex={active ? 0 : -1}
-                  onClick={() => changeFilter(item.id)}
-                  className={cn(
-                    "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                    active ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:bg-card/50 hover:text-foreground",
-                  )}
-                >
-                  {item.label}
-                  <span
-                    className={cn(
-                      "min-w-5 rounded-full px-1.5 py-px text-center text-[10px] leading-4 tabular-nums transition-colors",
-                      active ? "bg-primary text-primary-foreground" : "bg-card/60 text-muted-foreground",
-                      count === 0 && !active && "opacity-50",
-                    )}
-                  >
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </GooSegments>
+          <FilterTabs label="Filter menu" value={filter} filters={FILTERS} counts={counts} onChange={changeFilter} history />
           {q && (
             <span className="inline-flex items-center gap-1 rounded-full bg-card py-1 pr-1 pl-3 text-xs font-semibold">
               Cari: “{q}”

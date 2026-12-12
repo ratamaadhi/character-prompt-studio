@@ -1,3 +1,4 @@
+import { useJobTransition } from "@/lib/use-job-transition";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -5,7 +6,7 @@ import { z } from "zod";
 import { attachmentGuideFor, type Analysis, type MotionSpeed, type MotionStyle, type SceneOverride } from "@/core/prompt/motion";
 import type { VariantCount } from "@/core/prompt/shared";
 import type { MotionJobInput, Upload } from "@/server/contract";
-import { cancelJob, checkMotionAvailability, markCopied, setPanelText, startJob } from "@/server/api";
+import { availableUploads, cancelJob, checkMotionAvailability, markCopied, setPanelText, startJob } from "@/server/api";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,7 +17,7 @@ import { GettingStarted, GettingStartedSteps } from "@/components/workspace/gett
 import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { useRunner } from "@/lib/runner-context";
-import { readMotionDraft, writeMotionDraft } from "@/lib/menu-draft";
+import { readMotionDraft, reconcileMotionDraft, writeMotionDraft } from "@/lib/menu-draft";
 import { jobNumber, useJob } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 
@@ -50,8 +51,13 @@ function MotionPage() {
   const [uploadErrors, setUploadErrors] = useState<{ photo?: string | undefined; video?: string | undefined }>({});
   const prevJobIdRef = useRef(jobId);
   const draftReadyRef = useRef(false);
-  const photoUploaded = useCallback((u: Upload) => { setPhoto(u); setUploadErrors((e) => ({ ...e, photo: undefined })); }, []);
-  const videoUploaded = useCallback((u: Upload) => { setVideo(u); setUploadErrors((e) => ({ ...e, video: undefined })); }, []);
+  const draftEditsRef = useRef<{ photo?: Upload | null; video?: Upload | null }>({});
+  useJobTransition(jobId, seededFrom, () => {
+    setPhoto(undefined); setVideo(undefined); setNotes(""); setVariants(1); setStyle("raw-mobile");
+    setSpeed("normal"); setSceneMode("same-as-image"); setSceneDescription("");
+  });
+  const photoUploaded = useCallback((u: Upload) => { draftEditsRef.current.photo = u; setPhoto(u); setUploadErrors((e) => ({ ...e, photo: undefined })); }, []);
+  const videoUploaded = useCallback((u: Upload) => { draftEditsRef.current.video = u; setVideo(u); setUploadErrors((e) => ({ ...e, video: undefined })); }, []);
   const photoRejected = useCallback((message: string) => setUploadErrors((e) => ({ ...e, photo: message })), []);
   const videoRejected = useCallback((message: string) => setUploadErrors((e) => ({ ...e, video: message })), []);
 
@@ -79,10 +85,20 @@ function MotionPage() {
       return;
     }
     if (jobId === undefined && !draftReadyRef.current) {
-      draftReadyRef.current = true;
       const draft = readMotionDraft();
-      if (draft.photo) setPhoto(draft.photo);
-      if (draft.video) setVideo(draft.video);
+      const ids = [draft.photo?.id, draft.video?.id].filter((id): id is string => !!id);
+      if (!ids.length) { draftReadyRef.current = true; return; }
+      let cancelled = false;
+      void availableUploads({ data: { ids } }).then((available) => {
+        if (cancelled) return;
+        const verified = reconcileMotionDraft(draft, available);
+        const photo = draftEditsRef.current.photo === undefined ? verified.photo : draftEditsRef.current.photo ?? undefined;
+        const video = draftEditsRef.current.video === undefined ? verified.video : draftEditsRef.current.video ?? undefined;
+        writeMotionDraft({ photo, video });
+        draftReadyRef.current = true;
+        setPhoto(photo); setVideo(video);
+      }).catch(() => { if (!cancelled) { draftReadyRef.current = true; if (draftEditsRef.current.photo !== undefined || draftEditsRef.current.video !== undefined) writeMotionDraft({ photo: draftEditsRef.current.photo ?? undefined, video: draftEditsRef.current.video ?? undefined }); toast.error("Media draf tidak bisa diverifikasi. Muat ulang halaman."); } });
+      return () => { cancelled = true; };
     }
   }, [jobId]);
 
@@ -168,8 +184,8 @@ function MotionPage() {
         {availability === "error" && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] bg-chip p-3 text-sm">Pemeriksaan ffmpeg gagal. <Button size="sm" variant="secondary" onClick={checkAvailability} className="bg-card">Coba lagi</Button></div>}
         <section aria-label="Referensi Motion">
           <div className="grid grid-cols-2 gap-3">
-            <div><p className="mb-2 text-xs font-bold text-muted-foreground">Foto karakter</p><MediaTile label="@image_1" upload={photo} pasteFallback lit={lit === "@image_1"} className="aspect-[3/4] lg:[@media(max-height:880px)]:aspect-[4/5]" emptyText="Tambah foto" onHover={(h) => setLit(h && photo ? "@image_1" : null)} onUploaded={photoUploaded} onError={photoRejected} onRemove={() => setPhoto(undefined)} /></div>
-            <div><p className="mb-2 text-xs font-bold text-muted-foreground">Video referensi</p><MediaTile kind="video" label="@video_1" upload={video} lit={lit === "@video_1"} className="aspect-[3/4] lg:[@media(max-height:880px)]:aspect-[4/5]" emptyText="Tambah video" onHover={(h) => setLit(h && video ? "@video_1" : null)} onUploaded={videoUploaded} onError={videoRejected} onRemove={() => setVideo(undefined)} /></div>
+            <div><p className="mb-2 text-xs font-bold text-muted-foreground">Foto karakter</p><MediaTile label="@image_1" upload={photo} pasteFallback lit={lit === "@image_1"} className="aspect-[3/4] lg:[@media(max-height:880px)]:aspect-[4/5]" emptyText="Tambah foto" onHover={(h) => setLit(h && photo ? "@image_1" : null)} onUploaded={photoUploaded} onError={photoRejected} onRemove={() => { draftEditsRef.current.photo = null; setPhoto(undefined); }} /></div>
+            <div><p className="mb-2 text-xs font-bold text-muted-foreground">Video referensi</p><MediaTile kind="video" label="@video_1" upload={video} lit={lit === "@video_1"} className="aspect-[3/4] lg:[@media(max-height:880px)]:aspect-[4/5]" emptyText="Tambah video" onHover={(h) => setLit(h && video ? "@video_1" : null)} onUploaded={videoUploaded} onError={videoRejected} onRemove={() => { draftEditsRef.current.video = null; setVideo(undefined); }} /></div>
           </div>
           {(uploadErrors.photo || uploadErrors.video) && <div role="alert" className="mt-2 text-xs font-semibold text-destructive">{uploadErrors.photo && <p>Foto: {uploadErrors.photo}</p>}{uploadErrors.video && <p>Video: {uploadErrors.video}</p>}</div>}
           <p className="mt-2 text-xs text-pretty text-muted-foreground">Tempel foto dengan ⌘V atau Ctrl+V. Video MP4 atau MOV maksimal 15 detik. Potong video yang lebih panjang sebelum diunggah.</p>

@@ -1,10 +1,11 @@
+import { useJobTransition } from "@/lib/use-job-transition";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import type { Analysis } from "@/core/prompt/reverse";
 import type { ReverseJobInput, ReversePartId, Upload } from "@/server/contract";
-import { cancelJob, markCopied, setPanelText, startJob } from "@/server/api";
+import { availableUploads, cancelJob, markCopied, setPanelText, startJob } from "@/server/api";
 import { Button } from "@/components/ui/button";
 import { prefersReducedMotion, useCopyDrip } from "@/components/goo";
 import { MediaTile } from "@/components/workspace/media-tile";
@@ -55,7 +56,11 @@ function ReversePage() {
   const agentNotesHelpId = useId();
   const prevJobIdRef = useRef(jobId);
   const draftReadyRef = useRef(false);
-  const imageUploaded = useCallback((u: Upload) => { setImage(u); setUploadError(undefined); }, []);
+  const draftEditRef = useRef<Upload | null | undefined>(undefined);
+  useJobTransition(jobId, seededFrom, () => {
+    setImage(undefined); setOwnBrand(false); setAgentNotes(""); setNotes("");
+  });
+  const imageUploaded = useCallback((u: Upload) => { draftEditRef.current = u; setImage(u); setUploadError(undefined); }, []);
 
   useEffect(() => {
     const prev = prevJobIdRef.current;
@@ -69,9 +74,18 @@ function ReversePage() {
       writeReverseDraft(undefined);
       draftReadyRef.current = true;
     } else if (jobId === undefined && !draftReadyRef.current) {
-      draftReadyRef.current = true;
       const draft = readReverseDraft();
-      if (draft) setImage(draft);
+      if (!draft) { draftReadyRef.current = true; return; }
+      let cancelled = false;
+      void availableUploads({ data: { ids: [draft.id] } }).then((available) => {
+        if (cancelled) return;
+        const valid = available.find((u) => u.id === draft.id && u.kind === "image");
+        const chosen = draftEditRef.current === undefined ? valid : draftEditRef.current ?? undefined;
+        writeReverseDraft(chosen);
+        draftReadyRef.current = true;
+        setImage(chosen);
+      }).catch(() => { if (!cancelled) { draftReadyRef.current = true; if (draftEditRef.current !== undefined) writeReverseDraft(draftEditRef.current ?? undefined); toast.error("Media draf tidak bisa diverifikasi. Muat ulang halaman."); } });
+      return () => { cancelled = true; };
     }
     setSelectedPartId(null);
     setHoveredPartId(null);
@@ -290,7 +304,7 @@ function ReversePage() {
             emptyText="Tambah gambar"
             onUploaded={imageUploaded}
             onError={setUploadError}
-            onRemove={job ? undefined : () => setImage(undefined)}
+            onRemove={job ? undefined : () => { draftEditRef.current = null; setImage(undefined); }}
             renderPreview={overlayActive ? (upload, { busy }) => (
               <ReverseImageOverlay
                 upload={upload}

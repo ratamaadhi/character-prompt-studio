@@ -1,3 +1,4 @@
+import { useDesktop } from "@/lib/use-desktop";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   ArchiveIcon,
@@ -53,23 +54,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const open = override ?? (active === "/history" || active === "/gallery" || active === "/archive" || active === "/trash");
   const headerRef = useRef<HTMLElement>(null);
   const pendingFocusRef = useRef<HTMLElement | null>(null);
-  const [isDesktop, setIsDesktop] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 64rem)");
-    const update = (fromEvent: boolean) => {
-      if (fromEvent) {
-        const activeEl = document.activeElement;
-        if (activeEl instanceof HTMLElement && headerRef.current?.contains(activeEl)) {
-          pendingFocusRef.current = activeEl;
-        }
-      }
-      setIsDesktop(mq.matches);
-    };
-    update(false);
-    const onChange = () => update(true);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
+  const isDesktop = useDesktop(() => {
+    const activeEl = document.activeElement;
+    if (activeEl instanceof HTMLElement && headerRef.current?.contains(activeEl)) pendingFocusRef.current = activeEl;
+  });
 
   useLayoutEffect(() => {
     const target = pendingFocusRef.current;

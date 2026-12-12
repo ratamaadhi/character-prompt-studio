@@ -1,13 +1,15 @@
+import { useGallery, useGalleryAction } from "@/lib/use-gallery";
+import { uploadRefReason } from "@/lib/upload-ref-reason";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { RotateCcwIcon, Trash2Icon, XIcon } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog";
 import { MediaBrowser } from "@/components/gallery/media-browser";
 import { Button } from "@/components/ui/button";
-import { notifyGalleryChanged, trashGalleryItems, uploadRefReason, useGalleryChanged } from "@/lib/media-trash";
+import { notifyGalleryChanged, trashGalleryItems } from "@/lib/media-trash";
 import { evictUploadFromDrafts } from "@/lib/menu-draft";
-import { deleteUploads, listGallery } from "@/server/api";
+import { deleteUploads } from "@/server/api";
 import type { GalleryItem } from "@/server/contract";
 
 export const Route = createFileRoute("/trash")({
@@ -18,30 +20,14 @@ export const Route = createFileRoute("/trash")({
 type RejectedNotice = { id: string; name: string; reason: string };
 
 function TrashPage() {
-  const [items, setItems] = useState<GalleryItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { items, error, load } = useGallery(true);
+  const { busy, run } = useGalleryAction();
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [rejectedSummary, setRejectedSummary] = useState<{ deletedCount: number; rejected: RejectedNotice[] } | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      setItems(await listGallery({ data: { trashed: true } }));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Sampah gagal dimuat.");
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  useGalleryChanged(load);
-
   async function runDelete(targetIds: string[], sourceItems: GalleryItem[], emptyAll: boolean) {
-    if (busy || targetIds.length === 0) return;
-    setBusy(true);
+    if (targetIds.length === 0) return;
+    await run(async () => {
     setRejectedSummary(null);
     try {
       const result = await deleteUploads({ data: { ids: targetIds } });
@@ -66,16 +52,14 @@ function TrashPage() {
       } else if (rejected.length > 0) {
         toast.info("Tidak ada media yang bisa dihapus permanen.");
       }
-      await load();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Media gagal dihapus permanen.");
-    } finally {
-      setBusy(false);
     }
+    });
   }
 
   function requestDeleteOne(item: GalleryItem) {
-    if (uploadRefReason(item)) return;
+    if (uploadRefReason(item.usedBy)) return;
     setConfirm({
       title: "Hapus permanen?",
       description: `Berkas “${item.name}” akan dihapus permanen dari disk dan tidak bisa dikembalikan.`,
@@ -87,7 +71,7 @@ function TrashPage() {
 
   function requestEmptyTrash() {
     if (!items || items.length === 0) return;
-    const safe = items.filter((item) => uploadRefReason(item) === null);
+    const safe = items.filter((item) => uploadRefReason(item.usedBy) === null);
     const blockedCount = items.length - safe.length;
 
     if (safe.length === 0) {
@@ -169,10 +153,10 @@ function TrashPage() {
           ),
         }}
         renderActions={(item) => {
-          const reason = uploadRefReason(item);
+          const reason = uploadRefReason(item.usedBy);
           return (
             <>
-              <Button type="button" variant="secondary" disabled={busy} onClick={() => void trashGalleryItems([item], false)}>
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => void run(async () => { await trashGalleryItems([item], false); })}>
                 <RotateCcwIcon />
                 Pulihkan
               </Button>
@@ -190,7 +174,7 @@ function TrashPage() {
           );
         }}
         renderMetaExtra={(item) => {
-          const reason = uploadRefReason(item);
+          const reason = uploadRefReason(item.usedBy);
           if (!reason) return null;
           return (
             <p className="text-xs text-muted-foreground">

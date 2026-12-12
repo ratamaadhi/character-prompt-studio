@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { evictUploadFromDrafts } from "@/lib/menu-draft";
-import { jobNumber } from "@/lib/use-job";
 import { setUploadsTrashed } from "@/server/api";
 import type { GalleryItem } from "@/server/contract";
 
@@ -16,17 +15,6 @@ export function useGalleryChanged(reload: () => void) {
     window.addEventListener(EVENT, reload);
     return () => window.removeEventListener(EVENT, reload);
   }, [reload]);
-}
-
-/** Human-readable Indonesian reason why an upload cannot be permanently deleted, or null when safe. */
-export function uploadRefReason(item: GalleryItem): string | null {
-  if (item.usedBy.jobs.length > 0) {
-    return `Dipakai di JOB ${jobNumber(item.usedBy.jobs[0]!.number)}`;
-  }
-  if (item.usedBy.characters.length > 0) {
-    return `Dipakai oleh Karakter Tersimpan ${item.usedBy.characters[0]!.name}`;
-  }
-  return null;
 }
 
 /** Move media items to or from Sampah right away, then offer "Urungkan" via toast. */

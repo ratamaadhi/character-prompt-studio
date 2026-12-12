@@ -1,7 +1,9 @@
-import { ImageIcon, Loader2Icon, PlayIcon, RefreshCwIcon, SearchIcon, XIcon, ZoomInIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { FilterTabs } from "@/components/filter-tabs";
+import { useDesktop } from "@/lib/use-desktop";
+import { ImageIcon, PlayIcon, RefreshCwIcon, SearchIcon, XIcon, ZoomInIcon } from "lucide-react";
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
-import { GooSegments, prefersReducedMotion } from "@/components/goo";
+import { prefersReducedMotion } from "@/components/goo";
 import { formatJobTime } from "@/components/history/job-helpers";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
@@ -73,20 +75,13 @@ export function MediaBrowser({
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<GallerySort>("lastUsed");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [isDesktop, setIsDesktop] = useState(false);
+  const isDesktop = useDesktop();
+  const [explicitVideoId, setExplicitVideoId] = useState<string | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const tileRefs = useRef(new Map<string, HTMLButtonElement>());
   const didAutoFocus = useRef(false);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1024px)");
-    const sync = () => setIsDesktop(mq.matches);
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  }, []);
 
   useEffect(() => {
     if (items === null) {
@@ -129,6 +124,7 @@ export function MediaBrowser({
     }
     if (!selectedId || !filtered.some((item) => item.id === selectedId)) {
       setSelectedId(filtered[0]!.id);
+      setExplicitVideoId(null);
     }
   }, [filtered, selectedId]);
 
@@ -143,6 +139,7 @@ export function MediaBrowser({
       const target = filtered[index];
       if (!target) return;
       setSelectedId(target.id);
+      setExplicitVideoId(target.id);
       const el = tileRefs.current.get(target.id);
       el?.focus();
       el?.scrollIntoView({ block: "nearest" });
@@ -152,6 +149,8 @@ export function MediaBrowser({
 
   function handleGridKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Enter") {
+      if (event.nativeEvent.isComposing) return;
+      if (selectedItem) setExplicitVideoId(selectedItem.id);
       if (selectedItem && onActivate && event.target instanceof HTMLElement && event.target.dataset.galleryTileId) {
         event.preventDefault();
         onActivate(selectedItem);
@@ -166,10 +165,13 @@ export function MediaBrowser({
   }
 
   function handleSearchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "ArrowDown" && filtered.length > 0) {
       event.preventDefault();
       focusTileAt(selectedIndex >= 0 ? selectedIndex : 0);
-    } else if (event.key === "Enter" && onActivate && selectedItem) {
+    } else if (event.key === "Enter" && selectedItem) {
+      setExplicitVideoId(selectedItem.id);
+      if (!onActivate) return;
       event.preventDefault();
       onActivate(selectedItem);
     } else if (event.key === "Escape" && query && variant === "page") {
@@ -234,8 +236,8 @@ export function MediaBrowser({
             className="h-9 w-full rounded-full bg-chip pr-9 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
           />
           {query && (
-            <button
-              type="button"
+            <Button
+              type="button" variant="ghost" size="icon"
               aria-label="Hapus pencarian"
               onClick={() => {
                 setQuery("");
@@ -244,47 +246,12 @@ export function MediaBrowser({
               className="absolute top-1/2 right-0.5 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors outline-none hover:bg-card hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <XIcon className="size-3.5" aria-hidden />
-            </button>
+            </Button>
           )}
         </div>
 
         {onKindFilterChange && !kind && (
-          <GooSegments
-            kind="tab"
-            label="Filter jenis media"
-            value={kindFilter}
-            className="flex max-w-full min-w-0 items-center gap-0.5 overflow-x-auto rounded-full bg-chip p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {KIND_FILTERS.map((f) => {
-              const active = kindFilter === f.id;
-              const count = counts[f.id];
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  tabIndex={active ? 0 : -1}
-                  onClick={() => onKindFilterChange(f.id)}
-                  className={cn(
-                    "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                    active ? "bg-card text-foreground" : "text-muted-foreground hover:bg-card/50 hover:text-foreground",
-                  )}
-                >
-                  {f.label}
-                  <span
-                    className={cn(
-                      "min-w-5 rounded-full px-1.5 py-px text-center text-[10px] leading-4 tabular-nums transition-colors",
-                      active ? "bg-primary text-primary-foreground" : "bg-card/60 text-muted-foreground",
-                      count === 0 && !active && "opacity-50",
-                    )}
-                  >
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </GooSegments>
+          <FilterTabs label="Filter jenis media" value={kindFilter} filters={KIND_FILTERS} counts={counts} onChange={onKindFilterChange} />
         )}
 
         <Select value={sort} onValueChange={(v) => setSort(v as GallerySort)}>
@@ -334,7 +301,7 @@ export function MediaBrowser({
             )}
           >
             {filtered.length === 0 ? (
-              <div className={cn("flex flex-col items-start gap-3 rounded-[18px] p-5", isDialog ? "bg-card" : "bg-card")}>
+              <div className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-5">
                 <p className="text-sm font-semibold">
                   {trimmedQuery
                     ? `Tidak ada yang cocok dengan '${trimmedQuery}'.`
@@ -373,7 +340,7 @@ export function MediaBrowser({
                       ref={setTileRef(item.id)}
                       item={item}
                       selected={selected}
-                      onSelect={() => setSelectedId(item.id)}
+                      onSelect={() => { setSelectedId(item.id); setExplicitVideoId(item.id); }}
                       onDoubleClick={() => onActivate?.(item)}
                     />
                   );
@@ -395,16 +362,13 @@ export function MediaBrowser({
             {selectedItem ? (
               <PreviewPaneContent
                 item={selectedItem}
-                mountVideo={isDesktop}
+                mountVideo={isDesktop && explicitVideoId === selectedItem.id}
+                onPlay={() => setExplicitVideoId(selectedItem.id)}
                 isDialog={isDialog}
                 actions={renderActions(selectedItem)}
                 metaExtra={renderMetaExtra?.(selectedItem)}
               />
-            ) : (
-              <div className="flex flex-1 flex-col items-center justify-center py-12 text-center">
-                <p className="text-sm text-muted-foreground">Pilih salah satu media untuk melihat pratinjau.</p>
-              </div>
-            )}
+            ) : null}
           </aside>
         </div>
       )}
@@ -419,35 +383,13 @@ export function MediaBrowser({
               : "sticky bottom-3 rounded-[18px] bg-card p-3 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.26)]",
           )}
         >
-          <div className="flex items-center gap-3">
-            <div className="size-11 shrink-0 overflow-hidden rounded-[8px] bg-chip">
-              <GridMediaThumb item={selectedItem} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold" title={selectedItem.name}>
-                {selectedItem.name}
-              </p>
-              <p className="truncate text-xs text-muted-foreground tabular-nums">
-                {[
-                  formatResolution(selectedItem.width, selectedItem.height),
-                  formatMediaDuration(selectedItem.durationSeconds),
-                ]
-                  .filter(Boolean)
-                  .join(" · ") || (selectedItem.kind === "video" ? "Video" : "Gambar")}
-              </p>
-            </div>
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-              {renderActions(selectedItem)}
-            </div>
-          </div>
-          {renderMetaExtra && <div className="text-xs">{renderMetaExtra(selectedItem)}</div>}
+          <MediaDetails item={selectedItem} actions={renderActions(selectedItem)} metaExtra={renderMetaExtra?.(selectedItem)} compact />
         </div>
       )}
     </div>
   );
 }
 
-import { forwardRef } from "react";
 
 const GalleryGridTile = forwardRef<
   HTMLButtonElement,
@@ -503,17 +445,7 @@ function GridMediaThumb({ item }: { item: GalleryItem }) {
   const [videoThumbFailed, setVideoThumbFailed] = useState(false);
 
   if (item.kind === "video" && videoThumbFailed) {
-    return (
-      <video
-        src={`${item.url}#t=0.1`}
-        muted
-        playsInline
-        preload="metadata"
-        tabIndex={-1}
-        aria-hidden
-        className="size-full object-cover"
-      />
-    );
+    return <span className="grid size-full place-items-center"><PlayIcon aria-hidden className="size-5 text-muted-foreground" /></span>;
   }
 
   return (
@@ -534,21 +466,20 @@ function GridMediaThumb({ item }: { item: GalleryItem }) {
 function PreviewPaneContent({
   item,
   mountVideo,
+  onPlay,
   isDialog,
   actions,
   metaExtra,
 }: {
   item: GalleryItem;
   mountVideo: boolean;
+  onPlay: () => void;
   isDialog: boolean;
   actions: ReactNode;
   metaExtra?: ReactNode;
 }) {
   const [mediaFailedId, setMediaFailedId] = useState<string | null>(null);
   const failed = mediaFailedId === item.id;
-  const resolution = formatResolution(item.width, item.height);
-  const duration = formatMediaDuration(item.durationSeconds);
-  const lastUsed = formatJobTime(item.lastUsedAt ?? item.createdAt ?? "");
 
   return (
     <>
@@ -580,7 +511,12 @@ function PreviewPaneContent({
                 if (!e.currentTarget.videoWidth) setMediaFailedId(item.id);
               }}
             />
-          ) : null
+          ) : (
+            <button type="button" onClick={onPlay} aria-label={`Putar ${item.name}`} className="relative max-h-[min(46dvh,25rem)] overflow-hidden rounded-[10px] focus-visible:ring-2 focus-visible:ring-ring">
+              <img src={thumbnailUrl(item.url)} alt="" className="max-h-[min(46dvh,25rem)] max-w-full object-contain" />
+              <span className="absolute inset-0 grid place-items-center"><span className="grid size-12 place-items-center rounded-full bg-card/90"><PlayIcon className="size-5" /></span></span>
+            </button>
+          )
         ) : (
           <Dialog.Root>
             <Dialog.Trigger asChild>
@@ -606,6 +542,27 @@ function PreviewPaneContent({
         )}
       </div>
 
+      <MediaDetails item={item} actions={actions} metaExtra={metaExtra} />
+    </>
+  );
+}
+
+function MediaDetails({ item, actions, metaExtra, compact = false }: { item: GalleryItem; actions: ReactNode; metaExtra?: ReactNode; compact?: boolean }) {
+  const resolution = formatResolution(item.width, item.height);
+  const duration = formatMediaDuration(item.durationSeconds);
+  const lastUsed = formatJobTime(item.lastUsedAt ?? item.createdAt ?? "");
+  if (compact) return <>
+    <div className="flex items-center gap-3">
+      <div className="size-11 shrink-0 overflow-hidden rounded-[8px] bg-chip"><GridMediaThumb key={item.id} item={item} /></div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-bold" title={item.name}>{item.name}</p>
+        <p className="truncate text-xs text-muted-foreground tabular-nums">{[resolution, duration].filter(Boolean).join(" · ") || (item.kind === "video" ? "Video" : "Gambar")}</p>
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>
+    </div>
+    {metaExtra && <div className="text-xs">{metaExtra}</div>}
+  </>;
+  return <>
       <div className="flex flex-col gap-1.5">
         <p className="text-sm font-bold break-words" title={item.name}>
           {item.name}
@@ -635,8 +592,7 @@ function PreviewPaneContent({
       <div className="flex flex-wrap items-center gap-2">{actions}</div>
 
       {metaExtra && <div className="flex flex-col gap-2 pt-1">{metaExtra}</div>}
-    </>
-  );
+  </>;
 }
 
 function BrowserSkeleton({ isDialog, title }: { isDialog: boolean; title?: string }) {
@@ -669,9 +625,6 @@ function BrowserSkeleton({ isDialog, title }: { isDialog: boolean; title?: strin
             <div className="h-9 w-24 animate-pulse rounded-full bg-chip" />
           </div>
         </div>
-      </div>
-      <div className="sr-only">
-        <Loader2Icon className="animate-spin" />
       </div>
     </div>
   );

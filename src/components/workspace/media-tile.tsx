@@ -68,6 +68,7 @@ export function MediaTile({
   const [pickerOpen, setPickerOpen] = useState(false);
   const tile = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
+  const restorePickerFocus = useRef(false);
 
   // Uploading and removing swap out the focused control; keep keyboard focus in the tile.
   useEffect(() => {
@@ -276,14 +277,14 @@ export function MediaTile({
         onOpenChange={setPickerOpen}
         kind={kind}
         onSelect={(selected) => {
-          restoreFocus.current = true;
+          restorePickerFocus.current = true;
           onUploaded(selected);
         }}
         onCloseAutoFocus={(event) => {
-          if (!restoreFocus.current) return;
-          restoreFocus.current = false;
+          if (!restorePickerFocus.current) return;
+          restorePickerFocus.current = false;
           event.preventDefault();
-          tile.current?.querySelector<HTMLButtonElement>("button")?.focus();
+          requestAnimationFrame(() => tile.current?.querySelector<HTMLButtonElement>("button")?.focus());
         }}
       />
     </div>

@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronDownIcon, Trash2Icon } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog";
 import { MediaBrowser } from "@/components/gallery/media-browser";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { GalleryKindFilter } from "@/lib/gallery";
-import { trashGalleryItems, useGalleryChanged } from "@/lib/media-trash";
+import { trashGalleryItems } from "@/lib/media-trash";
 import {
   menuTargetDescription,
   menuTargetRoute,
@@ -23,7 +23,7 @@ import {
   type MenuSlotTarget,
 } from "@/lib/menu-draft";
 import { jobNumber } from "@/lib/use-job";
-import { listGallery } from "@/server/api";
+import { useGallery, useGalleryAction } from "@/lib/use-gallery";
 import type { GalleryItem } from "@/server/contract";
 
 export const Route = createFileRoute("/gallery")({
@@ -35,25 +35,10 @@ const COMPOSER_SLOTS: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
 
 function GalleryPage() {
   const navigate = useNavigate();
-  const [items, setItems] = useState<GalleryItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { items, error, load } = useGallery(false);
+  const { busy, run } = useGalleryAction();
   const [kindFilter, setKindFilter] = useState<GalleryKindFilter>("all");
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setItems(await listGallery({ data: { trashed: false } }));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Galeri gagal dimuat.");
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  useGalleryChanged(load);
 
   function applyTarget(target: MenuSlotTarget, item: GalleryItem) {
     writeSlotToDraft(target, item);
@@ -86,7 +71,7 @@ function GalleryPage() {
         renderActions={(item) => (
           <>
             <UseInMenu item={item} onPick={(target) => requestUseIn(target, item)} />
-            <Button type="button" variant="secondary" onClick={() => void trashGalleryItems([item], true)}>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => void run(async () => { await trashGalleryItems([item], true); })}>
               <Trash2Icon />
               Buang
             </Button>

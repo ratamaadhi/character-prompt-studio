@@ -68,49 +68,25 @@ function parseJson(raw: string | null): unknown {
   }
 }
 
-export function readCharacterDraft(storage: Storage | undefined = defaultStorage()): Upload | undefined {
+function readImageDraft(key: string, storage: Storage | undefined): Upload | undefined {
   try {
-    const parsed = singleImageDraftSchema.safeParse(parseJson(storage?.getItem(CHARACTER_DRAFT_KEY) ?? null));
+    const parsed = singleImageDraftSchema.safeParse(parseJson(storage?.getItem(key) ?? null));
     return parsed.success ? parsed.data.upload ?? undefined : undefined;
-  } catch {
-    return undefined;
-  }
+  } catch { return undefined; }
 }
 
-export function writeCharacterDraft(upload: Upload | undefined, storage: Storage | undefined = defaultStorage()): void {
+function writeImageDraft(key: string, upload: Upload | undefined, storage: Storage | undefined): void {
   try {
     if (!storage) return;
-    if (!upload || upload.kind !== "image") {
-      storage.removeItem(CHARACTER_DRAFT_KEY);
-      return;
-    }
-    storage.setItem(CHARACTER_DRAFT_KEY, JSON.stringify(singleImageDraftSchema.parse({ version: 1, upload: toCleanUpload(upload) })));
-  } catch {
-    /* Storage may be unavailable. */
-  }
+    if (!upload || upload.kind !== "image") storage.removeItem(key);
+    else storage.setItem(key, JSON.stringify(singleImageDraftSchema.parse({ version: 1, upload: toCleanUpload(upload) })));
+  } catch { /* Storage may be unavailable. */ }
 }
 
-export function readReverseDraft(storage: Storage | undefined = defaultStorage()): Upload | undefined {
-  try {
-    const parsed = singleImageDraftSchema.safeParse(parseJson(storage?.getItem(REVERSE_DRAFT_KEY) ?? null));
-    return parsed.success ? parsed.data.upload ?? undefined : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-export function writeReverseDraft(upload: Upload | undefined, storage: Storage | undefined = defaultStorage()): void {
-  try {
-    if (!storage) return;
-    if (!upload || upload.kind !== "image") {
-      storage.removeItem(REVERSE_DRAFT_KEY);
-      return;
-    }
-    storage.setItem(REVERSE_DRAFT_KEY, JSON.stringify(singleImageDraftSchema.parse({ version: 1, upload: toCleanUpload(upload) })));
-  } catch {
-    /* Storage may be unavailable. */
-  }
-}
+export const readCharacterDraft = (storage: Storage | undefined = defaultStorage()) => readImageDraft(CHARACTER_DRAFT_KEY, storage);
+export const writeCharacterDraft = (upload: Upload | undefined, storage: Storage | undefined = defaultStorage()) => writeImageDraft(CHARACTER_DRAFT_KEY, upload, storage);
+export const readReverseDraft = (storage: Storage | undefined = defaultStorage()) => readImageDraft(REVERSE_DRAFT_KEY, storage);
+export const writeReverseDraft = (upload: Upload | undefined, storage: Storage | undefined = defaultStorage()) => writeImageDraft(REVERSE_DRAFT_KEY, upload, storage);
 
 export function readMotionDraft(storage: Storage | undefined = defaultStorage()): { photo?: Upload; video?: Upload } {
   try {
@@ -123,6 +99,13 @@ export function readMotionDraft(storage: Storage | undefined = defaultStorage())
   } catch {
     return {};
   }
+}
+
+export function reconcileMotionDraft(draft: { photo?: Upload; video?: Upload }, available: Upload[]): { photo?: Upload | undefined; video?: Upload | undefined } {
+  return {
+    photo: available.find((u) => u.id === draft.photo?.id && u.kind === "image"),
+    video: available.find((u) => u.id === draft.video?.id && u.kind === "video"),
+  };
 }
 
 export function writeMotionDraft(

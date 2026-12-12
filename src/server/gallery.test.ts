@@ -17,8 +17,13 @@ describe('gallery',()=>{
    const form=()=>{const f=new FormData(); f.set('file',new File([new Uint8Array(bytes)],'test.png',{type:'image/png'})); return f;};
    const first=await s.upload(form()); expect(first.sha256).toHaveLength(64);
    expect((await s.upload(form())).id).toBe(first.id); expect(db.uploads()).toHaveLength(1);
+   expect((await s.availableUploads([first.id])).map(u=>u.id)).toEqual([first.id]);
    expect(s.setUploadsTrashed([first.id,first.id],true)).toEqual([first.id]);
+   expect(await s.availableUploads([first.id])).toEqual([]);
    const restored=await s.upload(form()); expect(restored.id).toBe(first.id); expect(restored.trashedAt).toBeUndefined();
+   db.putUpload({view:{id:'available-video',kind:'video',name:'video',url:'/api/media/available-video'},original:db.upload(first.id).original,mime:'video/mp4'});
+   expect((await s.availableUploads(['available-video'])).map(u=>u.id)).toEqual(['available-video']);
+   s.setUploadsTrashed(['available-video'],true); expect(await s.availableUploads(['available-video'])).toEqual([]);
    const u=db.upload(first.id); u.view.lastUsedAt='2000-01-01T00:00:00.000Z'; db.saveUpload(u);
    const {jobId}=s.start({runner:{runnerId:'codex'},input:{menu:'character',uploadId:first.id,options:{}}});
    expect(db.upload(first.id).view.lastUsedAt! > '2000').toBe(true);

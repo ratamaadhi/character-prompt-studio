@@ -1,3 +1,4 @@
+import { useJobTransition } from "@/lib/use-job-transition";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -5,7 +6,7 @@ import { z } from "zod";
 import type { Analysis, Intensity, SheetVariant } from "@/core/prompt/character";
 import type { Style } from "@/core/prompt/shared";
 import type { CharacterJobInput, SavedCharacter, Upload } from "@/server/contract";
-import { cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
+import { availableUploads, cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { GooSegments, useCopyDrip } from "@/components/goo";
@@ -87,6 +88,11 @@ function CharacterPage() {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const prevJobIdRef = useRef(jobId);
   const draftReadyRef = useRef(false);
+  const draftEditRef = useRef<Upload | null | undefined>(undefined);
+  useJobTransition(jobId, seededFrom, () => {
+    setUpload(undefined); setStyle("raw-mobile"); setSheetVariant("4-panel"); setIntensity(DEFAULT_LEVEL);
+    setAnchor(false); setFilterSwaps(false); setTailoring(false); setNotes(""); setAdvancedOpen(false);
+  });
   const styleId = useId();
   const layoutId = useId();
   const layoutHelpId = useId();
@@ -132,9 +138,18 @@ function CharacterPage() {
       return;
     }
     if (jobId === undefined && !draftReadyRef.current) {
-      draftReadyRef.current = true;
       const draft = readCharacterDraft();
-      if (draft) setUpload(draft);
+      if (!draft) { draftReadyRef.current = true; return; }
+      let cancelled = false;
+      void availableUploads({ data: { ids: [draft.id] } }).then((available) => {
+        if (cancelled) return;
+        const valid = available.find((u) => u.id === draft.id && u.kind === "image");
+        const chosen = draftEditRef.current === undefined ? valid : draftEditRef.current ?? undefined;
+        writeCharacterDraft(chosen);
+        draftReadyRef.current = true;
+        setUpload(chosen);
+      }).catch(() => { if (!cancelled) { draftReadyRef.current = true; if (draftEditRef.current !== undefined) writeCharacterDraft(draftEditRef.current ?? undefined); toast.error("Media draf tidak bisa diverifikasi. Muat ulang halaman."); } });
+      return () => { cancelled = true; };
     }
   }, [jobId]);
 
@@ -330,6 +345,7 @@ function CharacterPage() {
                 setIntensity(DEFAULT_LEVEL);
                 setTailoring(false);
               }
+              draftEditRef.current = next;
               setUpload(next);
             }}
             onRemove={() => {
@@ -337,6 +353,7 @@ function CharacterPage() {
                 setIntensity(DEFAULT_LEVEL);
                 setTailoring(false);
               }
+              draftEditRef.current = null;
               setUpload(undefined);
             }}
           />
