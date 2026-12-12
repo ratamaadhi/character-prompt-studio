@@ -1,19 +1,16 @@
-import { ChevronDownIcon } from "lucide-react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { cn } from "@/lib/utils";
 import type { Analysis } from "@/core/prompt/reverse";
 import type { ReverseJobInput, ReversePartId, Upload } from "@/server/contract";
 import { cancelJob, markCopied, setPanelText, startJob } from "@/server/api";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { prefersReducedMotion, useCopyDrip } from "@/components/goo";
 import { MediaTile } from "@/components/workspace/media-tile";
 import { RecentHistory } from "@/components/workspace/recent-history";
-import { GettingStarted } from "@/components/workspace/getting-started";
+import { GettingStarted, GettingStartedSteps } from "@/components/workspace/getting-started";
+import { ChipTextarea, ControlRail, RailDisclosure, RailField, RailHeader, RailHint, RailNote, RailRunButton, RailToggle } from "@/components/workspace/control-rail";
 import { PromptPanel, ReverseGuide } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { REVERSE_KIND_LABELS, reverseGuideItems, reversePanelMeta } from "@/components/history/job-helpers";
@@ -21,7 +18,7 @@ import { ReverseImageOverlay } from "@/components/reverse/image-parts-overlay";
 import { PartsPanel } from "@/components/reverse/parts-panel";
 import { isPartChanged, useReverseParts } from "@/components/reverse/use-reverse-parts";
 import { useRunner } from "@/lib/runner-context";
-import { jobNumber, useJob } from "@/lib/use-job";
+import { useJob } from "@/lib/use-job";
 
 export const Route = createFileRoute("/reverse")({
   validateSearch: z.object({ job: z.string().optional() }),
@@ -29,12 +26,19 @@ export const Route = createFileRoute("/reverse")({
   component: ReversePage,
 });
 
+const REVERSE_STEPS = [
+  ["Unggah", "Satu foto, poster, atau kolase yang gayanya ingin kamu tiru."],
+  ["Analisis", "Runner memisahkan gaya dari isi, lalu app menulis prompt Replika dan Template gaya."],
+  ["Ubah bagian", "Atur tiap subjek, outfit, elemen, teks, atau latar setelah prompt jadi untuk merakit ulang template dan instruksi edit."],
+] as const;
+
 function ReversePage() {
   const { job: jobId } = Route.useSearch();
   const navigate = useNavigate({ from: "/reverse" });
   const { selection, choice } = useRunner();
   const { job: loaded, setJob, reload, loadFailed } = useJob(jobId);
   const job = loaded?.menu === "reverse" ? loaded : null;
+  const loadingJob = !!jobId && !loaded && !loadFailed;
   const [image, setImage] = useState<Upload>();
   const [uploadError, setUploadError] = useState<string>();
   const [ownBrand, setOwnBrand] = useState(false);
@@ -46,6 +50,8 @@ function ReversePage() {
   const [hoveredPartId, setHoveredPartId] = useState<ReversePartId | null>(null);
   const [focusPart, setFocusPart] = useState<{ id: ReversePartId; seq: number; keyboard?: boolean } | null>(null);
   const [arahanOpen, setArahanOpen] = useState(false);
+  const blockerId = useId();
+  const agentNotesHelpId = useId();
   const imageUploaded = useCallback((u: Upload) => { setImage(u); setUploadError(undefined); }, []);
 
   useEffect(() => {
@@ -233,9 +239,25 @@ function ReversePage() {
   return (
     <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:pr-6 lg:pl-0 lg:pt-4">
       {overlay}
-      <aside className="flex min-w-0 flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:scroll-pb-28 lg:[@media(max-height:880px)]:gap-3.5">
-        <div className="flex items-baseline justify-between gap-3"><h1 className="text-sm font-bold">Reverse</h1><span className="font-numeral text-lg">JOB {jobNumber(job?.number)}</span></div>
-        <section aria-label="Gambar referensi">
+      <ControlRail
+        footer={
+          <>
+            {reanalyzeDirty && (
+              <RailNote>Pengaturan diubah · Analisis ulang membuat job baru dengan pengaturan ini.</RailNote>
+            )}
+            <RailRunButton
+              label={starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}
+              onRun={() => void run()}
+              disabled={!canRun}
+              secondary={hasResult && !reanalyzeDirty}
+              describedBy={blocker ? blockerId : undefined}
+            />
+            {blocker && <RailNote id={blockerId}>{blocker}</RailNote>}
+          </>
+        }
+      >
+        <RailHeader title="Reverse" number={job?.number} loading={loadingJob} />
+        <section aria-label="Gambar referensi" className="flex flex-col gap-2">
           <MediaTile
             label="@image_1"
             upload={image}
@@ -259,89 +281,69 @@ function ReversePage() {
               />
             ) : undefined}
           />
-          {uploadError && <p role="alert" className="mt-2 text-xs font-semibold text-destructive">{uploadError}</p>}
+          {uploadError && <p role="alert" className="text-xs font-semibold text-destructive">{uploadError}</p>}
           {overlayActive ? (
             <>
-              <p className="mt-2 text-xs text-pretty text-muted-foreground">Klik atau Tab ke bagian untuk memilih di daftar. Buka pratinjau untuk mengganti gambar.</p>
+              <RailHint>Klik atau Tab ke bagian untuk memilih di daftar. Buka pratinjau untuk mengganti gambar.</RailHint>
               {anyOverlayChanged && (
-                <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <span className="h-2.5 w-4 shrink-0 rounded-[3px] border-[1.5px] border-dashed border-foreground/70" aria-hidden />
                   <span>Garis putus-putus menandai bagian yang diubah.</span>
                 </p>
               )}
             </>
           ) : (
-            <p className="mt-2 text-xs text-pretty text-muted-foreground">Foto, poster, atau kolase. Tempel dengan ⌘V atau Ctrl+V.</p>
+            <RailHint>Foto, poster, atau kolase. Tempel dengan ⌘V atau Ctrl+V.</RailHint>
           )}
         </section>
-        <section className="flex flex-col gap-3">
-          <Toggle label="Merek di gambar milik saya" checked={ownBrand} onChange={setOwnBrand} />
-          <p className="text-xs text-muted-foreground">Aktifkan untuk mempertahankan teks merek pada Replika dan mengizinkannya di Template gaya.</p>
-        </section>
-        <section className="flex flex-col gap-3">
-          <button
-            type="button"
-            aria-expanded={arahanOpen}
-            aria-controls="reverse-arahan-fields"
-            onClick={() => setArahanOpen((open) => !open)}
-            className="-mx-2 flex items-center justify-between gap-2 rounded-full px-2 py-1 text-left outline-none hover:bg-chip focus-visible:ring-2 focus-visible:ring-ring"
+        <RailToggle
+          label="Merek di gambar milik saya"
+          description="Aktifkan untuk mempertahankan teks merek pada Replika dan mengizinkannya di Template gaya."
+          checked={ownBrand}
+          onChange={setOwnBrand}
+        />
+        <RailDisclosure
+          label="Arahan tambahan"
+          status={arahanDirty ? "diubah" : arahanCount > 0 ? `${arahanCount} terisi` : undefined}
+          emphasis={arahanDirty}
+          open={arahanOpen}
+          onOpenChange={setArahanOpen}
+        >
+          <RailField
+            label="Arahan untuk agent"
+            htmlFor="reverse-agent-notes"
+            hintId={agentNotesHelpId}
+            hint="Memandu analisis; setelah hasil ada, perubahan berlaku saat Analisis ulang."
           >
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold text-muted-foreground">Arahan tambahan</span>
-              {arahanDirty ? (
-                <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground">diubah</span>
-              ) : arahanCount > 0 && (
-                <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-semibold text-muted-foreground tabular-nums">
-                  {arahanCount} terisi
-                </span>
-              )}
-            </span>
-            <ChevronDownIcon aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform", arahanOpen && "rotate-180")} />
-          </button>
-          {arahanOpen && (
-            <div id="reverse-arahan-fields" className="flex flex-col gap-3">
-              <div>
-                <label htmlFor="reverse-agent-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Arahan untuk agent</label>
-                <p className="mb-1 text-xs text-muted-foreground">Memandu analisis; setelah hasil ada, perubahan berlaku saat Analisis ulang.</p>
-                <Textarea id="reverse-agent-notes" value={agentNotes} onChange={(e) => setAgentNotes(e.target.value)} placeholder="mis. fokus ke outfit, abaikan teks kecil di koran" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none" />
-              </div>
-              {hasResult ? (
-                <div className="flex flex-col items-start gap-2 rounded-[12px] bg-background/60 px-3 py-2.5 text-xs">
-                  <p className="text-pretty text-muted-foreground">
-                    Arahan template diatur di Bagian → Arahan template
-                  </p>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="xs"
-                    onClick={() => selectAndRevealPart("direction", true)}
-                  >
-                    Buka Arahan template
-                  </Button>
-                </div>
-              ) : (
-                <div>
-                  <label htmlFor="reverse-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Arahan template</label>
-                  <Textarea id="reverse-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="mis. subjek wanita berhijab merah, suasana senja" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none" />
-                </div>
-              )}
+            <ChipTextarea
+              id="reverse-agent-notes"
+              aria-describedby={agentNotesHelpId}
+              value={agentNotes}
+              onChange={(e) => setAgentNotes(e.target.value)}
+              placeholder="mis. fokus ke outfit, abaikan teks kecil di koran"
+            />
+          </RailField>
+          {hasResult ? (
+            <div className="flex flex-col items-start gap-2 rounded-[12px] bg-background/60 px-3 py-2.5">
+              <RailHint>Arahan template diatur di Bagian → Arahan template</RailHint>
+              <Button type="button" variant="secondary" size="xs" onClick={() => selectAndRevealPart("direction", true)}>
+                Buka Arahan template
+              </Button>
             </div>
+          ) : (
+            <RailField label="Arahan template" htmlFor="reverse-notes">
+              <ChipTextarea
+                id="reverse-notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="mis. subjek wanita berhijab merah, suasana senja"
+              />
+            </RailField>
           )}
-        </section>
-        {job && (
-          <p className={reanalyzeDirty ? "-mt-2 text-xs font-semibold text-pretty text-foreground" : "-mt-2 text-xs text-pretty text-muted-foreground"}>
-            {reanalyzeDirty
-              ? "Diubah · jalankan Analisis ulang untuk menerapkan"
-              : "Berlaku saat Analisis ulang."}
-          </p>
-        )}
-        <div className="relative flex flex-col gap-2 bg-card lg:sticky lg:-bottom-5 lg:-mx-5 lg:-mt-2 lg:-mb-5 lg:px-5 lg:pt-2 lg:pb-5 lg:before:pointer-events-none lg:before:absolute lg:before:inset-x-0 lg:before:-top-5 lg:before:h-5 lg:before:bg-gradient-to-t lg:before:from-card lg:before:to-transparent">
-          <Button size="lg" variant={hasResult ? "secondary" : "default"} disabled={!canRun} onClick={run}>{starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}</Button>
-          {blocker && <p className="text-center text-xs text-muted-foreground">{blocker}</p>}
-        </div>
-      </aside>
+        </RailDisclosure>
+      </ControlRail>
       <main className="@container flex min-w-0 flex-col gap-4">
-        {!jobId ? <GettingStarted menu="reverse"><EmptyState /></GettingStarted>
+        {!jobId ? <GettingStarted menu="reverse"><GettingStartedSteps steps={REVERSE_STEPS} /></GettingStarted>
         : !job ? (
           <JobUnavailable jobId={jobId} other={loaded} failed={loadFailed} onRetry={reload} />
         ) : <>
@@ -416,22 +418,4 @@ function ReversePage() {
       </main>
     </div>
   );
-}
-
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className="flex cursor-pointer items-center justify-between gap-3">
-      <span className="text-sm text-pretty">{label}</span>
-      <Switch checked={checked} onCheckedChange={onChange} />
-    </label>
-  );
-}
-
-function EmptyState() {
-  const steps = [
-    ["Unggah", "Satu foto, poster, atau kolase yang gayanya ingin kamu tiru."],
-    ["Analisis", "Runner memisahkan gaya dari isi, lalu app menulis prompt Replika dan Template gaya."],
-    ["Ubah bagian", "Atur tiap subjek, outfit, elemen, teks, atau latar setelah prompt jadi untuk merakit ulang template dan instruksi edit."],
-  ];
-  return <div className="grid gap-4 lg:grid-cols-3">{steps.map(([title, description], i) => <div key={title} className="flex min-h-56 flex-col rounded-[18px] bg-card p-2"><div className="flex h-24 items-start justify-end rounded-[14px] bg-frame p-3"><span className="font-numeral text-[44px] leading-none text-muted-foreground">{String(i + 1).padStart(2, "0")}</span></div><div className="px-3 pt-4 pb-2"><p className="font-bold">{title}</p><p className="mt-1 text-sm text-pretty text-muted-foreground">{description}</p></div></div>)}</div>;
 }

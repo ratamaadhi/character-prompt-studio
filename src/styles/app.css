@@ -140,6 +140,10 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Shortcut keys read as UI text, not code: no browser monospace default. */
+  kbd {
+    font-family: inherit;
+  }
   .font-numeral {
     font-family: var(--font-numeral);
     font-weight: 800;
