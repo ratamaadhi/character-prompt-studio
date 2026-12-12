@@ -1,3 +1,4 @@
+import { useJobTransition } from "@/lib/use-job-transition";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -5,7 +6,7 @@ import { z } from "zod";
 import type { Analysis, Intensity, SheetVariant } from "@/core/prompt/character";
 import type { Style } from "@/core/prompt/shared";
 import type { CharacterJobInput, SavedCharacter, Upload } from "@/server/contract";
-import { cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
+import { availableUploads, cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { GooSegments, useCopyDrip } from "@/components/goo";
@@ -21,6 +22,7 @@ import { CharacterBlockEditor } from "@/components/character/block-editor";
 import { CharacterRoster } from "@/components/character/roster";
 import { SaveBar } from "@/components/character/save-bar";
 import { useRunner } from "@/lib/runner-context";
+import { readCharacterDraft, writeCharacterDraft } from "@/lib/menu-draft";
 import { useJob } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 
@@ -85,6 +87,12 @@ function CharacterPage() {
   const [seededFrom, setSeededFrom] = useState<string>();
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const prevJobIdRef = useRef(jobId);
+  const draftReadyRef = useRef(false);
+  const draftEditRef = useRef<Upload | null | undefined>(undefined);
+  useJobTransition(jobId, seededFrom, () => {
+    setUpload(undefined); setStyle("raw-mobile"); setSheetVariant("4-panel"); setIntensity(DEFAULT_LEVEL);
+    setAnchor(false); setFilterSwaps(false); setTailoring(false); setNotes(""); setAdvancedOpen(false);
+  });
   const styleId = useId();
   const layoutId = useId();
   const layoutHelpId = useId();
@@ -125,8 +133,30 @@ function CharacterPage() {
       setTailoring(false);
       setNotes("");
       setAdvancedOpen(false);
+      writeCharacterDraft(undefined);
+      draftReadyRef.current = true;
+      return;
+    }
+    if (jobId === undefined && !draftReadyRef.current) {
+      const draft = readCharacterDraft();
+      if (!draft) { draftReadyRef.current = true; return; }
+      let cancelled = false;
+      void availableUploads({ data: { ids: [draft.id] } }).then((available) => {
+        if (cancelled) return;
+        const valid = available.find((u) => u.id === draft.id && u.kind === "image");
+        const chosen = draftEditRef.current === undefined ? valid : draftEditRef.current ?? undefined;
+        writeCharacterDraft(chosen);
+        draftReadyRef.current = true;
+        setUpload(chosen);
+      }).catch(() => { if (!cancelled) { draftReadyRef.current = true; if (draftEditRef.current !== undefined) writeCharacterDraft(draftEditRef.current ?? undefined); toast.error("Media draf tidak bisa diverifikasi. Muat ulang halaman."); } });
+      return () => { cancelled = true; };
     }
   }, [jobId]);
+
+  useEffect(() => {
+    if (jobId !== undefined || !draftReadyRef.current) return;
+    writeCharacterDraft(upload);
+  }, [jobId, upload]);
 
   // Reopening a job from Riwayat restores its inputs so it can be re-run or tweaked.
   useEffect(() => {
@@ -178,6 +208,7 @@ function CharacterPage() {
     setStarting(true);
     try {
       const { jobId: id } = await startJob({ data: { runner: selection, input } });
+      writeCharacterDraft(undefined);
       setSeededFrom(id);
       await navigate({ search: { job: id } });
     } catch (e) {
@@ -314,6 +345,7 @@ function CharacterPage() {
                 setIntensity(DEFAULT_LEVEL);
                 setTailoring(false);
               }
+              draftEditRef.current = next;
               setUpload(next);
             }}
             onRemove={() => {
@@ -321,6 +353,7 @@ function CharacterPage() {
                 setIntensity(DEFAULT_LEVEL);
                 setTailoring(false);
               }
+              draftEditRef.current = null;
               setUpload(undefined);
             }}
           />

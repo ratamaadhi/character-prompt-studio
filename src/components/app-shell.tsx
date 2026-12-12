@@ -1,12 +1,15 @@
+import { useDesktop } from "@/lib/use-desktop";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   ArchiveIcon,
   FilmIcon,
   HistoryIcon,
+  ImageIcon,
   LayersIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
   SearchIcon,
+  Trash2Icon,
   UserRoundIcon,
   WandSparklesIcon,
   XIcon,
@@ -33,38 +36,28 @@ const NAV = [
   { to: "/motion", label: "Motion", icon: FilmIcon },
   { to: "/reverse", label: "Reverse", icon: WandSparklesIcon },
   { to: "/history", label: "Riwayat", icon: HistoryIcon },
+  { to: "/gallery", label: "Galeri", icon: ImageIcon },
 ] as const;
 /** Pinned to the bottom of the sidebar, apart from the working menus. */
 const ARCHIVE = { to: "/archive", label: "Arsip", icon: ArchiveIcon } as const;
-const ALL_NAV = [...NAV, ARCHIVE];
+const TRASH = { to: "/trash", label: "Sampah", icon: Trash2Icon } as const;
+const BOTTOM_NAV = [ARCHIVE, TRASH] as const;
+const ALL_NAV = [...NAV, ...BOTTOM_NAV];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const active = ALL_NAV.find((n) => pathname.startsWith(n.to))?.to;
-  // Riwayat and Arsip have room for the full sidebar; the workspaces need the width for the rail
-  // and two panels, so they start with icons only. A toggle lasts until the next menu.
+  // Riwayat, Galeri, Arsip, and Sampah have room for the full sidebar; the workspaces need the width
+  // for the rail and two panels, so they start with icons only. A toggle lasts until the next menu.
   const [override, setOverride] = useState<boolean | null>(null);
   useEffect(() => setOverride(null), [active]);
-  const open = override ?? (active === "/history" || active === "/archive");
+  const open = override ?? (active === "/history" || active === "/gallery" || active === "/archive" || active === "/trash");
   const headerRef = useRef<HTMLElement>(null);
   const pendingFocusRef = useRef<HTMLElement | null>(null);
-  const [isDesktop, setIsDesktop] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 64rem)");
-    const update = (fromEvent: boolean) => {
-      if (fromEvent) {
-        const activeEl = document.activeElement;
-        if (activeEl instanceof HTMLElement && headerRef.current?.contains(activeEl)) {
-          pendingFocusRef.current = activeEl;
-        }
-      }
-      setIsDesktop(mq.matches);
-    };
-    update(false);
-    const onChange = () => update(true);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
+  const isDesktop = useDesktop(() => {
+    const activeEl = document.activeElement;
+    if (activeEl instanceof HTMLElement && headerRef.current?.contains(activeEl)) pendingFocusRef.current = activeEl;
+  });
 
   useLayoutEffect(() => {
     const target = pendingFocusRef.current;
@@ -207,8 +200,13 @@ function Sidebar({ open, active, onToggle }: { open: boolean; active: string | u
         />
       </nav>
       <SavedCharacters open={open} />
-      <nav aria-label="Arsip" className="mt-auto shrink-0">
-        <GooTabs vertical items={[item(ARCHIVE)]} activeKey={active === ARCHIVE.to ? active : undefined} itemClassName={itemClassName} />
+      <nav aria-label="Arsip dan Sampah" className="mt-auto shrink-0">
+        <GooTabs
+          vertical
+          items={BOTTOM_NAV.map(item)}
+          activeKey={BOTTOM_NAV.some((n) => n.to === active) ? active : undefined}
+          itemClassName={itemClassName}
+        />
       </nav>
       {open ? <Button
         variant="ghost"

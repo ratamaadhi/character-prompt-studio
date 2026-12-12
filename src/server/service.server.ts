@@ -1,3 +1,4 @@
+import { uploadRefReason } from '../lib/upload-ref-reason.ts';
 import { randomUUID, createHash } from 'node:crypto';
 import sharp from 'sharp';
 import type * as z from 'zod';
@@ -93,9 +94,8 @@ export class Service {
  async deleteUploads(ids:string[]) {
   const refs=this.db.uploadReferences(), deleted:string[]=[], rejected:{id:string;reason:string}[]=[];
   for(const id of new Set(ids)) { const u=this.db.upload(id), used=refs.get(id); let reason:string|undefined;
-   if(used?.jobs.length) reason=`Dipakai di JOB ${String(used.jobs[0]!.number).padStart(3,'0')}`;
-   else if(used?.characters.length) reason=`Dipakai oleh Karakter Tersimpan ${used.characters[0]!.name}`;
-   else if(!u.view.trashedAt) reason='Media belum berada di Sampah.';
+   reason=used ? uploadRefReason(used) ?? undefined : undefined;
+   if(!reason && !u.view.trashedAt) reason='Media belum berada di Sampah.';
    if(reason) { rejected.push({id,reason}); continue; }
    this.db.deleteUpload(id); await rm(join(this.db.dir,'media',id),{recursive:true,force:true}); deleted.push(id);
   } return {deleted,rejected};
@@ -228,7 +228,7 @@ export class Service {
   return merged;
  }
  async availableUploads(ids:string[]):Promise<Upload[]> {
-  const uploads=await Promise.all(ids.slice(0,4).map(async id=>{try {const u=this.db.upload(id); await stat(u.original); if(u.prepared) await stat(u.prepared.path); return u.view.kind==='image'?u.view:undefined;} catch {return undefined;}}));
+  const uploads=await Promise.all(ids.slice(0,4).map(async id=>{try {const u=this.db.upload(id); await stat(u.original); if(u.prepared) await stat(u.prepared.path); return !u.view.trashedAt ? u.view : undefined;} catch {return undefined;}}));
   return uploads.filter((u):u is Upload=>!!u);
  }
  async regenerate(id:string,slot:string) { const job=this.db.job(id); if(job.status!=='done') throw new Error('Job belum selesai.'); const input=await this.input(job.input); let request; if(input.menu==='character') { if(!(slot in character.analysisSchema.shape) || slot==='refusal' || slot==='species') throw new Error('Slot tidak valid.'); request=character.buildSlotRequest(slot as character.Slot,input.value,character.analysisSchema.parse(job.analysis)); } else if(input.menu==='composer') {if(!(slot in composer.analysisSchema.shape) || slot==='refusal') throw new Error('Slot tidak valid.'); request=composer.buildSlotRequest(slot as composer.Slot,input.value,composer.analysisSchema.parse(job.analysis));} else if(input.menu==='reverse') {if(!(slot in reverse.analysisSchema.shape) || slot==='refusal' || slot==='kind') throw new Error('Slot tidak valid.'); request=reverse.buildSlotRequest(slot as reverse.Slot,input.value,parseReverse(job.analysis).analysis,reverse.overlayRunners.has(job.runner.runnerId));} else {if(!(slot in motion.analysisSchema.shape) || slot==='refusal') throw new Error('Slot tidak valid.'); request=motion.buildSlotRequest(slot as motion.Slot,input.value,motion.analysisSchema.parse(job.analysis));} const output=await runStructured<z.ZodType>(await this.adapter(job.runner,this.db),{...request,model:job.runner.model || undefined}); if(input.menu==='reverse' && job.input.menu==='reverse') {

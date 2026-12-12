@@ -6,7 +6,7 @@ import { z } from "zod";
 import { defaultMappings, type Analysis, type Mapping, type Preset } from "@/core/prompt/composer";
 import type { ImageLabel, Style, VariantCount } from "@/core/prompt/shared";
 import type { ComposerJobInput, SavedCharacter, Upload } from "@/server/contract";
-import { availableComposerUploads, cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
+import { availableUploads, cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { GooSegments, useCopyDrip } from "@/components/goo";
@@ -124,7 +124,7 @@ function ComposerPage() {
     setSavedCharacterId(initial?.savedCharacterId); setSeededFrom(jobId);
     const ids = initial?.uploads.flatMap((u) => u ? [u.id] : []) ?? [];
     if (!initial || !ids.length) { setReadyContext(context); return; }
-    void availableComposerUploads({ data: { ids } }).then((available) => {
+    void availableUploads({ data: { ids } }).then((available) => {
       if (!cancelled) setUploads(reconcileComposerUploads(initial, available).uploads.map((u) => u ?? undefined));
     }).catch((error: unknown) => {
       if (!cancelled) {

@@ -14,10 +14,12 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as ArchiveRouteImport } from './routes/archive'
 import { Route as CharacterRouteImport } from './routes/character'
 import { Route as ComposerRouteImport } from './routes/composer'
+import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as MotionRouteImport } from './routes/motion'
 import { Route as ReverseRouteImport } from './routes/reverse'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as TrashRouteImport } from './routes/trash'
 import { Route as ApiMediaIdRouteImport } from './routes/api/media/$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -45,6 +47,11 @@ const ComposerRoute = ComposerRouteImport.update({
   path: '/composer',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GalleryRoute = GalleryRouteImport.update({
+  id: '/gallery',
+  path: '/gallery',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const HistoryRoute = HistoryRouteImport.update({
   id: '/history',
   path: '/history',
@@ -65,6 +72,11 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TrashRoute = TrashRouteImport.update({
+  id: '/trash',
+  path: '/trash',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMediaIdRoute = ApiMediaIdRouteImport.update({
   id: '/api/media/$id',
   path: '/api/media/$id',
@@ -77,10 +89,12 @@ export interface FileRoutesByFullPath {
   '/archive': typeof ArchiveRoute
   '/character': typeof CharacterRoute
   '/composer': typeof ComposerRoute
+  '/gallery': typeof GalleryRoute
   '/history': typeof HistoryRoute
   '/motion': typeof MotionRoute
   '/reverse': typeof ReverseRoute
   '/settings': typeof SettingsRoute
+  '/trash': typeof TrashRoute
   '/api/media/$id': typeof ApiMediaIdRoute
 }
 export interface FileRoutesByTo {
@@ -89,10 +103,12 @@ export interface FileRoutesByTo {
   '/archive': typeof ArchiveRoute
   '/character': typeof CharacterRoute
   '/composer': typeof ComposerRoute
+  '/gallery': typeof GalleryRoute
   '/history': typeof HistoryRoute
   '/motion': typeof MotionRoute
   '/reverse': typeof ReverseRoute
   '/settings': typeof SettingsRoute
+  '/trash': typeof TrashRoute
   '/api/media/$id': typeof ApiMediaIdRoute
 }
 export interface FileRoutesById {
@@ -102,10 +118,12 @@ export interface FileRoutesById {
   '/archive': typeof ArchiveRoute
   '/character': typeof CharacterRoute
   '/composer': typeof ComposerRoute
+  '/gallery': typeof GalleryRoute
   '/history': typeof HistoryRoute
   '/motion': typeof MotionRoute
   '/reverse': typeof ReverseRoute
   '/settings': typeof SettingsRoute
+  '/trash': typeof TrashRoute
   '/api/media/$id': typeof ApiMediaIdRoute
 }
 export interface FileRouteTypes {
@@ -116,10 +134,12 @@ export interface FileRouteTypes {
     | '/archive'
     | '/character'
     | '/composer'
+    | '/gallery'
     | '/history'
     | '/motion'
     | '/reverse'
     | '/settings'
+    | '/trash'
     | '/api/media/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -128,10 +148,12 @@ export interface FileRouteTypes {
     | '/archive'
     | '/character'
     | '/composer'
+    | '/gallery'
     | '/history'
     | '/motion'
     | '/reverse'
     | '/settings'
+    | '/trash'
     | '/api/media/$id'
   id:
     | '__root__'
@@ -140,10 +162,12 @@ export interface FileRouteTypes {
     | '/archive'
     | '/character'
     | '/composer'
+    | '/gallery'
     | '/history'
     | '/motion'
     | '/reverse'
     | '/settings'
+    | '/trash'
     | '/api/media/$id'
   fileRoutesById: FileRoutesById
 }
@@ -153,10 +177,12 @@ export interface RootRouteChildren {
   ArchiveRoute: typeof ArchiveRoute
   CharacterRoute: typeof CharacterRoute
   ComposerRoute: typeof ComposerRoute
+  GalleryRoute: typeof GalleryRoute
   HistoryRoute: typeof HistoryRoute
   MotionRoute: typeof MotionRoute
   ReverseRoute: typeof ReverseRoute
   SettingsRoute: typeof SettingsRoute
+  TrashRoute: typeof TrashRoute
   ApiMediaIdRoute: typeof ApiMediaIdRoute
 }
 
@@ -197,6 +223,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ComposerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/gallery': {
+      id: '/gallery'
+      path: '/gallery'
+      fullPath: '/gallery'
+      preLoaderRoute: typeof GalleryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/history': {
       id: '/history'
       path: '/history'
@@ -225,6 +258,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/trash': {
+      id: '/trash'
+      path: '/trash'
+      fullPath: '/trash'
+      preLoaderRoute: typeof TrashRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/media/$id': {
       id: '/api/media/$id'
       path: '/api/media/$id'
@@ -241,10 +281,12 @@ const rootRouteChildren: RootRouteChildren = {
   ArchiveRoute: ArchiveRoute,
   CharacterRoute: CharacterRoute,
   ComposerRoute: ComposerRoute,
+  GalleryRoute: GalleryRoute,
   HistoryRoute: HistoryRoute,
   MotionRoute: MotionRoute,
   ReverseRoute: ReverseRoute,
   SettingsRoute: SettingsRoute,
+  TrashRoute: TrashRoute,
   ApiMediaIdRoute: ApiMediaIdRoute,
 }
 export const routeTree = rootRouteImport
