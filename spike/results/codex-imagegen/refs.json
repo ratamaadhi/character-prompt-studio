@@ -1,0 +1,44 @@
+{
+  "mode": "refs",
+  "model": "gpt-6.1-terra",
+  "seconds": 19,
+  "exit": {
+    "code": 0,
+    "signal": null
+  },
+  "event_types": [
+    "thread.started",
+    "turn.started",
+    "item.completed",
+    "turn.completed"
+  ],
+  "item_types": [
+    "agent_message"
+  ],
+  "final_message": "done",
+  "errors": [],
+  "usage": {
+    "input_tokens": 8104,
+    "cached_input_tokens": 2816,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 168,
+    "reasoning_output_tokens": 0
+  },
+  "sent_prompt": "Wide horizontal 16:9 frame. Place the red circle from @image_1 in the left half and the green triangle from @image_2 in the right half, both on a plain white background. Flat vector style, no other objects.",
+  "tool_calls": [
+    {
+      "name": "imagegen",
+      "namespace": "image_gen",
+      "arguments": "{\"prompt\":\"Wide horizontal 16:9 frame. Place the red circle from @image_1 in the left half and the green triangle from @image_2 in the right half, both on a plain white background. Flat vector style, no other objects.\",\"referenced_image_paths\":[\"<job>/image_1.png\",\"<job>/image_2.png\"],\"transparent_background\":false}"
+    }
+  ],
+  "generated": [
+    {
+      "file": "spike/results/codex-imagegen/refs-call_7d4d0e741d10496f80b3c26f8531b56a.png",
+      "width": 1672,
+      "height": 941,
+      "format": "png"
+    }
+  ],
+  "stderr_tail": " approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.\n- To review requests yourself, run this turn from the TUI.\n- To change the thread's saved reviewer, pass `--config 'approvals_reviewer=\"auto_review\"'` to `codex exec resume`.\n- To disable approval prompts for this and future turns, pass `--config 'approval_policy=\"never\"'` to `codex exec resume`.\n"
+}

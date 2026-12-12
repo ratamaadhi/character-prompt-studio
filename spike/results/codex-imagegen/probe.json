@@ -1,0 +1,31 @@
+{
+  "mode": "probe",
+  "model": "gpt-6.1-terra",
+  "seconds": 5,
+  "exit": {
+    "code": 0,
+    "signal": null
+  },
+  "event_types": [
+    "thread.started",
+    "turn.started",
+    "item.completed",
+    "turn.completed"
+  ],
+  "item_types": [
+    "agent_message"
+  ],
+  "final_message": "image_gen.imagegen\n\nI couldn’t run `ls` or create `note.txt`: no shell or file-writing tool is available. The filesystem is also read-only. No image was generated.",
+  "errors": [],
+  "usage": {
+    "input_tokens": 2106,
+    "cached_input_tokens": 0,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 43,
+    "reasoning_output_tokens": 0
+  },
+  "sent_prompt": "Go.",
+  "tool_calls": [],
+  "generated": [],
+  "stderr_tail": " approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.\n- To review requests yourself, run this turn from the TUI.\n- To change the thread's saved reviewer, pass `--config 'approvals_reviewer=\"auto_review\"'` to `codex exec resume`.\n- To disable approval prompts for this and future turns, pass `--config 'approval_policy=\"never\"'` to `codex exec resume`.\n"
+}

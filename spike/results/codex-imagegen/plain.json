@@ -1,0 +1,38 @@
+{
+  "mode": "plain",
+  "model": "gpt-6.1-terra",
+  "seconds": 21,
+  "exit": {
+    "code": 0,
+    "signal": null
+  },
+  "event_types": [
+    "thread.started",
+    "turn.started",
+    "item.completed",
+    "turn.completed"
+  ],
+  "item_types": [
+    "agent_message"
+  ],
+  "final_message": "{\"status\":\"generated\",\"reason\":null}",
+  "errors": [],
+  "usage": {
+    "input_tokens": 6676,
+    "cached_input_tokens": 2048,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 70,
+    "reasoning_output_tokens": 0
+  },
+  "sent_prompt": "A glossy red ceramic coffee mug on a plain light grey table, soft window light from the left, photographic, tall vertical 9:16 frame.",
+  "tool_calls": [],
+  "generated": [
+    {
+      "file": "spike/results/codex-imagegen/plain-call_70a34f7d167c48c69f59f622e58abbe3.png",
+      "width": 941,
+      "height": 1672,
+      "format": "png"
+    }
+  ],
+  "stderr_tail": " approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.\n- To review requests yourself, run this turn from the TUI.\n- To change the thread's saved reviewer, pass `--config 'approvals_reviewer=\"auto_review\"'` to `codex exec resume`.\n- To disable approval prompts for this and future turns, pass `--config 'approval_policy=\"never\"'` to `codex exec resume`.\n"
+}

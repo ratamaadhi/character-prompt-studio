@@ -4,7 +4,7 @@ Status: disepakati 2026-12-07 (sesi grilling). Alasan di balik tiap pilihan ada 
 
 ## Masalah & tujuan
 
-Membuat prompt gambar/video yang konsisten untuk Google Flow dari foto referensi itu manual dan berulang. Prompt Studio menganalisis foto (dan video) referensi lewat agent AI milik user, lalu menghasilkan **prompt terstruktur yang bisa diedit dan disalin**. Generasi gambar/video tetap dilakukan user di Google Flow; app tidak terhubung ke Flow.
+Membuat prompt gambar/video yang konsisten untuk Google Flow dari foto referensi itu manual dan berulang. Prompt Studio menganalisis foto (dan video) referensi lewat agent AI milik user, lalu menghasilkan **prompt terstruktur yang bisa diedit dan disalin**. Gambar bisa langsung dibuat di app lewat Codex milik user (lihat [Generate gambar](#generate-gambar)); video dan gambar lainnya tetap dibuat user di Google Flow. App tidak terhubung ke Flow.
 
 ## Pengguna
 
@@ -117,6 +117,34 @@ Ditambahkan 2026-12-12 (D21).
 - Media tile: "Pilih dari galeri" saat kosong, "Ganti dari galeri" saat berisi, tombol `G` saat tile fokus. Picker tidak mengunggah; unggah tetap lewat tile.
 - Buang memindahkan ke Sampah dengan toast "Urungkan". Hapus permanen dan Kosongkan Sampah hanya untuk media yang tidak dipakai job atau Karakter Tersimpan; sisanya diberi alasan "Dipakai di JOB 012". Tanpa pengosongan otomatis.
 - Pesan kosong: belum ada unggahan, dan tidak ada yang cocok dengan pencarian.
+
+## Generate gambar
+
+Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md).
+
+- Prompt Karakter (Base, Sheet), Composer (tiap varian), dan Reverse (Replika, Template, Instruksi edit) bisa dibuat menjadi gambar **hasil akhir** lewat Codex `$imagegen` (gpt-image-2) milik user. Motion tidak.
+- **Syarat:** Codex ≥ 0.175.0 dengan login ChatGPT berpaket berbayar. Runner analisis job boleh apa saja.
+- **Tombol "Generate gambar"** ada di samping Salin pada tiap kartu prompt. Generate tidak pernah berjalan otomatis.
+- **Rasio:** dipilih di tombol, yaitu Otomatis (default), 1:1, 2:3, 3:2, 9:16, atau 16:9. Selain Otomatis, rasio ditambahkan sebagai satu kalimat di awal prompt yang dikirim; teks prompt untuk Flow tidak berubah.
+- **Yang dikirim:** teks panel saat ini (termasuk editan) dan lampiran yang sama dengan panduan lampiran Flow, berurutan. Instruksi edit Reverse dikirim bersama gambar asli.
+- **Hasil:**
+  - Satu gambar per klik. Generate ulang menambah hasil, tidak menimpa.
+  - Hasil tampil sebagai deret thumbnail di bawah kartu prompt, dengan pratinjau yang sama dengan Galeri.
+  - Hasil bisa diunduh sebagai file asli, dengan nama job + jenis prompt + nomor.
+- **Proses:**
+  - Generate berjalan di latar dengan status dan tombol Batal. Paling banyak 2 generate berjalan bersamaan, sisanya antre.
+  - Timeout 6 menit.
+  - Bila gagal, kartu menampilkan "Generate gagal" beserta alasan dari Codex bila ada, dan saran untuk mengecek kuota.
+- **Galeri:** hasil masuk dengan filter Unggahan / Hasil generate dan bisa dipakai di slot input. Detail hasil menautkan ke job dan prompt asalnya. Membuang hasil memindahkannya ke Sampah.
+- **Riwayat:** kartu job menampilkan thumbnail hasil terbaru dan jumlah hasil.
+- **Data per hasil:** teks prompt persis yang dikirim, urutan lampiran, rasio, versi Codex, model, waktu, dan durasi.
+- **Pengaturan → Generate gambar:**
+  - Status otomatis: Codex terpasang, versi cukup, dan jenis login. Dicek saat app mulai dan saat Pengaturan dibuka.
+  - Tombol **Uji generate** opsional yang memakai kuota.
+  - Saklar untuk menyembunyikan fitur.
+  - Login API key ditandai "tidak tersedia".
+  - Bila status bermasalah, tombol di job nonaktif dengan alasan dan tautan ke Pengaturan.
+  - Generate yang ditolak memperbarui status.
 
 ## Aturan prompt
 

@@ -1,10 +1,21 @@
 #!/usr/bin/env node
-// Fake `codex` CLI (`debug models` and `exec`). FAKE_RECORD: file to write argv/stdin to.
-// FAKE_SCENARIO: what to replay. Event shapes follow spike/results/codex.md and captured runs.
-import { readFileSync, writeFileSync } from "node:fs";
+// Fake `codex` CLI (`--version`, `login status`, `debug models` and `exec`). FAKE_RECORD: file to write
+// argv/stdin to. FAKE_SCENARIO: what to replay. Event shapes follow spike/results/codex.md,
+// spike/results/codex-imagegen.md and captured runs. Image scenarios write to $CODEX_HOME/generated_images.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 const scenario = process.env.FAKE_SCENARIO ?? "success";
 const argv = process.argv.slice(2);
+
+if (argv[0] === "--version") {
+  process.stdout.write(`codex-cli ${process.env.FAKE_VERSION ?? "0.175.0"}\n`);
+  process.exit(0);
+}
+if (argv[0] === "login") {
+  process.stderr.write(`${process.env.FAKE_LOGIN ?? "Logged in using ChatGPT"}\n`);
+  process.exit(process.env.FAKE_LOGIN?.startsWith("Not") ? 1 : 0);
+}
 
 if (argv[0] === "debug") {
   if (scenario === "no-catalog") {
@@ -44,7 +55,31 @@ const fail = (message) => {
 emit({ type: "thread.started", thread_id: "t1" });
 emit({ type: "turn.started" });
 
+const generated = (count) => {
+  const dir = join(process.env.CODEX_HOME, "generated_images", "t1");
+  mkdirSync(dir, { recursive: true });
+  for (let i = 0; i < count; i++) writeFileSync(join(dir, `call_${i}.png`), `png-${i}`);
+};
+
 switch (scenario) {
+  case "image":
+    generated(1);
+    item({ type: "agent_message", text: '{"status":"generated","reason":null}' });
+    completed();
+    break;
+  case "image-two":
+    generated(2);
+    item({ type: "agent_message", text: '{"status":"generated","reason":null}' });
+    completed();
+    break;
+  case "image-failed":
+    item({ type: "agent_message", text: '{"status":"failed","reason":"image generation failed: usage limit reached"}' });
+    completed();
+    break;
+  case "image-none":
+    item({ type: "agent_message", text: '{"status":"generated","reason":null}' });
+    completed();
+    break;
   case "success":
     // Non-fatal error items occur in successful runs.
     item({ type: "error", message: "Falling back from WebSockets to HTTPS transport." });
