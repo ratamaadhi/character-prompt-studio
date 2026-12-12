@@ -284,7 +284,7 @@ export function RailRunButton({
     >
       {label}
       {shortcut && (
-        <kbd aria-hidden className="ml-2 font-sans text-xs font-normal opacity-60">
+        <kbd aria-hidden className="ml-2 text-xs font-normal opacity-60">
           {shortcut}
         </kbd>
       )}
