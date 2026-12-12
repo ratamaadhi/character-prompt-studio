@@ -17,3 +17,6 @@ public/licenses.json
 # macOS Finder metadata
 .DS_Store
 spike/bbox/fixtures/
+
+# Codex image spike output (large; regenerate with spike/codex-imagegen.mjs)
+spike/results/codex-imagegen/*.png
