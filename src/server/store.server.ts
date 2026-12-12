@@ -5,7 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { loadEnvFile } from 'node:process';
 try { loadEnvFile(); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-import type { ConnectionInput, ConnectionView, Job, JobInput, SavedCharacter, Upload, VisionStatus } from './contract.ts';
+import type { ConnectionInput, ConnectionView, Generation, Job, JobInput, SavedCharacter, Upload, VisionStatus } from './contract.ts';
 import type { StructuredMode } from '../core/runner/openai-compatible.ts';
 import type { CliRunnerId, RunnerOverrides } from '../core/runner/detect.ts';
 
@@ -26,6 +26,8 @@ export class Store {
     this.db.exec(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS uploads (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS jobs (number INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, data TEXT NOT NULL, raw TEXT); CREATE TABLE IF NOT EXISTS panels (job_id TEXT NOT NULL, idx INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(job_id,idx)); CREATE TABLE IF NOT EXISTS connections (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS vision (selection TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS characters (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS archived (job_id TEXT PRIMARY KEY, archived_at TEXT NOT NULL);`);
     this.db.exec('CREATE TABLE IF NOT EXISTS runner_paths (id TEXT PRIMARY KEY, path TEXT NOT NULL)');
     this.db.exec('CREATE TABLE IF NOT EXISTS job_names (job_id TEXT PRIMARY KEY, name TEXT NOT NULL)');
+    this.db.exec('CREATE TABLE IF NOT EXISTS generations (id TEXT PRIMARY KEY, job_id TEXT NOT NULL, data TEXT NOT NULL); CREATE INDEX IF NOT EXISTS generations_job ON generations(job_id)');
+    this.db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, data TEXT NOT NULL)');
     if(version<2) this.migrateGallery();
   }
   private migrateGallery() {
@@ -89,10 +91,20 @@ export class Store {
   upload(id: string): StoredUpload { const row = this.db.prepare('SELECT data FROM uploads WHERE id=?').get(id); if (!row) throw new Error('Media tidak ditemukan.'); return JSON.parse(row.data as string); }
   createJob(job: Omit<Job, 'number'>): Job { const r = this.db.prepare('INSERT INTO jobs(id,data) VALUES (?,?)').run(job.id, '{}'); const full = {...job, number: Number(r.lastInsertRowid)}; this.saveJob(full); return full; }
   private redact(value: unknown): unknown { const secrets=this.connections().map(c=>c.apiKey).filter(Boolean); const visit=(v:unknown):unknown=> typeof v==='string' ? secrets.reduce((s,key)=>s.replaceAll(key,'[REDACTED]'),v) : Array.isArray(v) ? v.map(visit) : v && typeof v==='object' ? Object.fromEntries(Object.entries(v).map(([k,x])=>[k,visit(x)])) : v; return visit(value); }
-  saveJob(job: Job, raw?: unknown) { const {name:_, ...record}=job; job=this.redact(record) as Job; raw=this.redact(raw); this.db.prepare('UPDATE jobs SET data=?, raw=COALESCE(?,raw) WHERE id=?').run(JSON.stringify(job), raw === undefined ? null : JSON.stringify(raw), job.id); const del = this.db.prepare('DELETE FROM panels WHERE job_id=?'); del.run(job.id); const ins = this.db.prepare('INSERT INTO panels VALUES (?,?,?)'); for (const p of job.panels) ins.run(job.id,p.index,JSON.stringify(p)); }
+  saveJob(job: Job, raw?: unknown) { const {name:_, generations:__, ...record}=job; job=this.redact(record) as Job; raw=this.redact(raw); this.db.prepare('UPDATE jobs SET data=?, raw=COALESCE(?,raw) WHERE id=?').run(JSON.stringify(job), raw === undefined ? null : JSON.stringify(raw), job.id); const del = this.db.prepare('DELETE FROM panels WHERE job_id=?'); del.run(job.id); const ins = this.db.prepare('INSERT INTO panels VALUES (?,?,?)'); for (const p of job.panels) ins.run(job.id,p.index,JSON.stringify(p)); }
   job(id: string): Job { const row = this.db.prepare('SELECT j.data, n.name FROM jobs j LEFT JOIN job_names n ON n.job_id=j.id WHERE j.id=?').get(id); if (!row) throw new Error('Job tidak ditemukan.'); return this.withName(row); }
   jobs(): Job[] { return this.db.prepare('SELECT j.data, n.name FROM jobs j LEFT JOIN job_names n ON n.job_id=j.id ORDER BY j.number DESC').all().map(r => this.withName(r)); }
-  private withName(row: Record<string, unknown>): Job { const job=JSON.parse(row.data as string) as Job; return typeof row.name==='string' ? {...job,name:row.name} : job; }
+  private withName(row: Record<string, unknown>): Job { const job=JSON.parse(row.data as string) as Job; const generations=this.generations(job.id); return {...job,...(typeof row.name==='string' ? {name:row.name} : {}),...(generations.length ? {generations} : {})}; }
+  // Kept apart from the job record, so a save already in flight (panel edit, regenerate) cannot drop a generation.
+  saveGeneration(g: Generation) { const {image:_, ...record}=g; this.db.prepare('INSERT INTO generations VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(g.id,g.jobId,JSON.stringify(record)); }
+  generation(id: string): Generation { const row=this.db.prepare('SELECT data FROM generations WHERE id=?').get(id); if (!row) throw new Error('Hasil generate tidak ditemukan.'); return JSON.parse(row.data as string); }
+  /** Oldest first, each with its image when the image still exists. */
+  generations(jobId?: string): Generation[] {
+    const rows=jobId ? this.db.prepare('SELECT data FROM generations WHERE job_id=? ORDER BY rowid').all(jobId) : this.db.prepare('SELECT data FROM generations ORDER BY rowid').all();
+    return rows.map(r=>{ const g=JSON.parse(r.data as string) as Generation; if(!g.uploadId) return g; try { return {...g,image:this.upload(g.uploadId).view}; } catch { return g; } });
+  }
+  setting<T>(key: string): T | undefined { const row=this.db.prepare('SELECT data FROM settings WHERE key=?').get(key); return row ? JSON.parse(row.data as string) as T : undefined; }
+  setSetting(key: string, value: unknown) { this.db.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').run(key,JSON.stringify(value)); }
   // Kept apart from the job record, like archive state, so a save already in flight cannot undo a rename.
   setJobName(id: string, name: string) { if (name) this.db.prepare('INSERT INTO job_names VALUES (?,?) ON CONFLICT(job_id) DO UPDATE SET name=excluded.name').run(id,name); else this.db.prepare('DELETE FROM job_names WHERE job_id=?').run(id); }
   // Kept apart from the job record, so a save already in flight (panel edit, regenerate) cannot undo an archive.

@@ -1,0 +1,181 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import sharp from 'sharp';
+import { Store } from './store.server.ts';
+import { Service } from './service.server.ts';
+import type { GenerateImageRequest } from '../core/runner/codex-imagegen.ts';
+import { RunnerError } from '../core/runner/types.ts';
+import type { ImagegenBackend } from './imagegen.server.ts';
+import type { Job } from './contract.ts';
+
+let dir: string;
+let db: Store;
+let calls: { req: GenerateImageRequest; release: (fail?: Error) => void }[];
+let availability: Awaited<ReturnType<ImagegenBackend['availability']>>;
+let shade = 0;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'imagegen-test-'));
+  db = new Store(dir);
+  calls = [];
+  availability = { state: 'ready', version: '0.175.0' };
+});
+afterEach(async () => {
+  // Finish every fake call so no run touches the database after it closes.
+  for (const call of calls) call.release(new RunnerError('codex', 'aborted', 'test over'));
+  await until(() => db.generations().every((g) => g.status !== 'queued' && g.status !== 'running'));
+  db.db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** A fake Codex: each call waits until the test releases it, then writes a distinct PNG. */
+const backend: ImagegenBackend = {
+  availability: async () => availability,
+  generate: (req) => new Promise((resolve, reject) => {
+    let settled = false;
+    calls.push({ req, release: async (fail) => {
+      if (settled) return;
+      settled = true;
+      if (fail) return reject(fail);
+      const path = join(req.workDir, 'generated.png');
+      shade += 10;
+      await sharp({ create: { width: 64, height: 96, channels: 3, background: { r: shade % 255, g: 40, b: 90 } } }).png().toFile(path);
+      resolve({ path, sentPrompt: req.ratio === 'auto' ? req.prompt : `Vertical ${req.ratio} frame.\n${req.prompt}`, durationMs: 1234 });
+    } });
+  }),
+};
+const service = () => new Service(db, undefined, undefined, async () => backend);
+
+function job(over: Partial<Job> = {}): Job {
+  if (!db.uploads().some((u) => u.view.id === 'photo')) db.putUpload({ view: { id: 'photo', kind: 'image', name: 'photo.jpg', url: '/api/media/photo' }, original: '/tmp/photo.jpg', mime: 'image/jpeg', prepared: { path: '/tmp/photo-prepared.jpg', mimeType: 'image/jpeg' } });
+  return db.createJob({
+    id: over.id ?? 'job', menu: 'character', status: 'done', createdAt: new Date().toISOString(), runner: { runnerId: 'claude-code', label: 'Claude Code' },
+    input: { menu: 'character', uploadId: 'photo', options: {} } as Job['input'], uploads: [], rawEdited: false,
+    panels: [{ index: 0, text: 'base prompt', edited: false }, { index: 1, text: 'sheet prompt', edited: false }],
+    result: { prompts: ['base prompt', 'sheet prompt'], attachments: [{ order: 1, label: '@image_1', image: { path: '/tmp/photo-prepared.jpg', mimeType: 'image/jpeg' }, name: 'photo.jpg' }], refusal: null },
+    ...over,
+  });
+}
+
+async function until(predicate: () => boolean) {
+  for (let i = 0; i < 200 && !predicate(); i++) await new Promise((r) => setTimeout(r, 10));
+  expect(predicate()).toBe(true);
+}
+
+describe('image generation', () => {
+  it('runs at most two at a time and stores each result as a generated gallery image', async () => {
+    job();
+    const s = service();
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) ids.push((await s.imagegen.generate('job', 1, '9:16')).id);
+    await until(() => calls.length === 2);
+    expect(db.generation(ids[2]!).status).toBe('queued');
+    expect(calls[0]!.req.prompt).toBe('sheet prompt');
+    expect(calls[0]!.req.images).toEqual([{ path: '/tmp/photo-prepared.jpg', mimeType: 'image/jpeg', name: 'photo.jpg' }]);
+
+    calls[0]!.release();
+    await until(() => calls.length === 3);
+    await until(() => db.generation(ids[0]!).status === 'done');
+    const done = db.job('job').generations![0]!;
+    expect(done).toMatchObject({ status: 'done', durationMs: 1234, codexVersion: '0.175.0', sent: { prompt: 'Vertical 9:16 frame.\nsheet prompt', attachments: [{ order: 1, name: 'photo.jpg' }] } });
+    expect(done.image).toMatchObject({ name: 'JOB 001 Sheet 01.png', origin: { kind: 'generated', jobId: 'job', panelIndex: 1 } });
+    expect(s.listGallery(false).map((g) => g.id)).toContain(done.uploadId);
+
+    calls[1]!.release();
+    calls[2]!.release();
+    await until(() => db.generations('job').every((g) => g.status === 'done'));
+    expect(db.generations('job').map((g) => g.image?.name)).toEqual(['JOB 001 Sheet 01.png', 'JOB 001 Sheet 02.png', 'JOB 001 Sheet 03.png']);
+    expect(s.list()[0]).toMatchObject({ generationCount: 3, latestGenerationUrl: db.generations('job')[2]!.image!.url });
+  });
+
+  it('cancels queued and running generations', async () => {
+    job();
+    const s = service();
+    const [a, b, c] = [await s.imagegen.generate('job', 0, 'auto'), await s.imagegen.generate('job', 0, 'auto'), await s.imagegen.generate('job', 0, 'auto')];
+    await until(() => calls.length === 2);
+    expect(s.imagegen.cancel(c.id).status).toBe('cancelled');
+    s.imagegen.cancel(a.id);
+    calls[0]!.release(new RunnerError('codex', 'aborted', 'cancelled'));
+    await until(() => db.generation(a.id).status === 'cancelled');
+    expect(db.generation(a.id).error).toBe('Generate dibatalkan.');
+    calls[1]!.release();
+    await until(() => db.generation(b.id).status === 'done');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('uses the edited panel text and the original image for Reverse edit instructions only', async () => {
+    job({ panels: [{ index: 0, text: 'edited base', edited: true }, { index: 1, text: 'sheet', edited: false }] });
+    job({ id: 'rev', menu: 'reverse', input: { menu: 'reverse', uploadId: 'photo', options: {} } as Job['input'], panels: [0, 1, 2].map((index) => ({ index, text: `p${index}`, edited: false })), result: { prompts: ['p0', 'p1', 'p2'], attachments: [], refusal: null } });
+    const s = service();
+    await s.imagegen.generate('job', 0, 'auto');
+    await s.imagegen.generate('rev', 0, 'auto');
+    await until(() => calls.length === 2);
+    await s.imagegen.generate('rev', 2, 'auto');
+    expect(calls[0]!.req.prompt).toBe('edited base');
+    expect(calls[1]!.req.images).toEqual([]);
+    calls[0]!.release();
+    await until(() => calls.length === 3);
+    expect(calls[2]!.req.images).toEqual([{ path: '/tmp/photo-prepared.jpg', mimeType: 'image/jpeg', name: 'photo.jpg' }]);
+  });
+
+  it('refuses Motion, unfinished jobs, a switched-off feature and an unready Codex', async () => {
+    job({ id: 'motion', menu: 'motion' });
+    job({ id: 'busy', status: 'running' });
+    job();
+    const s = service();
+    await expect(s.imagegen.generate('motion', 0, 'auto')).rejects.toThrow(/Motion/);
+    await expect(s.imagegen.generate('busy', 0, 'auto')).rejects.toThrow(/belum selesai/);
+    await expect(s.imagegen.generate('job', 0, 'wide' as never)).rejects.toThrow(/Rasio/);
+    await s.imagegen.setEnabled(false);
+    await expect(s.imagegen.generate('job', 0, 'auto')).rejects.toThrow(/dimatikan/);
+    await s.imagegen.setEnabled(true);
+    availability = { state: 'api-key', reason: 'Perlu login ChatGPT berbayar.' };
+    await s.imagegen.getStatus(true);
+    await expect(s.imagegen.generate('job', 0, 'auto')).rejects.toThrow(/Perlu login ChatGPT/);
+  });
+
+  it('records the first failure as the access test and a later success as passed', async () => {
+    job();
+    const s = service();
+    const first = await s.imagegen.generate('job', 0, 'auto');
+    await until(() => calls.length === 1);
+    calls[0]!.release(new RunnerError('codex', 'runner-failed', 'Akun ini tidak mendapat generate gambar.'));
+    await until(() => db.generation(first.id).status === 'failed');
+    expect(db.generation(first.id).error).toBe('Akun ini tidak mendapat generate gambar.');
+    expect((await s.imagegen.getStatus()).test).toMatchObject({ passed: false, reason: 'Akun ini tidak mendapat generate gambar.' });
+
+    const tested = s.imagegen.test();
+    await until(() => calls.length === 2);
+    calls[1]!.release();
+    expect((await tested).test?.passed).toBe(true);
+    expect(s.listGallery(false)).toEqual([]);
+  });
+
+  it('keeps generations when a stale job record is saved, and lets a generated image be deleted for good', async () => {
+    job();
+    const s = service();
+    const stale = db.job('job');
+    const g = await s.imagegen.generate('job', 0, 'auto');
+    await until(() => calls.length === 1);
+    calls[0]!.release();
+    await until(() => db.generation(g.id).status === 'done');
+    db.saveJob({ ...stale, panels: [{ index: 0, text: 'changed', edited: true }] });
+    const uploadId = db.job('job').generations![0]!.uploadId!;
+
+    s.setUploadsTrashed([uploadId], true);
+    expect(s.list()[0]).toMatchObject({ generationCount: 1 });
+    expect(s.list()[0]!.latestGenerationUrl).toBeUndefined();
+    expect((await s.deleteUploads([uploadId])).deleted).toEqual([uploadId]);
+    expect(db.job('job').generations![0]).toMatchObject({ status: 'done', uploadId });
+    expect(db.job('job').generations![0]!.image).toBeUndefined();
+  });
+
+  it('ends generations left queued or running by a previous run', () => {
+    job();
+    db.saveGeneration({ id: 'old', jobId: 'job', panelIndex: 0, status: 'running', ratio: 'auto', createdAt: new Date().toISOString(), sent: { prompt: 'p', attachments: [] } });
+    service();
+    expect(db.generation('old')).toMatchObject({ status: 'cancelled', error: 'Dihentikan karena app ditutup.' });
+  });
+});

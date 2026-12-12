@@ -24,8 +24,9 @@ import * as reverse from '../core/prompt/reverse.ts';
 import { promptTextHash, type LabeledImage } from '../core/prompt/shared.ts';
 import { Store, store, uploadIds } from './store.server.ts';
 import type { MediaFile } from './media-response.server.ts';
+import { Imagegen, defaultImagegenBackend, type ImagegenBackendFactory } from './imagegen.server.ts';
 import { JOB_NAME_MAX } from './contract.ts';
-import type { ConnectionInput, Job, JobInput, JobSummary, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, Upload, ReversePartsResult } from './contract.ts';
+import type { ConnectionInput, Job, JobInput, JobSummary, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, Upload, UploadOrigin, ReversePartsResult } from './contract.ts';
 // libvips keeps recently read files open; on Windows an open file cannot be deleted, so a media
 // folder would survive "Hapus permanen". Nothing here rereads a file often enough to need the cache.
 sharp.cache(false);
@@ -56,7 +57,8 @@ export class Service {
  // Listing spawns CLIs and calls APIs, so keep it until the user asks to detect again. The key
  // includes the connection's URL and API key, so editing a connection lists it afresh.
  private modelLists = new Map<string, Promise<ListedModel[]>>();
- constructor(readonly db: Store, readonly adapter: AdapterFactory = defaultAdapter, readonly models: typeof listModels = listModels) {}
+ readonly imagegen: Imagegen;
+ constructor(readonly db: Store, readonly adapter: AdapterFactory = defaultAdapter, readonly models: typeof listModels = listModels, imagegenBackend: ImagegenBackendFactory = defaultImagegenBackend) { this.imagegen=new Imagegen(db,(...args)=>this.ingest(...args),imagegenBackend); }
  private listFor(choice: RunnerChoice): Promise<ListedModel[]> {
   const c = choice.connectionId ? this.db.connection(choice.connectionId) : undefined;
   const key = JSON.stringify([choice.key, choice.path, c?.baseUrl, c?.apiKey]);
@@ -67,9 +69,13 @@ export class Service {
  private uploadQueue: Promise<void> = Promise.resolve();
  async upload(form: FormData): Promise<Upload> {
   const file=form.get('file'); if (!(file instanceof File)) throw new Error('Pilih file untuk diunggah.');
+  return this.ingest(Buffer.from(await file.arrayBuffer()),file.name,file.type);
+ }
+ /** Stores media once per content hash. A known hash returns the existing entry, used again and out of Sampah. */
+ async ingest(buffer: Buffer, name: string, type: string, origin?: UploadOrigin): Promise<Upload> {
   const allowed: Record<string,string>={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','video/mp4':'mp4','video/quicktime':'mov'};
-  const ext=allowed[file.type]; if(!ext) throw new Error('Format file harus PNG, JPEG, WebP, MP4, atau MOV.');
-  const buffer=Buffer.from(await file.arrayBuffer()), hash=createHash('sha256').update(buffer).digest('hex');
+  const ext=allowed[type]; if(!ext) throw new Error('Format file harus PNG, JPEG, WebP, MP4, atau MOV.');
+  const hash=createHash('sha256').update(buffer).digest('hex');
   const previous=this.uploadQueue; let release!:()=>void; this.uploadQueue=new Promise<void>(resolve=>{release=resolve;});
   await previous;
   try {
@@ -78,9 +84,9 @@ export class Service {
    const id=randomUUID(), dir=join(this.db.dir,'media',id); await mkdir(dir,{recursive:true,mode:0o700}); const original=join(dir,`original.${ext}`);
    try {
     await writeFile(original,buffer,{mode:0o600}); let view: Upload;
-    const fields={id,name:file.name,url:`/api/media/${id}`,sha256:hash,createdAt:now,lastUsedAt:now};
-    if(file.type.startsWith('image/')) { const prepared=await prepareImage(original,dir); view={...fields,kind:'image',width:prepared.width,height:prepared.height}; this.db.putUpload({view,original,mime:file.type,prepared}); }
-    else { const probe=await probeVideo(original); if(probe.duration>15) throw new Error('Video maksimal 15 detik. Potong video terlebih dahulu.'); view={...fields,kind:'video',width:probe.width,height:probe.height,durationSeconds:probe.duration}; this.db.putUpload({view,original,mime:file.type}); }
+    const fields={id,name,url:`/api/media/${id}`,sha256:hash,createdAt:now,lastUsedAt:now,...(origin ? {origin} : {})};
+    if(type.startsWith('image/')) { const prepared=await prepareImage(original,dir); view={...fields,kind:'image',width:prepared.width,height:prepared.height}; this.db.putUpload({view,original,mime:type,prepared}); }
+    else { const probe=await probeVideo(original); if(probe.duration>15) throw new Error('Video maksimal 15 detik. Potong video terlebih dahulu.'); view={...fields,kind:'video',width:probe.width,height:probe.height,durationSeconds:probe.duration}; this.db.putUpload({view,original,mime:type}); }
     return view;
    } catch(e) { await rm(dir,{recursive:true,force:true}); throw e; }
   } finally { release(); }
@@ -170,7 +176,7 @@ export class Service {
  setArchived(ids:string[],archived:boolean) { const hidden=this.db.archivedIds(); const changed=[...new Set(ids)].filter(id=>hidden.has(id)!==archived && !(archived && this.db.job(id).status==='running')); for(const id of changed) this.db.setArchived(id,archived); return changed; }
  /** Names or renames a job, running or not; an empty name clears it. Returns the stored name. */
  renameJob(id:string,name:string):string|null { const clean=name.trim().replace(/\s+/g,' '); if(clean.length>JOB_NAME_MAX) throw new Error(`Nama job maksimal ${JOB_NAME_MAX} karakter.`); this.db.job(id); this.db.setJobName(id,clean); return clean || null; }
- list():JobSummary[] {const hidden=this.db.archivedIds(); return this.db.jobs().map(j=>({...(hidden.has(j.id) ? {archived:true} : {}),...(j.name ? {name:j.name} : {}),id:j.id,number:j.number,menu:j.menu,status:j.status,createdAt:j.createdAt,runnerLabel:j.runner.label,thumbnailUrls:j.uploads.map(x=>x.url),firstPromptExcerpt:j.panels[0]?.text.slice(0,160),...(j.result?.refusal || j.error?.kind==='refused' ? {refused:true} : {})}));}
+ list():JobSummary[] {const hidden=this.db.archivedIds(); return this.db.jobs().map(j=>({...(hidden.has(j.id) ? {archived:true} : {}),...(j.name ? {name:j.name} : {}),id:j.id,number:j.number,menu:j.menu,status:j.status,createdAt:j.createdAt,runnerLabel:j.runner.label,thumbnailUrls:j.uploads.map(x=>x.url),firstPromptExcerpt:j.panels[0]?.text.slice(0,160),...generationSummary(j),...(j.result?.refusal || j.error?.kind==='refused' ? {refused:true} : {})}));}
  async update(id:string,analysis:unknown) {
   const job=this.db.job(id); if(job.status!=='done') throw new Error('Job belum selesai.');
   const input=await this.input(job.input);
@@ -263,5 +269,7 @@ export class Service {
  async saveCharacter(id:string,name:string):Promise<SavedCharacter> { const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='character') throw new Error('Job karakter belum selesai.'); const input=await this.input(job.input); if(input.menu!=='character') throw new Error('Input tidak valid.'); const identity=character.identityString(character.analysisSchema.parse(job.analysis),input.value); if(!identity || !job.panels[0] || !job.panels[1]) throw new Error('Identitas karakter tidak tersedia.'); const saved={id:randomUUID(),name:name.trim() || 'Karakter',identity,sourceUpload:this.db.upload(job.input.uploadId).view,basePrompt:job.panels[0].text,sheetPrompt:job.panels[1].text,createdAt:new Date().toISOString()}; this.db.saveCharacter(saved); return saved; }
 }
 function parseReverse(value:unknown): {analysis:reverse.Analysis;upgraded:boolean} {const parsed=reverse.analysisSchema.safeParse(value); return parsed.success ? {analysis:parsed.data,upgraded:false} : {analysis:reverse.upgradeAnalysis(reverse.analysisSchemaV1.parse(value)),upgraded:true};}
-let singleton:Service|undefined; export function service() {return singleton ??= new Service(store());}
+/** Latest generated image that still exists and is not in Sampah, and how many images the job has made. */
+function generationSummary(job:Job): Pick<JobSummary,'latestGenerationUrl'|'generationCount'> { const done=(job.generations ?? []).filter(g=>g.status==='done'); const latest=done.findLast(g=>g.image && !g.image.trashedAt); return done.length ? {generationCount:done.length,...(latest ? {latestGenerationUrl:latest.image!.url} : {})} : {}; }
+let singleton:Service|undefined; export function service() { if(!singleton) { singleton=new Service(store()); void singleton.imagegen.getStatus(true).catch(()=>{}); } return singleton; }
 export {checkFfmpeg};

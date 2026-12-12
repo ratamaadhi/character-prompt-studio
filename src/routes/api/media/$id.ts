@@ -1,7 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { THUMBNAIL_SIDE, PREVIEW_SIDE } from '../../../lib/media-url.ts';
 
-// GET /api/media/<id> serves the original upload; ?thumb=<THUMBNAIL_SIDE> a small WebP copy of an image.
+// GET /api/media/<id> serves the original upload; ?thumb=<THUMBNAIL_SIDE> a small WebP copy of an image;
+// ?download=1 the original as an attachment.
 export const Route = createFileRoute('/api/media/$id')({
   server: { handlers: { GET: async ({params, request}) => {
     const thumb = new URL(request.url).searchParams.get('thumb');
@@ -17,6 +18,12 @@ export const Route = createFileRoute('/api/media/$id')({
       catch { return new Response('Media tidak ditemukan.', {status: 404}); }
     } else try { file = await service().media(params.id, thumb ? THUMBNAIL_SIDE : undefined); }
     catch { return new Response('Media tidak ditemukan.', {status: 404}); }
-    return mediaResponse(file, request.headers.get('range'));
+    const response = mediaResponse(file, request.headers.get('range'));
+    // ?download=1 saves the original under its stored name (generated images: "JOB 014 Sheet 02.png").
+    if (new URL(request.url).searchParams.get('download') === '1' && thumb === null && preview === null) {
+      const name = service().db.upload(params.id).view.name;
+      response.headers.set('Content-Disposition', `attachment; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+    }
+    return response;
   } } },
 });
