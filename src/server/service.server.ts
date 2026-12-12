@@ -86,7 +86,7 @@ export class Service {
    // Keep ids the list may not carry: the connection's default and ones already used by a job.
    const extra = choice.connectionId ? [this.db.connection(choice.connectionId).defaultModel] : [];
    const used = jobs.filter(j => j.runner.runnerId === choice.runnerId && j.runner.connectionId === choice.connectionId).map(j => j.runner.model ?? '');
-   choice.models = [...new Set(['', ...extra, ...used, ...labelOf.keys()])].map(id => ({ id, label: labelOf.get(id) ?? (id || 'Default'), vision: this.db.vision(selectionKey({ runnerId: choice.runnerId, connectionId: choice.connectionId, model: id })) }));
+   choice.models = [...new Set(['', ...extra, ...used, ...labelOf.keys()])].map(id => ({ id, label: labelOf.get(id) ?? (id || 'Bawaan runner'), vision: this.db.vision(selectionKey({ runnerId: choice.runnerId, connectionId: choice.connectionId, model: id })) }));
   }));
   return choices;
  }

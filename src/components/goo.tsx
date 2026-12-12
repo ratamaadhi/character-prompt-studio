@@ -57,7 +57,7 @@ export function GooTabs({ items, activeKey, vertical = false, itemClassName }: {
     const parent = wrap.current;
     const measure = () => {
       const el = activeKey ? refs.current.get(activeKey) : undefined;
-      if (!el || !parent) return setBox(null);
+      if (!el || !parent || el.getClientRects().length === 0 || parent.getClientRects().length === 0) return setBox(null);
       const a = el.getBoundingClientRect();
       const p = parent.getBoundingClientRect();
       setBox({ left: a.left - p.left, top: a.top - p.top, width: a.width, height: a.height });
@@ -119,7 +119,7 @@ export function GooTabs({ items, activeKey, vertical = false, itemClassName }: {
         <span key={item.key} ref={(el) => void (el ? refs.current.set(item.key, el) : refs.current.delete(item.key))} className={cn("relative", vertical && "flex")}>
           {item.render({
             className: cn(
-              "relative z-10 inline-flex h-9 items-center rounded-full px-4 text-sm font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "relative z-10 inline-flex h-9 items-center rounded-full px-4 text-sm font-semibold transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
               item.key === activeKey ? "text-on-sodium" : "text-muted-foreground hover:text-foreground",
               itemClassName,
             ),
