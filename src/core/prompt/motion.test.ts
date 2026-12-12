@@ -42,10 +42,10 @@ const baseAnalysis: motion.Analysis = {
   refusal: null,
 };
 
-describe("motion prompt module (v2.0.0)", () => {
+describe("motion prompt module (v2.1.0)", () => {
   it("keeps the required public API shape and bumped version", () => {
     expect(motion.id).toBe("motion");
-    expect(motion.version).toBe("2.0.0");
+    expect(motion.version).toBe("2.1.0");
     expect(motion.styleOptions).toEqual(["raw-mobile", "cinematic", "studio-clean"]);
     expect(motion.motionSpeedOptions).toEqual(["normal", "slow-motion", "fast-paced"]);
   });
@@ -114,8 +114,11 @@ describe("motion prompt module (v2.0.0)", () => {
       "with the fabric and hijab naturally flowing, rippling, and draping with realistic cloth dynamics matching the momentum of her movement without clipping. " +
       "The scene is set in the exact outdoor paved setting with the textured grey concrete wall from @image_1, " +
       "while the camera matches the smooth backward tracking movement and eye-level angle from @video_1. " +
-      "Seamless temporal consistency across all frames, natural fluid human kinematics, authentic motion blur, " +
-      "no facial warping, no jitter, photorealistic, raw mobile video aesthetic, no-AI look.";
+      "Seamless temporal consistency across all frames, natural fluid kinematics with real weight, " +
+      "high-detail skin surface with visible pores and natural imperfections, slight natural facial asymmetry, a few stray flyaway hairs, handheld smartphone footage, " +
+      "subtle camera shake, natural motion blur, slight sensor noise, photorealistic. " +
+      "Avoid waxy airbrushed skin, plastic sheen, oversharpened detail, CGI render look, " +
+      "face morphing, jittery limbs, floaty weightless motion.";
 
     const result = motion.assemble(workedExampleFixture, { photo, frameGrid });
     expect(result.refusal).toBeNull();
@@ -180,9 +183,12 @@ describe("motion prompt module (v2.0.0)", () => {
     };
     const animalResult = motion.assemble(animalAnalysis, { photo, frameGrid });
     expect(animalResult.prompts[0]).toContain("It wears its exact red nylon collar");
+    expect(animalResult.prompts[0]).toContain("natural fur, feather or scale texture with uneven sheen");
+    expect(animalResult.prompts[0]).toContain("Avoid smooth plastic-looking coat");
+    expect(animalResult.prompts[0]).not.toContain("skin surface");
   });
 
-  it("supports style, scene, motionSpeed, and variants overrides with verbatim realism tail", () => {
+  it("supports style, scene, motionSpeed, and variants overrides with the realism tail last", () => {
     const result = motion.assemble(
       {
         ...baseAnalysis,
@@ -209,7 +215,8 @@ describe("motion prompt module (v2.0.0)", () => {
       expect(prompt).not.toContain("a rain-slicked neon night market from @image_1");
       expect(prompt).toContain("from @image_1");
       expect(prompt).toContain("from @video_1");
-      expect(prompt.endsWith("cinematic film aesthetic, no-AI look.")).toBe(true);
+      expect(prompt).toContain("fine film grain, natural 180-degree shutter motion blur, motivated light, photorealistic. Avoid");
+      expect(prompt.endsWith("floaty weightless motion.")).toBe(true);
     }
     expect(result.prompts[0]).toContain("tighter medium close-up framing");
     expect(result.prompts[1]).toContain("wider full-body framing");
@@ -221,7 +228,7 @@ describe("motion prompt module (v2.0.0)", () => {
       motionSpeed: "fast-paced",
     });
     expect(studio.prompts[0]).toContain("shown in @video_1 at a fast-paced tempo:");
-    expect(studio.prompts[0]?.endsWith("clean studio video aesthetic, no-AI look.")).toBe(true);
+    expect(studio.prompts[0]).toContain("steady studio footage, true-to-life colour, natural motion blur, photorealistic.");
   });
 
   it("rejects empty new-scene description and insufficient variants", () => {
@@ -262,7 +269,7 @@ describe("motion prompt module (v2.0.0)", () => {
     ]);
     const prompt = res.prompts[0] ?? "";
     expect(prompt).toContain("Additional direction: keep focus on the silver bracelet from @image_1.");
-    expect(prompt.endsWith("raw mobile video aesthetic, no-AI look.")).toBe(true);
+    expect(prompt.endsWith("floaty weightless motion.")).toBe(true);
   });
 
   it("validates @image_k mentions in user notes", () => {

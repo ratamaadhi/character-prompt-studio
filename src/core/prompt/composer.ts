@@ -4,9 +4,10 @@ import {
   validateImages, validateNotes,
   type ImageLabel, type LabeledImage, type PromptResult, type Style, type VariantCount,
 } from "./shared.ts";
+import { avoid, realism } from "./realism.ts";
 
 export const id = "composer";
-export const version = "2.0.0";
+export const version = "2.1.0";
 export const styleOptions = styles;
 export type Preset = "matching" | "outfit" | "background" | "pose";
 export type Mapping = {
@@ -132,42 +133,17 @@ export function buildSlotRequest(slot: Slot, input: Input, currentAnalysis: Anal
   };
 }
 
-type CameraPreset = { frame: string; tail: string };
-const matchingCameras: Record<Style, CameraPreset> = {
-  "raw-mobile": {
-    frame: "A raw vertical 9:16 amateur home photo, shot on iPhone 17 camera, f/2.2.",
-    tail: "High-detail skin surface with visible pores and natural imperfections, photorealistic, raw mobile upload aesthetic, no airbrushing, no-AI look.",
-  },
-  "studio-clean": {
-    frame: "A vertical 9:16 high-resolution studio portrait, shot on full-frame DSLR, 85mm, f/2.8.",
-    tail: "High-detail skin surface with visible pores and natural imperfections, photorealistic, clean studio capture, unretouched skin, no-AI look.",
-  },
-  cinematic: {
-    frame: "A vertical 9:16 cinematic still, anamorphic 40mm, f/2.0.",
-    tail: "High-detail skin surface with visible pores and natural imperfections, photorealistic, filmic contrast, subtle grain, no-AI look.",
-  },
-  editorial: {
-    frame: "A vertical 9:16 editorial portrait, medium-format look, 80mm, f/2.5.",
-    tail: "High-detail skin surface with visible pores and natural imperfections, photorealistic, styled but unretouched skin, crisp detail, no-AI look.",
-  },
+const matchingCameras: Record<Style, string> = {
+  "raw-mobile": "A raw vertical 9:16 amateur home photo, shot on iPhone 17 camera, f/2.2.",
+  "studio-clean": "A vertical 9:16 high-resolution studio portrait, shot on full-frame DSLR, 85mm, f/2.8.",
+  cinematic: "A vertical 9:16 cinematic still, anamorphic 40mm, f/2.0.",
+  editorial: "A vertical 9:16 editorial portrait, medium-format look, 80mm, f/2.5.",
 };
-const outfitCameras: Record<Style, CameraPreset> = {
-  "raw-mobile": {
-    frame: "A raw vertical 9:16 amateur photo, shot on iPhone 17 camera, f/2.2.",
-    tail: "High-detail fabric texture with visible weave, realistic cloth creasing, photorealistic, raw mobile upload aesthetic, no airbrushing, no-AI look.",
-  },
-  "studio-clean": {
-    frame: "A vertical 9:16 high-resolution studio photograph, shot on full-frame DSLR, 85mm, f/2.8.",
-    tail: "High-detail fabric weave, crisp textile micro-textures, clean studio lighting, unretouched skin, photorealistic, no-AI look.",
-  },
-  cinematic: {
-    frame: "A vertical 9:16 cinematic portrait still, anamorphic 40mm, f/2.0.",
-    tail: "Rich textile depth, subtle filmic grain, motivated practical shadows, photorealistic, cinematic grade, no-AI look.",
-  },
-  editorial: {
-    frame: "A vertical 9:16 high-fashion editorial photo, medium-format 80mm, f/2.5.",
-    tail: "Sharp textural separation between skin and fabric, high-fashion styling, realistic fabric tension, photorealistic, no-AI look.",
-  },
+const outfitCameras: Record<Style, string> = {
+  "raw-mobile": "A raw vertical 9:16 amateur photo, shot on iPhone 17 camera, f/2.2.",
+  "studio-clean": "A vertical 9:16 high-resolution studio photograph, shot on full-frame DSLR, 85mm, f/2.8.",
+  cinematic: "A vertical 9:16 cinematic portrait still, anamorphic 40mm, f/2.0.",
+  editorial: "A vertical 9:16 high-fashion editorial photo, medium-format 80mm, f/2.5.",
 };
 
 const swaps: [RegExp, string | ((match: string, ...groups: string[]) => string), string][] = [
@@ -218,7 +194,10 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
   if (analysis.variants.length < n) throw new Error(`Expected ${n} pose/camera variants`);
   const applied = new Set<string>();
   const safe = (text: string) => input.policySafe === false ? text : safeText(text, applied);
-  const camera = (input.preset === "outfit" ? outfitCameras : matchingCameras)[input.style ?? "raw-mobile"];
+  const style = input.style ?? "raw-mobile";
+  const frame = (input.preset === "outfit" ? outfitCameras : matchingCameras)[style];
+  const surface = input.preset === "outfit" ? "fabric" : "skin";
+  const tail = `${capitalize(realism(surface, { photo: style }))}. Avoid ${list(avoid(surface, "photo"))}.`;
   const ident = analysis.identity;
   const warnings = [...analysis.warnings];
   const [limitedIdentity] = input.savedCharacter ? [input.savedCharacter.identity] : limitFragments([ident.identityString], "Identitas", warnings);
@@ -244,7 +223,7 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
     const light = source(mapping.light, mapping.identity);
     const identityReference = ident.referenceType === "turnaround" ? "character turnaround model" : "reference";
     const parts = [
-      `${safe(camera.frame)} Framing ${pose}${variant.camera ? `: ${clean(safe(variant.camera))}` : ""}.`,
+      `${safe(frame)} Framing ${pose}${variant.camera ? `: ${clean(safe(variant.camera))}` : ""}.`,
       `The subject is ${identity} from ${identityReference} ${mapping.identity}, locked from ${mapping.identity}${traits ? ` with ${traits}` : ""}.`,
       `${capitalize(ident.descriptor)} is ${inline(safe(poseLead!))} in the exact pose ${pose}: ${clean(safe(poseDetail!))}.`,
       `${capitalize(ident.descriptor)} wears the exact clothing and accessories ${outfit}: ${clean(safe(list(limitedOutfit)))}.`,
@@ -252,7 +231,7 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
       `${capitalize(clean(safe(analysis.light.description)))}, matching the ${inline(clean(safe(analysis.light.grade)), { dropArticle: true })} ${light}.`,
       `Garments naturally drape with realistic contact shadows and perspective matching the environment.`,
       ...(analysis.direction.trim() ? [`${clean(safe(analysis.direction))}.`] : []),
-      `Realism ${light}. ${safe(camera.tail)}`,
+      `Realism ${light}. ${safe(tail)}`,
     ];
     return parts.join(" ");
   });

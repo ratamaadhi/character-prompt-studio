@@ -16,8 +16,8 @@ references below are matching (M) and outfit swap (O). The archive is read-only.
 | O hijab_tone and Hijab Harmony automatic redesign | remove | D8 removes the context-specific rule. |
 | M seven slots Frame, Identity, Pose, Outfit, Scene, Light/grade, Tail and templates | adapt | Assemble in order; each attributes locked/copied source; gender-neutral descriptor/pronoun. |
 | O six-slot template, pose/scene lock and fabric physics | adapt | Split into M seven slots; include preserved expression/hand placement, drape and contact shadows. |
-| M frame and tail raw-mobile, studio-clean, cinematic, editorial | keep | Exact preset strings, subject to policy-safe substitution and source attribution. |
-| O four frame and fabric realism presets | keep | Outfit preset uses its own exact frames and fabric tails, with safe substitutions. |
+| M frame and tail raw-mobile, studio-clean, cinematic, editorial | adapt | Frames are exact preset strings; the tail comes from `realism.ts` (skin) plus an Avoid sentence (D20). Both stay subject to policy-safe substitution and source attribution. |
+| O four frame and fabric realism presets | adapt | Outfit preset keeps its own exact frames; the fabric tail comes from `realism.ts` (D20), with safe substitutions. |
 | M frozen identity age/visible ancestry/skin and frozen traits build then hair; intensity 0–3 | adapt | Evidence only; no guessed ethnicity or invented anatomy, image outranks intensity. Saved identity is verbatim. |
 | M sheet wording only for genuine labeled turnaround; plain photo/collage caveat | adapt | Analyzer records reference type and warning; gendered wording removed by D8. |
 | M missing identity reference and video frame extraction | adapt | PRD requires identity image, and Composer accepts stills; video belongs to Motion. |

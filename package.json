@@ -6,6 +6,7 @@
   "author": "ratamaadhi",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@11.4.0",
   "main": "dist-desktop/main.mjs",
   "engines": {
     "node": ">=24"

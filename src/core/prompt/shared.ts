@@ -11,12 +11,6 @@ export const safety = "Only adult human subjects; never name or guess the identi
 export const refusalField = z.string().nullable();
 export const styles = ["raw-mobile", "studio-clean", "cinematic", "editorial"] as const;
 export type Style = typeof styles[number];
-export const styleText: Record<Style, string> = {
-  "raw-mobile": "candid vertical mobile photography, natural imperfect texture, realistic light, no airbrushing",
-  "studio-clean": "clean studio photography, softbox lighting, crisp natural texture, no retouching",
-  cinematic: "cinematic portrait, motivated lighting, subtle film grain and natural texture",
-  editorial: "editorial photography, controlled light, crisp unretouched texture",
-};
 export function attachments(images: LabeledImage[]): Attachment[] {
   return images.map(({label, image, name}, i) => ({order: i + 1, label, image, ...(name === undefined ? {} : {name})}));
 }
@@ -43,13 +37,16 @@ export function refused(reason: string | null, images: LabeledImage[]): PromptRe
  * Fit a model-written fragment into the middle of a template sentence. Models often
  * start fragments as if they were sentences ("The adult woman…", "Standing…"), which
  * reads as "the exact The adult woman". Lowercases a capitalised first word while
- * keeping acronyms and brand casing ("LED", "iPhone"); `dropArticle` removes a leading
- * the/a/an where the template already supplies one ("the exact …", "her exact …").
+ * keeping acronyms, brand casing and multi-word names ("LED", "iPhone", "Calvin Klein");
+ * `dropArticle` removes a leading the/a/an where the template already supplies one
+ * ("the exact …", "her exact …").
  */
 export function inline(text: string, { dropArticle = false } = {}): string {
   let value = text.trim();
   if (dropArticle) value = value.replace(/^(?:the|an?)\s+/i, "");
-  return value.replace(/^[A-Z](?=[a-z]|[\s,])/, (c) => c.toLowerCase());
+  const [first = "", second = ""] = value.split(/\s+/);
+  if (!/^[A-Z][^A-Z]*$/.test(first) || /^[A-Z]/.test(second)) return value;
+  return value.charAt(0).toLowerCase() + value.slice(1);
 }
 /** Start a sentence with a fragment the model may have written in lowercase. */
 export function capitalize(text: string): string {

@@ -59,7 +59,7 @@ const SLOT_LABELS: Record<Slot, string> = {
   environment: "Latar",
 };
 
-const NULLABLE = new Set(["age", "ethnicityLook", "makeup", "heldItem", "wornItems"]);
+const NULLABLE = new Set(["age", "ethnicityLook", "skinTexture", "makeup", "heldItem", "wornItems"]);
 const CLOTHING_REQUIRED_ERROR = "Pakaian wajib diisi untuk subjek manusia.";
 const REQUIRED_ERROR = "Wajib diisi.";
 const SLOT_DIRTY_HINT = "Klik Urung atau Simpan & rakit ulang dulu untuk Ulang.";
@@ -75,7 +75,6 @@ function requiredEntries(d: Analysis, hasKnob: boolean): [string, string, string
     fields.push(
       ["human.descriptor", d.human.descriptor, REQUIRED_ERROR],
       ["human.skinTone", d.human.skinTone, REQUIRED_ERROR],
-      ["human.skinTexture", d.human.skinTexture, REQUIRED_ERROR],
       ["human.hair", d.human.hair, REQUIRED_ERROR],
       ["human.face", d.human.face, REQUIRED_ERROR],
     );
@@ -453,15 +452,17 @@ export function CharacterBlockEditor({
                   })}
                 </div>
                 {HUMAN_LONG_FIELDS.map(([key, label]) => {
+                  const required = !NULLABLE.has(key);
                   const value = draft.human?.[key] ?? "";
                   return (
                     <Field
                       key={key}
-                      label={requiredLabel(label)}
+                      label={requiredLabel(label, required)}
+                      placeholder={required ? undefined : "Opsional"}
                       rows={1}
-                      fieldRef={bindFieldRef(`human.${key}`)}
+                      fieldRef={required ? bindFieldRef(`human.${key}`) : undefined}
                       error={errors[`human.${key}`]}
-                      onBlur={() => validateRequiredOnBlur(`human.${key}`, value)}
+                      onBlur={required ? () => validateRequiredOnBlur(`human.${key}`, value) : undefined}
                       value={value}
                       onChange={(s) => setHumanField(key, s)}
                     />

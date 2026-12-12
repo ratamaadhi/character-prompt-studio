@@ -34,8 +34,25 @@ function templateLine(name: string, field: string): string {
 const overrideLayout = (panels: "3-panel" | "2-panel") =>
   required(skill.match(new RegExp(`\\*\\*${panels}:\\*\\* \`(\\[Layout:[^\`]*\\])\``)), panels);
 
-const presetText = (name: string) =>
-  required(skill.match(new RegExp(`- \\*\\*\`${name}\`[^\`]*\`([^\`]*)\``)), name);
+/** D20: sheets are photographed references, not "digital human lookdev" renders. */
+const sheetLayout = (name: string) =>
+  templateLine(name, "Layout")
+    .replace("digital human lookdev model sheet", "photographic character reference sheet")
+    .replace("quadruped animal lookdev model sheet", "photographic animal reference sheet");
+
+// D20: Camera & Style and Negative come from the shared realism rules, not the source skill.
+const RAW_MOBILE_HUMAN =
+  "[Camera & Style: Shot on iPhone 17, wide-angle, direct flash, soft shadows, f/2.2, " +
+  "high-detail skin surface with visible pores and natural imperfections, slight natural facial asymmetry, a few stray flyaway hairs, unedited smartphone capture, " +
+  "slight sensor noise, mild lens distortion, imperfect auto white balance, photorealistic.]";
+const sheetCamera = (labels: string, texture: string) =>
+  `[Camera & Style: Photographic reference sheet, bold uppercase black labels ${labels} in panel corners, ` +
+  "full-frame DSLR, 85mm, f/8, flat diffuse studio lighting, soft natural contact shadows, " +
+  `${texture}, unretouched studio capture, true-to-life colour, soft natural light falloff, photorealistic.]`;
+const SKIN =
+  "high-detail skin surface with visible pores and natural imperfections, slight natural facial asymmetry, a few stray flyaway hairs";
+const ANIMAL_TEXTURE = "natural fur, feather or scale texture with uneven sheen";
+const HUMAN_NEGATIVE = "[Negative: waxy airbrushed skin, plastic sheen, oversharpened detail, CGI render look.]";
 
 function knobRow(level: number) {
   const row = skill.match(
@@ -126,7 +143,7 @@ const variants: SheetVariant[] = ["4-panel", "3-panel", "2-panel", "photo-style"
 describe("module and schema", () => {
   it("exposes its identity and the four camera presets", () => {
     expect(character.id).toBe("character");
-    expect(character.version).toBe("2.0.0");
+    expect(character.version).toBe("2.1.0");
     expect(character.styleOptions).toEqual([
       "raw-mobile",
       "studio-clean",
@@ -207,15 +224,17 @@ describe("golden", () => {
           "holding a phone in the right hand.]",
         `[Clothing: ${clothing}]`,
         "[Environment: bright gym, mirrored wall, dumbbell rack, soft daylight.]",
-        `[Camera & Style: ${presetText("raw-mobile")}]`,
+        RAW_MOBILE_HUMAN,
+        HUMAN_NEGATIVE,
       ].join("\n"),
     );
     expect(sheet).toBe(
       [
-        templateLine("B", "Layout"),
+        sheetLayout("B"),
         subject,
         `[Clothing: ${clothing} Consistent across all panels.]`,
-        templateLine("B", "Camera & Style"),
+        sheetCamera("A B C D", SKIN),
+        HUMAN_NEGATIVE,
       ].join("\n"),
     );
   });
@@ -229,24 +248,27 @@ describe("golden", () => {
       "large round amber-copper eyes with natural bold black eyeliner rim, " +
       "cobby, plush, chubby compact build, natural quadruped anatomy on four paws.]";
     const clothing = "mini red office necktie, mini ID badge lanyard.";
-    const negative = "[Negative: human hands, extra limbs, cartoon 3d render, anime style.]";
+    const negative =
+      "[Negative: human hands, extra limbs, cartoon 3d render, anime style, " +
+      "smooth plastic-looking coat, plastic sheen, oversharpened detail, CGI render look.]";
     expect(base).toBe(
       [
         subject,
         "[Pose: sitting upright, head level, gaze into the camera, deadpan expression.]",
         `[Clothing: ${clothing}]`,
         "[Environment: office desk, laptop and coffee mug, soft window light.]",
-        `[Camera & Style: ${presetText("raw-mobile").slice(0, -1)}, ` +
-          "eye-level camera angle, fur strand rendering.]",
+        "[Camera & Style: Shot on iPhone 17, wide-angle, direct flash, soft shadows, f/2.2, " +
+          `eye-level camera angle, ${ANIMAL_TEXTURE}, unedited smartphone capture, slight sensor noise, ` +
+          "mild lens distortion, imperfect auto white balance, photorealistic.]",
         negative,
       ].join("\n"),
     );
     expect(sheet).toBe(
       [
-        templateLine("D", "Layout"),
+        sheetLayout("D"),
         subject,
         `[Clothing: ${clothing} Consistent across all panels.]`,
-        templateLine("D", "Camera & Style"),
+        sheetCamera("A B C D", ANIMAL_TEXTURE),
         negative,
       ].join("\n"),
     );
@@ -256,7 +278,10 @@ describe("golden", () => {
 describe("templates", () => {
   it("keeps Template A block order", () => {
     const fieldsOf = (value: string) => value.split("\n").map((l) => l.split(":")[0]);
-    expect(fieldsOf(run(human).base)).toEqual(templateLines("A").map((l) => l.split(":")[0]));
+    expect(fieldsOf(run(human).base)).toEqual([
+      ...templateLines("A").map((l) => l.split(":")[0]),
+      "[Negative",
+    ]);
   });
 
   it.each([
@@ -264,10 +289,10 @@ describe("templates", () => {
     ["2-panel", "A B"],
   ] as const)("Template B2 %s changes layout and label phrase together", (variant, labels) => {
     const { sheet } = run(human, { sheetVariant: variant });
-    expect(block(sheet, "Layout")).toBe(overrideLayout(variant));
-    expect(block(sheet, "Camera & Style")).toBe(
-      templateLine("B", "Camera & Style").replace("labels A B C D", `labels ${labels}`),
+    expect(block(sheet, "Layout")).toBe(
+      overrideLayout(variant).replace("digital human lookdev model sheet", "photographic character reference sheet"),
     );
+    expect(block(sheet, "Camera & Style")).toBe(sheetCamera(labels, SKIN));
     expect(sheet).not.toContain("Panel D");
   });
 
@@ -280,7 +305,11 @@ describe("templates", () => {
     expect(block(sheet, "Layout")).toBe(
       templateLine("B3", "Layout").replace("her sides", `${possessive} sides`),
     );
-    expect(block(sheet, "Camera & Style")).toBe(templateLine("B3", "Camera & Style"));
+    expect(block(sheet, "Camera & Style")).toBe(
+      "[Camera & Style: Studio reference photography, full-frame DSLR, 85mm, f/2.8, soft even softbox " +
+        `lighting, minimal shadows, ${SKIN}, unretouched studio capture, true-to-life colour, ` +
+        "soft natural light falloff, photorealistic.]",
+    );
     expect(sheet).toContain("No text, no labels, no borders.");
   });
 });
@@ -348,10 +377,26 @@ describe("identity anchor", () => {
 });
 
 describe("camera presets", () => {
-  it.each(character.styleOptions)("emits %s verbatim on a human Base only", (style) => {
+  it.each([
+    ["raw-mobile", "Shot on iPhone 17", "unedited smartphone capture"],
+    ["studio-clean", "Shot on full-frame DSLR, 85mm", "unretouched studio capture"],
+    ["cinematic", "Anamorphic 2.39:1 framing", "fine film grain, gentle halation"],
+    ["editorial", "Medium-format look, 80mm", "styled but unretouched"],
+  ] as const)("changes only the human Base for %s", (style, lens, finish) => {
     const { base, sheet } = run(human, { style });
-    expect(block(base, "Camera & Style")).toBe(`[Camera & Style: ${presetText(style)}]`);
-    expect(block(sheet, "Camera & Style")).toBe(templateLine("B", "Camera & Style"));
+    const camera = block(base, "Camera & Style");
+    expect(camera.startsWith(`[Camera & Style: ${lens}`)).toBe(true);
+    expect(camera).toContain(`${SKIN}, ${finish}`);
+    expect(camera).not.toMatch(/no-AI look|8k|3D|photogrammetry/);
+    expect(block(sheet, "Camera & Style")).toBe(sheetCamera("A B C D", SKIN));
+  });
+
+  it("never sends the CG-render wording of the source sheet", () => {
+    for (const analysis of [human, cat]) {
+      for (const sheetVariant of variants) {
+        expect(run(analysis, { sheetVariant }).sheet).not.toMatch(/photogrammetry|lookdev|digital human|8k|hyper-realistic|rendering/);
+      }
+    }
   });
 });
 
@@ -387,20 +432,18 @@ describe("intensity", () => {
 describe("filter swaps", () => {
   it("emits the blocks as specified and names the swaps by default", () => {
     const { base, warnings, policySwaps } = run(human);
-    expect(base).toContain("amateur raw mobile photo");
     expect(base).toContain("full bust");
-    expect(warnings).toContain('"amateur" → "candid", "full bust" → "defined bust"');
+    expect(warnings).toContain('"full bust" → "defined bust"');
     expect(warnings).toContain('"Ganti kata yang rawan ditolak filter Flow" di Opsi lanjutan');
     expect(policySwaps).toEqual([]);
   });
 
   it("applies and lists the swaps on request", () => {
     const { base, sheet, warnings, policySwaps } = run(human, { applyFilterSwaps: true });
-    expect(base).toContain("candid raw mobile photo");
     expect(base).toContain("defined bust");
     expect(`${base}\n${sheet}`).not.toMatch(/amateur|full bust/);
     expect(warnings).not.toContain('"Ganti kata yang rawan ditolak filter Flow"');
-    expect(policySwaps).toEqual(['"amateur" → "candid"', '"full bust" → "defined bust"']);
+    expect(policySwaps).toEqual(['"full bust" → "defined bust"']);
   });
 
   it("swaps voluptuous at level 3", () => {
@@ -447,7 +490,7 @@ describe("warnings", () => {
 describe("animal specifics", () => {
   it.each(variants.slice(1))("falls back to Template D for %s", (sheetVariant) => {
     const { sheet, warnings } = run(cat, { sheetVariant });
-    expect(block(sheet, "Layout")).toBe(templateLine("D", "Layout"));
+    expect(block(sheet, "Layout")).toBe(sheetLayout("D"));
     expect(warnings).toContain("quadruped");
     expect(warnings).toContain("4 panel (A–D)");
   });
@@ -636,5 +679,35 @@ describe("D8 removals", () => {
   it("never hardcodes she, her or woman", () => {
     expect(outputs(man)).not.toMatch(/\b(she|her|woman)\b/i);
     expect(outputs(cat)).not.toMatch(/\b(she|her|woman)\b/i);
+  });
+});
+
+describe("realism hygiene", () => {
+  it("drops skin texture that asks for smooth skin and accepts null", () => {
+    const unresolved = { ...human, human: { ...human.human!, skinTexture: "Even appearance, fine texture not clearly resolved" } };
+    expect(block(run(unresolved).base, "Subject")).not.toMatch(/even appearance|not clearly resolved/i);
+    const none = { ...human, human: { ...human.human!, skinTexture: null } };
+    expect(block(run(none).base, "Subject")).toMatch(/minimal makeup\.\]$/);
+    expect(block(run(human).base, "Subject")).toContain("visible pores, small mole on left cheek");
+  });
+
+  it("lowercases sentence-style capitals mid-block but keeps names", () => {
+    const capitalised: Analysis = {
+      ...human,
+      human: { ...human.human!, age: null, hair: "Long straight black hair", face: "Oval face, Soft arched brows" },
+      clothing: "Black ribbed tank top, Calvin Klein wide-leg trousers",
+    };
+    const { base } = run(capitalised);
+    expect(block(base, "Subject")).toMatch(/^\[Subject: adult Indonesian woman, /);
+    expect(block(base, "Subject")).toContain("long straight black hair, oval face, soft arched brows");
+    expect(block(base, "Clothing")).toContain("[Clothing: black ribbed tank top, Calvin Klein wide-leg trousers");
+  });
+
+  it("names a smooth jersey for the neutral anchor shorts", () => {
+    for (const pronoun of ["she", "he", "they"] as const) {
+      const subject = { ...human, human: { ...human.human!, pronoun } };
+      const clothing = block(run(subject, { sheetAsIdentityAnchor: true }).sheet, "Clothing");
+      expect(clothing).toMatch(/smooth cotton(?:-spandex)? jersey/);
+    }
   });
 });
