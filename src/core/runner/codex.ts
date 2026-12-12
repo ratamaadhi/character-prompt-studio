@@ -138,7 +138,10 @@ export async function runLocked(run: LockedRun): Promise<{ events: Event[]; proc
   const imageArgs: string[] = [];
   for (const [i, image] of run.images.entries()) {
     const copy = join(run.workDir, `image_${i + 1}.${EXTENSIONS[image.mimeType]}`);
-    await copyFile(image.path, copy);
+    // Not ENOENT-shaped, so a missing reference image is not reported as a missing Codex CLI.
+    await copyFile(image.path, copy).catch((err: unknown) => {
+      throw new RunnerError(ID, "runner-failed", `Gambar referensi ${i + 1} tidak bisa dibaca.`, { cause: err });
+    });
     imageArgs.push("-i", copy);
   }
 

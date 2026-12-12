@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -50,13 +50,22 @@ const backend: ImagegenBackend = {
 };
 const service = () => new Service(db, undefined, undefined, async () => backend);
 
+const prepared = (id: string) => join(dir, `${id}-prepared.jpg`);
+
+/** An image upload whose prepared file exists on disk. */
+function upload(id: string) {
+  if (db.uploads().some((u) => u.view.id === id)) return;
+  writeFileSync(prepared(id), 'jpg');
+  db.putUpload({ view: { id, kind: 'image', name: `${id}.jpg`, url: `/api/media/${id}` }, original: join(dir, `${id}.jpg`), mime: 'image/jpeg', prepared: { path: prepared(id), mimeType: 'image/jpeg' } });
+}
+
 function job(over: Partial<Job> = {}): Job {
-  if (!db.uploads().some((u) => u.view.id === 'photo')) db.putUpload({ view: { id: 'photo', kind: 'image', name: 'photo.jpg', url: '/api/media/photo' }, original: '/tmp/photo.jpg', mime: 'image/jpeg', prepared: { path: '/tmp/photo-prepared.jpg', mimeType: 'image/jpeg' } });
+  upload('photo');
   return db.createJob({
     id: over.id ?? 'job', menu: 'character', status: 'done', createdAt: new Date().toISOString(), runner: { runnerId: 'claude-code', label: 'Claude Code' },
     input: { menu: 'character', uploadId: 'photo', options: {} } as Job['input'], uploads: [], rawEdited: false,
     panels: [{ index: 0, text: 'base prompt', edited: false }, { index: 1, text: 'sheet prompt', edited: false }],
-    result: { prompts: ['base prompt', 'sheet prompt'], attachments: [{ order: 1, label: '@image_1', image: { path: '/tmp/photo-prepared.jpg', mimeType: 'image/jpeg' }, name: 'photo.jpg' }], refusal: null },
+    result: { prompts: ['base prompt', 'sheet prompt'], attachments: [{ order: 1, label: '@image_1', image: { path: prepared('photo'), mimeType: 'image/jpeg' }, name: 'photo.jpg' }], refusal: null },
     ...over,
   });
 }
@@ -75,7 +84,7 @@ describe('image generation', () => {
     await until(() => calls.length === 2);
     expect(db.generation(ids[2]!).status).toBe('queued');
     expect(calls[0]!.req.prompt).toBe('sheet prompt');
-    expect(calls[0]!.req.images).toEqual([{ path: '/tmp/photo-prepared.jpg', mimeType: 'image/jpeg', name: 'photo.jpg' }]);
+    expect(calls[0]!.req.images).toEqual([{ path: prepared('photo'), mimeType: 'image/jpeg', label: '@image_1', name: 'photo.jpg' }]);
 
     // Two run side by side, so either may reach Codex first; names follow the request order.
     calls[0]!.release();
@@ -120,7 +129,29 @@ describe('image generation', () => {
     expect(calls.find((call) => call.req.prompt === 'p0')!.req.images).toEqual([]);
     base!.release();
     await until(() => calls.length === 3);
-    expect(calls[2]!.req.images).toEqual([{ path: '/tmp/photo-prepared.jpg', mimeType: 'image/jpeg', name: 'photo.jpg' }]);
+    expect(calls[2]!.req.images).toEqual([{ path: prepared('photo'), mimeType: 'image/jpeg', label: '@image_1', name: 'photo.jpg' }]);
+  });
+
+  it('reads Composer images from the uploads the job uses now, not stale result paths', async () => {
+    // Like JOB 079: store migration v2 merged a duplicate upload, so the result still points at the removed copy.
+    upload('face');
+    upload('outfit');
+    const stale = { path: join(dir, 'merged-away.jpg'), mimeType: 'image/jpeg' as const };
+    job({
+      menu: 'composer',
+      input: { menu: 'composer', images: [{ label: '@image_1', uploadId: 'face' }, { label: '@image_2', uploadId: 'outfit' }], preset: 'matching', mapping: { identity: '@image_1', outfit: '@image_2', pose: '@image_2', background: '@image_2', light: '@image_2' } } as Job['input'],
+      result: { prompts: ['base prompt', 'sheet prompt'], attachments: [{ order: 2, label: '@image_2', image: { path: prepared('outfit'), mimeType: 'image/jpeg' } }, { order: 1, label: '@image_1', image: stale, name: 'image.png' }], refusal: null },
+    });
+    await service().imagegen.generate('job', 0, '9:16');
+    await until(() => calls.length === 1);
+    expect(calls[0]!.req.images.map((i) => i.path)).toEqual([prepared('face'), prepared('outfit')]);
+  });
+
+  it('refuses with the image label when a reference file is gone', async () => {
+    job();
+    rmSync(prepared('photo'));
+    await expect(service().imagegen.generate('job', 0, 'auto')).rejects.toThrow('Gambar referensi @image_1 sudah tidak ada.');
+    expect(db.generations('job')).toEqual([]);
   });
 
   it('refuses Motion, unfinished jobs, a switched-off feature and an unready Codex', async () => {
