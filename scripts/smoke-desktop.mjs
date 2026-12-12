@@ -536,7 +536,8 @@ async function main() {
         })()`);
         if (state?.alert) throw new Error(`Video upload rejected: ${state.alert}`);
         if (state?.fellBackToVideo) throw new Error(`Video poster thumbnail failed to load: ${JSON.stringify(state)}`);
-        const hasDuration = /\b2\s+dtk\b/.test(state?.tileText ?? "");
+        // No trailing \b: the tile's "Ganti dari galeri" button text follows the label directly ("2 dtkGanti…").
+        const hasDuration = /\b2\s+dtk/.test(state?.tileText ?? "");
         return {
           ok: Boolean(state?.src?.includes("/api/media/") && state.src.includes("thumb=") && state.complete && state.naturalWidth > 0 && hasDuration),
           value: state,
