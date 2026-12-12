@@ -88,7 +88,8 @@ export class Service {
   try { const buffer=await sharp(u.original).rotate().resize({width:side,height:side,fit:'inside',withoutEnlargement:true}).webp({quality:78}).toBuffer(); await writeFile(temp,buffer,{mode:0o600}); const {rename}=await import('node:fs/promises'); await rename(temp,path); return {path,mime:'image/webp',size:buffer.length}; }
   finally { await rm(temp,{force:true}); }
  }
- listGallery(trashed:boolean) { const refs=this.db.uploadReferences(); return this.db.uploads().filter(u=>!!u.view.trashedAt===trashed).map(u=>({...u.view,usedBy:refs.get(u.view.id) ?? {jobs:[],characters:[]}})).sort((a,b)=>(b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '')); }
+ /** Uploads without a hash lost their file before the gallery migration: nothing to show or reuse. */
+ listGallery(trashed:boolean) { const refs=this.db.uploadReferences(); return this.db.uploads().filter(u=>u.view.sha256 && !!u.view.trashedAt===trashed).map(u=>({...u.view,usedBy:refs.get(u.view.id) ?? {jobs:[],characters:[]}})).sort((a,b)=>(b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '')); }
  setUploadsTrashed(ids:string[],trashed:boolean) { const changed:string[]=[]; for(const id of new Set(ids)) { const u=this.db.upload(id); if(!!u.view.trashedAt===trashed) continue; if(trashed) u.view.trashedAt=new Date().toISOString(); else delete u.view.trashedAt; this.db.saveUpload(u); changed.push(id); } return changed; }
  async deleteUploads(ids:string[]) {
   const refs=this.db.uploadReferences(), deleted:string[]=[], rejected:{id:string;reason:string}[]=[];
