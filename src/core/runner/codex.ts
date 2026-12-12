@@ -24,11 +24,11 @@
 import { copyFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runProcess, tail, type ProcessResult } from "./process.ts";
-import { RunnerError, type ImageMimeType, type InvokeRequest, type InvokeResult, type RunnerAdapter, type Usage } from "./types.ts";
+import { RunnerError, type ImageInput, type ImageMimeType, type InvokeRequest, type InvokeResult, type RunnerAdapter, type Usage } from "./types.ts";
 
 const ID = "codex";
 
-const DISABLED_FEATURES = [
+export const DISABLED_FEATURES = [
   "shell_tool",
   "unified_exec",
   "apps",
@@ -76,8 +76,8 @@ const PASSIVE_ITEMS = new Set(["agent_message", "reasoning", "error"]);
 
 const EXTENSIONS: Record<ImageMimeType, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
 
-const AUTH_PATTERN = /401 unauthorized|not logged in|codex login|token_expired|refresh token|authentication (failed|required)/i;
-const REFUSAL_PATTERN = /content[ _-]?filter|content[ _-]?policy|usage[ _-]?polic|safety (system|reason|check)|flagged|cyber_policy/i;
+export const AUTH_PATTERN = /401 unauthorized|not logged in|codex login|token_expired|refresh token|authentication (failed|required)/i;
+export const REFUSAL_PATTERN = /content[ _-]?filter|content[ _-]?policy|usage[ _-]?polic|safety (system|reason|check)|flagged|cyber_policy/i;
 
 export function createCodexAdapter(opts: { command?: string; env?: Record<string, string> } = {}): RunnerAdapter {
   const command = opts.command ?? "codex";
@@ -88,33 +88,54 @@ export function createCodexAdapter(opts: { command?: string; env?: Record<string
       try {
         return await run(command, opts.env, req);
       } catch (err) {
-        if (err instanceof RunnerError) throw err;
-        if (req.signal.aborted) throw new RunnerError(ID, "aborted", "Job was cancelled.", { cause: err });
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-          throw new RunnerError(ID, "unavailable", "Codex CLI not found.", { cause: err });
-        }
-        throw new RunnerError(ID, "runner-failed", "Could not run Codex.", { cause: err });
+        throw asRunnerError(err, req.signal);
       }
     },
   };
 }
 
-async function run(command: string, env: Record<string, string> | undefined, req: InvokeRequest): Promise<InvokeResult> {
-  const spawnBase = { command, cwd: req.workDir, ...(env ? { env } : {}) };
+/** Maps what a locked `codex exec` run threw to a RunnerError. */
+export function asRunnerError(err: unknown, signal: AbortSignal): RunnerError {
+  if (err instanceof RunnerError) return err;
+  if (signal.aborted) return new RunnerError(ID, "aborted", "Job was cancelled.", { cause: err });
+  if ((err as NodeJS.ErrnoException).code === "ENOENT") return new RunnerError(ID, "unavailable", "Codex CLI not found.", { cause: err });
+  return new RunnerError(ID, "runner-failed", "Could not run Codex.", { cause: err });
+}
 
-  const catalogFile = join(req.workDir, "model-catalog.json");
-  await writeFile(catalogFile, await toolFreeCatalog(await runProcess({ ...spawnBase, args: ["debug", "models"], signal: req.signal })));
+export interface LockedRun {
+  command: string;
+  env?: Record<string, string>;
+  workDir: string;
+  signal: AbortSignal;
+  model?: string;
+  system: string;
+  prompt: string;
+  images: ImageInput[];
+  jsonSchema: Record<string, unknown>;
+  /** Features left on; every other feature in DISABLED_FEATURES is switched off. */
+  enable?: readonly string[];
+}
 
-  const schemaFile = join(req.workDir, "output-schema.json");
-  await writeFile(schemaFile, JSON.stringify(req.jsonSchema));
+/**
+ * Runs `codex exec --json` with tools locked down (see the header comment) and returns its events.
+ * Any tool item in the event stream kills the process.
+ */
+export async function runLocked(run: LockedRun): Promise<{ events: Event[]; proc: ProcessResult }> {
+  const spawnBase = { command: run.command, cwd: run.workDir, ...(run.env ? { env: run.env } : {}) };
 
-  const systemFile = join(req.workDir, "system.md");
-  await writeFile(systemFile, req.system);
+  const catalogFile = join(run.workDir, "model-catalog.json");
+  await writeFile(catalogFile, await toolFreeCatalog(await runProcess({ ...spawnBase, args: ["debug", "models"], signal: run.signal })));
+
+  const schemaFile = join(run.workDir, "output-schema.json");
+  await writeFile(schemaFile, JSON.stringify(run.jsonSchema));
+
+  const systemFile = join(run.workDir, "system.md");
+  await writeFile(systemFile, run.system);
 
   // Copied under neutral names: -i splits its value on commas, and the path is shown to the model.
   const imageArgs: string[] = [];
-  for (const [i, image] of req.images.entries()) {
-    const copy = join(req.workDir, `image_${i + 1}.${EXTENSIONS[image.mimeType]}`);
+  for (const [i, image] of run.images.entries()) {
+    const copy = join(run.workDir, `image_${i + 1}.${EXTENSIONS[image.mimeType]}`);
     await copyFile(image.path, copy);
     imageArgs.push("-i", copy);
   }
@@ -124,6 +145,7 @@ async function run(command: string, env: Record<string, string> | undefined, req
     `model_catalog_json=${JSON.stringify(catalogFile)}`,
     `model_instructions_file=${JSON.stringify(systemFile)}`,
   ];
+  const disabled = DISABLED_FEATURES.filter((f) => !run.enable?.includes(f));
   const args = [
     "exec",
     "--ignore-user-config",
@@ -131,9 +153,9 @@ async function run(command: string, env: Record<string, string> | undefined, req
     "--ephemeral",
     "--skip-git-repo-check",
     "--sandbox", "read-only",
-    ...DISABLED_FEATURES.flatMap((f) => ["--disable", f]),
+    ...disabled.flatMap((f) => ["--disable", f]),
     ...config.flatMap((c) => ["-c", c]),
-    ...(req.model ? ["-m", req.model] : []),
+    ...(run.model ? ["-m", run.model] : []),
     "--output-schema", schemaFile,
     // -i takes several values, so a flag must follow it before the "-" (prompt on stdin).
     ...imageArgs,
@@ -150,8 +172,8 @@ async function run(command: string, env: Record<string, string> | undefined, req
     proc = await runProcess({
       ...spawnBase,
       args,
-      stdin: req.prompt,
-      signal: AbortSignal.any([req.signal, guard.signal]),
+      stdin: run.prompt,
+      signal: AbortSignal.any([run.signal, guard.signal]),
       onStdoutLine(line) {
         let event: Event;
         try {
@@ -172,7 +194,11 @@ async function run(command: string, env: Record<string, string> | undefined, req
     throw toolUseError(toolItem);
   }
   if (toolItem) throw toolUseError(toolItem);
+  return { events, proc };
+}
 
+async function run(command: string, env: Record<string, string> | undefined, req: InvokeRequest): Promise<InvokeResult> {
+  const { events, proc } = await runLocked({ command, ...(env ? { env } : {}), ...req });
   return interpret(events, proc);
 }
 
@@ -189,18 +215,25 @@ async function toolFreeCatalog(proc: ProcessResult): Promise<string> {
   return JSON.stringify({ ...catalog, models: catalog.models.map((m) => ({ ...(m as object), ...NO_TOOLS })) });
 }
 
+/** The error a failed run reports: turn.failed, an error event, or stderr. Throws for auth and policy failures. */
+export function failureText(events: Event[], proc: ProcessResult): string {
+  // Event messages first: stderr can carry local configuration.
+  const turnFailed = events.findLast((e) => e.type === "turn.failed");
+  const message =
+    turnFailed?.error?.message ?? events.findLast((e) => e.type === "error")?.message ?? events.findLast((e) => e.item?.type === "error")?.item?.message;
+  const text = message ?? proc.stderr;
+  const detail = shorten(text);
+  if (AUTH_PATTERN.test(text)) throw new RunnerError(ID, "auth", "Codex is not logged in.", { detail });
+  if (REFUSAL_PATTERN.test(text)) throw new RunnerError(ID, "refused", detail);
+  return detail;
+}
+
 function interpret(events: Event[], proc: ProcessResult): InvokeResult {
   const completed = events.findLast((e) => e.type === "turn.completed");
   const turnFailed = events.findLast((e) => e.type === "turn.failed");
 
   if (proc.exitCode !== 0 || turnFailed || !completed) {
-    // Event messages first: stderr can carry local configuration.
-    const message =
-      turnFailed?.error?.message ?? events.findLast((e) => e.type === "error")?.message ?? events.findLast((e) => e.item?.type === "error")?.item?.message;
-    const text = message ?? proc.stderr;
-    const detail = shorten(text);
-    if (AUTH_PATTERN.test(text)) throw new RunnerError(ID, "auth", "Codex is not logged in.", { detail });
-    if (REFUSAL_PATTERN.test(text)) throw new RunnerError(ID, "refused", detail);
+    const detail = failureText(events, proc);
     throw new RunnerError(ID, "runner-failed", `Codex failed (exit ${proc.exitCode ?? proc.signal}).`, { detail });
   }
 
@@ -229,7 +262,7 @@ function toUsage(raw: RawUsage | undefined): Usage | undefined {
   return usage;
 }
 
-function shorten(text: string): string {
+export function shorten(text: string): string {
   return tail(text.replace(/(sk-[\w-]{8,}|Bearer\s+[\w.~+/=-]+|eyJ[\w-]+\.[\w-]+\.[\w-]+)/g, "[redacted]"), 500);
 }
 
@@ -241,10 +274,11 @@ interface RawUsage {
   cache_write_input_tokens?: number;
 }
 
-interface Event {
+export interface Event {
   type?: string;
   message?: string;
   error?: { message?: string };
+  thread_id?: string;
   item?: { type?: string; text?: string; message?: string };
   usage?: RawUsage;
 }
