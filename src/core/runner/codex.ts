@@ -114,6 +114,8 @@ export interface LockedRun {
   jsonSchema: Record<string, unknown>;
   /** Features left on; every other feature in DISABLED_FEATURES is switched off. */
   enable?: readonly string[];
+  /** Sees each event as it arrives, so a caller learns the thread id even if the run is then killed. */
+  onEvent?: (event: Event) => void;
 }
 
 /**
@@ -182,6 +184,7 @@ export async function runLocked(run: LockedRun): Promise<{ events: Event[]; proc
           return;
         }
         events.push(event);
+        run.onEvent?.(event);
         const type = event.item?.type;
         if (type && !PASSIVE_ITEMS.has(type)) {
           toolItem = type;

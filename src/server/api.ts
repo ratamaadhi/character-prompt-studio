@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start';
-import type { ConnectionInput, RunnerSelection, StartJobRequest, Job, ReversePartId, ReversePartSetting } from './contract.ts';
+import type { ConnectionInput, RunnerSelection, StartJobRequest, Job, ReversePartId, ReversePartSetting, ImageRatio } from './contract.ts';
 import type { CliRunnerId } from '../core/runner/detect.ts';
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
@@ -42,3 +42,10 @@ export const availableUploads = createServerFn({method:'POST'}).validator((data:
 export const listGallery = createServerFn().validator((data:{trashed:boolean})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().listGallery(data.trashed));
 export const setUploadsTrashed = createServerFn({method:'POST'}).validator((data:{ids:string[];trashed:boolean})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().setUploadsTrashed(data.ids,data.trashed));
 export const deleteUploads = createServerFn({method:'POST'}).validator((data:{ids:string[]})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().deleteUploads(data.ids));
+
+// Image generation through the user's Codex (D22).
+export const getImagegenStatus = createServerFn().validator((data?:{refresh?:boolean})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.getStatus(data?.refresh));
+export const setImagegenEnabled = createServerFn({method:'POST'}).validator((data:{enabled:boolean})=>({enabled:data?.enabled===true})).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.setEnabled(data.enabled));
+export const testImagegen = createServerFn({method:'POST'}).handler(async ()=>(await import('./service.server.ts')).service().imagegen.test());
+export const generateImage = createServerFn({method:'POST'}).validator((data:{jobId:string;panelIndex:number;ratio:ImageRatio})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.generate(data.jobId,data.panelIndex,data.ratio));
+export const cancelGeneration = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.cancel(data.id));
