@@ -27,6 +27,7 @@ const KIND_FILTERS: { id: GalleryKindFilter; label: string }[] = [
   { id: "all", label: "Semua" },
   { id: "image", label: "Gambar" },
   { id: "video", label: "Video" },
+  { id: "generated", label: "Hasil generate" },
 ];
 
 export interface MediaBrowserProps {
@@ -104,11 +105,13 @@ export function MediaBrowser({
   const counts = useMemo(() => {
     let images = 0;
     let videos = 0;
+    let generated = 0;
     for (const item of baseItems) {
       if (item.kind === "image") images += 1;
       else videos += 1;
+      if (item.origin?.kind === "generated") generated += 1;
     }
-    return { all: baseItems.length, image: images, video: videos };
+    return { all: baseItems.length, image: images, video: videos, generated };
   }, [baseItems]);
 
   const filtered = useMemo(

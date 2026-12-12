@@ -52,6 +52,12 @@ describe("filterAndSortGalleryItems", () => {
     expect(filterAndSortGalleryItems(items, { query: "  outfit ", kind: "image", sort: "lastUsed" }).map((i) => i.id)).toEqual(["c"]);
     expect(filterAndSortGalleryItems(items, { query: "dance", kind: "image", sort: "lastUsed" })).toEqual([]);
   });
+
+  it("filters generated results by origin", () => {
+    const generated = makeItem({ id: "g", name: "JOB 001 Sheet 01.png", origin: { kind: "generated", jobId: "j1", panelIndex: 1 } });
+    expect(filterAndSortGalleryItems([...items, generated], { query: "", kind: "generated", sort: "lastUsed" }).map((i) => i.id)).toEqual(["g"]);
+    expect(filterAndSortGalleryItems([...items, generated], { query: "", kind: "image", sort: "lastUsed" }).map((i) => i.id)).toContain("g");
+  });
 });
 
 describe("nextGalleryIndex", () => {

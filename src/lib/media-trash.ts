@@ -18,7 +18,7 @@ export function useGalleryChanged(reload: () => void) {
 }
 
 /** Move media items to or from Sampah right away, then offer "Urungkan" via toast. */
-export async function trashGalleryItems(items: GalleryItem[], trashed: boolean): Promise<string[]> {
+export async function trashGalleryItems(items: Pick<GalleryItem, "id" | "name">[], trashed: boolean): Promise<string[]> {
   const verb = trashed ? "dipindahkan ke Sampah" : "dipulihkan";
   const apply = async (ids: string[], value: boolean) => {
     const changed = await setUploadsTrashed({ data: { ids, trashed: value } });

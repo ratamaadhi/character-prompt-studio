@@ -44,7 +44,11 @@ export interface UploadOrigin {
   panelIndex: number;
 }
 
-export type GalleryItem = Upload & { usedBy: { jobs: {id:string;number:number}[]; characters: {id:string;name:string}[] } };
+export type GalleryItem = Upload & {
+  usedBy: { jobs: {id:string;number:number}[]; characters: {id:string;name:string}[] };
+  /** For a generated image: the job it came from, when that job still exists. */
+  originJob?: { id: string; number: number; menu: Menu };
+};
 
 // ---------- Runners & connections ----------
 

@@ -7,6 +7,7 @@ import { createCodexImageGenerator, imagegenAvailability, type GenerateImageRequ
 import { resolveRunnerCommand } from '../core/runner/detect.ts';
 import { RunnerError, type ImageInput } from '../core/runner/types.ts';
 import type { Store } from './store.server.ts';
+import { panelName } from '../lib/imagegen-names.ts';
 import type { Generation, ImagegenStatus, Job, Upload, UploadOrigin } from './contract.ts';
 
 /** What the server needs from Codex; tests inject a fake. */
@@ -163,14 +164,8 @@ export class Imagegen {
   /** "JOB 014 Sheet 02.png": the job, the prompt, and the generation's place among that prompt's requests. */
   private fileName(job: Job, g: Generation): string {
     const place = this.db.generations(job.id).filter((x) => x.panelIndex === g.panelIndex).findIndex((x) => x.id === g.id) + 1;
-    return `JOB ${String(job.number).padStart(3, '0')} ${panelName(job, g.panelIndex)} ${String(place).padStart(2, '0')}.png`;
+    return `JOB ${String(job.number).padStart(3, '0')} ${panelName(job.menu, g.panelIndex)} ${String(place).padStart(2, '0')}.png`;
   }
-}
-
-export function panelName(job: Pick<Job, 'menu'>, index: number): string {
-  if (job.menu === 'character') return index === 0 ? 'Base' : 'Sheet';
-  if (job.menu === 'reverse') return ['Replika', 'Template', 'Instruksi edit'][index] ?? `Prompt ${index + 1}`;
-  return `Varian ${String(index + 1).padStart(2, '0')}`;
 }
 
 /** Indonesian text for the UI: the model's own reason when it gave one, else a fixed message per kind. */

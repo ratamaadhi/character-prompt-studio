@@ -11,6 +11,7 @@ import { BLOCK_WORD_LIMIT, PromptText, blockWords, type PromptChange } from "@/l
 import { clockTime } from "@/lib/use-job";
 import { formatRunnerError } from "@/lib/runner-error";
 import { cn } from "@/lib/utils";
+import { GenerateButton, GenerationStrip, type PanelImagegenProps } from "@/components/imagegen/panel-imagegen";
 
 export interface PanelAttachment {
   order: number;
@@ -75,7 +76,10 @@ export function PromptPanel({
   reverseManualHint = false,
   copyShortcut,
   draftKey,
+  imagegen,
 }: {
+  /** Adds "Generate gambar" beside "Salin prompt" and the images it made below (D22). */
+  imagegen?: Omit<PanelImagegenProps, "panelIndex">;
   index: number;
   /** Job identity used to keep a raw-text draft for this panel in this browser session. */
   draftKey?: string;
@@ -455,6 +459,7 @@ export function PromptPanel({
               >
                 Salin prompt
               </Button>
+              {imagegen && <GenerateButton key="generate" {...imagegen} panelIndex={index} />}
               {onEditBlocks && (
                 <Button key="edit-blocks" variant="secondary" onClick={onEditBlocks}>
                   <SlidersHorizontalIcon /> Edit blok
@@ -478,6 +483,7 @@ export function PromptPanel({
           )}
         </div>
       </footer>
+      {imagegen && <GenerationStrip {...imagegen} panelIndex={index} />}
       <ConfirmDialog
         request={
           confirmDiscard && raw !== null

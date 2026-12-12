@@ -14,6 +14,7 @@ import { JobListItem } from "@/components/history/job-list-item";
 import { RenameJobDialog } from "@/components/history/rename-job-dialog";
 import { SelectionTray } from "@/components/history/selection-tray";
 import { archiveJobs, useArchiveChanged } from "@/lib/job-archive";
+import { jobIsBusy } from "@/lib/imagegen";
 import { useJobRenamed, withJobName } from "@/lib/job-rename";
 import { useJobSelection } from "@/lib/use-job-selection";
 import { cn } from "@/lib/utils";
@@ -253,11 +254,11 @@ export function JobLibrary({ archived, search, setSearch }: {
     return () => observer.disconnect();
   }, [filtered, fetchJobDetail, searchJobId]);
 
-  // Poll while any job in the list is running.
+  // Poll while any job in the list is running or generating an image.
   const runningIds = useMemo(
     () =>
       ordered
-        .filter((j) => (details[j.id]?.status ?? j.status) === "running")
+        .filter((j) => (details[j.id] ? jobIsBusy(details[j.id]!) : j.status === "running"))
         .map((j) => j.id),
     [ordered, details],
   );
@@ -530,6 +531,7 @@ export function JobLibrary({ archived, search, setSearch }: {
             onCancel={() => handleCancel(displayedDetail.id)}
             onDuplicate={() => handleDuplicate(displayedDetail.id)}
             onCopy={(index, text, btn) => handleCopy(displayedDetail.id, index, text, btn)}
+            onRefresh={() => void fetchJobDetail(displayedDetail.id, true).catch(() => null)}
           />
         ) : detailError ? (
           <div role="alert" className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-6">

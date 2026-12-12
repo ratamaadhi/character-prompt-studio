@@ -71,7 +71,7 @@ function ComposerPage() {
   const { job: jobId, character: characterParam } = Route.useSearch();
   const navigate = useNavigate({ from: "/composer" });
   const { selection, choices } = useRunner();
-  const { job: loaded, setJob, reload, loadFailed } = useJob(jobId);
+  const { job: loaded, setJob, reload, watch, loadFailed } = useJob(jobId);
   const job = loaded?.menu === "composer" ? loaded : null;
   const loadingJob = !!jobId && !loaded && !loadFailed;
 
@@ -623,7 +623,7 @@ function ComposerPage() {
                   {job.panels.map((p) => {
                     const variant = analysis?.variants[p.index];
                     return (
-                      <PromptPanel draftKey={job.id} copyShortcut warnings={result?.warnings} inputChanged={inputChanged}
+                      <PromptPanel imagegen={{ job, onChange: watch }} draftKey={job.id} copyShortcut warnings={result?.warnings} inputChanged={inputChanged}
                         key={p.index}
                         index={p.index}
                         wide={job.panels.length === 1}
