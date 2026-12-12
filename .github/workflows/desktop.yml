@@ -25,7 +25,6 @@ permissions:
 
 env:
   NODE_VERSION: "24"
-  PNPM_VERSION: "11"
   # The ffmpeg cache keys below hash the pinned source (version, checksums and build revision live in
   # scripts/ffmpeg-source.env) and every script that shapes the binary, so any change rebuilds it.
 
@@ -123,9 +122,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
-        with:
-          version: ${{ env.PNPM_VERSION }}
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1 (version from packageManager)
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
