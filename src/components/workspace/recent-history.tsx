@@ -77,7 +77,7 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
     <section aria-labelledby="recent-history-heading" className="mt-2 flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="recent-history-heading" className="text-sm font-bold">Riwayat {TITLES[menu]}</h2>
-        <Link to="/history" search={{}} className="inline-flex items-center gap-1 rounded-full text-sm font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+        <Link to="/history" search={{}} className="inline-flex min-h-8 items-center gap-1 rounded-full text-sm font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
           Lihat semua <ArrowUpRightIcon className="size-4" />
         </Link>
       </div>
@@ -96,7 +96,7 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
               )}
             >
               <CardMenu job={job} selected={picked} onSelect={() => selection.toggle(job.id)} onArchive={() => archive([job])} className="top-3 right-3" />
-              <div className={cn("flex h-24 gap-1.5 overflow-hidden rounded-[14px] p-2", current ? "bg-card" : "bg-frame")}>
+              <div className={cn("flex h-24 gap-1.5 overflow-hidden rounded-[14px] p-2 pr-11", current ? "bg-card" : "bg-frame")}>
                 {job.thumbnailUrls.slice(0, 4).map((url, index) => (
                   <div key={`${url}-${index}`} className="relative z-10 aspect-[3/4] h-full shrink-0 overflow-hidden rounded-[8px] bg-chip">
                     {menu === "motion" && index === 1 ? (
@@ -129,7 +129,7 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
                     {current ? "Dibuka" : statusLabel(job.status, job.refused)}
                   </span>
                 </div>
-                <p className="line-clamp-3 text-[13px] leading-snug break-words text-pretty text-muted-foreground">
+                <p className="line-clamp-3 text-sm leading-snug break-words text-pretty text-muted-foreground">
                   {job.firstPromptExcerpt || (job.status === "running" ? "Sedang menganalisis gambar…" : "Belum ada panel prompt.")}
                 </p>
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">

@@ -67,9 +67,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Logo className="h-5 w-auto" />
           Character Prompt Studio
         </Link>
-        <nav aria-label="Menu" className="order-last -mx-4 w-[calc(100%+2rem)] overflow-x-auto px-4 lg:hidden">
-          <GooTabs items={stripItems} activeKey={active} />
-        </nav>
         <HeaderSearch />
         <div className="ml-auto flex min-w-0 items-center gap-2 lg:ml-0">
           <RunnerPicker />
@@ -80,6 +77,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
           </Button>
         </div>
+        <nav aria-label="Menu" className="-mx-4 w-[calc(100%+2rem)] overflow-x-auto px-4 lg:hidden">
+          <GooTabs items={stripItems} activeKey={active} />
+        </nav>
       </header>
       <UpdateBanner />
       <div className="lg:flex">
@@ -91,6 +91,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 function Sidebar({ open, active, onToggle }: { open: boolean; active: string | undefined; onToggle: () => void }) {
+  // Radix uses this blank description for visual-only tooltips; each trigger already has its own accessible label.
+  const visualTooltipLabel = " ";
   const item = (n: (typeof ALL_NAV)[number]): GooTabItem => ({
     key: n.to,
     label: (
@@ -107,7 +109,7 @@ function Sidebar({ open, active, onToggle }: { open: boolean; active: string | u
           <TooltipTrigger asChild>
             <Link to={n.to} className={className}>{children}</Link>
           </TooltipTrigger>
-          <TooltipContent side="right">{n.label}</TooltipContent>
+          <TooltipContent side="right" aria-label={visualTooltipLabel} aria-hidden>{n.label}</TooltipContent>
         </Tooltip>
       ),
   });
@@ -133,17 +135,23 @@ function Sidebar({ open, active, onToggle }: { open: boolean; active: string | u
       <nav aria-label="Arsip" className="mt-auto shrink-0">
         <GooTabs vertical items={[item(ARCHIVE)]} activeKey={active === ARCHIVE.to ? active : undefined} itemClassName={itemClassName} />
       </nav>
-      <Button
+      {open ? <Button
         variant="ghost"
-        size={open ? "default" : "icon"}
+        size="default"
         onClick={onToggle}
         aria-label={open ? "Ciutkan sidebar" : "Lebarkan sidebar"}
         aria-expanded={open}
         className={cn("shrink-0 text-muted-foreground", open ? "justify-start px-3.5" : "size-10")}
       >
-        {open ? <PanelLeftCloseIcon /> : <PanelLeftOpenIcon />}
-        {open && "Ciutkan"}
-      </Button>
+        <PanelLeftCloseIcon /> Ciutkan
+      </Button> : <Tooltip>
+        <TooltipTrigger asChild>
+          <Button variant="ghost" size="icon" onClick={onToggle} aria-label="Lebarkan sidebar" aria-expanded={false} className="size-10 shrink-0 text-muted-foreground">
+            <PanelLeftOpenIcon />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="right" aria-label={visualTooltipLabel} aria-hidden>Lebarkan sidebar</TooltipContent>
+      </Tooltip>}
     </aside>
   );
 }
@@ -195,7 +203,7 @@ function SavedCharacters({ open }: { open: boolean }) {
             <li key={c.id}>
               <Tooltip>
                 <TooltipTrigger asChild>{link}</TooltipTrigger>
-                <TooltipContent side="right">{open ? "Pakai di Composer" : `${c.name} · pakai di Composer`}</TooltipContent>
+                <TooltipContent side="right" aria-label={open ? undefined : " "} aria-hidden={open ? undefined : true}>{open ? "Pakai di Composer" : `${c.name} · pakai di Composer`}</TooltipContent>
               </Tooltip>
             </li>
           );
@@ -229,7 +237,7 @@ function HeaderSearch() {
   return (
     <form
       role="search"
-      className="relative order-last w-full lg:order-none lg:mx-auto lg:w-full lg:max-w-md"
+      className="relative w-full lg:mx-auto lg:w-full lg:max-w-md"
       onSubmit={(e) => {
         e.preventDefault();
         const term = value.trim();
@@ -268,7 +276,7 @@ function RunnerPicker() {
   return (
     <div className="flex items-center gap-1 rounded-full bg-chip p-1">
       <Select value={choice.key} onValueChange={setChoiceKey}>
-        <SelectTrigger aria-label="Runner" className="h-8 rounded-full border-0 bg-card px-3 text-sm font-semibold shadow-none">
+        <SelectTrigger aria-label="Runner berikutnya" title="Runner berikutnya" className="h-8 rounded-full border-0 bg-card px-3 text-sm font-semibold shadow-none">
           <SelectValue />
         </SelectTrigger>
         <SelectContent motion="goo" position="popper" align="start" sideOffset={8}>

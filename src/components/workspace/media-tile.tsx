@@ -39,9 +39,11 @@ export function MediaTile({
   pasteFallback = false,
   onError,
   renderPreview,
+  nameplate,
 }: {
   upload: Upload | undefined;
   label?: string;
+  nameplate?: string;
   kind?: "image" | "video";
   lit?: boolean;
   onUploaded: (u: Upload) => void;
@@ -171,7 +173,7 @@ export function MediaTile({
               }}
               aria-label={`Hapus ${label ?? upload.name}`}
               disabled={busy}
-              className="absolute top-1.5 right-1.5 z-30 grid size-6 place-items-center rounded-full bg-foreground text-background opacity-0 outline-none transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 [@media(hover:none)]:opacity-100"
+              className="absolute top-1.5 right-1.5 z-30 grid size-6 place-items-center rounded-full bg-foreground text-background opacity-0 after:absolute after:-inset-1.5 outline-none transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 [@media(hover:none)]:opacity-100"
             >
               <XIcon className="size-3.5" />
             </button>
@@ -189,7 +191,7 @@ export function MediaTile({
           disabled={busy}
           aria-label={label ? `${busy ? "Mengunggah…" : emptyText} ${label}` : undefined}
           className={cn(
-            "flex size-full flex-col items-center justify-center gap-1 rounded-[inherit] text-xs font-semibold text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            "flex size-full flex-col items-center justify-center gap-1 rounded-[inherit] text-xs font-semibold text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
             // Keep the centred content clear of the @label pinned to the bottom.
             label && "pb-6",
           )}
@@ -198,8 +200,9 @@ export function MediaTile({
           {busy ? "Mengunggah…" : emptyText}
         </button>
       )}
+      {nameplate && <span title={nameplate} aria-label={`Karakter tersimpan: ${nameplate}`} className="pointer-events-none absolute top-1 left-1 z-20 max-w-[calc(100%-0.5rem)] group-hover:max-w-[calc(100%-2.25rem)] group-focus-within:max-w-[calc(100%-2.25rem)] [@media(hover:none)]:max-w-[calc(100%-2.25rem)] truncate rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">{nameplate}</span>}
       {label && (
-        <span className="pointer-events-none absolute bottom-1 left-0.5 z-10 rounded-full bg-card px-1 py-0.5 text-[11px] font-semibold whitespace-nowrap @min-[6rem]:left-1.5 @min-[6rem]:px-2">
+        <span className="pointer-events-none absolute bottom-1 left-1/2 z-10 -translate-x-1/2 rounded-full bg-card px-1 py-0.5 text-[10px] font-semibold whitespace-nowrap @min-[4.5rem]:text-[11px] @min-[6rem]:left-1.5 @min-[6rem]:translate-x-0 @min-[6rem]:px-2">
           {label}
         </span>
       )}

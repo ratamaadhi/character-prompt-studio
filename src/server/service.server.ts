@@ -19,7 +19,7 @@ import * as character from '../core/prompt/character.ts';
 import * as composer from '../core/prompt/composer.ts';
 import * as motion from '../core/prompt/motion.ts';
 import * as reverse from '../core/prompt/reverse.ts';
-import type { LabeledImage } from '../core/prompt/shared.ts';
+import { promptTextHash, type LabeledImage } from '../core/prompt/shared.ts';
 import { Store, store } from './store.server.ts';
 import type { MediaFile } from './media-response.server.ts';
 import type { ConnectionInput, Job, JobInput, JobSummary, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, Upload, ReversePartsResult } from './contract.ts';
@@ -36,7 +36,14 @@ export const defaultAdapter: AdapterFactory = async (s, db) => {
 };
 type PreparedInput = Awaited<ReturnType<Service['input']>>;
 function assembleFor(input: PreparedInput, data: unknown) {
- switch(input.menu) { case 'character': return character.assemble(character.analysisSchema.parse(data),input.value); case 'composer': return composer.assemble(composer.analysisSchema.parse(data),input.value); case 'reverse': return reverse.assemble(reverse.analysisSchema.parse(data),input.value); case 'motion': return motion.assemble(motion.analysisSchema.parse(data),input.value); }
+ try {
+  switch(input.menu) { case 'character': return character.assemble(character.analysisSchema.parse(data),input.value); case 'composer': return composer.assemble(composer.analysisSchema.parse(data),input.value); case 'reverse': return reverse.assemble(reverse.analysisSchema.parse(data),input.value); case 'motion': return motion.assemble(motion.analysisSchema.parse(data),input.value); }
+ } catch(e) {
+  if(e instanceof Error && e.message.startsWith('Unknown image mention: ')) {
+   throw new Error(`Lampiran tidak dikenal: ${e.message.slice('Unknown image mention: '.length)}`);
+  }
+  throw e;
+ }
 }
 export class Service {
  private running = new Map<string, AbortController>();
@@ -131,7 +138,56 @@ export class Service {
    job.input.options.parts=pruned.settings; input.value.parts=pruned.settings;
   }
   const result=assembleFor(input,parsed); if(stale) result.warnings=[...(result.warnings??[]),reverse.stalePartsWarning];
-  job.analysis=parsed; job.result=result; job.panels=result.prompts.map((text,index)=>({index,text,edited:false,copiedAt:job.panels[index]?.copiedAt})); job.rawEdited=false; this.db.saveJob(job); return job;
+  job.analysis=parsed; job.result=result; job.panels=result.prompts.map((text,index)=>({index,text,edited:false,copiedAt:job.panels[index]?.copiedAt,...(job.panels[index]?.copiedHash?{copiedHash:job.panels[index].copiedHash}:{})})); job.rawEdited=false; this.db.saveJob(job); return job;
+ }
+ async composerPreview(id:string,analysis:unknown) {
+  const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='composer') throw new Error('Job Composer belum selesai.');
+  const input=await this.input(job.input); if(input.menu!=='composer') throw new Error('Input tidak valid.');
+  const parsed=composer.analysisSchema.parse(analysis);
+  try {
+   const result=composer.assemble(parsed,input.value);
+   return {prompts:result.prompts,warnings:result.warnings??[],policySwaps:result.policySwaps??[],refusal:result.refusal};
+  } catch(e) {
+   if(e instanceof Error && e.message.startsWith('Unknown image mention: ')) {
+    throw new Error(`Lampiran tidak dikenal: ${e.message.slice('Unknown image mention: '.length)}`);
+   }
+   throw e;
+  }
+ }
+ async composerDraftRegenerate(id:string,slot:string,analysis:unknown) {
+  const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='composer') throw new Error('Job Composer belum selesai.');
+  if(!['identity','variants','outfit','scene','light','direction'].includes(slot)) throw new Error('Slot tidak valid.');
+  if(slot==='identity' && job.input.savedCharacterId) throw new Error('Identitas tersimpan tidak bisa dibuat ulang.');
+  const input=await this.input(job.input); if(input.menu!=='composer') throw new Error('Input tidak valid.');
+  const draft=composer.analysisSchema.parse(analysis);
+  const request=composer.buildSlotRequest(slot as composer.Slot,input.value,draft);
+  let output;
+  try {
+   output=await runStructured<z.ZodType>(await this.adapter(job.runner,this.db),{...request,model:job.runner.model || undefined});
+  } catch(e) {
+   if(e instanceof RunnerError) {
+    const messages: Record<RunnerError['kind'],string>={unavailable:'Runner tidak tersedia.',auth:'Autentikasi runner gagal.',timeout:'Waktu analisis habis.',aborted:'Permintaan dibatalkan.','runner-failed':`Runner gagal menjalankan analisis: ${e.message}`,refused:`Permintaan ditolak: ${e.message}`,'invalid-output':'Hasil runner tidak valid.'};
+    throw new Error(messages[e.kind]);
+   }
+   throw e;
+  }
+  const merged=composer.analysisSchema.parse({...draft,...(output.data as object)});
+  // Same checks as saving (refusal, variant count, @image references), so a bad regeneration never reaches the draft.
+  let check;
+  try {
+   check=composer.assemble(merged,input.value);
+  } catch(e) {
+   if(e instanceof Error && e.message.startsWith('Unknown image mention: ')) {
+    throw new Error(`Lampiran tidak dikenal: ${e.message.slice('Unknown image mention: '.length)}`);
+   }
+   throw e;
+  }
+  if(check.refusal) throw new Error(`Permintaan ditolak: ${check.refusal}`);
+  return merged;
+ }
+ async availableUploads(ids:string[]):Promise<Upload[]> {
+  const uploads=await Promise.all(ids.slice(0,4).map(async id=>{try {const u=this.db.upload(id); await stat(u.original); if(u.prepared) await stat(u.prepared.path); return u.view.kind==='image'?u.view:undefined;} catch {return undefined;}}));
+  return uploads.filter((u):u is Upload=>!!u);
  }
  async regenerate(id:string,slot:string) { const job=this.db.job(id); if(job.status!=='done') throw new Error('Job belum selesai.'); const input=await this.input(job.input); let request; if(input.menu==='character') { if(!(slot in character.analysisSchema.shape) || slot==='refusal' || slot==='species') throw new Error('Slot tidak valid.'); request=character.buildSlotRequest(slot as character.Slot,input.value,character.analysisSchema.parse(job.analysis)); } else if(input.menu==='composer') {if(!(slot in composer.analysisSchema.shape) || slot==='refusal') throw new Error('Slot tidak valid.'); request=composer.buildSlotRequest(slot as composer.Slot,input.value,composer.analysisSchema.parse(job.analysis));} else if(input.menu==='reverse') {if(!(slot in reverse.analysisSchema.shape) || slot==='refusal' || slot==='kind') throw new Error('Slot tidak valid.'); request=reverse.buildSlotRequest(slot as reverse.Slot,input.value,parseReverse(job.analysis).analysis,reverse.overlayRunners.has(job.runner.runnerId));} else {if(!(slot in motion.analysisSchema.shape) || slot==='refusal') throw new Error('Slot tidak valid.'); request=motion.buildSlotRequest(slot as motion.Slot,input.value,motion.analysisSchema.parse(job.analysis));} const output=await runStructured<z.ZodType>(await this.adapter(job.runner,this.db),{...request,model:job.runner.model || undefined}); if(input.menu==='reverse' && job.input.menu==='reverse') {
    const previous=parseReverse(job.analysis).analysis; const next={...previous,...(output.data as object)} as reverse.Analysis;
@@ -155,10 +211,10 @@ export class Service {
   const parsed=parseReverse(job.analysis); const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error('Input tidak valid.');
   const value={...input.value,parts:settings,legacyOrigin:parsed.upgraded || input.value.legacyOrigin};
   reverse.validateParts(parsed.analysis,value,settings); job.input.options.parts=settings;
-  const result=reverse.assemble(parsed.analysis,value); job.result=result; job.panels=result.prompts.map((text,index)=>({index,text,edited:false,copiedAt:job.panels[index]?.copiedAt})); job.rawEdited=false; this.db.saveJob(job); return job;
+  const result=reverse.assemble(parsed.analysis,value); job.result=result; job.panels=result.prompts.map((text,index)=>({index,text,edited:false,copiedAt:job.panels[index]?.copiedAt,...(job.panels[index]?.copiedHash?{copiedHash:job.panels[index].copiedHash}:{})})); job.rawEdited=false; this.db.saveJob(job); return job;
  }
  async refineReversePart(id:string,partId:reverse.PartId,text:string) {const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='reverse') throw new Error('Job Reverse belum selesai.'); const analysis=parseReverse(job.analysis).analysis; const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error('Input tidak valid.'); const part=reverse.parts(analysis,input.value).find(p=>p.id===partId); if(!part) throw new Error('Bagian tidak dikenal.'); if(part.group==='text') throw new Error('Teks tidak memerlukan perapian.'); if(!text.trim()) throw new Error('Teks wajib diisi.'); const request=reverse.buildRefineRequest(part,text,analysis,input.value.agentNotes); const output=await runStructured(await this.adapter(job.runner,this.db),{...request,model:job.runner.model || undefined}); return output.data; }
- panel(id:string,index:number,text?:string) {const job=this.db.job(id); const panel=job.panels[index]; if(!panel) throw new Error('Panel tidak ditemukan.'); if(text===undefined) panel.copiedAt=new Date().toISOString(); else {panel.text=text;panel.edited=true;job.rawEdited=true;} this.db.saveJob(job); return job;}
+ panel(id:string,index:number,text?:string) {const job=this.db.job(id); const panel=job.panels[index]; if(!panel) throw new Error('Panel tidak ditemukan.'); if(text===undefined) {panel.copiedAt=new Date().toISOString(); panel.copiedHash=promptTextHash(panel.text);} else {panel.text=text;panel.edited=true;job.rawEdited=true;} this.db.saveJob(job); return job;}
  async saveCharacter(id:string,name:string):Promise<SavedCharacter> { const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='character') throw new Error('Job karakter belum selesai.'); const input=await this.input(job.input); if(input.menu!=='character') throw new Error('Input tidak valid.'); const identity=character.identityString(character.analysisSchema.parse(job.analysis),input.value); if(!identity || !job.panels[0] || !job.panels[1]) throw new Error('Identitas karakter tidak tersedia.'); const saved={id:randomUUID(),name:name.trim() || 'Karakter',identity,sourceUpload:this.db.upload(job.input.uploadId).view,basePrompt:job.panels[0].text,sheetPrompt:job.panels[1].text,createdAt:new Date().toISOString()}; this.db.saveCharacter(saved); return saved; }
 }
 function parseReverse(value:unknown): {analysis:reverse.Analysis;upgraded:boolean} {const parsed=reverse.analysisSchema.safeParse(value); return parsed.success ? {analysis:parsed.data,upgraded:false} : {analysis:reverse.upgradeAnalysis(reverse.analysisSchemaV1.parse(value)),upgraded:true};}

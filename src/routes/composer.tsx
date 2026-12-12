@@ -6,7 +6,7 @@ import { z } from "zod";
 import { defaultMappings, type Analysis, type Mapping, type Preset } from "@/core/prompt/composer";
 import type { ImageLabel, Style, VariantCount } from "@/core/prompt/shared";
 import type { ComposerJobInput, SavedCharacter, Upload } from "@/server/contract";
-import { cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
+import { availableComposerUploads, cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -20,8 +20,12 @@ import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } fro
 import { ComposerBlockEditor } from "@/components/composer/block-editor";
 import { SAVED_PREFIX, SavedCharacterOptions } from "@/components/composer/saved-character";
 import { useRunner } from "@/lib/runner-context";
+import { composerRunReason, presetMapping, presetSummary, sameComposerInput, policySwapWarning } from "@/lib/composer-input";
+import { formatBlockEditorError } from "@/lib/runner-error";
+import { thumbnailUrl } from "@/lib/media-url";
 import { jobNumber, useJob } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
+import { COMPOSER_CHARACTER_DRAFT_INDEX, composerDraftKey, characterDraftKeysAfterSave, COMPOSER_JOB_DRAFT_PREFIX, jobDraftKeysAfterSave, parseComposerDraft, reconcileComposerUploads, serializeComposerDraft } from "@/lib/composer-draft";
 
 export const Route = createFileRoute("/composer")({
   // `character` preselects a Karakter Tersimpan as the identity; `job` wins when both are given.
@@ -45,19 +49,21 @@ const SLOTS: { key: keyof Mapping; label: string }[] = [
   { key: "light", label: "Cahaya & grade" },
 ];
 
-const STYLES: { id: Style; label: string }[] = [
-  { id: "raw-mobile", label: "Raw mobile" },
-  { id: "studio-clean", label: "Studio bersih" },
-  { id: "cinematic", label: "Sinematik" },
-  { id: "editorial", label: "Editorial" },
+const STYLES: { id: Style; label: string; description: string }[] = [
+  { id: "raw-mobile", label: "Raw mobile", description: "Foto ponsel candid, cahaya alami" },
+  { id: "studio-clean", label: "Studio bersih", description: "Studio bersih dengan cahaya softbox" },
+  { id: "cinematic", label: "Sinematik", description: "Potret sinematik dengan butiran film halus" },
+  { id: "editorial", label: "Editorial", description: "Foto editorial dengan cahaya terkontrol" },
 ];
 
 const LABELS = ["@image_1", "@image_2", "@image_3", "@image_4"] as const satisfies ImageLabel[];
 
+let draftSaveWarningShown = false;
+
 function ComposerPage() {
   const { job: jobId, character: characterParam } = Route.useSearch();
   const navigate = useNavigate({ from: "/composer" });
-  const { selection, choice } = useRunner();
+  const { selection, choices } = useRunner();
   const { job: loaded, setJob, reload, loadFailed } = useJob(jobId);
   const job = loaded?.menu === "composer" ? loaded : null;
 
@@ -81,6 +87,92 @@ function ComposerPage() {
   const [starting, setStarting] = useState(false);
   const [pulse, setPulse] = useState(false);
   const [seededFrom, setSeededFrom] = useState<string>();
+  const [readyContext, setReadyContext] = useState<string>();
+  const [unverified, setUnverified] = useState<string[]>([]);
+  const notesRef = useRef<HTMLTextAreaElement>(null);
+  // Last caret in Catatan, so a chip clicked after leaving the field still inserts where the user was typing.
+  const notesSel = useRef<[number, number] | null>(null);
+  const resultRef = useRef<HTMLElement>(null);
+  const railRef = useRef<HTMLElement>(null);
+  const [railHasMore, setRailHasMore] = useState(false);
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const update = () => setRailHasMore(rail.scrollTop + rail.clientHeight < rail.scrollHeight - 1);
+    const observer = new ResizeObserver(update);
+    observer.observe(rail);
+    Array.from(rail.children).forEach((child) => observer.observe(child));
+    rail.addEventListener("scroll", update);
+    update();
+    return () => { observer.disconnect(); rail.removeEventListener("scroll", update); };
+  }, []);
+  const context = jobId ? `job:${jobId}` : `draft:${characterParam ?? ""}`;
+  const draftReady = readyContext === context;
+
+  useEffect(() => {
+    if (jobId && (!job || job.id !== jobId || job.input.menu !== "composer")) return;
+    let cancelled = false;
+    setReadyContext(undefined);
+    setUnverified([]);
+    linkedCharacter.current = undefined;
+    let draft;
+    try { draft = parseComposerDraft(localStorage.getItem(jobId ? COMPOSER_JOB_DRAFT_PREFIX + jobId : composerDraftKey(characterParam))); } catch { /* Storage may be unavailable. */ }
+    if (!draft && job && jobId && job.input.menu === "composer") {
+      const input = job.input;
+      const byId = new Map(job.uploads.map((u) => [u.id, u]));
+      draft = parseComposerDraft(serializeComposerDraft({ version: 1 as const, uploads: LABELS.map((label) => byId.get(input.images.find((i) => i.label === label)?.uploadId ?? "") ?? null).map((u) => u?.kind === "image" ? { ...u, kind: "image" as const } : null), preset: input.preset, mapping: input.mapping, notes: input.notes ?? "", variants: input.variants ?? 1, style: input.style ?? "raw-mobile", ...(input.savedCharacterId ? { savedCharacterId: input.savedCharacterId } : {}) }));
+    }
+    const initial = draft;
+    setUploads(initial ? initial.uploads.map((u) => u ?? undefined) : [undefined, undefined, undefined, undefined]);
+    setPreset(initial?.preset ?? "matching"); setMapping(initial?.mapping ?? defaultMappings.matching);
+    setNotes(initial?.notes ?? ""); setVariants(initial?.variants ?? 1); setStyle(initial?.style ?? "raw-mobile");
+    setSavedCharacterId(initial?.savedCharacterId); setSeededFrom(jobId);
+    const ids = initial?.uploads.flatMap((u) => u ? [u.id] : []) ?? [];
+    if (!initial || !ids.length) { setReadyContext(context); return; }
+    void availableComposerUploads({ data: { ids } }).then((available) => {
+      if (!cancelled) setUploads(reconcileComposerUploads(initial, available).uploads.map((u) => u ?? undefined));
+    }).catch((error: unknown) => {
+      if (!cancelled) {
+        setUnverified(ids);
+        const { message, detail } = formatBlockEditorError(error, "Gambar draf tidak bisa diverifikasi", "Ganti gambarnya atau muat ulang.");
+        toast.error(message, { description: detail });
+      }
+    }).finally(() => { if (!cancelled) setReadyContext(context); });
+    return () => { cancelled = true; };
+  // A job refresh must not overwrite edits made in the current context.
+  }, [context, jobId, job?.id]);
+
+  const draftUnverified = uploads.some((u) => u && unverified.includes(u.id));
+
+  useEffect(() => {
+    if (!draftReady) return;
+    const current: ComposerJobInput = { menu: "composer", images: LABELS.flatMap((label, i) => uploads[i] ? [{ label, uploadId: uploads[i]!.id }] : []), preset, mapping, notes, variants, style, ...(savedCharacterId ? { savedCharacterId } : {}) };
+    try {
+      const value = serializeComposerDraft({ version: 1, uploads: uploads.map((u) => u?.kind === "image" ? u : null), mapping, preset, notes, variants, style, ...(savedCharacterId ? { savedCharacterId } : {}) });
+      if (!jobId) {
+        const key = composerDraftKey(characterParam);
+        localStorage.setItem(key, value);
+        if (characterParam) {
+          let keys: string[] = [];
+          try { const parsed: unknown = JSON.parse(localStorage.getItem(COMPOSER_CHARACTER_DRAFT_INDEX) ?? "[]"); if (Array.isArray(parsed)) keys = parsed.filter((item): item is string => typeof item === "string"); } catch { /* Ignore invalid index. */ }
+          const next = characterDraftKeysAfterSave(keys, characterParam);
+          next.evict.forEach((item) => localStorage.removeItem(item));
+          localStorage.setItem(COMPOSER_CHARACTER_DRAFT_INDEX, JSON.stringify([key, ...keys.filter((item) => item !== key && !next.evict.includes(item))]));
+        }
+      }
+      else if (job?.id === jobId && job.input.menu === "composer") {
+        const key = COMPOSER_JOB_DRAFT_PREFIX + jobId;
+        const indexKey = "prompt-studio:composer-job-draft-index:v1";
+        let keys: string[] = [];
+        try { const parsed: unknown = JSON.parse(localStorage.getItem(indexKey) ?? "[]"); if (Array.isArray(parsed)) keys = parsed.filter((item): item is string => typeof item === "string"); } catch { /* Ignore invalid index. */ }
+        if (sameComposerInput(current, job.input)) { localStorage.removeItem(key); keys = keys.filter((item) => item !== key); }
+        else { const next = jobDraftKeysAfterSave(keys, jobId); localStorage.setItem(key, value); next.evict.forEach((item) => localStorage.removeItem(item)); keys = [key, ...keys.filter((item) => item !== key && !next.evict.includes(item))]; }
+        localStorage.setItem(indexKey, JSON.stringify(keys));
+      }
+    } catch {
+      if (!draftSaveWarningShown) { draftSaveWarningShown = true; toast.error("Draf tidak bisa disimpan di browser ini"); }
+    }
+  }, [draftReady, jobId, characterParam, job, uploads, mapping, preset, notes, variants, style, savedCharacterId]);
 
   const loadSaved = useCallback(async () => {
     setSavedError(false);
@@ -94,21 +186,6 @@ function ComposerPage() {
 
   useEffect(() => { void loadSaved(); }, [loadSaved]);
 
-  // Reopening a job from Riwayat restores its inputs so it can be re-run or tweaked.
-  useEffect(() => {
-    if (!job || job.input.menu !== "composer" || seededFrom === job.id) return;
-    const input = job.input;
-    const byId = new Map(job.uploads.map((u) => [u.id, u]));
-    setUploads(LABELS.map((l) => byId.get(input.images.find((i) => i.label === l)?.uploadId ?? "")));
-    setPreset(input.preset);
-    setMapping(input.mapping);
-    setSavedCharacterId(input.savedCharacterId);
-    setNotes(input.notes ?? "");
-    setVariants(input.variants ?? 1);
-    setStyle(input.style ?? "raw-mobile");
-    setSeededFrom(job.id);
-  }, [job, seededFrom]);
-
   /**
    * The server attaches only the tile images; a saved character adds its frozen identity
    * text. So its source photo takes the identity tile and is attached like any reference.
@@ -118,24 +195,24 @@ function ComposerPage() {
       const found = uploads.findIndex((u) => u?.id === c.sourceUpload.id);
       const i = found >= 0 ? found : LABELS.indexOf(mapping.identity as (typeof LABELS)[number]);
       const replaced = uploads[i];
-      const wasCharacterPhoto = saved?.some((x) => x.sourceUpload.id === replaced?.id);
-      if (replaced && replaced.id !== c.sourceUpload.id && !wasCharacterPhoto) {
-        toast.info(`Gambar di ${LABELS[i]} diganti foto ${c.name}.`);
+      if (replaced && replaced.id !== c.sourceUpload.id) {
+        const previousUploads = uploads.slice(), previousMapping = { ...mapping }, previousCharacter = savedCharacterId;
+        toast.info(`Gambar ${replaced.name} di ${LABELS[i]} diganti foto ${c.name}.`, { action: { label: "Urungkan", onClick: () => { setUploads(previousUploads); setMapping(previousMapping); setSavedCharacterId(previousCharacter); } } });
       }
       setUploads((prev) => prev.map((x, k) => (k === i ? c.sourceUpload : x)));
       setMapping((m) => ({ ...m, identity: LABELS[i]! }));
       setSavedCharacterId(c.id);
     },
-    [uploads, mapping.identity, saved],
+    [uploads, mapping, savedCharacterId],
   );
 
   useEffect(() => {
-    if (!characterParam || jobId || !saved || linkedCharacter.current === characterParam) return;
+    if (!draftReady || !characterParam || jobId || !saved || linkedCharacter.current === characterParam) return;
     linkedCharacter.current = characterParam;
     const c = saved.find((x) => x.id === characterParam);
     if (c) chooseCharacter(c);
     else toast.error("Karakter tersimpan tidak ditemukan.");
-  }, [characterParam, jobId, saved, chooseCharacter]);
+  }, [characterParam, jobId, saved, chooseCharacter, draftReady]);
 
   function previewSavedCharacter(character: SavedCharacter) {
     pendingPreview.current = character;
@@ -169,16 +246,20 @@ function ComposerPage() {
   });
   // The server only accepts @image_1..n without holes.
   const gap = present.some((l, i) => l !== LABELS[i]);
-  const canRun =
-    !!selection && present.length > 0 && missing.length === 0 && !gap && !characterGone && (!savedCharacterId || !!saved) && !starting && job?.status !== "running";
+  const runReason = composerRunReason({ draftReady, draftUnverified, selection: !!selection, runnersLoading: choices === null, present, gap, missing: missing.map((m) => ({ label: m.label, image: mapping[m.key] ?? mapping.identity })), characterGone, characterLoading: !!savedCharacterId && !saved, starting, running: job?.status === "running" });
+  const canRun = !runReason;
+  const reasonImage = gap && runReason?.text.startsWith("Isi kotak") ? LABELS.find((_, i) => !uploads[i] && uploads.slice(i + 1).some(Boolean)) : runReason?.text.match(/@image_[1-4]/)?.[0];
 
   function choosePreset(p: Preset) {
     setPreset(p);
     // A saved character keeps its tile: swap it with the preset's @image_1.
     const keep = savedCharacterId ? mapping.identity : "@image_1";
-    const move = (l: ImageLabel | null | undefined) => (l === "@image_1" ? keep : l === keep ? "@image_1" : l);
-    const d = defaultMappings[p];
-    setMapping({ identity: keep, outfit: move(d.outfit), pose: move(d.pose), background: move(d.background), light: move(d.light) });
+    const next = presetMapping(p, keep);
+    setMapping(next);
+    if (JSON.stringify(mapping) !== JSON.stringify(next)) {
+      const previousPreset = preset, previousMapping = { ...mapping };
+      toast.info("Pemetaan disesuaikan dengan preset.", { action: { label: "Urungkan", onClick: () => { setPreset(previousPreset); setMapping(previousMapping); } } });
+    }
   }
 
   async function run() {
@@ -202,11 +283,40 @@ function ComposerPage() {
       setSeededFrom(id);
       await navigate({ search: { job: id } });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Analisis tidak bisa dimulai.");
+      const { message, detail } = formatBlockEditorError(e, "Analisis tidak bisa dimulai");
+      toast.error(message, { description: detail });
     } finally {
       setStarting(false);
     }
   }
+
+  // Read through a ref so the window listener is attached once but always sees the latest state.
+  const shortcuts = useRef({ canRun, run, editing, copyFocused: () => {} });
+  shortcuts.current = { canRun, run, editing, copyFocused: () => {
+    const section = resultRef.current;
+    const articles = section?.querySelectorAll("article");
+    const article = (document.activeElement instanceof Element ? document.activeElement.closest("article") : null);
+    const target = article && section?.contains(article) ? article : articles?.[0];
+    target?.querySelector<HTMLButtonElement>('button[aria-label^="Salin prompt"]')?.click();
+  } };
+  useEffect(() => {
+    // Open menus, listboxes and dialogs own the keyboard (typeahead, Enter to choose).
+    const overlayOpen = () => !!document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]');
+    function keydown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.repeat || event.isComposing || overlayOpen()) return;
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key === "Enter") {
+        const { canRun, run, editing } = shortcuts.current;
+        // An open "Edit teks" owns ⌘/Ctrl+Enter (save), even after focus moves to its buttons.
+        if (editing === null && canRun && !document.querySelector("[data-raw-editor]")) { event.preventDefault(); void run(); }
+      } else if (["g", "c"].includes(event.key.toLowerCase()) && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+        const target = event.target instanceof HTMLElement ? event.target : null;
+        if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.closest('[role="textbox"], [role="combobox"], [role="searchbox"]'))) return;
+        if (resultRef.current) { event.preventDefault(); if (event.key.toLowerCase() === "g") resultRef.current.focus(); else shortcuts.current.copyFocused(); }
+      }
+    }
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  }, []);
 
   const onLand = useCallback(() => {
     setPulse(true);
@@ -234,6 +344,10 @@ function ComposerPage() {
   const result = job?.status === "done" ? job.result : undefined;
   const analysis = job?.analysis as Analysis | undefined;
   const jobInput = job?.input.menu === "composer" ? job.input : undefined;
+  const currentInput: ComposerJobInput = { menu: "composer", images: LABELS.flatMap((label, i) => uploads[i] ? [{ label, uploadId: uploads[i]!.id }] : []), preset, mapping, notes, variants, style, ...(savedCharacterId ? { savedCharacterId } : {}) };
+  const inputChanged = !!jobInput && seededFrom === job?.id && !sameComposerInput(currentInput, jobInput);
+  const swapWarning = policySwapWarning(result?.policySwaps ?? []);
+  const warningItems = [...new Set([...(result?.warnings ?? []), ...(swapWarning ? [swapWarning] : [])])];
   const jobCharacter = saved?.find((c) => c.id === jobInput?.savedCharacterId);
   const attachments: PanelAttachment[] = useMemo(
     () =>
@@ -252,12 +366,25 @@ function ComposerPage() {
   return (
     <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:pr-6 lg:pl-0 lg:pt-4">
       {overlay}
-      <aside className="flex min-w-0 flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:scroll-pb-28">
-        <div className="flex items-baseline justify-between gap-3">
+      <aside ref={railRef} className="flex min-w-0 flex-col gap-3 self-start rounded-[18px] [&>*]:shrink-0 bg-card px-5 py-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:scroll-pb-28">
+        <div className="flex min-h-8 items-center justify-between gap-2">
           <h1 className="text-sm font-bold">Composer</h1>
+          {inputChanged && jobInput && <button type="button" aria-label="Kembalikan input job" className="min-h-8 rounded-full px-2 text-xs font-semibold text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={() => {
+            const before = { uploads, preset, mapping, notes, variants, style, savedCharacterId, unverified };
+            const byId = new Map(job!.uploads.map((upload) => [upload.id, upload]));
+            setUploads(LABELS.map((label) => byId.get(jobInput.images.find((image) => image.label === label)?.uploadId ?? "")));
+            setPreset(jobInput.preset); setMapping(jobInput.mapping); setNotes(jobInput.notes ?? "");
+            setVariants(jobInput.variants ?? 1); setStyle(jobInput.style ?? "raw-mobile");
+            setSavedCharacterId(jobInput.savedCharacterId); setUnverified([]);
+            toast.info("Input dikembalikan ke isi job.", { action: { label: "Urungkan", onClick: () => {
+              setUploads(before.uploads); setPreset(before.preset); setMapping(before.mapping); setNotes(before.notes);
+              setVariants(before.variants); setStyle(before.style); setSavedCharacterId(before.savedCharacterId); setUnverified(before.unverified);
+            } } });
+          }}>Kembalikan</button>}
           <span className="font-numeral text-lg">JOB {jobNumber(job?.number)}</span>
         </div>
 
+        <div className="space-y-2">
         <GooSegments label="Preset" value={preset} className="grid grid-cols-2 gap-1 rounded-[16px] bg-chip p-1">
           {PRESETS.map((p) => (
             <button
@@ -268,7 +395,7 @@ function ComposerPage() {
               tabIndex={preset === p.id ? 0 : -1}
               onClick={() => choosePreset(p.id)}
               className={cn(
-                "rounded-full px-3 py-1.5 text-[13px] font-semibold whitespace-nowrap transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "min-h-8 rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 preset === p.id ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -276,8 +403,13 @@ function ComposerPage() {
             </button>
           ))}
         </GooSegments>
+        {/* The slot rows below already spell out the preset; only say so when the mapping departs from it. */}
+        {presetSummary(preset, savedCharacterId ? mapping.identity : undefined, mapping) !== presetSummary(preset, savedCharacterId ? mapping.identity : undefined) && (
+          <p className="text-xs leading-4 text-muted-foreground">{presetSummary(preset, savedCharacterId ? mapping.identity : undefined, mapping)}</p>
+        )}
+        </div>
 
-        <section aria-label="Gambar referensi">
+        <section aria-label="Gambar referensi" className="space-y-1.5">
           <div className="grid grid-cols-4 gap-2 max-[359px]:grid-cols-2">
             {LABELS.map((label, i) => {
               const plate = label === mapping.identity ? savedCharacter?.name : undefined;
@@ -287,36 +419,40 @@ function ComposerPage() {
                     label={label}
                     upload={uploads[i]}
                     pasteFallback={i === pasteSlot}
-                    lit={lit === label}
-                    // An empty tile also has to clear the character name plate on top.
-                    className={cn("aspect-[3/4]", plate && !uploads[i] && "[&>button]:pt-6 [&>button>svg]:hidden")}
-                    {...(plate ? { emptyText: "Foto/sheet" } : {})}
+                    lit={lit === label || reasonImage === label}
+                    className="aspect-[3/4]"
+                    {...(plate ? { emptyText: "Foto/sheet", nameplate: plate } : {})}
                     onHover={(h) => setLit(h && uploads[i] ? label : null)}
                     onUploaded={(u) => setUploads((prev) => prev.map((x, k) => (k === i ? u : x)))}
-                    onRemove={() => setUploads((prev) => prev.map((x, k) => (k === i ? undefined : x)))}
+                    onRemove={() => {
+                      const removed = uploads[i];
+                      setUploads((prev) => prev.map((x, k) => (k === i ? undefined : x)));
+                      if (removed) toast.info(`Gambar ${LABELS[i]} dihapus.`, { action: { label: "Urungkan", onClick: () => setUploads((prev) => prev.map((x, k) => (k === i && !x ? removed : x))) } });
+                    }}
                   />
-                  {plate && (
-                    <span className="pointer-events-none absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-foreground px-1.5 py-0.5 text-[11px] font-bold text-background group-hover/tile:opacity-0">
-                      {plate}
-                    </span>
-                  )}
+
                 </div>
               );
             })}
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">Maks 4 gambar. Tempel gambar ke kotak kosong dengan ⌘V atau Ctrl+V.</p>
+          <p className="text-xs text-muted-foreground">Tempel ke kotak kosong dengan ⌘V atau Ctrl+V.</p>
         </section>
 
         <section aria-label="Pemetaan slot">
           <h2 className="mb-1 text-xs font-bold text-muted-foreground">Pemetaan slot</h2>
-          <div className="flex flex-col gap-0.5">
+          <div className="flex flex-col gap-1.5">
             {SLOTS.map((s) => {
               const value = mapping[s.key] ?? mapping.identity;
               const isIdentity = s.key === "identity";
               const locked = isIdentity || value === mapping.identity;
+              // Only flag a missing source once the draft has loaded and some image exists; an empty Composer is not an error.
+              const slotEmpty = draftReady && present.length > 0 && !present.includes(value as (typeof LABELS)[number]);
+              // The next box to fill is a normal step (muted); a slot pointing at a hole between filled boxes is an error.
+              const slotHole = slotEmpty && LABELS.indexOf(value as (typeof LABELS)[number]) < Math.max(...present.map((l) => LABELS.indexOf(l as (typeof LABELS)[number])));
               return (
-                <div key={s.key} className="flex items-center gap-2 py-1.5">
-                  <span className="w-20 shrink-0 text-sm text-muted-foreground sm:w-28">{s.label}</span>
+                <div key={s.key} className="flex items-center gap-2">
+                  {/* "Cahaya" keeps the label column narrow enough for "@image_2 kosong" and "Nama · @image_1" at full size. */}
+                  <span className="w-20 shrink-0 whitespace-nowrap text-sm text-muted-foreground" title={s.label}>{s.key === "light" ? "Cahaya" : s.label}</span>
                   <Select
                     {...(isIdentity ? { open: identityOpen, onOpenChange: setIdentityOpen } : {})}
                     value={isIdentity && savedCharacterId ? `${SAVED_PREFIX}${savedCharacterId}` : value}
@@ -335,26 +471,33 @@ function ComposerPage() {
                       ref={isIdentity ? identityTrigger : undefined}
                       size="sm"
                       aria-label={isIdentity && savedCharacter ? `${s.label}, ${savedCharacter.name}, ${value}` : s.label}
-                      className="h-8 min-w-0 flex-1 rounded-full border-0 bg-chip shadow-none sm:min-w-[6.75rem]"
+                      title={isIdentity && savedCharacter ? `${savedCharacter.name} · ${value}` : undefined}
+                      aria-description={`Gambar sumber slot ini: ${value}${present.includes(value as (typeof LABELS)[number]) ? "" : ", kosong"}.`}
+                      className="data-[size=sm]:h-9 min-w-0 flex-1 text-[13px] [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:flex-1 [&_[data-slot=select-value]]:gap-1 rounded-full border-0 bg-chip shadow-none hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] dark:bg-chip dark:hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] sm:min-w-[6.75rem]"
                       onMouseEnter={() => setLit(value)}
                       onMouseLeave={() => setLit(null)}
+                      onFocus={() => setLit(value)}
+                      onBlur={() => setLit(null)}
                     >
-                      <SelectValue>{isIdentity && characterGone ? "Terhapus" : value}</SelectValue>
+                      <SelectValue>{isIdentity && characterGone ? "Terhapus" : isIdentity && savedCharacter ? <><span className="min-w-0 truncate">{savedCharacter.name}</span><span className="shrink-0">· {value}</span></> : <span className={cn(slotHole ? "text-destructive" : slotEmpty && "text-muted-foreground")}>{value}{slotEmpty && " kosong"}</span>}</SelectValue>
                     </SelectTrigger>
                     <SelectContent {...(isIdentity ? { onCloseAutoFocus: finishIdentitySelect } : {})}>
                       {LABELS.map((l, i) => (
                         <SelectItem key={l} value={l} disabled={!uploads[i]}>
-                          {l}
-                          {uploads[i] ? "" : " · kosong"}
+                          <span className="inline-flex items-center gap-2">
+                            {uploads[i] && <img src={thumbnailUrl(uploads[i]!.url)} alt="" className="h-8 w-6 rounded object-cover" />}
+                            {l}{uploads[i] ? "" : " · kosong"}
+                          </span>
                         </SelectItem>
                       ))}
                       {isIdentity && <SavedCharacterOptions characters={saved ?? []} onPreview={previewSavedCharacter} />}
                     </SelectContent>
                   </Select>
                   <span
+                    title={locked ? "KUNCI: identitas dibuat sama persis dengan gambar ini" : "SALIN: bagian ini disalin dari gambar sumber"}
                     className={cn(
-                      "w-14 shrink-0 rounded-full py-0.5 text-center text-[11px] font-bold tracking-wide",
-                      locked ? "bg-sodium text-on-sodium" : "bg-chip text-foreground",
+                      "w-[2.875rem] shrink-0 rounded-full py-0.5 text-center text-[11px] font-bold tracking-wide",
+                      locked ? "bg-sodium text-on-sodium" : "text-muted-foreground",
                     )}
                   >
                     {locked ? "KUNCI" : "SALIN"}
@@ -363,61 +506,17 @@ function ComposerPage() {
               );
             })}
           </div>
-          {savedCharacter && (
-            <p className="mt-2 text-xs text-pretty text-muted-foreground">
-              Teks identitas <span className="font-semibold text-foreground">{savedCharacter.name}</span> dipakai apa adanya, dan gambar di{" "}
-              {mapping.identity} ikut dilampirkan. Punya sheet-nya? Ganti gambar di kotak itu.
-            </p>
-          )}
           {savedError && (
             <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs text-destructive">
               <span>Karakter Tersimpan tidak bisa dimuat.</span>
               <Button variant="secondary" size="sm" onClick={() => void loadSaved()}>Coba lagi</Button>
             </div>
           )}
-          {characterGone && (
-            <p className="mt-2 text-xs font-semibold text-destructive">Karakter tersimpan ini sudah dihapus. Pilih identitas lain.</p>
-          )}
-          {gap && <p className="mt-2 text-xs font-semibold text-destructive">Isi kotak gambar berurutan dari @image_1, tanpa celah.</p>}
-          {missing.length > 0 && present.length > 0 && (
-            <p className="mt-2 text-xs font-semibold text-destructive">
-              {missing.map((m) => m.label).join(", ")} menunjuk gambar yang belum diunggah.
-            </p>
-          )}
-        </section>
-
-        <section>
-          <label htmlFor="notes" className="mb-1 block text-xs font-bold text-muted-foreground">
-            Catatan
-          </label>
-          <Textarea
-            id="notes"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="mis. tas dari @image_3, duduk dekat jendela"
-            className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none"
-          />
-          {present.length > 0 && (
-            <div className="mt-1.5 flex flex-wrap gap-1">
-              {present.map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  onClick={() => setNotes((n) => `${n}${n && !n.endsWith(" ") ? " " : ""}${l} `)}
-                  onMouseEnter={() => setLit(l)}
-                  onMouseLeave={() => setLit(null)}
-                  className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
-                >
-                  + {l}
-                </button>
-              ))}
-            </div>
-          )}
         </section>
 
         <div className="flex gap-2">
           <Select value={String(variants)} onValueChange={(v) => setVariants(Number(v) as VariantCount)}>
-            <SelectTrigger aria-label="Jumlah varian" className="h-11 rounded-full border-0 bg-chip shadow-none">
+            <SelectTrigger aria-label="Jumlah varian" className="data-[size=default]:h-9 rounded-full border-0 bg-chip dark:bg-chip dark:hover:bg-chip shadow-none">
               <SelectValue>{variants} varian</SelectValue>
             </SelectTrigger>
             <SelectContent>
@@ -429,24 +528,69 @@ function ComposerPage() {
             </SelectContent>
           </Select>
           <Select value={style} onValueChange={(v) => setStyle(v as Style)}>
-            <SelectTrigger aria-label="Gaya" className="h-11 flex-1 rounded-full border-0 bg-chip shadow-none">
-              <SelectValue />
+            <SelectTrigger aria-label="Gaya" title={STYLES.find((s) => s.id === style)?.description} className="data-[size=default]:h-9 flex-1 rounded-full border-0 bg-chip dark:bg-chip dark:hover:bg-chip shadow-none">
+              <SelectValue>{STYLES.find((s) => s.id === style)?.label}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {STYLES.map((s) => (
                 <SelectItem key={s.id} value={s.id}>
-                  {s.label}
+                  <span className="flex flex-col items-start gap-0"><span>{s.label}</span><span className="text-xs font-normal text-muted-foreground">{s.description}</span></span>
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
+
+        <section>
+          <label htmlFor="notes" className="mb-1 block text-xs font-bold text-muted-foreground">
+            Catatan
+          </label>
+          <Textarea
+            ref={notesRef}
+            onSelect={(e) => { notesSel.current = [e.currentTarget.selectionStart, e.currentTarget.selectionEnd]; }}
+            id="notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="mis. tas dari @image_3, dekat jendela"
+            className="min-h-16 h-16 resize-y py-2 rounded-[12px] border-0 bg-chip dark:bg-chip shadow-none"
+          />
+          {present.length > 0 && (
+            <div className="mt-1 grid grid-cols-4 gap-1">
+              {present.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  onClick={() => {
+                    // Insert at the caret (or replace the selection), like any text insertion.
+                    const el = notesRef.current;
+                    const [start, end] = (notesSel.current ?? [notes.length, notes.length]).map((n) => Math.min(n, notes.length));
+                    const before = notes.slice(0, start);
+                    const after = notes.slice(end);
+                    const insert = `${before && !/\s$/.test(before) ? " " : ""}${l}${after.startsWith(" ") ? "" : " "}`;
+                    const next = before + insert + after;
+                    const caret = before.length + insert.length;
+                    setNotes(next);
+                    el?.focus();
+                    notesSel.current = [caret, caret];
+                    requestAnimationFrame(() => notesRef.current?.setSelectionRange(caret, caret));
+                  }}
+                  onMouseEnter={() => setLit(l)}
+                  onMouseLeave={() => setLit(null)}
+                  className="min-h-8 rounded-full bg-chip px-1 py-0.5 text-[11px] font-semibold whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  + {l}
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
         {/* Stays at the foot of the rail when the controls are taller than the window. */}
-        <div className="flex shrink-0 flex-col gap-2 bg-card lg:sticky lg:-bottom-5 lg:-mx-5 lg:-mt-2 lg:-mb-5 lg:px-5 lg:pt-2 lg:pb-5">
-          <Button size="lg" disabled={!canRun} onClick={run}>
-            {starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}
+        <div className={cn("flex shrink-0 flex-col gap-2 bg-card lg:sticky lg:-bottom-4 lg:-mx-5 lg:-mt-1 lg:-mb-4 lg:px-5 lg:pt-1 lg:pb-4", railHasMore && "lg:before:pointer-events-none lg:before:absolute lg:before:inset-x-0 lg:before:bottom-full lg:before:h-8 lg:before:bg-gradient-to-t lg:before:from-card lg:before:to-transparent")} >
+          <Button size="lg" disabled={!canRun} onClick={run} aria-describedby={runReason ? "composer-run-reason" : undefined} aria-keyshortcuts="Meta+Enter Control+Enter" title={job ? "⌘/Ctrl+Enter: analisis ulang" : "⌘/Ctrl+Enter: analisis"}>
+            {starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"} <kbd className="ml-2 text-xs font-normal opacity-70">⌘/Ctrl+Enter</kbd>
           </Button>
-          {!selection && choice === undefined && <p className="text-center text-xs text-muted-foreground">Pilih runner di bar atas dulu.</p>}
+          {runReason && <p id="composer-run-reason" className={cn("text-center text-xs", runReason.tone === "error" ? "font-semibold text-destructive" : "text-muted-foreground")}>{runReason.text}</p>}
         </div>
       </aside>
 
@@ -468,23 +612,28 @@ function ComposerPage() {
             {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint="Periksa runner, gambar, dan pemetaan slot." />}
             {result && !result.refusal && (
               <>
-                <div className={cn("grid gap-4", job.panels.length > 1 && "@3xl:grid-cols-2")}>
+                <div role="status" className="sr-only">{inputChanged ? "Input berubah · hasil belum diperbarui" : ""}</div>
+                {warningItems.length > 0 && <a href="#composer-warnings" className="inline-flex min-h-8 items-center self-start rounded-full text-sm font-semibold underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring">{warningItems.length} perlu dicek</a>}
+                <section ref={resultRef} tabIndex={-1} aria-label="Hasil Composer" aria-keyshortcuts="g" className={cn("grid gap-4 outline-none focus-visible:ring-2 focus-visible:ring-ring", job.panels.length > 1 && "@3xl:grid-cols-2")}>
                   {job.panels.map((p) => {
                     const variant = analysis?.variants[p.index];
                     return (
-                      <PromptPanel warnings={result?.warnings}
+                      <PromptPanel draftKey={job.id} copyShortcut warnings={result?.warnings} inputChanged={inputChanged}
                         key={p.index}
                         index={p.index}
                         wide={job.panels.length === 1}
                         text={p.text}
                         edited={p.edited}
-                        {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})}
+                        {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})} {...(p.copiedHash ? { copiedHash: p.copiedHash } : {})}
                         attachments={attachments}
                         {...(variant?.camera ? { camera: variant.camera } : {})}
                         blocks={[
-                          { name: "Identitas", text: (job?.input.menu === "composer" ? job.input.savedIdentity : undefined) ?? jobCharacter?.identity ?? analysis?.identity.identityString },
+                          { name: "Identitas", soft: !!jobInput?.savedCharacterId, text: (job?.input.menu === "composer" ? job.input.savedIdentity : undefined) ?? jobCharacter?.identity ?? analysis?.identity.identityString },
                           { name: "Pose", text: variant ? `${variant.poseLead} ${variant.poseDetail}` : undefined },
                           { name: "Outfit", text: analysis?.outfit.join(", ") },
+                          { name: "Latar", soft: true, text: analysis ? `${analysis.scene.verb} ${analysis.scene.objects.join(", ")}` : undefined },
+                          { name: "Cahaya & grade", soft: true, text: analysis ? `${analysis.light.description} ${analysis.light.grade}` : undefined },
+                          ...(analysis?.direction.trim() ? [{ name: "Arahan", soft: true, text: analysis.direction }] : []),
                         ]}
                         litLabel={lit}
                         onHoverLabel={setLit}
@@ -494,9 +643,9 @@ function ComposerPage() {
                       />
                     );
                   })}
-                </div>
+                </section>
                 <FlowStrip attachments={attachments} {...(result.attachmentGuide ? { guide: result.attachmentGuide } : {})} pulse={pulse} />
-                <Warnings items={[...(result.warnings ?? []), ...(result.policySwaps?.length ? [`Kata diganti agar lolos filter Flow: ${result.policySwaps.join("; ")}`] : [])]} />
+                <Warnings id="composer-warnings" items={warningItems} />
               </>
             )}
           </>

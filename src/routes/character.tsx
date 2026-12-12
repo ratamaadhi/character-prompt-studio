@@ -304,13 +304,14 @@ function CharacterPage() {
                 <div className="grid items-start gap-4 @3xl:grid-cols-2">
                   {job.panels.map((p) => (
                     <PromptPanel
+                      draftKey={job.id}
                       warnings={result?.warnings}
                       key={`${job.id}-${p.index}`}
                       index={p.index}
                       {...characterPanelMeta(job, p.index)}
                       text={p.text}
                       edited={p.edited}
-                      {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})}
+                      {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})} {...(p.copiedHash ? { copiedHash: p.copiedHash } : {})}
                       attachments={attachments}
                       litLabel={lit}
                       onHoverLabel={setLit}

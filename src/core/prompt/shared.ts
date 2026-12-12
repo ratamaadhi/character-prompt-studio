@@ -89,3 +89,15 @@ export function limitFragments(fragments: string[], block: string, warnings: str
   warnings.push(`Blok ${block} dipotong ke maksimal 80 kata; detail sekunder dibuang.`);
   return chunks.map((parts) => parts.join(" ").replace(/[\s,;]+$/, ""));
 }
+
+/** Deterministic 64-bit hex digest of prompt text for stale-copy detection across browser and server. */
+export function promptTextHash(text: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b);
+  }
+  return (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0");
+}

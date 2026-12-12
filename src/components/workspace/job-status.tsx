@@ -6,6 +6,7 @@ import type { Job } from "@/server/contract";
 import { GooLoader } from "@/components/goo";
 import { Button } from "@/components/ui/button";
 import { formatDuration, formatTokens, jobNumber } from "@/lib/use-job";
+import { formatRunnerError } from "@/lib/runner-error";
 
 /** A refusal arrives either as a result slot or as a runner error. */
 function isRefused(job: Job) {
@@ -41,7 +42,8 @@ export function JobStatusLine({ job, onCancel, showNumber = false }: { job: Job;
     try {
       await onCancel();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Analisis tidak bisa dibatalkan.");
+      const err = formatRunnerError(e, "Analisis tidak bisa dibatalkan.", "Coba batalkan lagi.");
+      toast.error(err.message, err.detail ? { description: err.detail } : undefined);
     } finally {
       // Offer the button again if the job is somehow still running.
       setCancellingId(undefined);
@@ -63,16 +65,17 @@ export function JobStatusLine({ job, onCancel, showNumber = false }: { job: Job;
       {job.status === "running" ? (
         <>
           <span className="text-sm font-semibold tabular-nums">Menganalisis · {formatDuration(Math.max(0, now - Date.parse(job.createdAt)))}</span>
+          <span className="min-w-0 text-sm [overflow-wrap:anywhere] text-muted-foreground">Dijalankan dengan {job.runner.label}{job.runner.model ? ` · ${job.runner.model}` : ""}</span>
           <Button variant="secondary" size="sm" onClick={() => void cancel()} disabled={cancelling} className="ml-auto">
             {cancelling ? "Membatalkan…" : "Batalkan"}
           </Button>
         </>
       ) : (
-        <span className="text-sm text-muted-foreground">
+        <span className="min-w-0 text-sm [overflow-wrap:anywhere] text-muted-foreground">
           {job.status === "done" ? `Selesai ${formatDuration(job.durationMs)}` : state}
           {tokens.length > 0 && ` · ${tokens.join(" / ")}`}
           {job.attempts === 2 && " · diulang 1×"}
-          {` · ${job.runner.label}`}
+          {` · Dijalankan dengan ${job.runner.label}${job.runner.model ? ` · ${job.runner.model}` : ""}`}
         </span>
       )}
     </div>
@@ -166,12 +169,12 @@ export function JobProblem({ job, onRetry, retryDisabled = false, retryHint }: {
   );
 }
 
-export function Warnings({ items, title = "Perlu dicek" }: { items: string[] | undefined; title?: string }) {
+export function Warnings({ items, title = "Perlu dicek", id }: { items: string[] | undefined; title?: string; id?: string }) {
   if (!items?.length) return null;
   // Identical lines carry no extra information (and would collide as keys).
   const unique = [...new Set(items)];
   return (
-    <div className="rounded-[18px] bg-card px-5 py-4">
+    <div id={id} tabIndex={id ? -1 : undefined} className="scroll-mt-24 rounded-[18px] bg-card px-5 py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <p className="mb-1.5 text-sm font-bold">{title}</p>
       <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
         {unique.map((w) => (

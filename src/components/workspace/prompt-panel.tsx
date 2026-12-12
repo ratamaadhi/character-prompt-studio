@@ -1,12 +1,15 @@
-import { CheckIcon, ChevronDownIcon, PencilLineIcon, SlidersHorizontalIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, Loader2Icon, PencilLineIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { prefersReducedMotion } from "@/components/goo";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
+import { promptTextHash } from "@/core/prompt/shared";
 import { BLOCK_WORD_LIMIT, PromptText, blockWords, type PromptChange } from "@/lib/prompt-marks";
 import { clockTime } from "@/lib/use-job";
+import { formatRunnerError } from "@/lib/runner-error";
 import { cn } from "@/lib/utils";
 
 export interface PanelAttachment {
@@ -34,6 +37,8 @@ export interface PanelBlock {
   text: string | undefined;
   /** The text is read back from the finished prompt, so any trimming already happened. */
   assembled?: boolean;
+  /** Soft blocks are not trimmed to 80 words; show raw word count without /80 cap, bar, or destructive tint. */
+  soft?: boolean;
 }
 
 /**
@@ -46,8 +51,10 @@ export function PromptPanel({
   subtitle,
   text,
   warnings,
+  inputChanged = false,
   edited,
   copiedAt,
+  copiedHash,
   attachments,
   camera,
   blocks,
@@ -66,13 +73,20 @@ export function PromptPanel({
   className,
   wide = false,
   reverseManualHint = false,
+  copyShortcut,
+  draftKey,
 }: {
   index: number;
+  /** Job identity used to keep a raw-text draft for this panel in this browser session. */
+  draftKey?: string;
   reverseManualHint?: boolean;
+  /** Optional keyboard shortcut active in the host view (e.g. "c" or true for "C"). */
+  copyShortcut?: boolean | string;
   /** A lone panel: frame on the left, caption on the right once its container is wide enough. */
   wide?: boolean;
   /** The job's warnings; "Blok … dipotong" entries mark trimmed blocks on the meter. */
   warnings?: string[] | undefined;
+  inputChanged?: boolean;
   /** Optional panel kind, e.g. "BASE", "SHEET", "MOTION". */
   title?: string;
   /** Optional muted subtitle below `title`. */
@@ -80,6 +94,7 @@ export function PromptPanel({
   text: string;
   edited: boolean;
   copiedAt?: string;
+  copiedHash?: string;
   attachments: PanelAttachment[];
   camera?: string;
   blocks: PanelBlock[];
@@ -97,23 +112,63 @@ export function PromptPanel({
   collapsedPx?: number;
   className?: string;
 }) {
-  // The draft remembers the text it started from, so it is dropped (not saved into
-  // the wrong job) when the panel starts showing another prompt.
-  const [draft, setDraft] = useState<{ base: string; value: string } | null>(null);
-  const raw = draft && draft.base === text ? draft.value : null;
-  const setRaw = (value: string | null) => setDraft(value === null ? null : { base: text, value });
+  const storageKey = draftKey ? `prompt-studio:composer-raw-draft:v1:${draftKey}:${index}` : null;
+  const [draft, setDraft] = useState<{ key: string | null; base: string; value: string } | null>(null);
+  const [draftUnsaved, setDraftUnsaved] = useState(false);
+  const raw = draft && draft.key === storageKey && (storageKey !== null || draft.base === text) ? draft.value : null;
+  useEffect(() => {
+    setDraftUnsaved(false);
+    if (!storageKey) return;
+    try {
+      const stored = sessionStorage.getItem(storageKey);
+      // v1 drafts stored the bare value; newer ones keep the text they were based on.
+      let saved: { base?: string; value: string } | null = null;
+      if (stored !== null) {
+        try { const parsed = JSON.parse(stored) as unknown; saved = parsed && typeof parsed === "object" && typeof (parsed as { value?: unknown }).value === "string" ? parsed as { base?: string; value: string } : { value: stored }; } catch { saved = { value: stored }; }
+      }
+      // Keep the text the draft was written against until it is saved or discarded, so a stale draft stays flagged across reloads.
+      setDraft(saved === null ? null : { key: storageKey, base: saved.base ?? text, value: saved.value });
+    } catch {
+      // Storage can be unavailable; editing still works for the current panel.
+    }
+    // Only switching panels should restore a draft, not changes to its saved text.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageKey]);
+  const setRaw = (value: string) => {
+    setDraft((current) => ({ key: storageKey, base: current?.key === storageKey ? current.base : text, value }));
+    if (storageKey) {
+      try { sessionStorage.setItem(storageKey, JSON.stringify({ base: draft?.key === storageKey ? draft.base : text, value })); setDraftUnsaved(false); } catch { setDraftUnsaved(true); }
+    }
+  };
   const [saving, setSaving] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const editBtn = useRef<HTMLButtonElement>(null);
   const refocusEdit = useRef(false);
   const empty = raw !== null && !raw.trim();
+  useEffect(() => {
+    if (raw === null) setConfirmDiscard(false);
+  }, [raw]);
   useEffect(() => {
     if (raw !== null || !refocusEdit.current) return;
     refocusEdit.current = false;
     editBtn.current?.focus();
   }, [raw]);
   function closeEditor() {
+    setConfirmDiscard(false);
+    setDraftUnsaved(false);
     refocusEdit.current = true;
-    setDraft(null);
+    if (storageKey) {
+      try { sessionStorage.removeItem(storageKey); } catch { /* Storage may be unavailable. */ }
+    }
+    setDraft((current) => current?.key === storageKey ? null : current);
+  }
+  function requestCancel() {
+    if (saving) return;
+    if (raw !== null && raw !== text) {
+      setConfirmDiscard(true);
+      return;
+    }
+    closeEditor();
   }
   async function save() {
     if (raw === null || empty || saving) return;
@@ -124,7 +179,8 @@ export function PromptPanel({
       await onSaveText?.(raw);
       closeEditor();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Teks tidak bisa disimpan.");
+      const err = formatRunnerError(e, "Teks tidak bisa disimpan.", "Draf masih terbuka; coba Simpan teks lagi.");
+      toast.error(err.message, err.detail ? { description: err.detail } : undefined);
     } finally {
       setSaving(false);
     }
@@ -141,8 +197,9 @@ export function PromptPanel({
     }
     setCopiedSnapshot((prev) => (prev?.copiedAt === copiedAt ? prev : { copiedAt, text }));
   }, [copiedAt, text]);
-  const staleAfterCopy = !!copiedSnapshot && copiedSnapshot.copiedAt === copiedAt && text !== copiedSnapshot.text;
-  const counted = blocks.map((b) => ({ ...b, ...blockWords(b.name, b.text, warnings, b.assembled) }));
+  const hashMismatch = !!copiedHash && promptTextHash(text) !== copiedHash;
+  const staleAfterCopy = hashMismatch || (!!copiedSnapshot && copiedSnapshot.copiedAt === copiedAt && text !== copiedSnapshot.text);
+  const counted = blocks.map((b) => ({ ...b, ...blockWords(b.name, b.text, b.soft ? undefined : warnings, b.assembled) }));
   const caption = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [long, setLong] = useState(false);
@@ -206,6 +263,8 @@ export function PromptPanel({
   }, [selectedPart, raw, expanded]);
 
   const hasFrame = attachments.length > 0 || !!camera;
+  const shortcutKey = typeof copyShortcut === "string" ? copyShortcut.trim().toLowerCase() : copyShortcut ? "c" : "";
+  const shortcutLabel = shortcutKey ? shortcutKey.toUpperCase() : "";
 
   return (
     <article className={cn("flex flex-col overflow-hidden rounded-[18px] bg-card", wide && hasFrame && "@3xl:grid @3xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)] @3xl:grid-rows-[1fr_auto]", className)}>
@@ -303,7 +362,7 @@ export function PromptPanel({
                   }
                   setExpanded(!expanded);
                 }}
-                className="mt-2 inline-flex scroll-mt-36 items-center gap-1 rounded-full text-sm font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring lg:scroll-mt-20"
+                className="-ml-2.5 mt-2 inline-flex min-h-8 scroll-mt-36 items-center gap-1 rounded-full px-2.5 text-sm font-semibold text-muted-foreground transition-colors outline-none hover:bg-chip hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 lg:scroll-mt-20"
               >
                 {expanded ? "Ringkas" : "Tampilkan semua"}
                 <ChevronDownIcon className={cn("size-4 transition-transform", expanded && "rotate-180")} />
@@ -312,6 +371,9 @@ export function PromptPanel({
           </>
         ) : (
           <>
+            <p className="mb-2 text-xs text-muted-foreground">{reverseManualHint ? "Setelah disimpan, teks tidak lagi mengikuti bagian. Perubahan bagian berikutnya akan meminta konfirmasi untuk menggantinya." : "Setelah disimpan, teks tidak lagi mengikuti blok. Edit blok atau analisis ulang berikutnya akan menggantinya."}</p>
+            {storageKey !== null && draft?.key === storageKey && draft.base !== text && <p role="status" className="mb-2 text-xs font-semibold text-foreground">Draf dipulihkan, tetapi hasil sudah berubah sejak draf ini dibuat. Periksa sebelum menyimpan, atau Batal untuk memakai hasil terbaru.</p>}
+            {draftUnsaved && <p role="status" className="mb-2 text-xs font-semibold text-foreground">Draf tidak bisa disimpan di browser ini; draf hilang bila berpindah job, memuat ulang, atau menutup tab sebelum Simpan teks.</p>}
             <Textarea
               autoFocus
               value={raw}
@@ -320,15 +382,15 @@ export function PromptPanel({
                 if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                   e.preventDefault();
                   void save();
-                } else if (e.key === "Escape" && raw === text) {
-                  // Escape never throws away typed changes; "Batal" does that.
+                } else if (e.key === "Escape" && !saving) {
                   e.preventDefault();
-                  closeEditor();
+                  requestCancel();
                 }
               }}
               aria-invalid={empty || undefined}
               aria-describedby={`panel-${index}-editor-hint`}
-              className="max-h-[60dvh] min-h-48 rounded-[12px] border-0 bg-frame text-[15px] leading-[1.6] shadow-none"
+              data-raw-editor
+              className="max-h-[60dvh] min-h-48 rounded-[12px] border-0 bg-chip px-3 py-2.5 text-[15px] leading-[1.6] shadow-none md:text-[15px] dark:bg-chip"
               aria-label="Teks prompt"
             />
             <p id={`panel-${index}-editor-hint`} className={cn("mt-1.5 text-xs", empty ? "font-semibold text-destructive" : "text-muted-foreground")}>
@@ -336,25 +398,37 @@ export function PromptPanel({
             </p>
           </>
         )}
-        {edited && raw === null && <p className="mt-2 text-xs font-semibold text-muted-foreground">{reverseManualHint ? "Diedit manual. Perubahan bagian berikutnya akan meminta konfirmasi untuk mengganti edit ini." : "Diedit manual · sinkron blok dilepas"}</p>}
+        {edited && raw === null && <p className="mt-2 text-xs font-semibold text-muted-foreground">{reverseManualHint ? "Diedit manual. Perubahan bagian berikutnya akan meminta konfirmasi untuk mengganti edit ini." : "Diedit manual · tidak lagi mengikuti blok"}</p>}
       </div>
 
       <footer className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 pb-4">
-        <div className="mr-auto flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
-          {counted.map((b) => (
-            <span key={b.name} className="flex items-center gap-1.5">
-              {b.name} {b.words}/{BLOCK_WORD_LIMIT}
-              {b.trimmed && <span title="Blok ini dipotong ke 80 kata saat prompt dirakit.">· dipotong</span>}
-              <span className="h-1 w-8 overflow-hidden rounded-full bg-chip">
-                <span
-                  className={cn("block h-full rounded-full", b.words > BLOCK_WORD_LIMIT ? "bg-destructive" : "bg-foreground/50")}
-                  style={{ width: `${Math.min(100, (b.words / BLOCK_WORD_LIMIT) * 100)}%` }}
-                />
-              </span>
+        <div className="mr-auto flex flex-wrap gap-x-3 gap-y-1.5 text-xs text-muted-foreground tabular-nums">
+          {raw === null && !edited && counted.map((b) => (
+            <span
+              key={b.name}
+              className={cn(
+                "flex items-center gap-1.5",
+                b.soft && b.words > BLOCK_WORD_LIMIT && "font-semibold text-foreground",
+              )}
+            >
+              {b.soft ? (
+                `${b.name} ${b.words} kata`
+              ) : (
+                <>
+                  {b.name} {b.words}/{BLOCK_WORD_LIMIT}
+                  {b.trimmed && <span title="Blok ini dipotong ke 80 kata saat prompt dirakit.">· dipotong</span>}
+                  <span className="h-1 w-8 overflow-hidden rounded-full bg-chip">
+                    <span
+                      className={cn("block h-full rounded-full", b.words > BLOCK_WORD_LIMIT ? "bg-destructive" : "bg-foreground/50")}
+                      style={{ width: `${Math.min(100, (b.words / BLOCK_WORD_LIMIT) * 100)}%` }}
+                    />
+                  </span>
+                </>
+              )}
             </span>
           ))}
         </div>
-        <span role="status" className="contents">
+        <span role="status" className={cn("inline-flex items-center", !(copiedAt && raw === null) && "sr-only")}>
           {copiedAt && raw === null && (
             <span
               className={cn(
@@ -367,35 +441,58 @@ export function PromptPanel({
             </span>
           )}
         </span>
+        {inputChanged && <span aria-hidden="true" className="w-full text-xs font-semibold text-muted-foreground">Input berubah · hasil belum diperbarui</span>}
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {raw === null ? (
             <>
-              <Button ref={copyBtn} aria-label={title ? `Salin prompt ${title.charAt(0)}${title.slice(1).toLowerCase()}` : `Salin prompt ${index + 1}`} className="flex-1 sm:flex-none" onClick={() => copyBtn.current && onCopy(copyBtn.current)}>
+              <Button
+                key="copy"
+                ref={copyBtn}
+                aria-label={title ? `Salin prompt ${title.charAt(0)}${title.slice(1).toLowerCase()}` : `Salin prompt ${index + 1}`}
+                {...(shortcutKey ? { "aria-keyshortcuts": shortcutKey, title: `${shortcutLabel}: salin prompt` } : {})}
+                className="flex-1 sm:flex-none"
+                onClick={() => copyBtn.current && onCopy(copyBtn.current)}
+              >
                 Salin prompt
               </Button>
               {onEditBlocks && (
-                <Button variant="secondary" onClick={onEditBlocks}>
+                <Button key="edit-blocks" variant="secondary" onClick={onEditBlocks}>
                   <SlidersHorizontalIcon /> Edit blok
                 </Button>
               )}
               {onSaveText && (
-                <Button ref={editBtn} variant="secondary" size="icon-lg" onClick={() => setRaw(text)} aria-label="Edit teks mentah" title="Edit teks mentah">
-                  <PencilLineIcon />
+                <Button key="edit-text" ref={editBtn} variant="secondary" onClick={() => setRaw(text)}>
+                  <PencilLineIcon /> Edit teks
                 </Button>
               )}
             </>
           ) : (
             <>
-              <Button variant="secondary" onClick={closeEditor} disabled={saving}>
+              <Button key="cancel" variant="secondary" onClick={requestCancel} disabled={saving}>
                 Batal
               </Button>
-              <Button onClick={() => void save()} disabled={saving || empty}>
-                <CheckIcon /> {saving ? "Menyimpan…" : "Simpan teks"}
+              <Button key="save" onClick={() => void save()} disabled={saving || empty}>
+                {saving ? <Loader2Icon className="animate-spin" /> : <CheckIcon />} {saving ? "Menyimpan…" : "Simpan teks"}
               </Button>
             </>
           )}
         </div>
       </footer>
+      <ConfirmDialog
+        request={
+          confirmDiscard && raw !== null
+            ? {
+                title: "Buang perubahan?",
+                description: "Edit teks di panel ini belum disimpan dan akan hilang.",
+                confirmLabel: "Buang",
+                cancelLabel: "Lanjut edit",
+                tone: "destructive",
+                onConfirm: closeEditor,
+              }
+            : null
+        }
+        onCancel={() => setConfirmDiscard(false)}
+      />
     </article>
   );
 }
@@ -410,6 +507,7 @@ export function FlowStrip({ attachments, guide, pulse }: { attachments: PanelAtt
     >
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <span className="text-sm font-semibold text-muted-foreground">Lampirkan di Flow dengan urutan</span>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-3">
         {attachments.map((a) => (
           <span key={`${a.order}-${a.label}`} className="flex max-w-full min-w-0 items-center gap-2 text-sm font-semibold">
             <span className="size-9 shrink-0 overflow-hidden rounded-[8px] bg-card"><AttachmentThumb attachment={a} /></span>
@@ -419,6 +517,7 @@ export function FlowStrip({ attachments, guide, pulse }: { attachments: PanelAtt
             </span>
           </span>
         ))}
+        </div>
       </div>
       {guide && guide.length > 0 && (
         <ul className="mt-3 space-y-1 text-sm text-pretty text-muted-foreground">
