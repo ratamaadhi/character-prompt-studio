@@ -1,11 +1,13 @@
-import { ImageIcon, Loader2Icon, PlayIcon, RefreshCwIcon, SearchIcon, XIcon } from "lucide-react";
+import { ImageIcon, Loader2Icon, PlayIcon, RefreshCwIcon, SearchIcon, XIcon, ZoomInIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Dialog } from "radix-ui";
 import { GooSegments, prefersReducedMotion } from "@/components/goo";
 import { formatJobTime } from "@/components/history/job-helpers";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ChipSelectTrigger } from "@/components/workspace/control-rail";
+import { ImagePreviewContent } from "@/components/workspace/image-preview";
 import {
   countGridColumns,
   filterAndSortGalleryItems,
@@ -580,13 +582,27 @@ function PreviewPaneContent({
             />
           ) : null
         ) : (
-          <img
-            key={item.id}
-            src={previewUrl(item.url)}
-            alt={item.name}
-            className="max-h-[min(46dvh,25rem)] max-w-full rounded-[10px] object-contain"
-            onError={() => setMediaFailedId(item.id)}
-          />
+          <Dialog.Root>
+            <Dialog.Trigger asChild>
+              <button
+                type="button"
+                aria-label={`Perbesar ${item.name}`}
+                className="group/zoom relative cursor-zoom-in rounded-[10px] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                <img
+                  key={item.id}
+                  src={previewUrl(item.url)}
+                  alt={item.name}
+                  className="block max-h-[min(46dvh,25rem)] max-w-full rounded-[10px] object-contain"
+                  onError={() => setMediaFailedId(item.id)}
+                />
+                <span aria-hidden className="pointer-events-none absolute right-2 bottom-2 grid size-7 place-items-center rounded-full bg-card/90 text-foreground opacity-0 transition-opacity group-hover/zoom:opacity-100 group-focus-visible/zoom:opacity-100">
+                  <ZoomInIcon className="size-4" />
+                </span>
+              </button>
+            </Dialog.Trigger>
+            <ImagePreviewContent src={item.url} name={item.name} />
+          </Dialog.Root>
         )}
       </div>
 
