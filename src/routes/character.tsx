@@ -1,5 +1,6 @@
+import { ChevronDownIcon } from "lucide-react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import type { Analysis, Intensity, SheetVariant } from "@/core/prompt/character";
@@ -30,22 +31,29 @@ export const Route = createFileRoute("/character")({
   component: CharacterPage,
 });
 
-const STYLES: { id: Style; label: string }[] = [
-  { id: "raw-mobile", label: "Raw mobile" },
-  { id: "studio-clean", label: "Studio bersih" },
-  { id: "cinematic", label: "Sinematik" },
-  { id: "editorial", label: "Editorial" },
+const STYLES: { id: Style; label: string; hint: string }[] = [
+  { id: "raw-mobile", label: "Raw mobile", hint: "Foto ponsel, flash langsung, kulit apa adanya." },
+  { id: "studio-clean", label: "Studio bersih", hint: "DSLR 85mm, softbox terang, warna natural." },
+  { id: "cinematic", label: "Sinematik", hint: "Bingkai anamorfik, cahaya praktikal, fokus dangkal." },
+  { id: "editorial", label: "Editorial", hint: "Medium format, beauty dish, detail tajam." },
 ];
 
-const LAYOUTS: { id: SheetVariant; label: string }[] = [
-  { id: "4-panel", label: "4 panel (A–D)" },
-  { id: "3-panel", label: "3 panel (A–C)" },
-  { id: "2-panel", label: "2 panel (A–B)" },
-  { id: "photo-style", label: "Gaya foto, tanpa label" },
+const LAYOUTS: { id: SheetVariant; label: string; hint: string }[] = [
+  { id: "4-panel", label: "4 panel (A–D)", hint: "Turnaround 4 sisi, kepala multi-sudut, grid wajah, makro." },
+  { id: "3-panel", label: "3 panel (A–C)", hint: "Depan, samping, belakang seluruh badan; cocok untuk Motion." },
+  { id: "2-panel", label: "2 panel (A–B)", hint: "Depan dan samping seluruh badan." },
+  { id: "photo-style", label: "Gaya foto, tanpa label", hint: "Hanya tampak depan, bukan turnaround; pilih 3 panel (A–C) bila dipakai untuk Motion." },
 ];
 
 const LEVELS: Intensity[] = [0, 1, 2, 3];
 const DEFAULT_LEVEL: Intensity = 2;
+
+const INTENSITY_DESCRIPTIONS: Record<Intensity, string> = {
+  0: "Postur ramping, proporsi rata-rata, atasan pas. Hanya subjek perempuan.",
+  1: "Postur berlekuk, pinggang tegas, atasan pas rapat. Hanya subjek perempuan.",
+  2: "Jam pasir tegas, pinggang sempit, atasan ketat. Hanya subjek perempuan.",
+  3: "Jam pasir ekstrem, tarikan kain atasan intens. Hanya subjek perempuan.",
+};
 
 /** Panel index → name and the prompt blocks whose word count is shown. */
 function CharacterPage() {
@@ -53,6 +61,7 @@ function CharacterPage() {
   const navigate = useNavigate({ from: "/character" });
   const { selection, choices } = useRunner();
   const { job: loaded, setJob, reload, loadFailed } = useJob(jobId);
+  const loadingJob = !!jobId && !loaded && !loadFailed;
   const job = loaded?.input.menu === "character" ? loaded : null;
 
   const [upload, setUpload] = useState<Upload>();
@@ -70,6 +79,41 @@ function CharacterPage() {
   const [starting, setStarting] = useState(false);
   const [pulse, setPulse] = useState(false);
   const [seededFrom, setSeededFrom] = useState<string>();
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [hasMoreBelow, setHasMoreBelow] = useState(false);
+  const prevJobIdRef = useRef(jobId);
+  const asideRef = useRef<HTMLElement>(null);
+  const advancedContentRef = useRef<HTMLDivElement>(null);
+  const advancedOpenRef = useRef(advancedOpen);
+  advancedOpenRef.current = advancedOpen;
+  const skipToggleScrollRef = useRef(false);
+  const styleId = useId();
+  const layoutId = useId();
+  const layoutHelpId = useId();
+  const styleHelpId = useId();
+  const intensityHelpId = useId();
+  const notesHelpId = useId();
+  const blockerId = useId();
+
+  const updateScrollCue = useCallback(() => {
+    const el = asideRef.current;
+    if (!el) return;
+    setHasMoreBelow(el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+  }, []);
+
+  useEffect(() => {
+    const el = asideRef.current;
+    if (!el) return;
+    updateScrollCue();
+    const ro = new ResizeObserver(updateScrollCue);
+    ro.observe(el);
+    for (const child of el.children) ro.observe(child);
+    window.addEventListener("resize", updateScrollCue);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", updateScrollCue);
+    };
+  }, [updateScrollCue]);
 
   const loadSaved = useCallback(async () => {
     setSavedError(null);
@@ -88,22 +132,47 @@ function CharacterPage() {
     setEditing(false);
   }, [jobId]);
 
+  useEffect(() => {
+    const prev = prevJobIdRef.current;
+    prevJobIdRef.current = jobId;
+    if (prev !== undefined && jobId === undefined) {
+      setSeededFrom(undefined);
+      setUpload(undefined);
+      setStyle("raw-mobile");
+      setSheetVariant("4-panel");
+      setIntensity(DEFAULT_LEVEL);
+      setAnchor(false);
+      setFilterSwaps(false);
+      setTailoring(false);
+      setNotes("");
+      setAdvancedOpen(false);
+    }
+  }, [jobId]);
+
   // Reopening a job from Riwayat restores its inputs so it can be re-run or tweaked.
   useEffect(() => {
     if (!job || job.input.menu !== "character" || seededFrom === job.id) return;
     const { uploadId, options } = job.input;
+    const nextIntensity = options.intensity ?? DEFAULT_LEVEL;
+    const nextAnchor = options.sheetAsIdentityAnchor ?? false;
+    const nextFilterSwaps = options.applyFilterSwaps ?? false;
+    const nextTailoring = options.tailoringWording ?? false;
+    const nextNotes = options.notes ?? "";
     setUpload(job.uploads.find((u) => u.id === uploadId));
     setStyle(options.style ?? "raw-mobile");
     setSheetVariant(options.sheetVariant ?? "4-panel");
-    setIntensity(options.intensity ?? DEFAULT_LEVEL);
-    setAnchor(options.sheetAsIdentityAnchor ?? false);
-    setFilterSwaps(options.applyFilterSwaps ?? false);
-    setTailoring(options.tailoringWording ?? false);
-    setNotes(options.notes ?? "");
+    setIntensity(nextIntensity);
+    setAnchor(nextAnchor);
+    setFilterSwaps(nextFilterSwaps);
+    setTailoring(nextTailoring);
+    setNotes(nextNotes);
+    const shouldOpenAdvanced = nextAnchor || nextFilterSwaps;
+    skipToggleScrollRef.current = shouldOpenAdvanced && !advancedOpenRef.current;
+    setAdvancedOpen(shouldOpenAdvanced);
     setSeededFrom(job.id);
   }, [job, seededFrom]);
 
-  const canRun = !!selection && !!upload && !starting && job?.status !== "running";
+  const canRun = !!selection && !!upload && !starting && !loadingJob && job?.status !== "running";
 
   async function run() {
     if (!selection) {
@@ -114,18 +183,18 @@ function CharacterPage() {
       toast.error("Unggah foto karakter terlebih dulu.");
       return;
     }
-    if (starting || job?.status === "running") return;
+    if (starting || loadingJob || job?.status === "running") return;
     const input: CharacterJobInput = {
       menu: "character",
       uploadId: upload.id,
       options: {
         style,
-        sheetVariant,
-        // Left out at the default so animal and male subjects get no "ignored" warning.
-        ...(intensity !== DEFAULT_LEVEL ? { intensity } : {}),
+        ...(!isAnimal ? { sheetVariant } : {}),
+        // Left out at the default (or when inapplicable) so animal and male subjects get no "ignored" warning.
+        ...(!intensityNotApplicable && intensity !== DEFAULT_LEVEL ? { intensity } : {}),
         ...(anchor ? { sheetAsIdentityAnchor: true } : {}),
         ...(filterSwaps ? { applyFilterSwaps: true } : {}),
-        ...(tailoring && intensity === 3 ? { tailoringWording: true } : {}),
+        ...(!intensityNotApplicable && tailoring && intensity === 3 ? { tailoringWording: true } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
       },
     };
@@ -164,8 +233,66 @@ function CharacterPage() {
     }
   }
 
+  const characterInput = job?.input.menu === "character" ? job.input : undefined;
   const result = job?.status === "done" ? job.result : undefined;
+  const hasResult = !!result && !result.refusal;
   const analysis = job?.analysis as Analysis | undefined;
+  const sameJobSubject = !!characterInput && !!analysis && upload?.id === characterInput.uploadId;
+  const isAnimal = sameJobSubject && analysis.species === "animal";
+  const intensityNotApplicable =
+    sameJobSubject && (analysis.species === "animal" || analysis.human?.pronoun !== "she");
+  const photoChanged =
+    !!characterInput && seededFrom === job?.id && !!upload && upload.id !== characterInput.uploadId;
+  const optionsDirty =
+    !!characterInput &&
+    seededFrom === job?.id &&
+    (
+      style !== (characterInput.options.style ?? "raw-mobile") ||
+      (!isAnimal && sheetVariant !== (characterInput.options.sheetVariant ?? "4-panel")) ||
+      (!intensityNotApplicable && (
+        intensity !== (characterInput.options.intensity ?? DEFAULT_LEVEL) ||
+        (intensity === 3 && tailoring) !== (characterInput.options.tailoringWording ?? false)
+      )) ||
+      anchor !== (characterInput.options.sheetAsIdentityAnchor ?? false) ||
+      filterSwaps !== (characterInput.options.applyFilterSwaps ?? false) ||
+      notes.trim() !== (characterInput.options.notes ?? "").trim()
+    );
+  const advancedCount = (anchor ? 1 : 0) + (filterSwaps ? 1 : 0);
+  const reanalyzeDirty = photoChanged || optionsDirty;
+  const warnings = result?.warnings ?? [];
+  const extraPolicySwaps = (result?.policySwaps ?? []).filter(
+    (swap) => !warnings.some((w) => w.includes(swap)),
+  );
+  const basePanel = job?.panels.find((p) => p.index === 0) ?? job?.panels[0];
+  const sheetPanel = job?.panels.find((p) => p.index === 1) ?? job?.panels[1];
+  const savedMatch = characterInput
+    ? (basePanel && sheetPanel
+        ? saved?.find((c) => c.basePrompt === basePanel.text && c.sheetPrompt === sheetPanel.text)
+        : undefined) ?? saved?.find((c) => c.sourceUpload.id === characterInput.uploadId)
+    : undefined;
+  const existingDiffers =
+    !!savedMatch &&
+    !!basePanel &&
+    !!sheetPanel &&
+    (basePanel.text !== savedMatch.basePrompt || sheetPanel.text !== savedMatch.sheetPrompt);
+  const blocker: ReactNode =
+    loadingJob
+      ? "Memuat job…"
+      : job?.status === "running"
+        ? "Analisis sedang berjalan."
+        : choices !== null && !selection
+          ? (
+            <>
+              Belum ada runner aktif.{" "}
+              <Link to="/settings" className="font-semibold text-foreground underline underline-offset-2">
+                Buka Pengaturan
+              </Link>
+              .
+            </>
+          )
+          : !upload
+            ? "Unggah foto karakter terlebih dulu."
+            : undefined;
   const attachments: PanelAttachment[] = (result?.attachments ?? []).map((a) => {
     const url = job?.uploads[0]?.url;
     const name = a.name ?? job?.uploads[0]?.name;
@@ -175,10 +302,16 @@ function CharacterPage() {
   return (
     <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:pr-6 lg:pl-0 lg:pt-4">
       {overlay}
-      <aside className="flex min-w-0 flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
+      <aside
+        ref={asideRef}
+        onScroll={updateScrollCue}
+        className="flex min-w-0 flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:scroll-pb-44"
+      >
         <div className="flex items-baseline justify-between gap-3">
           <h1 className="text-sm font-bold">Karakter</h1>
-          <span className="font-numeral text-lg">JOB {jobNumber(job?.number)}</span>
+          <span className="font-numeral text-lg">
+            {loadingJob ? "JOB …" : `JOB ${jobNumber(job?.number)}`}
+          </span>
         </div>
 
         <section aria-label="Foto karakter" className="flex gap-3">
@@ -190,16 +323,32 @@ function CharacterPage() {
             className="aspect-[3/4] w-32 shrink-0"
             emptyText="Tambah foto"
             onHover={(h) => setLit(h && upload ? "@image_1" : null)}
-            onUploaded={setUpload}
-            onRemove={() => setUpload(undefined)}
+            onUploaded={(next) => {
+              if (intensityNotApplicable && next.id !== characterInput?.uploadId) {
+                setIntensity(DEFAULT_LEVEL);
+                setTailoring(false);
+              }
+              setUpload(next);
+            }}
+            onRemove={() => {
+              if (intensityNotApplicable) {
+                setIntensity(DEFAULT_LEVEL);
+                setTailoring(false);
+              }
+              setUpload(undefined);
+            }}
           />
-          <p className="self-end text-xs text-pretty text-muted-foreground">Gunakan satu foto manusia dewasa atau hewan. Tempel dengan ⌘V atau Ctrl+V.</p>
+          <p className="self-end text-xs text-pretty text-muted-foreground">
+            {upload
+              ? "Gunakan satu foto manusia dewasa atau hewan. Klik foto untuk pratinjau, × untuk menghapus."
+              : "Gunakan satu foto manusia dewasa atau hewan. Tempel dengan ⌘V atau Ctrl+V."}
+          </p>
         </section>
 
         <section aria-label="Pengaturan prompt" className="flex flex-col gap-3">
-          <Row label="Gaya Base">
+          <Row label="Gaya Base" htmlFor={styleId}>
             <Select value={style} onValueChange={(v) => setStyle(v as Style)}>
-              <SelectTrigger size="sm" aria-label="Gaya Base" className="h-8 w-full min-w-0 rounded-full border-0 bg-chip shadow-none hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] dark:bg-chip dark:hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)]">
+              <SelectTrigger id={styleId} aria-label="Gaya Base" aria-describedby={styleHelpId} className="h-9 w-full min-w-0 rounded-full border-0 bg-chip shadow-none hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] data-[size=default]:h-9 dark:bg-chip dark:hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -211,81 +360,188 @@ function CharacterPage() {
               </SelectContent>
             </Select>
           </Row>
-          <Row label="Layout Sheet">
-            <Select value={sheetVariant} onValueChange={(v) => setSheetVariant(v as SheetVariant)}>
-              <SelectTrigger size="sm" aria-label="Layout Sheet" className="h-8 w-full min-w-0 rounded-full border-0 bg-chip shadow-none hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] dark:bg-chip dark:hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {LAYOUTS.map((l) => (
-                  <SelectItem key={l.id} value={l.id}>
-                    {l.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Row>
-          <Row label="Intensitas">
-            <GooSegments label="Intensitas" value={intensity} className="grid grid-cols-4 gap-1 rounded-full bg-chip p-1">
-              {LEVELS.map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  role="radio"
-                  aria-checked={intensity === n}
-                  tabIndex={intensity === n ? 0 : -1}
-                  onClick={() => setIntensity(n)}
-                  className={cn(
-                    "rounded-full py-1 text-[13px] font-semibold tabular-nums transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    intensity === n ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
-                  )}
+          <p id={styleHelpId} className="-mt-1 text-xs text-pretty text-muted-foreground">
+            {STYLES.find((s) => s.id === style)?.hint}
+          </p>
+          <Row label="Layout Sheet" htmlFor={isAnimal ? undefined : layoutId}>
+            {isAnimal ? (
+              <p className="text-xs text-muted-foreground">Selalu 4 panel (A–D) untuk hewan</p>
+            ) : (
+              <Select value={sheetVariant} onValueChange={(v) => setSheetVariant(v as SheetVariant)}>
+                <SelectTrigger
+                  id={layoutId}
+                  aria-label="Layout Sheet"
+                  aria-describedby={layoutHelpId}
+                  className="h-9 w-full min-w-0 rounded-full border-0 bg-chip shadow-none hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)] data-[size=default]:h-9 dark:bg-chip dark:hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_5%)]"
                 >
-                  {n}
-                </button>
-              ))}
-            </GooSegments>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {LAYOUTS.map((l) => (
+                    <SelectItem key={l.id} value={l.id}>
+                      {l.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </Row>
-          <p className="-mt-1 text-xs text-muted-foreground">Bentuk tubuh dan ketatnya pakaian. Hanya untuk subjek perempuan.</p>
-
-          <Toggle label="Sheet sebagai anchor identitas (outfit netral)" checked={anchor} onChange={setAnchor} />
-          <Toggle label="Ganti kata yang rawan ditolak filter Flow" checked={filterSwaps} onChange={setFilterSwaps} />
-          {intensity === 3 && <Toggle label="Pakai istilah jahit untuk level 3" checked={tailoring} onChange={setTailoring} />}
+          {!isAnimal && (
+            <p id={layoutHelpId} className="-mt-1 text-xs text-pretty text-muted-foreground">
+              {LAYOUTS.find((l) => l.id === sheetVariant)?.hint}
+            </p>
+          )}
+          <Row label="Intensitas">
+            {intensityNotApplicable ? (
+              <p className="text-xs text-muted-foreground">Hanya berlaku untuk subjek perempuan</p>
+            ) : (
+              <GooSegments
+                label="Intensitas"
+                value={intensity}
+                className="grid grid-cols-4 gap-1 rounded-full bg-chip p-1"
+              >
+                {LEVELS.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    role="radio"
+                    aria-checked={intensity === n}
+                    aria-describedby={intensityHelpId}
+                    tabIndex={intensity === n ? 0 : -1}
+                    onClick={() => setIntensity(n)}
+                    className={cn(
+                      "rounded-full py-1 text-[13px] font-semibold tabular-nums transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      intensity === n
+                        ? "bg-card text-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </GooSegments>
+            )}
+          </Row>
+          {!intensityNotApplicable && (
+            <>
+              <p id={intensityHelpId} className="-mt-1 text-xs text-pretty text-muted-foreground">
+                {INTENSITY_DESCRIPTIONS[intensity]}
+              </p>
+              {intensity === 3 && (
+                <Toggle
+                  label="Pakai istilah jahit untuk level 3"
+                  description="Hanya mengubah frasa bentuk tubuh dan pas atasan di level 3 ke istilah jahit (garis pinggang, jahitan torso, tarikan kain)."
+                  checked={tailoring}
+                  onChange={setTailoring}
+                />
+              )}
+            </>
+          )}
         </section>
 
-        <section>
-          <label htmlFor="notes" className="mb-1 block text-xs font-bold text-muted-foreground">
+        <div>
+          <label htmlFor="notes" className="mb-1.5 block text-xs font-bold text-muted-foreground">
             Catatan
           </label>
           <Textarea
             id="notes"
+            aria-describedby={notesHelpId}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="mis. pertahankan kacamata dan jam tangan"
             className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none dark:bg-chip"
           />
-        </section>
-
-        <Button size="lg" className="shrink-0" disabled={!canRun} onClick={run}>
-          {starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}
-        </Button>
-        {choices !== null && !selection && (
-          <p className="-mt-3 text-xs text-pretty text-muted-foreground">
-            Belum ada runner aktif.{" "}
-            <Link to="/settings" className="font-semibold text-foreground underline underline-offset-2">
-              Buka Pengaturan
-            </Link>
-            .
+          <p id={notesHelpId} className="mt-1.5 text-xs text-pretty text-muted-foreground">
+            Memandu analisis; berlaku saat Analisis atau Analisis ulang dijalankan.
           </p>
-        )}
+        </div>
+
+        <details
+          open={advancedOpen}
+          onToggle={(e) => {
+            const open = e.currentTarget.open;
+            const skipScroll = skipToggleScrollRef.current;
+            skipToggleScrollRef.current = false;
+            setAdvancedOpen(open);
+            updateScrollCue();
+            if (open && !skipScroll) {
+              const target = advancedContentRef.current;
+              if (!target) return;
+              const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+              requestAnimationFrame(() => {
+                target.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+              });
+            }
+          }}
+          className="group flex flex-col"
+        >
+          <summary className="-mx-2 flex cursor-pointer list-none items-center justify-between gap-2 rounded-full px-2 py-2 text-left outline-none hover:bg-chip focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-muted-foreground">Opsi lanjutan</span>
+              {advancedCount > 0 && (
+                <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                  {advancedCount} aktif
+                </span>
+              )}
+            </span>
+            <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+          </summary>
+          <div ref={advancedContentRef} className="mt-3 flex flex-col gap-3.5">
+            <Toggle
+              label="Sheet sebagai anchor identitas (outfit netral)"
+              description="Base tetap memakai outfit foto; Sheet memakai tank top & celana pendek abu-abu polos tanpa aksesori."
+              checked={anchor}
+              onChange={setAnchor}
+            />
+            <Toggle
+              label="Ganti kata yang rawan ditolak filter Flow"
+              description="Mengganti kata pemicu seperti 'amateur', 'full bust', 'voluptuous' di seluruh prompt."
+              checked={filterSwaps}
+              onChange={setFilterSwaps}
+            />
+          </div>
+        </details>
+
+        <div
+          className={cn(
+            "relative flex flex-col gap-2 bg-card transition-[background-color,box-shadow] lg:sticky lg:-bottom-5 lg:-mx-5 lg:-mb-5 lg:px-5 lg:pt-3 lg:pb-5 lg:before:pointer-events-none lg:before:absolute lg:before:inset-x-0 lg:before:bg-gradient-to-t lg:before:from-card lg:before:to-transparent",
+            hasMoreBelow
+              ? "lg:before:-top-6 lg:before:h-6 lg:shadow-[0_-14px_28px_-4px_rgb(0_0_0/0.16)] dark:lg:bg-[color-mix(in_oklch,var(--card),var(--foreground)_3.5%)] dark:lg:shadow-[0_-18px_36px_-2px_rgb(0_0_0/0.85)]"
+              : "lg:before:-top-5 lg:before:h-5 lg:before:via-card/75",
+          )}
+        >
+          {photoChanged ? (
+            <p className="text-center text-xs text-pretty text-muted-foreground">
+              Foto diganti · Analisis membuat job baru.
+            </p>
+          ) : optionsDirty && upload ? (
+            <p className="text-center text-xs text-pretty text-muted-foreground">
+              Pengaturan diubah · Analisis ulang membuat job baru dengan pengaturan ini.
+            </p>
+          ) : null}
+          <Button
+            size="lg"
+            variant={hasResult && !reanalyzeDirty ? "secondary" : "default"}
+            className="shrink-0"
+            disabled={!canRun}
+            aria-describedby={blocker ? blockerId : undefined}
+            onClick={run}
+          >
+            {starting ? "Memulai…" : job && upload && !photoChanged ? "Analisis ulang" : "Analisis"}
+          </Button>
+          {blocker && (
+            <p id={blockerId} className="text-center text-xs text-pretty text-muted-foreground">
+              {blocker}
+            </p>
+          )}
+        </div>
       </aside>
 
       <main className="@container flex min-w-0 flex-col gap-4">
         {!jobId ? (
-          saved !== null || savedError !== null ? (
-            <GettingStarted menu="character" hasSaved={(saved?.length ?? 0) > 0}>
-              <EmptyState />
-            </GettingStarted>
-          ) : null
+          <GettingStarted menu="character" hasSaved={(saved?.length ?? 0) > 0}>
+            <EmptyState />
+          </GettingStarted>
         ) : !job ? (
           <JobUnavailable jobId={jobId} other={loaded} failed={loadFailed} onRetry={reload} />
         ) : (
@@ -298,10 +554,21 @@ function CharacterPage() {
               }}
             />
             {job.status === "running" && <RunningPanel variants={2} />}
-            {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint="Periksa runner dan foto karakter." />}
+            {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && (
+              <>
+                <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint={typeof blocker === "string" ? blocker : "Periksa runner dan foto karakter."} />
+                {analysis && result?.refusal && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
+                      Edit blok
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
             {result && !result.refusal && (
               <>
-                <div className="grid items-start gap-4 @3xl:grid-cols-2">
+                <div className="grid gap-4 @3xl:grid-cols-2">
                   {job.panels.map((p) => (
                     <PromptPanel
                       warnings={result?.warnings}
@@ -321,8 +588,8 @@ function CharacterPage() {
                   ))}
                 </div>
                 <FlowStrip attachments={attachments} {...(result.attachmentGuide ? { guide: result.attachmentGuide } : {})} pulse={pulse} />
-                <Warnings items={[...(result.warnings ?? []), ...(result.policySwaps?.length ? [`Kata diganti agar lolos filter Flow: ${result.policySwaps.join("; ")}`] : [])]} />
-                <SaveBar key={job.id} jobId={job.id} onSaved={(c) => { setSaved((list) => [c, ...(list ?? [])]); notifySavedCharactersChanged(); }} />
+                <Warnings items={[...warnings, ...(extraPolicySwaps.length ? [`Kata diganti agar lolos filter Flow: ${extraPolicySwaps.join("; ")}`] : [])]} />
+                <SaveBar key={job.id} jobId={job.id} existing={savedMatch} existingDiffers={existingDiffers} loading={saved === null && !savedError} onSaved={(c) => { setSaved((list) => [c, ...(list ?? [])]); notifySavedCharactersChanged(); }} />
               </>
             )}
           </>
@@ -344,21 +611,49 @@ function CharacterPage() {
   );
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function Row({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="w-28 shrink-0 text-sm text-muted-foreground">{label}</span>
+      {htmlFor ? (
+        <label htmlFor={htmlFor} className="w-28 shrink-0 text-sm text-muted-foreground">
+          {label}
+        </label>
+      ) : (
+        <span className="w-28 shrink-0 text-sm text-muted-foreground">{label}</span>
+      )}
       <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
 }
 
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+function Toggle({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string;
+  description?: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  const descId = useId();
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-3">
-      <span className="text-sm text-pretty">{label}</span>
-      <Switch checked={checked} onCheckedChange={onChange} />
-    </label>
+    <div className="flex flex-col gap-1.5">
+      <label className="flex cursor-pointer items-center justify-between gap-3">
+        <span className="text-sm text-pretty">{label}</span>
+        <Switch
+          checked={checked}
+          onCheckedChange={onChange}
+          aria-describedby={description ? descId : undefined}
+        />
+      </label>
+      {description && (
+        <p id={descId} className="text-xs text-pretty text-muted-foreground">
+          {description}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -369,9 +664,9 @@ function EmptyState() {
     ["Simpan", "Salin kedua prompt ke Flow, beri nama karakternya, dan pakai lagi di Composer."],
   ];
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid gap-4 @3xl:grid-cols-3">
       {steps.map(([t, d], i) => (
-        <div key={t} className="flex flex-col rounded-[18px] bg-card p-2">
+        <div key={t} className="flex min-h-56 flex-col rounded-[18px] bg-card p-2">
           <div className="flex h-24 items-start justify-end rounded-[14px] bg-frame p-3">
             <span className="font-numeral text-[44px] leading-none text-muted-foreground">{String(i + 1).padStart(2, "0")}</span>
           </div>
