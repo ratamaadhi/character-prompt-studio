@@ -1,7 +1,8 @@
-import { FilmIcon, ImagePlusIcon, ImagesIcon, Loader2Icon, XIcon } from "lucide-react";
+import { FilmIcon, ImagePlusIcon, ImagesIcon, Loader2Icon, UploadIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { GalleryPicker } from "@/components/gallery/gallery-picker";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import { isOverlayOpen, isTypingTarget } from "@/lib/shortcuts";
@@ -69,6 +70,7 @@ export function MediaTile({
   const tile = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
   const restorePickerFocus = useRef(false);
+  const openPickerAfterMenu = useRef(false);
 
   // Uploading and removing swap out the focused control; keep keyboard focus in the tile.
   useEffect(() => {
@@ -235,25 +237,40 @@ export function MediaTile({
             label && "pb-6",
           )}
         >
-          <button
-            type="button"
-            onClick={() => input.current?.click()}
-            disabled={busy}
-            aria-label={label ? `${busy ? "Mengunggah…" : emptyText} ${label}` : undefined}
-            className="flex w-full flex-1 flex-col items-center justify-center gap-1 rounded-t-[inherit] px-1 pt-1 text-xs font-semibold text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-          >
-            {busy ? <Loader2Icon className="size-4 animate-spin @min-[6rem]:size-5" /> : kind === "video" ? <FilmIcon className="size-4 @min-[6rem]:size-5" /> : <ImagePlusIcon className="size-4 @min-[6rem]:size-5" />}
-            {busy ? "Mengunggah…" : emptyText}
-          </button>
-          <button
-            type="button"
-            onClick={() => setPickerOpen(true)}
-            disabled={busy}
-            aria-label={label ? `Pilih dari galeri untuk ${label}` : "Pilih dari galeri"}
-            className="relative z-20 mb-1 max-w-full rounded-full px-1.5 py-0.5 text-[10px] leading-tight font-semibold text-muted-foreground underline underline-offset-2 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 @min-[7rem]:text-[11px]"
-          >
-            Pilih dari galeri
-          </button>
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                disabled={busy}
+                aria-label={label ? `${busy ? "Mengunggah…" : emptyText} ${label}` : undefined}
+                className="flex w-full flex-1 flex-col items-center justify-center gap-1 rounded-[inherit] px-1 text-xs font-semibold text-muted-foreground outline-none transition-colors hover:text-foreground data-[state=open]:text-foreground focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              >
+                {busy ? <Loader2Icon className="size-4 animate-spin @min-[6rem]:size-5" /> : kind === "video" ? <FilmIcon className="size-4 @min-[6rem]:size-5" /> : <ImagePlusIcon className="size-4 @min-[6rem]:size-5" />}
+                {busy ? "Mengunggah…" : emptyText}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              className="w-auto min-w-48"
+              onCloseAutoFocus={(event) => {
+                // The picker takes focus itself; returning it to the tile first would close it again.
+                if (!openPickerAfterMenu.current) return;
+                openPickerAfterMenu.current = false;
+                event.preventDefault();
+                setPickerOpen(true);
+              }}
+            >
+              <DropdownMenuItem onSelect={() => input.current?.click()}>
+                <UploadIcon />
+                {kind === "video" ? "Unggah video" : "Unggah gambar"}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => { openPickerAfterMenu.current = true; }}>
+                <ImagesIcon />
+                Pilih dari galeri
+                <DropdownMenuShortcut>G</DropdownMenuShortcut>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       )}
       {nameplate && <span title={nameplate} aria-label={`Karakter tersimpan: ${nameplate}`} className="pointer-events-none absolute top-1 left-1 z-20 max-w-[calc(100%-0.5rem)] group-hover:max-w-[calc(100%-4rem)] group-focus-within:max-w-[calc(100%-4rem)] [@media(hover:none)]:max-w-[calc(100%-4rem)] truncate rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">{nameplate}</span>}
