@@ -59,7 +59,8 @@ describe("composer", () => {
       "The background, copied from @image_2, features a bright window on the left and dark black curtains on the right. " +
       "Soft, directional window daylight illuminates the subject from the left, matching the moody, cinematic, slightly desaturated color grade copied from @image_2. " +
       "Garments naturally drape with realistic contact shadows and perspective matching the environment. " +
-      "Realism copied from @image_2. High-detail skin surface with visible pores and natural imperfections, photorealistic, raw mobile upload aesthetic, no airbrushing, no-AI look."
+      "Realism copied from @image_2. High-detail skin surface with visible pores and natural imperfections, unedited smartphone capture, slight sensor noise, mild lens distortion, imperfect auto white balance, photorealistic. " +
+      "Avoid waxy airbrushed skin, plastic sheen, oversharpened detail, and CGI render look."
     );
   });
   it("assembles the outfit worked example with locked base and copied garments", () => {
@@ -80,7 +81,8 @@ describe("composer", () => {
       "The background, locked from @image_1, features a textured grey concrete wall. " +
       "Direct sunlight illuminates the subject, matching the natural color grade locked from @image_1. " +
       "Garments naturally drape with realistic contact shadows and perspective matching the environment. " +
-      "Realism locked from @image_1. High-detail fabric texture with visible weave, realistic cloth creasing, photorealistic, raw mobile upload aesthetic, no airbrushing, no-AI look."
+      "Realism locked from @image_1. High-detail fabric texture with visible weave, realistic cloth creasing and slight pilling, unedited smartphone capture, slight sensor noise, mild lens distortion, imperfect auto white balance, photorealistic. " +
+      "Avoid flat textureless fabric, plastic sheen, oversharpened detail, and CGI render look."
     );
     expect(result.prompts[0]).toContain("pose locked from @image_1");
     expect(result.prompts[0]).toContain("accessories copied from @image_2: an oversized cream trench coat, a mocha ribbed knit sweater, wide-leg khaki trousers, and white chunky sneakers");

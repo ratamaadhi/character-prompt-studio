@@ -16,9 +16,10 @@ import {
   type PromptResult,
   type Style,
 } from "./shared.ts";
+import { avoid, realism, type Surface } from "./realism.ts";
 
 export const id = "character";
-export const version = "2.0.0";
+export const version = "2.1.0";
 
 /** Camera & Style presets of the Base prompt. */
 export const styleOptions = styles;
@@ -190,42 +191,35 @@ export function buildSlotRequest(slot: Slot, input: Input, currentAnalysis: Anal
 
 const CLOSING_PHRASE = "Consistent across all panels.";
 
+/** Lens and light of each Base preset; texture and finish come from the shared realism rules (D20). */
 const CAMERA_PRESETS: Record<Style, string> = {
-  "raw-mobile":
-    "Shot on iPhone 17, wide-angle, direct flash, soft shadows, realistic imperfect skin/fur, " +
-    "amateur raw mobile photo, no airbrushing, f/2.2, photorealistic, no-AI look.",
-  "studio-clean":
-    "Shot on full-frame DSLR, 85mm, bright softbox lighting, high-resolution, realistic texture, " +
-    "subtle grain, natural colour, no retouching, photorealistic.",
-  cinematic:
-    "Anamorphic 2.39:1 framing, 40mm, motivated practical lighting, shallow depth of field, " +
-    "filmic contrast, gentle halation, subtle grain, photorealistic.",
-  editorial:
-    "Medium-format look, 80mm, single beauty dish, clean shadows, styled unretouched texture, " +
-    "crisp detail, photorealistic.",
+  "raw-mobile": "Shot on iPhone 17, wide-angle, direct flash, soft shadows, f/2.2",
+  "studio-clean": "Shot on full-frame DSLR, 85mm, bright softbox lighting",
+  cinematic: "Anamorphic 2.39:1 framing, 40mm, motivated practical lighting, shallow depth of field, filmic contrast",
+  editorial: "Medium-format look, 80mm, single beauty dish, clean shadows",
 };
 
 const LAYOUTS = {
   "4-panel": [
-    "4-panel digital human lookdev model sheet labeled A B C D on seamless neutral light grey",
+    "4-panel photographic character reference sheet labeled A B C D on seamless neutral light grey",
     "studio cyclorama. Panel A top 4-view full-body turnaround in neutral A-pose (front, right",
     "profile, back, left profile). Panel B middle multi-angle head busts on left with dynamic",
     "walking pose on right showing cloth drapery. Panel C bottom-left 2x2 neutral facial angle",
     "grid. Panel D bottom-right vertical extreme macro close-up of face and fabric weave.",
   ].join(" "),
   "3-panel": [
-    "3-panel digital human lookdev model sheet labeled A B C on seamless neutral light grey",
+    "3-panel photographic character reference sheet labeled A B C on seamless neutral light grey",
     "studio cyclorama. Panel A left full-body front view in neutral A-pose. Panel B middle",
     "full-body right profile view showing silhouette. Panel C right full-body back view showing",
     "garment drape and hair length.",
   ].join(" "),
   "2-panel": [
-    "2-panel digital human lookdev model sheet labeled A B on seamless neutral light grey studio",
+    "2-panel photographic character reference sheet labeled A B on seamless neutral light grey studio",
     "cyclorama. Panel A left full-body front view in neutral A-pose. Panel B right full-body",
     "profile view showing silhouette and cloth drapery.",
   ].join(" "),
   animal: [
-    "4-panel quadruped animal lookdev model sheet labeled A B C D on seamless neutral light grey",
+    "4-panel photographic animal reference sheet labeled A B C D on seamless neutral light grey",
     "background. Panel A top 3-view body turnaround (front seated, full side standing profile,",
     "back view). Panel B middle multi-angle head busts showing ear positioning and cheek jowls.",
     "Panel C bottom-left facial expression grid (sleepy, alert, yawning, deadpan). Panel D",
@@ -245,25 +239,18 @@ function photoStyleLayout(pronoun: Human["pronoun"]): string {
   ].join(" ");
 }
 
-function turnaroundCamera(labels: "A B C D" | "A B C" | "A B"): string {
-  return [
-    "3D character turnaround photogrammetry presentation, bold uppercase black labels",
-    `${labels} in panel corners, flat diffuse studio lighting, soft ambient occlusion contact`,
-    "shadows, hyper-realistic skin pores and eye reflections, 8k resolution.",
-  ].join(" ");
+// The source skill's "3D photogrammetry … 8k" camera pushed sheets toward a CG render look;
+// sheets are now photographed references under flat studio light (D20).
+const SHEET_LENS = "full-frame DSLR, 85mm, f/8, flat diffuse studio lighting, soft natural contact shadows";
+
+function turnaroundCamera(labels: "A B C D" | "A B C" | "A B", surface: Surface): string {
+  return `Photographic reference sheet, bold uppercase black labels ${labels} in panel corners, ` +
+    `${SHEET_LENS}, ${realism(surface, { photo: "studio-clean" })}.`;
 }
 
-const PHOTO_STYLE_CAMERA = [
-  "Photorealistic studio reference photography, full-frame DSLR, 85mm, f/2.8, soft even softbox",
-  "lighting, minimal shadows, high-resolution skin and fabric detail, natural colour, no",
-  "retouching, photorealistic.",
-].join(" ");
-
-const ANIMAL_SHEET_CAMERA = [
-  "3D character turnaround photogrammetry presentation, bold uppercase black labels A B C D in",
-  "panel corners, flat diffuse studio lighting, soft ambient occlusion contact shadows, 8k",
-  "resolution, ultra-detailed fur strand rendering.",
-].join(" ");
+const PHOTO_STYLE_CAMERA =
+  "Studio reference photography, full-frame DSLR, 85mm, f/2.8, soft even softbox lighting, minimal shadows, " +
+  `${realism("skin", { photo: "studio-clean" })}.`;
 
 const INTENSITY_KNOB: Record<Intensity, { build: string; fit: string }> = {
   0: { build: "slim build, average proportions", fit: "fitted top" },
@@ -297,7 +284,7 @@ const NEUTRAL_OUTFIT_EXTRAS = "barefoot, no glasses, no accessories";
 
 const QUADRUPED_ANATOMY = "natural quadruped anatomy on four paws";
 const SPECIES_ANATOMY = "natural species-appropriate anatomy";
-const ANIMAL_NEGATIVE = "human hands, extra limbs, cartoon 3d render, anime style.";
+const ANIMAL_NEGATIVE = ["human hands", "extra limbs", "cartoon 3d render", "anime style"];
 
 const FILTER_SWAPS = [
   ["amateur", "candid"],
@@ -555,23 +542,32 @@ export function blockWordCounts(
   };
 }
 
+function surfaceOf(subject: Subject): Surface {
+  return subject.species === "human" ? "skin" : "animal";
+}
+
 function baseCamera(subject: Subject, style: Style): string {
-  const preset = CAMERA_PRESETS[style];
-  if (subject.species === "human") return preset;
-  return `${preset.slice(0, -1)}, eye-level camera angle, fur strand rendering.`;
+  const angle = subject.species === "human" ? "" : ", eye-level camera angle";
+  return `${CAMERA_PRESETS[style]}${angle}, ${realism(surfaceOf(subject), { photo: style })}.`;
+}
+
+/** Flow has no negative field, so both prompts end with a Negative block. */
+function negativeLine(subject: Subject): string {
+  const animal = subject.species === "animal" ? ANIMAL_NEGATIVE : [];
+  return line("Negative", `${[...animal, ...avoid(surfaceOf(subject), "photo")].join(", ")}.`);
 }
 
 function sheetFrame(subject: Subject, variant: SheetVariant) {
   if (subject.species === "animal") {
-    return { layout: LAYOUTS.animal, camera: ANIMAL_SHEET_CAMERA };
+    return { layout: LAYOUTS.animal, camera: turnaroundCamera("A B C D", "animal") };
   }
   switch (variant) {
     case "4-panel":
-      return { layout: LAYOUTS[variant], camera: turnaroundCamera("A B C D") };
+      return { layout: LAYOUTS[variant], camera: turnaroundCamera("A B C D", "skin") };
     case "3-panel":
-      return { layout: LAYOUTS[variant], camera: turnaroundCamera("A B C") };
+      return { layout: LAYOUTS[variant], camera: turnaroundCamera("A B C", "skin") };
     case "2-panel":
-      return { layout: LAYOUTS[variant], camera: turnaroundCamera("A B") };
+      return { layout: LAYOUTS[variant], camera: turnaroundCamera("A B", "skin") };
     case "photo-style":
       return { layout: photoStyleLayout(subject.human.pronoun), camera: PHOTO_STYLE_CAMERA };
   }
@@ -590,7 +586,7 @@ function buildPrompts(analysis: Analysis, input: Input, report: Report): string[
   // Built once and reused, so Base and Sheet cannot drift apart.
   const subjectLine = contentLine("Subject", subjectContent(subject, knob, report));
   const clothing = clothingText(analysis, knob, report);
-  const negative = subject.species === "animal" ? line("Negative", ANIMAL_NEGATIVE) : "";
+  const negative = negativeLine(subject);
 
   const pose = poseClauses(analysis, report);
   const environment = environmentClauses(analysis);

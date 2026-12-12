@@ -14,9 +14,10 @@ import {
   type PromptResult,
   type VariantCount,
 } from "./shared.ts";
+import { avoid, realism } from "./realism.ts";
 
 export const id = "motion";
-export const version = "2.0.0";
+export const version = "2.1.0";
 
 export const styleOptions = ["raw-mobile", "cinematic", "studio-clean"] as const;
 export type MotionStyle = (typeof styleOptions)[number];
@@ -69,16 +70,8 @@ export type Slot = Exclude<keyof Analysis, "refusal">;
 
 const SLOT_1_FRAME = "A continuous vertical 9:16 photorealistic video clip, 24fps.";
 
-const STYLE_AESTHETICS: Record<MotionStyle, string> = {
-  "raw-mobile": "raw mobile video aesthetic",
-  cinematic: "cinematic film aesthetic",
-  "studio-clean": "clean studio video aesthetic",
-};
-
-const SLOT_6_PREFIX =
-  "Seamless temporal consistency across all frames, natural fluid human kinematics, " +
-  "authentic motion blur, no facial warping, no jitter, photorealistic";
-const SLOT_6_SUFFIX = "no-AI look.";
+/** Slot 6 opener; texture, capture and avoid list come from the shared realism rules (D20). */
+const SLOT_6_PREFIX = "Seamless temporal consistency across all frames, natural fluid kinematics with real weight";
 
 const SPEED_CLAUSES: Record<MotionSpeed, string> = {
   normal: "",
@@ -343,8 +336,9 @@ function formatSceneCameraSlot(
   );
 }
 
-function formatRealismTail(style: MotionStyle): string {
-  return `${SLOT_6_PREFIX}, ${STYLE_AESTHETICS[style]}, ${SLOT_6_SUFFIX}`;
+function formatRealismTail(style: MotionStyle, pronoun: Pronoun): string {
+  const surface = pronoun === "it" ? "animal" : "skin";
+  return `${SLOT_6_PREFIX}, ${realism(surface, { video: style })}. Avoid ${avoid(surface, "video").join(", ")}.`;
 }
 
 // Shown in the UI, so written in Indonesian (AGENTS.md); the prompt itself stays English.
@@ -465,7 +459,7 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
     formatSceneCameraSlot(analysis, scene, hasPhoto),
     ...(direction ? [`Additional direction: ${direction}.`] : []),
   ];
-  const tail = formatRealismTail(style);
+  const tail = formatRealismTail(style, hasPhoto ? analysis.pronoun : "they");
 
   const prompts = Array.from({ length: n }, (_, i) => {
     const variantClause = n > 1 ? normalizeClause(analysis.variants[i] ?? "") : "";

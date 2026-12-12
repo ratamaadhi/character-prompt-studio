@@ -62,13 +62,13 @@ app), **remove**. "Test" names the `describe` block in the test file; `—` mean
 | # | Source item | Class | Reason | Code | Test |
 |---|---|---|---|---|---|
 | 35 | Template A (human Base), block order and contents | keep | | `buildPrompts`, `humanSubject` | templates, golden |
-| 36 | Template B (human 4-panel) Layout and Camera | keep | Verbatim | `LAYOUTS`, `turnaroundCamera` | templates |
-| 37 | Template B2 3-panel Layout, labels `A B C` | keep | Verbatim | `LAYOUTS`, `sheetFrame` | templates |
-| 38 | Template B2 2-panel Layout, labels `A B` | keep | Verbatim | `LAYOUTS`, `sheetFrame` | templates |
-| 39 | Template B3 photo-style Layout and Camera | adapt | Verbatim except `her sides` → analysed pronoun | `photoStyleLayout`, `PHOTO_STYLE_CAMERA` | templates |
+| 36 | Template B (human 4-panel) Layout and Camera | adapt | D20: layout verbatim except `digital human lookdev model sheet` → `photographic character reference sheet`; camera is a photographed studio reference from `realism.ts` instead of "3D photogrammetry … 8k" | `LAYOUTS`, `turnaroundCamera` | templates, camera presets |
+| 37 | Template B2 3-panel Layout, labels `A B C` | adapt | As row 36 | `LAYOUTS`, `sheetFrame` | templates |
+| 38 | Template B2 2-panel Layout, labels `A B` | adapt | As row 36 | `LAYOUTS`, `sheetFrame` | templates |
+| 39 | Template B3 photo-style Layout and Camera | adapt | Layout verbatim except `her sides` → analysed pronoun; camera keeps lens and light, texture and finish from `realism.ts` (D20) | `photoStyleLayout`, `PHOTO_STYLE_CAMERA` | templates |
 | 40 | B3 trade-off: poor for motion control and outfit swap | keep | Emitted as a warning | `notices.photoStyle` | warnings |
-| 41 | Template C (animal Base) | adapt | Camera = preset + `eye-level camera angle, fur strand rendering` | `animalSubject`, `baseCamera` | templates |
-| 42 | Template D (animal 4-panel) | keep | Verbatim; other sheet variants fall back to it with a warning | `LAYOUTS.animal`, `ANIMAL_SHEET_CAMERA` | templates, animal specifics |
+| 41 | Template C (animal Base) | adapt | Camera = preset lens and light + `eye-level camera angle` + animal realism from `realism.ts` (D20) | `animalSubject`, `baseCamera` | templates |
+| 42 | Template D (animal 4-panel) | adapt | As row 36 (`quadruped animal lookdev model sheet` → `photographic animal reference sheet`); other sheet variants fall back to it with a warning | `LAYOUTS.animal`, `turnaroundCamera` | templates, animal specifics |
 
 ## Overrides
 
@@ -76,10 +76,10 @@ app), **remove**. "Test" names the `describe` block in the test file; `—` mean
 |---|---|---|---|---|---|
 | 43 | Intensity Knob levels 0–3, default 2, humans only | keep | Verbatim clauses; see row 24 for who it applies to | `INTENSITY_KNOB`, `Input.intensity` | intensity |
 | 44 | Never use see-through, sheer or exposed-skin wording | keep | In the system prompt and stripped from fields | `SYSTEM_PROMPT`, `REVEALING_WORDS` | intensity |
-| 45 | Preset `raw-mobile` (default) | keep | Verbatim | `CAMERA_PRESETS` | camera presets |
-| 46 | Preset `studio-clean` | keep | Verbatim | `CAMERA_PRESETS` | camera presets |
-| 47 | Preset `cinematic` | keep | Verbatim | `CAMERA_PRESETS` | camera presets |
-| 48 | Preset `editorial` | keep | Verbatim | `CAMERA_PRESETS` | camera presets |
+| 45 | Preset `raw-mobile` (default) | adapt | D20: lens and light kept; texture and finish from `realism.ts` replace the source tail | `CAMERA_PRESETS`, `baseCamera` | camera presets |
+| 46 | Preset `studio-clean` | adapt | D20: lens and light kept; texture and finish from `realism.ts` replace the source tail | `CAMERA_PRESETS`, `baseCamera` | camera presets |
+| 47 | Preset `cinematic` | adapt | D20: lens and light kept; texture and finish from `realism.ts` replace the source tail | `CAMERA_PRESETS`, `baseCamera` | camera presets |
+| 48 | Preset `editorial` | adapt | D20: lens and light kept; texture and finish from `realism.ts` replace the source tail | `CAMERA_PRESETS`, `baseCamera` | camera presets |
 
 ## Pitfalls and quality gates
 
@@ -87,7 +87,7 @@ app), **remove**. "Test" names the `describe` block in the test file; `—` mean
 |---|---|---|---|---|---|
 | 49 | Subject drift | keep | Same as row 15 | `assemble` | consistency contract |
 | 50 | Animal humanoid distortion: quadruped anatomy in Subject | keep | App appends it, never truncated | `QUADRUPED_ANATOMY` | animal specifics |
-| 51 | Animal negative tokens | adapt | Flow has no negative field: emitted as a `[Negative: ...]` block on both prompts | `ANIMAL_NEGATIVE` | animal specifics |
+| 51 | Animal negative tokens | adapt | Flow has no negative field: emitted as a `[Negative: ...]` block on both prompts, followed by the `realism.ts` avoid list; humans get the avoid list too (D20) | `ANIMAL_NEGATIVE`, `negativeLine` | golden, animal specifics |
 | 52 | Missing panel labels | keep | Labels are part of the constant layouts | `LAYOUTS` | templates |
 | 53 | Panel-count mismatch: change layout and label phrase together | keep | One function returns both | `sheetFrame` | templates |
 | 54 | Flow filter: emit as specified, then name the swap | keep | Default; one warning line lists the swaps | `FILTER_SWAPS`, `notices.suggestedSwaps` | filter swaps |

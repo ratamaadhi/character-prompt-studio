@@ -11,12 +11,6 @@ export const safety = "Only adult human subjects; never name or guess the identi
 export const refusalField = z.string().nullable();
 export const styles = ["raw-mobile", "studio-clean", "cinematic", "editorial"] as const;
 export type Style = typeof styles[number];
-export const styleText: Record<Style, string> = {
-  "raw-mobile": "candid vertical mobile photography, natural imperfect texture, realistic light, no airbrushing",
-  "studio-clean": "clean studio photography, softbox lighting, crisp natural texture, no retouching",
-  cinematic: "cinematic portrait, motivated lighting, subtle film grain and natural texture",
-  editorial: "editorial photography, controlled light, crisp unretouched texture",
-};
 export function attachments(images: LabeledImage[]): Attachment[] {
   return images.map(({label, image, name}, i) => ({order: i + 1, label, image, ...(name === undefined ? {} : {name})}));
 }
