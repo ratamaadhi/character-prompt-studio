@@ -24,6 +24,9 @@ import { promptTextHash, type LabeledImage } from '../core/prompt/shared.ts';
 import { Store, store, uploadIds } from './store.server.ts';
 import type { MediaFile } from './media-response.server.ts';
 import type { ConnectionInput, Job, JobInput, JobSummary, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, Upload, ReversePartsResult } from './contract.ts';
+// libvips keeps recently read files open; on Windows an open file cannot be deleted, so a media
+// folder would survive "Hapus permanen". Nothing here rereads a file often enough to need the cache.
+sharp.cache(false);
 
 const labels = {'claude-code':'Claude Code',codex:'Codex',opencode:'OpenCode',antigravity:'Antigravity','openai-compatible':'API kompatibel OpenAI'} as const;
 const selectionKey = (s: RunnerSelection) => JSON.stringify([s.runnerId,s.connectionId ?? '',s.model ?? '']);
@@ -82,11 +85,7 @@ export class Service {
  }
  async preview(id:string,side:number): Promise<MediaFile> {
   const u=this.db.upload(id); if(u.view.kind!=='image') throw new Error('Pratinjau hanya tersedia untuk gambar.');
-  const path=join(this.db.dir,'media',id,`preview-${side}.webp`);
-  try { return {path,mime:'image/webp',size:(await stat(path)).size}; } catch(e) { if((e as NodeJS.ErrnoException).code!=='ENOENT') throw e; }
-  const temp=`${path}.${randomUUID()}.tmp`;
-  try { const buffer=await sharp(u.original).rotate().resize({width:side,height:side,fit:'inside',withoutEnlargement:true}).webp({quality:78}).toBuffer(); await writeFile(temp,buffer,{mode:0o600}); const {rename}=await import('node:fs/promises'); await rename(temp,path); return {path,mime:'image/webp',size:buffer.length}; }
-  finally { await rm(temp,{force:true}); }
+  const t=await ensureThumbnail(u.original,join(this.db.dir,'media',id,`preview-${side}.webp`),side,'inside'); return {path:t.path,mime:t.mimeType,size:t.size};
  }
  /** Uploads without a hash lost their file before the gallery migration: nothing to show or reuse. */
  listGallery(trashed:boolean) { const refs=this.db.uploadReferences(); return this.db.uploads().filter(u=>u.view.sha256 && !!u.view.trashedAt===trashed).map(u=>({...u.view,usedBy:refs.get(u.view.id) ?? {jobs:[],characters:[]}})).sort((a,b)=>(b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '')); }
