@@ -12,8 +12,8 @@ colors:
   on-liquid: "#ffffff"
   sodium: "#ffb000"
   on-sodium: "#121212"
-  sodium-text: "#9a5b00"
-  destructive: "#c5321d"
+  sodium-text: "#955800"
+  destructive: "#ab2b19"
   ground-dark: "#101010"
   card-dark: "#1a1a1a"
   ink-dark: "#ededed"
@@ -166,7 +166,7 @@ components:
 
 <!-- impeccable:design-map -->
 Name: Prompt Studio
-Colors: primary: liquid #121212; secondary: sodium #ffb000; tertiary: destructive #c5321d; neutral: ground #ededed; primary: on-liquid #ffffff; primary: liquid-dark #ffb000 (+16 more in the sidecar)
+Colors: primary: liquid #121212; secondary: sodium #ffb000; tertiary: destructive #ab2b19; neutral: ground #ededed; primary: on-liquid #ffffff; primary: liquid-dark #ffb000 (+16 more in the sidecar)
 Fonts: Archivo Variable (display, headline); Host Grotesk Variable (title, prompt, body, caption, label)
 Type sizes: display 44px, headline 1.125rem, title 15px, prompt 15px, body 0.875rem, caption 0.75rem, label 11px
 Spacing: segment-pad 4px, frame-inset 8px, gutter 16px, card-pad 20px, gutter-lg 24px, rail 340px, sidebar 72px, sidebar-open 212px
