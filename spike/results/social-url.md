@@ -137,3 +137,5 @@ Trim 1.3 s → 6.3 s, `video: { codec: "avc", forceTranscode: true, quality: QUA
 Decision (owner, 2026-12-13): cut and frame extraction move to the UI with WebCodecs + Mediabunny. `cutClip`, `listKeyframes` and `extractFrame` are removed from `src/core`. The MP4 muxer stays in the ffmpeg build as a safety net for yt-dlp fixups. **Windows and Linux are not tested yet**: run this script in desktop CI on both before the UI PR merges.
 
 The spike script later became the self-contained CI check `scripts/webcodecs-check/` (`pnpm check:webcodecs`): it encodes a synthetic H.264 source, trims it with a forced H.264 transcode, and grabs a JPEG frame, so it needs no downloaded media. It runs in the test workflow on ubuntu, macOS and Windows. On macOS the software encoder is Chromium's OpenH264.
+
+CI result on PR #36 (commit 61d9ecc), Electron 45.6.1, GitHub runners: `pnpm check:webcodecs` passes on **win32-x64, linux-x64 and darwin-arm64**. All three report H.264 encoding with `prefer-software` only (the runners have no hardware encoder), a 5.000 s H.264 clip without audio, and a JPEG frame. The software path is enough on every desktop platform.
