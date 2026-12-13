@@ -49,3 +49,25 @@ export function mediaTime(seconds: number) {
   const value = Math.floor(seconds);
   return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
 }
+
+/** The visible part of a zoomable timeline, in seconds. */
+export type TimelineView = { start: number; span: number };
+
+function clampView(start: number, span: number, duration: number): TimelineView {
+  const width = Math.min(duration, span);
+  return { start: Math.max(0, Math.min(duration - width, start)), span: width };
+}
+/** Zoom by `factor` (>1 zooms in) keeping `anchor` at the same place on screen. */
+export function zoomView(view: TimelineView, duration: number, factor: number, anchor: number, minSpan: number): TimelineView {
+  const span = Math.max(Math.min(minSpan, duration), Math.min(duration, view.span / factor));
+  return clampView(anchor - ((anchor - view.start) * span) / view.span, span, duration);
+}
+export function panView(view: TimelineView, duration: number, seconds: number): TimelineView {
+  return clampView(view.start + seconds, view.span, duration);
+}
+/** The smallest pan that brings `from`–`to` into view (its start wins when it cannot fit). */
+export function revealInView(view: TimelineView, duration: number, from: number, to: number): TimelineView {
+  if (from >= view.start && to <= view.start + view.span) return view;
+  const start = to - from > view.span || from < view.start ? from - view.span * 0.1 : to - view.span * 0.9;
+  return clampView(start, view.span, duration);
+}

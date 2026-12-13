@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nearestFrame, pastedUrl, rulerStep, timecode, timelineFrames, urlOrigin } from "./import-ui";
+import { nearestFrame, panView, pastedUrl, revealInView, rulerStep, timecode, timelineFrames, urlOrigin, zoomView } from "./import-ui";
 describe("URL import helpers", () => {
   it("accepts only complete http(s) URLs from paste", () => {
     expect(pastedUrl(" https://example.com/post ")).toBe("https://example.com/post");
@@ -36,5 +36,21 @@ describe("URL import helpers", () => {
   it("records the selected source position", () => {
     expect(urlOrigin("https://example.com", "clip", 7)).toEqual({ kind: "url", url: "https://example.com", startSeconds: 7 });
     expect(urlOrigin("https://example.com", "frame", 2)).toEqual({ kind: "url", url: "https://example.com", frameSeconds: 2 });
+  });
+  it("zooms around an anchor within limits", () => {
+    const all = { start: 0, span: 600 };
+    expect(zoomView(all, 600, 2, 300, 45)).toEqual({ start: 150, span: 300 });
+    expect(zoomView(all, 600, 2, 0, 45)).toEqual({ start: 0, span: 300 });
+    expect(zoomView({ start: 100, span: 60 }, 600, 4, 130, 45)).toEqual({ start: 107.5, span: 45 });
+    expect(zoomView({ start: 500, span: 100 }, 600, 0.1, 550, 45)).toEqual({ start: 0, span: 600 });
+    expect(zoomView(all, 30, 2, 10, 45)).toEqual({ start: 0, span: 30 });
+  });
+  it("pans and reveals without leaving the video", () => {
+    expect(panView({ start: 100, span: 60 }, 600, -500)).toEqual({ start: 0, span: 60 });
+    expect(panView({ start: 100, span: 60 }, 600, 1000)).toEqual({ start: 540, span: 60 });
+    const view = { start: 100, span: 60 };
+    expect(revealInView(view, 600, 110, 125)).toBe(view);
+    expect(revealInView(view, 600, 200, 215)).toEqual({ start: 161, span: 60 });
+    expect(revealInView(view, 600, 40, 55)).toEqual({ start: 34, span: 60 });
   });
 });

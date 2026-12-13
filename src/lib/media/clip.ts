@@ -53,18 +53,19 @@ export async function grabFrame(source: Blob, seconds: number) {
   } finally { input.dispose(); }
 }
 
-/** `count` evenly spaced JPEG thumbnails, `height` pixels tall, for the timeline filmstrip. */
-export async function filmstrip(source: Blob, duration: number, count: number, height: number, signal?: AbortSignal) {
+/** JPEG thumbnails `height` pixels tall at the given times, for the timeline filmstrip; frames that cannot be read are left out. */
+export async function filmstrip(source: Blob, times: readonly number[], height: number, signal?: AbortSignal) {
   const input = new Input({ source: new BlobSource(source), formats: ALL_FORMATS });
   try {
     const track = await input.getPrimaryVideoTrack();
     if (!track) return [];
-    const times = Array.from({ length: count }, (_, i) => ((i + 0.5) / count) * duration);
-    const thumbs: Blob[] = [];
+    const thumbs: Array<{ seconds: number; blob: Blob }> = [];
+    let i = 0;
     for await (const frame of new CanvasSink(track, { height }).canvasesAtTimestamps(times)) {
       signal?.throwIfAborted();
       const blob = frame && await jpeg(frame.canvas, 0.7);
-      if (blob) thumbs.push(blob);
+      if (blob) thumbs.push({ seconds: times[i]!, blob });
+      i++;
     }
     return thumbs;
   } finally { input.dispose(); }
