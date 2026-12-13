@@ -1,6 +1,6 @@
 # Rencana Impor dari URL
 
-Status: keputusan disetujui pemilik 2026-12-13 (sesi grilling + spike), dicatat sebagai **D23** di [DECISIONS.md](DECISIONS.md) dan bagian [Impor dari URL di PRD](PRD.md#impor-dari-url). Rencana ini menunggu persetujuan sebelum dibangun. Dikerjakan dalam empat PR berurutan. Bukti teknis: [spike/results/social-url.md](../spike/results/social-url.md).
+Status: keputusan disetujui pemilik 2026-12-13 (sesi grilling + spike), dicatat sebagai **D23** di [DECISIONS.md](DECISIONS.md) dan bagian [Impor dari URL di PRD](PRD.md#impor-dari-url). PR 1 selesai di branch `feat/url-import`; pemotongan direvisi pemilik 2026-12-13 menjadi WebCodecs di UI (lihat D23 dan spike putaran 5). Dikerjakan dalam empat PR berurutan. Bukti teknis: [spike/results/social-url.md](../spike/results/social-url.md).
 
 ## Keadaan sekarang
 
@@ -10,7 +10,7 @@ Status: keputusan disetujui pemilik 2026-12-13 (sesi grilling + spike), dicatat 
 - Biner ffmpeg/ffprobe dicari lewat `resolveBinary` (`PROMPT_STUDIO_FFMPEG_DIR` lalu `PATH`). Build bawaan desktop (`scripts/ffmpeg-build-common.sh`) LGPL: encoder hanya `mjpeg,png`, muxer hanya `image2,null`.
 - Spike memakai yt-dlp `2026.12.12` dengan ffmpeg Homebrew di `PATH`. Unduhan IG versi bawaan menggabungkan video dan audio, dan itu butuh ffmpeg yang punya muxer MP4.
 
-## PR 1 — core: yt-dlp dan pemotongan
+## PR 1 — core: yt-dlp dan impor
 
 Tidak ada UI di PR ini. Semua di `src/core/media/`, TypeScript murni.
 
@@ -32,58 +32,61 @@ Tidak ada UI di PR ini. Semua di `src/core/media/`, TypeScript murni.
    - `sniffMedia(path)`: jenis dari isi file (magic bytes PNG/JPEG/WebP/MP4/MOV), bukan ekstensi.
    - Pemetaan galat dari stderr ke kode `MediaError` dengan pesan Indonesia: `import-login-required`, `import-not-found`, `import-unsupported`, `import-no-media`, `import-too-large`, `import-network`, `import-failed` ("Gagal mengimpor. Unduh manual lalu unggah."). `detail` membawa stderr terpangkas.
    - Coba ulang: bila galat bukan login/not-found/too-large/jaringan dan yt-dlp bukan milik sistem, panggil `updateIfNewer()`. Ulangi sekali hanya bila versi baru terpasang. App tidak pernah memasang salinannya sendiri tanpa izin user, termasuk saat yt-dlp sistem gagal.
-4. **`frames.ts`**:
-   - `listKeyframes(video)`: waktu keyframe via ffprobe (`-skip_frame nokey -show_entries frame=pts_time`).
-   - `cutClip(video, startSeconds, out)`: `-ss <keyframe> -i … -t 15 -an -c copy -movflags +faststart` ke MP4. Setelahnya `probeVideo`: bila durasi > 15 (paket terakhir melewati batas), potong ulang dengan `-t` dikurangi satu durasi frame.
-   - `extractFrame(video, seconds, out)`: satu frame resolusi asli, encoder `mjpeg` kualitas tinggi.
-5. **Tes** (vitest):
+4. **Tes** (vitest):
    - yt-dlp palsu (skrip Node yang mengeluarkan JSON dan file contoh), mencakup: video, gambar tunggal, carousel campuran, batas ukuran/durasi, tiap pola galat, coba ulang setelah update, dan pembatalan.
    - Verifikasi biner: tanda tangan sah, tanda tangan dirusak, checksum tidak cocok, aset hilang. Kunci uji dibuat di fixture, terpisah dari kunci yt-dlp asli.
-   - `cutClip` (hasil ≤ 15 dtk, tanpa audio, mulai di keyframe), `listKeyframes`, `extractFrame`, `sniffMedia` (termasuk JPEG bernama `.heic`).
-6. **Smoke** `url-import.smoke.ts` (manual, butuh jaringan): URL publik dari spike, satu per jenis. Media hasilnya hanya di folder sementara dan tidak masuk repo. Jalankan dengan ffmpeg bawaan (`PROMPT_STUDIO_FFMPEG_DIR`) untuk membuktikan tidak ada ketergantungan pada ffmpeg sistem.
+   - `sniffMedia` (termasuk JPEG bernama `.heic`).
+5. **Smoke** `url-import.smoke.ts` (manual, butuh jaringan): URL publik dari spike, satu per jenis. Media hasilnya hanya di folder sementara dan tidak masuk repo. Jalankan dengan ffmpeg bawaan (`PROMPT_STUDIO_FFMPEG_DIR`) untuk membuktikan tidak ada ketergantungan pada ffmpeg sistem.
 
-## PR 2 — server: impor, potong, frame
+## PR 2 — server: sesi impor
+
+Pemotongan dan pengambilan frame terjadi di UI (PR 3), jadi server hanya mengunduh dan menyimpan.
 
 1. **`Upload.origin`** diperluas menjadi union: tambah `{ kind: "url"; url: string; startSeconds?: number; frameSeconds?: number }`. Tanpa nama akun atau caption.
-2. **`Service.ingest`**: jenis ditentukan `sniffMedia` (MIME browser hanya petunjuk). Batas 15 detik dipindah: `ingest` tidak lagi menolak video panjang, tetapi menyimpannya sebagai **media sementara** (lihat 3), dan validasi akhir tetap di `extractFrameGrid`.
+2. **`Service.ingest`**: jenis ditentukan `sniffMedia` (MIME browser hanya petunjuk). Batas 15 detik tetap berlaku di sini, karena UI sudah memotong video panjang sebelum mengunggah. `uploadMedia` menerima `origin` opsional supaya klip dan frame hasil UI membawa URL sumbernya.
 3. **Sesi impor** di `<dataDir>/tmp/import/<sessionId>/`, dilacak di map `AbortController` seperti `Service.running`. Server function:
    - `startUrlImport({ url })` → `{ sessionId, items }` (memanggil `maybeUpdate`, lalu `inspectUrl`).
    - `importItemThumbnail({ sessionId, index })`: proksi thumbnail carousel, karena CDN IG menolak pemuatan langsung.
-   - `downloadImportItem({ sessionId, index })` → progres lewat polling `importProgress({ sessionId })`, lalu `{ kind, tempId, durationSeconds?, keyframes? }`.
-   - `startFileStaging(form)`: file lokal video > 15 dtk, atau video untuk slot gambar, masuk sesi yang sama, bukan ke Galeri.
-   - `finishImport({ sessionId, tempId, cut?: { startSeconds } , frame?: { seconds } })` → `cutClip`/`extractFrame` atau langsung → `ingest` dengan `origin` → `Upload`. Sesi dihapus setelahnya.
+   - `downloadImportItem({ sessionId, index })` → progres lewat polling `importProgress({ sessionId })`, lalu `{ kind, mimeType, durationSeconds? }`.
+   - Route `/api/import/<sessionId>/<index>` menyajikan file sementara ke UI, untuk pemilih potongan dan frame.
+   - `finishImport({ sessionId, index })` untuk gambar dan video ≤ 15 dtk: langsung `ingest` dengan `origin`, lalu sesi dihapus. Hasil potongan dan frame dari UI masuk lewat `uploadMedia` biasa, lalu UI memanggil `cancelImport`.
    - `cancelImport({ sessionId })` membunuh proses dan menghapus folder.
    - Folder `tmp/import` sisa crash dibersihkan saat `Store` dibuka.
-4. **Server function yt-dlp** untuk Pengaturan: `ytdlpStatus()`, `installYtdlp()`, `updateYtdlp()`, `removeYtdlp()`.
+4. **Server function yt-dlp** untuk Pengaturan: `ytdlpStatus()`, `installYtdlp()`, `updateYtdlp()` (`updateIfNewer`), `removeYtdlp()`.
 5. **Mode hosted**: semua fungsi di atas menolak dengan galat bila flag hosted aktif. Flag ini sudah direncanakan D12; bila belum ada, tambahkan satu konstanta server yang dibaca UI.
-6. **Tes**: `service.test.ts`/`gallery.test.ts` untuk `origin` URL, dedupe hasil impor yang sama, pembersihan sesi saat batal, dan sesi sisa crash.
+6. **Tes**: `service.test.ts`/`gallery.test.ts` untuk `origin` URL, deteksi jenis dari isi, dedupe hasil impor yang sama, pembersihan sesi saat batal, dan sesi sisa crash.
 
 ## PR 3 — UI: tile, pemilih item, pemilih potongan/frame
 
-1. **`MediaTile`**:
+1. **CI dulu**: jalankan `spike/webcodecs-cut/` di CI desktop Windows dan Linux. Bila encoder H.264 WebCodecs tidak tersedia di salah satunya, berhenti dan tanya pemilik sebelum membangun UI.
+2. **`src/lib/media/clip.ts`** (lapisan UI, bukan `src/core`), memakai Mediabunny (MPL-2.0, tanpa modifikasi):
+   - `cutClip(source: Blob, startSeconds)` → MP4 H.264 `Blob`: `Conversion` dengan `trim: { start, end: start + 15 }`, `video: { codec: "avc", forceTranscode: true, quality: QUALITY_HIGH }`, `audio: { discard: true }`, resolusi asli, `BlobSource` supaya file besar tidak dimuat utuh ke memori. Progres dari `conversion.onProgress`.
+   - `grabFrame(source: Blob, seconds)` → JPEG `Blob` resolusi asli (`CanvasSink` → `canvas.toBlob("image/jpeg", 0.92)`).
+   - Encoder tidak tersedia → galat Indonesia "Perangkat ini tidak bisa memotong video. Potong manual lalu unggah."
+3. **`MediaTile`**:
    - Tombol **Dari URL** (ikon tautan) di samping unggah/galeri, membuka kolom URL kecil di dalam tile.
    - ⌘V/Ctrl+V teks berisi URL http(s) saat tile fokus langsung memulai impor, di slot gambar maupun video.
-   - Slot gambar kini juga menerima file video (`accept` + drop), yang membuka pemilih frame.
-   - Progres di tile: "Membaca postingan…" → "Mengunduh 42%" → "Memotong…", dengan Batal. Satu impor per tile. Unmount tile atau pindah halaman memanggil `cancelImport`.
+   - Slot gambar kini juga menerima file video (`accept` + drop), yang membuka pemilih frame. File video lokal > 15 dtk di slot video membuka pemilih potongan. Keduanya diproses langsung dari `File`, tanpa lewat server.
+   - Progres di tile: "Membaca postingan…" → "Mengunduh 42%" → "Memotong 60%", dengan Batal. Satu impor per tile. Unmount tile atau pindah halaman memanggil `cancelImport`.
    - Galat tampil di tile memakai komponen galat yang sudah ada, dengan detail teknis yang bisa dibuka.
-2. **Dialog izin yt-dlp** pada impor pertama: "Impor dari URL butuh yt-dlp (~40 MB) dari GitHub resmi. Unduh sekarang?" → progres pemasangan → lanjut ke impor.
-3. **Pemilih item carousel** (dialog, pola grid Galeri): thumbnail dari proksi, badge Video/durasi. Di slot video, item gambar dinonaktifkan dengan keterangan "bukan video". Satu pilihan; klik ganda/Enter memakai. Satu item langsung dilewati tanpa dialog.
-4. **Pemilih potongan** (video > 15 dtk, slot video): pemutar tanpa suara, timeline dengan jendela 15 dtk yang bisa digeser, menempel ke keyframe terdekat sebelum posisi tarik, label "Mulai 0:07 → 0:22", tombol Putar potongan, dan tombol Pakai potongan.
-5. **Pemilih frame** (video di slot gambar): scrubber yang sama tanpa jendela (presisi per frame, tidak menempel ke keyframe), pratinjau frame besar, dan tombol Pakai frame ini.
-6. Pemilih potongan dan frame berbagi satu komponen timeline. Jarak dan ukuran mengikuti standar tile dan Galeri, tanpa memadatkan baris.
-7. **Galeri**: pratinjau menampilkan "Sumber: instagram.com/p/… @ 0:07" sebagai tautan yang dibuka di browser luar.
+4. **Dialog izin yt-dlp** pada impor pertama: "Impor dari URL butuh yt-dlp (~40 MB) dari GitHub resmi. Unduh sekarang?" → progres pemasangan → lanjut ke impor.
+5. **Pemilih item carousel** (dialog, pola grid Galeri): thumbnail dari proksi, badge Video/durasi. Di slot video, item gambar dinonaktifkan dengan keterangan "bukan video". Satu pilihan; klik ganda/Enter memakai. Satu item langsung dilewati tanpa dialog.
+6. **Pemilih potongan** (video > 15 dtk, slot video): pemutar tanpa suara, timeline dengan jendela 15 dtk yang bisa digeser per frame, label "Mulai 0:07 → 0:22", tombol Putar potongan, dan tombol Pakai potongan.
+7. **Pemilih frame** (video di slot gambar): scrubber yang sama tanpa jendela, pratinjau frame besar, dan tombol Pakai frame ini.
+8. Pemilih potongan dan frame berbagi satu komponen timeline. Jarak dan ukuran mengikuti standar tile dan Galeri, tanpa memadatkan baris.
+9. **Galeri**: pratinjau menampilkan "Sumber: instagram.com/p/… @ 0:07" sebagai tautan yang dibuka di browser luar.
 
 ## PR 4 — Pengaturan dan dokumen
 
 1. Bagian **yt-dlp** di Pengaturan (pola `imagegen-section.tsx`): status, versi, terakhir dicek, path; tombol Pasang/Perbarui dan Hapus. Mode web menampilkan "memakai yt-dlp sistem" bila berlaku.
 2. Halaman About/lisensi: yt-dlp diunduh user dari proyeknya sendiri (Unlicense) dan tidak didistribusikan app, jadi cukup disebut dengan tautan.
-3. Perbarui `spike/results/social-url.md` dengan hasil smoke memakai ffmpeg bawaan.
+3. Perbarui `spike/results/social-url.md` dengan hasil CI WebCodecs Windows/Linux.
 
 ## Risiko dan hal yang dicek di awal
 
-- **Algoritma kunci GPG yt-dlp** harus didukung pustaka OpenPGP JS (awal PR 1).
-- **yt-dlp dengan ffmpeg bawaan**: format video saja tidak butuh penggabungan, tetapi beberapa ekstraktor mungkin tetap memanggil ffmpeg (HLS, fixup). Smoke PR 1 dengan `PROMPT_STUDIO_FFMPEG_DIR` membuktikannya. Bila perlu demuxer/protokol tambahan (`hls`), tambahkan ke build LGPL, bukan ke encoder.
-- **Jarak keyframe**: bila sebuah video punya keyframe jarang (misalnya 10 dtk), pilihan titik mulai jadi sedikit. Ini diterima; UI menampilkan tanda keyframe di timeline supaya jelas.
-- **Codec file lokal**: potongan file HEVC tetap HEVC dan preview-nya bisa hitam di sebagian Windows/Linux, sama seperti unggahan HEVC sekarang. Bukan regresi.
+- **WebCodecs H.264 di Windows dan Linux** belum teruji; terbukti di macOS (hardware dan software). Dicek di CI sebelum PR 3 (langkah PR 3.1).
+- **Memori**: Mediabunny dengan `BlobSource` membaca per bagian, tapi hasil `BufferTarget` tetap di memori. Klip 15 dtk H.264 kualitas tinggi hanya puluhan MB, jadi aman.
 - **X dan slideshow TikTok** belum teruji. Keduanya mengikuti jalur umum; bila gagal, user mendapat pesan "unduh manual".
 - **macOS Gatekeeper**: biner yang diunduh app tidak diberi karantina (sama seperti pembaruan D18), jadi seharusnya langsung jalan. Ini dicek di smoke desktop.
+
+Selesai di PR 1: kunci GPG yt-dlp (RSA 4096) terverifikasi dengan `openpgp`; yt-dlp + ffmpeg bawaan lolos smoke ketujuh URL tanpa ffmpeg sistem, termasuk grid analisis.

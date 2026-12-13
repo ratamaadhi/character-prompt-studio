@@ -117,3 +117,21 @@ ffmpeg 8.1.4 built with `scripts/fetch-ffmpeg.mjs` at `FFMPEG_BUILD_REV=3` (adds
 | Instagram carousel / photo, Pinterest image | OK, JPEG |
 
 yt-dlp never needed a system ffmpeg. **Keyframes are sparse**: the H.264 versions of these posts have a keyframe every 5–8 s, so the start picker offers a start point every 5–8 s, not every second.
+
+## Round 5: frame-accurate cutting with WebCodecs (2026-12-13)
+
+Keyframes 5–8 s apart made stream-copy cutting too coarse, so the owner asked to revisit it. The bundled LGPL ffmpeg has no H.264 encoder, but Chromium does, through WebCodecs. Script: `spike/webcodecs-cut/` (Electron renderer + Mediabunny 1.66.7, MPL-2.0).
+
+`VideoEncoder.isConfigSupported` for `avc1.640028` at 1080×1920 in Electron 45.6.1 (Chromium 156) on darwin-arm64: hardware **yes**, software **yes**. `MediaRecorder` also supports `video/mp4;codecs=avc1`.
+
+Trim 1.3 s → 6.3 s, `video: { codec: "avc", forceTranscode: true, quality: QUALITY_HIGH }`, `audio: { discard: true }`:
+
+| Input | Time | Output |
+|---|---|---|
+| TikTok H.264 576×1024 | 0.9 s | H.264 576×1024, 5.000 s, no audio |
+| TikTok HEVC 720×1280 | 1.0 s | H.264 720×1280, 5.000 s, no audio |
+| Instagram VP9 1080×1920 | 1.4 s | H.264 1080×1920, 5.000 s, no audio |
+
+**Frame-accurate.** PSNR of the clip's first frame against the source: 46.7 dB at 1.3 s, versus 22–24 dB at 1.2, 1.4 and 1.5 s.
+
+Decision (owner, 2026-12-13): cut and frame extraction move to the UI with WebCodecs + Mediabunny. `cutClip`, `listKeyframes` and `extractFrame` are removed from `src/core`. The MP4 muxer stays in the ffmpeg build as a safety net for yt-dlp fixups. **Windows and Linux are not tested yet**: run this script in desktop CI on both before the UI PR merges.
