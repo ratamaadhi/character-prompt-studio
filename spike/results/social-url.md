@@ -84,3 +84,18 @@ yt-dlp --ignore-no-formats-error --skip-download --write-thumbnail \
    - A mixed carousel (photos plus videos). Not tested.
    - Private posts, or posts where Instagram asks for a login (rate limits). Needs `--cookies-from-browser`, which reads the user's browser cookies and must be opt-in.
    - Keeping yt-dlp current. It breaks when platforms change, so the bundled binary needs its own update path, separate from app releases.
+
+
+## PR 1 core smoke (2026-12-13)
+
+Ran `node --experimental-strip-types src/core/media/url-import.smoke.ts` on macOS arm64, using the verified current yt-dlp release and system Homebrew ffmpeg. Downloads stayed in a temporary directory. The bundled LGPL ffmpeg build was attempted, but its source download was too slow to complete during this run, so bundled ffmpeg remains unverified.
+
+| Post | Result |
+|---|---|
+| Instagram reel | OK, MP4, 6.77 s |
+| TikTok video | OK, MP4, 15 s |
+| Pinterest video | OK, MP4, 10 s |
+| Facebook reel | OK, MP4, 10 s |
+| Instagram carousel | OK, 10 items; first downloaded as JPEG |
+| Instagram photo | OK, JPEG |
+| Pinterest image | OK, JPEG |

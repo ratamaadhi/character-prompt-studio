@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MediaError } from "./errors.ts";
-import { checkFfmpeg, ensureVideoPoster, extractFrameGrid, MAX_GRID_SIDE, probeVideo } from "./frames.ts";
+import { checkFfmpeg, cutClip, ensureVideoPoster, extractFrame, extractFrameGrid, listKeyframes, MAX_GRID_SIDE, probeVideo } from "./frames.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -142,6 +142,25 @@ describe("frames", () => {
     await expect(extractFrameGrid(longVideoPath, outDir)).rejects.toSatisfy(
       (err: unknown) => err instanceof MediaError && err.kind === "video-too-long",
     );
+  });
+
+  it.skipIf(!hasFfmpeg)("cuts at a keyframe without audio and extracts a full-size frame", async () => {
+    const source = join(workDir, "clip-source.mp4");
+    const clip = join(workDir, "clip-cut.mp4");
+    const frame = join(workDir, "frame.jpg");
+    await execFileAsync(ffmpegStatus.ffmpegPath!, ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=20:size=320x180:rate=25", "-f", "lavfi", "-i", "sine=duration=20", "-g", "50", "-pix_fmt", "yuv420p", source]);
+    const keyframes = await listKeyframes(source);
+    expect(keyframes.length).toBeGreaterThan(2);
+    const start = keyframes[1]!;
+    await cutClip(source, start, clip);
+    expect((await probeVideo(clip)).duration).toBeLessThanOrEqual(15);
+    const streams = await execFileAsync(ffmpegStatus.ffprobePath!, ["-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", clip]);
+    expect(streams.stdout).not.toContain("audio");
+    await extractFrame(source, start, frame);
+    expect(await sharp(frame).metadata()).toMatchObject({ format: "jpeg", width: 320, height: 180 });
+    const clipFrame = join(workDir, "clip-frame.jpg");
+    await extractFrame(clip, 0, clipFrame);
+    expect((await sharp(frame).raw().toBuffer()).equals(await sharp(clipFrame).raw().toBuffer())).toBe(true);
   });
 
   it.skipIf(!hasFfmpeg)("rejects a non-video file with MediaError kind invalid-video", async () => {
