@@ -357,9 +357,9 @@ export function JobLibrary({ archived, search, setSearch }: {
       const id = lastViewedIdRef.current;
       requestAnimationFrame(() => {
         if (!id) return;
-        const btn = listRef.current?.querySelector<HTMLButtonElement>(`[data-history-job-id="${CSS.escape(id)}"] [data-history-select]`);
-        btn?.scrollIntoView({ block: "nearest" });
-        btn?.focus();
+        const card = listRef.current?.querySelector<HTMLElement>(`[data-history-job-id="${CSS.escape(id)}"]`);
+        card?.scrollIntoView({ block: "center" });
+        card?.querySelector<HTMLButtonElement>("[data-history-select]")?.focus({ preventScroll: true });
       });
     }
   }, [mobileShowingDetail]);
