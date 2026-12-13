@@ -108,13 +108,23 @@ async function writeMetadata(o: BinaryOptions, version: string) {
   try { await writeFile(temp, JSON.stringify({ version, checkedAt: (o.now ?? (() => new Date()))().toISOString() }), { mode: 0o600 }); await rename(temp, join(o.dir, "yt-dlp.json")); } finally { await rm(temp, { force: true }); }
 }
 export async function install(o: BinaryOptions): Promise<void> { await installRelease(o, await latest(o)); }
-export async function forceUpdate(o: BinaryOptions): Promise<void> { await install(o); }
+/** Install the latest release only when it is newer than the app-managed copy. Returns whether a new version was installed. */
+export async function updateIfNewer(o: BinaryOptions): Promise<boolean> {
+  const current = await status(o);
+  if (current.system) return false;
+  const release = await latest(o);
+  if (current.installed && current.version && release.tag_name.localeCompare(current.version, "en", { numeric: true }) <= 0) {
+    await writeMetadata(o, current.version);
+    return false;
+  }
+  await installRelease(o, release);
+  return true;
+}
+/** Check for a newer release at most once per day. */
 export async function maybeUpdate(o: BinaryOptions): Promise<void> {
   const current = await status(o);
   if (current.system) return;
   if (current.installed && current.checkedAt && (o.now ?? (() => new Date()))().getTime() - Date.parse(current.checkedAt) < DAY) return;
-  const release = await latest(o);
-  if (current.installed && current.version && release.tag_name.localeCompare(current.version, "en", { numeric: true }) <= 0) await writeMetadata(o, current.version);
-  else await installRelease(o, release);
+  await updateIfNewer(o);
 }
 export async function remove(o: BinaryOptions): Promise<void> { await Promise.all([rm(binaryPath(o), { force: true }), rm(join(o.dir, "yt-dlp.json"), { force: true })]); }

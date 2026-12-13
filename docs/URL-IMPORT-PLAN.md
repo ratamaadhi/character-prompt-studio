@@ -20,7 +20,7 @@ Tidak ada UI di PR ini. Semua di `src/core/media/`, TypeScript murni.
    - `install({ dir, fetch, signal })`: ambil rilis terbaru dari GitHub API → unduh `SHA2-256SUMS`, `SHA2-256SUMS.sig`, dan aset ke file sementara → verifikasi tanda tangan GPG dengan kunci publik yt-dlp yang disematkan (`ytdlp-public-key.ts`, disalin dari repo resmi yt-dlp, dengan sidik jari tercatat di komentar) → cocokkan SHA-256 aset → `chmod 755`, pindah atomik ke `<dataDir>/bin/`, tulis `yt-dlp.json` (`version`, `checkedAt`). Gagal verifikasi → hapus file sementara, lempar `MediaError("ytdlp-unverified")`.
    - Verifikasi GPG memakai pustaka OpenPGP JS murni (kandidat: `openpgp`, LGPL-3.0, dipakai tanpa modifikasi). Pustaka dan algoritma kunci yt-dlp dipastikan di awal PR. Bila kunci ternyata tidak didukung, berhenti dan tanya pemilik.
    - `status()`: terpasang, versi, path, dan apakah yt-dlp sistem dipakai (mode web).
-   - `maybeUpdate()`: lewati bila `checkedAt` < 24 jam. Kalau tidak, bandingkan tag terbaru lalu `install` bila lebih baru. `forceUpdate()` untuk tombol Perbarui dan untuk coba ulang setelah ekstraksi gagal.
+   - `maybeUpdate()`: lewati bila `checkedAt` < 24 jam. Kalau tidak, bandingkan tag terbaru lalu `install` bila lebih baru. `updateIfNewer()` (tanpa batas 24 jam, hanya memasang bila tag lebih baru) untuk tombol Perbarui dan untuk coba ulang setelah ekstraksi gagal.
    - Resolusi biner: desktop memakai `<dataDir>/bin`. Mode web memakai yt-dlp di `PATH` bila ada, kalau tidak `<dataDir>/bin`. Pemilihnya satu fungsi kecil, sejalan dengan `resolveBinary`.
 3. **`url-import.ts`**:
    - `inspectUrl(url, { signal })`: `--dump-json --ignore-no-formats-error --no-warnings` dengan timeout. Hasilnya `{ items: ImportItem[] }`, berisi `index` (`playlist_index` atau 1), `id`, `kind: "video" | "image"`, `durationSeconds?`, `filesizeBytes?`, dan `thumbnailUrl` (thumbnail terbesar). Item tanpa format video menjadi `image`.
@@ -31,7 +31,7 @@ Tidak ada UI di PR ini. Semua di `src/core/media/`, TypeScript murni.
      - Timeout 2 menit. `signal` membunuh proses (pola runner, termasuk Windows).
    - `sniffMedia(path)`: jenis dari isi file (magic bytes PNG/JPEG/WebP/MP4/MOV), bukan ekstensi.
    - Pemetaan galat dari stderr ke kode `MediaError` dengan pesan Indonesia: `import-login-required`, `import-not-found`, `import-unsupported`, `import-no-media`, `import-too-large`, `import-network`, `import-failed` ("Gagal mengimpor. Unduh manual lalu unggah."). `detail` membawa stderr terpangkas.
-   - Coba ulang: bila galat bukan login/not-found/too-large, panggil `forceUpdate()` lalu ulangi sekali.
+   - Coba ulang: bila galat bukan login/not-found/too-large/jaringan dan yt-dlp bukan milik sistem, panggil `updateIfNewer()`. Ulangi sekali hanya bila versi baru terpasang. App tidak pernah memasang salinannya sendiri tanpa izin user, termasuk saat yt-dlp sistem gagal.
 4. **`frames.ts`**:
    - `listKeyframes(video)`: waktu keyframe via ffprobe (`-skip_frame nokey -show_entries frame=pts_time`).
    - `cutClip(video, startSeconds, out)`: `-ss <keyframe> -i … -t 15 -an -c copy -movflags +faststart` ke MP4. Setelahnya `probeVideo`: bila durasi > 15 (paket terakhir melewati batas), potong ulang dengan `-t` dikurangi satu durasi frame.

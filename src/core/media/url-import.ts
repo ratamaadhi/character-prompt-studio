@@ -4,13 +4,14 @@ import { dirname, join } from "node:path";
 import { runProcess, tail } from "../runner/process.ts";
 import { MediaError, type MediaErrorKind } from "./errors.ts";
 import { resolveBinary } from "./frames.ts";
-import { forceUpdate, resolveYtdlp, type BinaryOptions } from "./ytdlp-binary.ts";
+import { resolveYtdlp, updateIfNewer, type BinaryOptions } from "./ytdlp-binary.ts";
 
 export interface ImportItem { index: number; id: string; kind: "video" | "image"; durationSeconds?: number; filesizeBytes?: number; thumbnailUrl?: string }
-export interface ImportOptions extends BinaryOptions { onProgress?: (percent: number) => void; update?: () => Promise<void>; timeoutMs?: number }
+export interface ImportOptions extends BinaryOptions { onProgress?: (percent: number) => void; /** Returns whether a newer yt-dlp was installed. */ update?: () => Promise<boolean>; timeoutMs?: number }
 const MAX_SIZE = 300 * 1024 * 1024;
 const TIMEOUT = 120_000;
-const terminal = new Set<MediaErrorKind>(["import-login-required", "import-not-found", "import-too-large"]);
+/** Errors a newer extractor cannot fix, so they never trigger an update. */
+const terminal = new Set<MediaErrorKind>(["import-login-required", "import-not-found", "import-too-large", "import-network"]);
 
 function mapError(stderr: string): MediaError {
   const detail = tail(stderr);
@@ -50,8 +51,10 @@ async function execute(args: string[], o: ImportOptions): Promise<string> {
 async function retry<T>(o: ImportOptions, action: (options: ImportOptions) => Promise<T>): Promise<T> {
   try { return await action(o); } catch (err) {
     if (o.signal?.aborted || !(err instanceof MediaError) || terminal.has(err.kind)) throw err;
-    await (o.update ? o.update() : forceUpdate(o));
-    return action({ ...o, web: false });
+    // A system yt-dlp is the user's to update; the app never installs its own copy without consent.
+    if ((await resolveYtdlp(o))?.system) throw err;
+    if (!(await (o.update ? o.update() : updateIfNewer(o)))) throw err;
+    return action(o);
   }
 }
 function assertUrl(url: string) {

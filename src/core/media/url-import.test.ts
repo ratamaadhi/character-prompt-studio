@@ -18,7 +18,7 @@ else { const out = args[args.indexOf('-o')+1].replace('%(ext)s', 'heic'); fs.wri
 `;
   await writeFile(join(dir, "yt-dlp"), script);
   await chmod(join(dir, "yt-dlp"), 0o755);
-  options = { dir, update: vi.fn(async () => {}) };
+  options = { dir, update: vi.fn(async () => true) };
 });
 afterEach(async () => { delete process.env.FAKE_ERROR; delete process.env.FAKE_JSON; delete process.env.FAKE_WAIT; await rm(dir, { recursive: true, force: true }); });
 describe("URL import", () => {
@@ -47,14 +47,26 @@ describe("URL import", () => {
   it.each([["login required", "import-login-required"], ["404 not found", "import-not-found"], ["Unsupported URL", "import-unsupported"], ["No media", "import-no-media"], ["file is larger", "import-too-large"], ["connection failed", "import-network"], ["unknown error", "import-failed"]])("maps %s", async (error, kind) => {
     process.env.FAKE_ERROR = error;
     await expect(inspectUrl("https://example.com", options)).rejects.toMatchObject({ kind });
-    expect(options.update).toHaveBeenCalledTimes(kind === "import-login-required" || kind === "import-not-found" || kind === "import-too-large" ? 0 : 1);
+    expect(options.update).toHaveBeenCalledTimes(["import-login-required", "import-not-found", "import-too-large", "import-network"].includes(kind) ? 0 : 1);
   });
   it("retries after an update", async () => {
     process.env.FAKE_ERROR = "unknown error";
     process.env.FAKE_JSON = JSON.stringify({ id: "image" });
-    options.update = vi.fn(async () => { delete process.env.FAKE_ERROR; });
+    options.update = vi.fn(async () => { delete process.env.FAKE_ERROR; return true; });
     expect((await inspectUrl("https://example.com", options)).items[0]?.kind).toBe("image");
     expect(options.update).toHaveBeenCalledOnce();
+  });
+  it("does not retry when no newer yt-dlp exists", async () => {
+    process.env.FAKE_ERROR = "unknown error";
+    options.update = vi.fn(async () => false);
+    await expect(inspectUrl("https://example.com", options)).rejects.toMatchObject({ kind: "import-failed" });
+    expect(options.update).toHaveBeenCalledOnce();
+  });
+  it("never updates a system yt-dlp", async () => {
+    process.env.FAKE_ERROR = "unknown error";
+    const env = { ...process.env, PATH: dir };
+    await expect(inspectUrl("https://example.com", { ...options, web: true, env, dir: join(dir, "app-bin") })).rejects.toMatchObject({ kind: "import-failed" });
+    expect(options.update).not.toHaveBeenCalled();
   });
   it("cancels the subprocess without updating", async () => {
     process.env.FAKE_WAIT = "1";
