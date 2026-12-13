@@ -1,14 +1,20 @@
-import { ALL_FORMATS, BlobSource, BufferTarget, CanvasSink, Conversion, Input, Mp4OutputFormat, Output, QUALITY_HIGH } from "mediabunny";
+import { ALL_FORMATS, BlobSource, BufferTarget, CanvasSink, Conversion, EncodedPacketSink, Input, Mp4OutputFormat, Output, QUALITY_HIGH } from "mediabunny";
 
 const encoderError = "Perangkat ini tidak bisa memotong video. Potong manual lalu unggah.";
 
-export async function videoInfo(source: Blob) {
+export async function videoInfo(source: Blob, signal?: AbortSignal) {
   const input = new Input({ source: new BlobSource(source), formats: ALL_FORMATS });
   try {
     const track = await input.getPrimaryVideoTrack();
     if (!track) throw new Error("Video tidak memiliki gambar.");
-    const stats = await track.computePacketStats(100);
-    return { duration: await track.computeDuration(), frameRate: stats.averagePacketRate || 30 };
+    const frames: number[] = [];
+    for await (const packet of new EncodedPacketSink(track).packets(undefined, undefined, { metadataOnly: true })) {
+      signal?.throwIfAborted();
+      if (packet.timestamp >= 0) frames.push(packet.timestamp);
+    }
+    frames.sort((a, b) => a - b);
+    if (!frames.length) throw new Error("Video tidak memiliki frame.");
+    return { duration: await track.computeDuration(), frames };
   } finally { input.dispose(); }
 }
 

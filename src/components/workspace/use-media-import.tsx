@@ -6,7 +6,7 @@ import { cancelImport, downloadImportItem, finishImport, importProgress, install
 import type { ImportItem } from "@/core/media/url-import";
 import type { Upload } from "@/server/contract";
 
-type DialogState = { type: "install" } | { type: "items"; sessionId: string; items: ImportItem[] } | { type: "video"; source: Blob; mode: "clip" | "frame"; duration: number; frameRate: number };
+type DialogState = { type: "install" } | { type: "items"; sessionId: string; items: ImportItem[] } | { type: "video"; source: Blob; mode: "clip" | "frame"; duration: number; frames: number[] };
 type Operation = { controller: AbortController; sessionId?: string; resolve?: (value: unknown) => void };
 
 export function useMediaImport(kind: "image" | "video", onUploaded: (upload: Upload) => void, reject: (message: string) => void) {
@@ -36,7 +36,7 @@ export function useMediaImport(kind: "image" | "video", onUploaded: (upload: Upl
     return uploadMedia({ data });
   }
   async function processVideo(current: Operation, source: Blob, url?: string) {
-    const info = await videoInfo(source); current.controller.signal.throwIfAborted();
+    const info = await videoInfo(source, current.controller.signal); current.controller.signal.throwIfAborted();
     const mode = kind === "image" ? "frame" : info.duration > 15 ? "clip" : undefined;
     if (!mode) return undefined;
     const seconds = await ask<number>(current, { type: "video", source, mode, ...info });

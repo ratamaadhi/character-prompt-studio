@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { importItemThumbnail } from "@/server/api";
 import type { ImportItem } from "@/core/media/url-import";
-import { mediaTime, timelinePosition } from "@/lib/media/import-ui";
+import { mediaTime, timelineFrames, timelinePosition } from "@/lib/media/import-ui";
 
 function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   return <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}><Dialog.Portal>
@@ -40,23 +40,26 @@ export function ItemDialog({ sessionId, items, kind, onChoose, onClose }: { sess
   </Modal>;
 }
 
-export function VideoSelectionDialog({ source, mode, duration, frameRate, onChoose, onClose }: { source: Blob; mode: "clip" | "frame"; duration: number; frameRate: number; onChoose: (seconds: number) => void; onClose: () => void }) {
-  const [position, setPosition] = useState(0);
+export function VideoSelectionDialog({ source, mode, duration, frames, onChoose, onClose }: { source: Blob; mode: "clip" | "frame"; duration: number; frames: number[]; onChoose: (seconds: number) => void; onClose: () => void }) {
+  const [index, setIndex] = useState(0);
+  const choices = timelineFrames(frames, duration, mode === "clip");
+  const position = choices[index] ?? 0;
   const [url, setUrl] = useState("");
   const video = useRef<HTMLVideoElement>(null);
   const playing = useRef(false);
   useEffect(() => { const objectUrl = URL.createObjectURL(source); setUrl(objectUrl); return () => URL.revokeObjectURL(objectUrl); }, [source]);
   function seek(value: number) {
-    const next = timelinePosition(value, duration, frameRate, mode === "clip");
-    setPosition(next); playing.current = false;
+    const nextIndex = timelinePosition(value, choices);
+    const next = choices[nextIndex] ?? 0;
+    setIndex(nextIndex); playing.current = false;
     if (video.current) { video.current.pause(); video.current.currentTime = next; }
   }
-  const max = Math.max(0, duration - (mode === "clip" ? 15 : 1 / frameRate));
+  const max = Math.max(0, choices.length - 1);
   return <Modal title={mode === "clip" ? "Pilih potongan video" : "Pilih frame"} onClose={onClose}>
     <video ref={video} src={url} muted playsInline className="max-h-[45dvh] w-full rounded-xl bg-black object-contain" onTimeUpdate={() => { if (playing.current && video.current && video.current.currentTime >= position + 15) { video.current.pause(); playing.current = false; } }} />
     <div className="flex flex-col gap-3"><label htmlFor="media-timeline" className="font-semibold tabular-nums">{mode === "clip" ? `Mulai ${mediaTime(position)} → ${mediaTime(Math.min(duration, position + 15))}` : `Frame ${mediaTime(position)}`}</label>
       <div className="relative py-2">{mode === "clip" && <div aria-hidden className="pointer-events-none absolute top-1/2 h-5 -translate-y-1/2 rounded bg-primary/25" style={{ left: `${position / duration * 100}%`, width: `${Math.min(15 / duration * 100, 100)}%` }} />}
-        <input id="media-timeline" aria-label={mode === "clip" ? "Titik mulai potongan" : "Posisi frame"} type="range" min={0} max={max} step={1 / frameRate} value={position} onChange={(e) => seek(Number(e.target.value))} className="relative w-full accent-primary" />
+        <input id="media-timeline" aria-label={mode === "clip" ? "Titik mulai potongan" : "Posisi frame"} type="range" min={0} max={max} step={1} value={index} onChange={(e) => seek(Number(e.target.value))} className="relative w-full accent-primary" />
       </div></div>
     <div className="flex flex-wrap justify-end gap-3">{mode === "clip" && <Button variant="secondary" onClick={() => { if (video.current) { video.current.currentTime = position; playing.current = true; void video.current.play(); } }}>Putar potongan</Button>}<Button variant="outline" onClick={onClose}>Batal</Button><Button onClick={() => onChoose(position)}>{mode === "clip" ? "Pakai potongan" : "Pakai frame ini"}</Button></div>
   </Modal>;
