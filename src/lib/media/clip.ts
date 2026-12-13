@@ -47,9 +47,29 @@ export async function grabFrame(source: Blob, seconds: number) {
     if (!track) throw new Error("Video tidak memiliki gambar.");
     const frame = await new CanvasSink(track).getCanvas(seconds);
     if (!frame) throw new Error("Frame tidak dapat dibaca.");
-    const canvas = frame.canvas;
-    const blob = "convertToBlob" in canvas ? await canvas.convertToBlob({ type: "image/jpeg", quality: 0.92 }) : await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+    const blob = await jpeg(frame.canvas, 0.92);
     if (!blob) throw new Error("Frame tidak dapat disimpan.");
     return blob;
   } finally { input.dispose(); }
+}
+
+/** `count` evenly spaced JPEG thumbnails, `height` pixels tall, for the timeline filmstrip. */
+export async function filmstrip(source: Blob, duration: number, count: number, height: number, signal?: AbortSignal) {
+  const input = new Input({ source: new BlobSource(source), formats: ALL_FORMATS });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    if (!track) return [];
+    const times = Array.from({ length: count }, (_, i) => ((i + 0.5) / count) * duration);
+    const thumbs: Blob[] = [];
+    for await (const frame of new CanvasSink(track, { height }).canvasesAtTimestamps(times)) {
+      signal?.throwIfAborted();
+      const blob = frame && await jpeg(frame.canvas, 0.7);
+      if (blob) thumbs.push(blob);
+    }
+    return thumbs;
+  } finally { input.dispose(); }
+}
+
+function jpeg(canvas: HTMLCanvasElement | OffscreenCanvas, quality: number) {
+  return "convertToBlob" in canvas ? canvas.convertToBlob({ type: "image/jpeg", quality }) : new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
 }
