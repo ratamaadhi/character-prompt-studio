@@ -6,7 +6,7 @@ import { Switch } from "@/components/ui/switch";
 import { loadImagegenStatus, setImagegenStatus, useImagegenStatus } from "@/lib/imagegen";
 import { setImagegenEnabled, testImagegen } from "@/server/api";
 import type { ImagegenStatus } from "@/server/contract";
-import { formatTestedAt, SectionHeader, StatusPill } from "./shared";
+import { Fact, formatTestedAt, SectionHeader, StatusPill } from "./shared";
 
 const LOGIN_LABELS: Partial<Record<ImagegenStatus["state"], string>> = {
   ready: "ChatGPT",
@@ -123,15 +123,6 @@ export function ImagegenSection() {
         </div>
       </div>
     </section>
-  );
-}
-
-function Fact({ term, value }: { term: string; value: string }) {
-  return (
-    <div>
-      <dt className="text-xs font-bold text-muted-foreground">{term}</dt>
-      <dd className="mt-0.5 tabular-nums">{value}</dd>
-    </div>
   );
 }
 

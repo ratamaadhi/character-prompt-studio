@@ -88,3 +88,13 @@ export function formatTestedAt(iso: string) {
     minute: "2-digit",
   });
 }
+
+/** One labelled value in a settings card's fact list. */
+export function Fact({ term, value, mono = false }: { term: string; value: string; mono?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs font-bold text-muted-foreground">{term}</dt>
+      <dd className={cn("mt-0.5", mono ? "break-all font-mono text-xs" : "tabular-nums")}>{value}</dd>
+    </div>
+  );
+}
