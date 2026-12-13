@@ -19,6 +19,7 @@ export class Store {
   readonly db: DatabaseSync;
   constructor(dir = process.env.PROMPT_STUDIO_DATA_DIR || join(homedir(), '.prompt-studio')) {
     this.dir = dir; mkdirSync(dir, { recursive: true, mode: 0o700 });
+    rmSync(join(dir, 'tmp', 'import'), { recursive: true, force: true });
     const path=join(dir, 'studio.sqlite'), existed=existsSync(path);
     this.db = new DatabaseSync(path);
     const version=Number(this.db.prepare('PRAGMA user_version').get()!.user_version);

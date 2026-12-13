@@ -29,7 +29,8 @@ export const defaultImagegenBackend: ImagegenBackendFactory = async (db) => {
 };
 
 /** Something that stores an image the way an upload is stored (dedupe, prepared copy, thumbnails). */
-export type Ingest = (buffer: Buffer, name: string, type: string, origin?: UploadOrigin) => Promise<Upload>;
+/** Stores media; the type comes from the bytes, never from the caller. */
+export type Ingest = (buffer: Buffer, name: string, origin?: UploadOrigin) => Promise<Upload>;
 
 const MAX_RUNNING = 2;
 const SETTINGS_KEY = 'imagegen';
@@ -165,7 +166,7 @@ export class Imagegen {
       const job = this.db.job(g.jobId);
       const status = await this.getStatus();
       const result = await (await this.backend(this.db)).generate({ prompt: g.sent.prompt, images: this.checkedAttachments(job, g.panelIndex), ratio: g.ratio, workDir, signal: controller.signal });
-      const image = await this.ingest(await readFile(result.path), this.fileName(job, g), 'image/png', { kind: 'generated', jobId: job.id, panelIndex: g.panelIndex });
+      const image = await this.ingest(await readFile(result.path), this.fileName(job, g), { kind: 'generated', jobId: job.id, panelIndex: g.panelIndex });
       this.finish(g, { status: 'done', uploadId: image.id, durationMs: result.durationMs, sent: { ...g.sent, prompt: result.sentPrompt }, ...(status.version ? { codexVersion: status.version } : {}) });
       if (!this.settings().test?.passed) this.recordTest(true);
     } catch (e) {

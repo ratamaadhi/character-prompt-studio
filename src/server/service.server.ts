@@ -4,6 +4,8 @@ import sharp from 'sharp';
 import type * as z from 'zod';
 import { mkdir, writeFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { MEDIA_EXTENSIONS, sniffMediaBytes } from '../core/media/url-import.ts';
+import { UrlImport, parseUrlOrigin, isHosted } from './url-import.server.ts';
 import { prepareImage } from '../core/media/resize.ts';
 import { ensureThumbnail } from '../core/media/thumbnail.ts';
 import { probeVideo, extractFrameGrid, checkFfmpeg, ensureVideoPoster } from '../core/media/frames.ts';
@@ -58,7 +60,8 @@ export class Service {
  // includes the connection's URL and API key, so editing a connection lists it afresh.
  private modelLists = new Map<string, Promise<ListedModel[]>>();
  readonly imagegen: Imagegen;
- constructor(readonly db: Store, readonly adapter: AdapterFactory = defaultAdapter, readonly models: typeof listModels = listModels, imagegenBackend: ImagegenBackendFactory = defaultImagegenBackend) { this.imagegen=new Imagegen(db,(...args)=>this.ingest(...args),imagegenBackend); }
+ readonly urlImport: UrlImport;
+ constructor(readonly db: Store, readonly adapter: AdapterFactory = defaultAdapter, readonly models: typeof listModels = listModels, imagegenBackend: ImagegenBackendFactory = defaultImagegenBackend) { this.imagegen=new Imagegen(db,(...args)=>this.ingest(...args),imagegenBackend); this.urlImport=new UrlImport(db,(...args)=>this.ingest(...args)); }
  private listFor(choice: RunnerChoice): Promise<ListedModel[]> {
   const c = choice.connectionId ? this.db.connection(choice.connectionId) : undefined;
   const key = JSON.stringify([choice.key, choice.path, c?.baseUrl, c?.apiKey]);
@@ -69,12 +72,13 @@ export class Service {
  private uploadQueue: Promise<void> = Promise.resolve();
  async upload(form: FormData): Promise<Upload> {
   const file=form.get('file'); if (!(file instanceof File)) throw new Error('Pilih file untuk diunggah.');
-  return this.ingest(Buffer.from(await file.arrayBuffer()),file.name,file.type);
+  const raw=form.get('origin'); let origin: UploadOrigin | undefined; if(raw!==null) { if(isHosted()) throw new Error('Impor URL tidak tersedia dalam mode hosted.'); if(typeof raw!=='string') throw new Error('Sumber URL tidak valid.'); try { origin=parseUrlOrigin(JSON.parse(raw)); } catch { throw new Error('Sumber URL tidak valid.'); } }
+  return this.ingest(Buffer.from(await file.arrayBuffer()),file.name,origin);
  }
  /** Stores media once per content hash. A known hash returns the existing entry, used again and out of Sampah. */
- async ingest(buffer: Buffer, name: string, type: string, origin?: UploadOrigin): Promise<Upload> {
-  const allowed: Record<string,string>={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','video/mp4':'mp4','video/quicktime':'mov'};
-  const ext=allowed[type]; if(!ext) throw new Error('Format file harus PNG, JPEG, WebP, MP4, atau MOV.');
+ async ingest(buffer: Buffer, name: string, origin?: UploadOrigin): Promise<Upload> {
+  let type: string; try { type=sniffMediaBytes(buffer); } catch { type=''; }
+  const ext=MEDIA_EXTENSIONS[type]; if(!ext) throw new Error('Format file harus PNG, JPEG, WebP, MP4, atau MOV.');
   const hash=createHash('sha256').update(buffer).digest('hex');
   const previous=this.uploadQueue; let release!:()=>void; this.uploadQueue=new Promise<void>(resolve=>{release=resolve;});
   await previous;
@@ -97,7 +101,7 @@ export class Service {
  }
  /** Uploads without a hash lost their file before the gallery migration: nothing to show or reuse. */
  listGallery(trashed:boolean) { const refs=this.db.uploadReferences(); return this.db.uploads().filter(u=>u.view.sha256 && !!u.view.trashedAt===trashed).map(u=>({...u.view,usedBy:refs.get(u.view.id) ?? {jobs:[],characters:[]},...this.originJob(u.view)})).sort((a,b)=>(b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '')); }
- private originJob(view:Upload): Pick<GalleryItem,'originJob'> { if(!view.origin) return {}; try { const job=this.db.job(view.origin.jobId); return {originJob:{id:job.id,number:job.number,menu:job.menu}}; } catch { return {}; } }
+ private originJob(view:Upload): Pick<GalleryItem,'originJob'> { if(view.origin?.kind!=='generated') return {}; try { const job=this.db.job(view.origin.jobId); return {originJob:{id:job.id,number:job.number,menu:job.menu}}; } catch { return {}; } }
  setUploadsTrashed(ids:string[],trashed:boolean) { const changed:string[]=[]; for(const id of new Set(ids)) { const u=this.db.upload(id); if(!!u.view.trashedAt===trashed) continue; if(trashed) u.view.trashedAt=new Date().toISOString(); else delete u.view.trashedAt; this.db.saveUpload(u); changed.push(id); } return changed; }
  async deleteUploads(ids:string[]) {
   const refs=this.db.uploadReferences(), deleted:string[]=[], rejected:{id:string;reason:string}[]=[];

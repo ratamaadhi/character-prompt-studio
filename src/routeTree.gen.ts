@@ -21,6 +21,7 @@ import { Route as ReverseRouteImport } from './routes/reverse'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TrashRouteImport } from './routes/trash'
 import { Route as ApiMediaIdRouteImport } from './routes/api/media/$id'
+import { Route as ApiImportSessionIdIndexRouteImport } from './routes/api/import/$sessionId/$index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -82,6 +83,11 @@ const ApiMediaIdRoute = ApiMediaIdRouteImport.update({
   path: '/api/media/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiImportSessionIdIndexRoute = ApiImportSessionIdIndexRouteImport.update({
+  id: '/api/import/$sessionId/$index',
+  path: '/api/import/$sessionId/$index',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -96,6 +102,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/trash': typeof TrashRoute
   '/api/media/$id': typeof ApiMediaIdRoute
+  '/api/import/$sessionId/$index': typeof ApiImportSessionIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -110,6 +117,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/trash': typeof TrashRoute
   '/api/media/$id': typeof ApiMediaIdRoute
+  '/api/import/$sessionId/$index': typeof ApiImportSessionIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -125,6 +133,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/trash': typeof TrashRoute
   '/api/media/$id': typeof ApiMediaIdRoute
+  '/api/import/$sessionId/$index': typeof ApiImportSessionIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -141,6 +150,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/trash'
     | '/api/media/$id'
+    | '/api/import/$sessionId/$index'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -155,6 +165,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/trash'
     | '/api/media/$id'
+    | '/api/import/$sessionId/$index'
   id:
     | '__root__'
     | '/'
@@ -169,6 +180,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/trash'
     | '/api/media/$id'
+    | '/api/import/$sessionId/$index'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -184,6 +196,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   TrashRoute: typeof TrashRoute
   ApiMediaIdRoute: typeof ApiMediaIdRoute
+  ApiImportSessionIdIndexRoute: typeof ApiImportSessionIdIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -272,6 +285,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMediaIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/import/$sessionId/$index': {
+      id: '/api/import/$sessionId/$index'
+      path: '/api/import/$sessionId/$index'
+      fullPath: '/api/import/$sessionId/$index'
+      preLoaderRoute: typeof ApiImportSessionIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -288,16 +308,18 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   TrashRoute: TrashRoute,
   ApiMediaIdRoute: ApiMediaIdRoute,
+  ApiImportSessionIdIndexRoute: ApiImportSessionIdIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
+import type { startInstance } from './start.ts'
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }

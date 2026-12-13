@@ -92,9 +92,27 @@ function AboutPage() {
       </section>
 
       <FfmpegNotice />
+      <YtdlpNotice />
       <ElectronNotice show={isDesktop} />
       <PackageLicenses />
     </main>
+  );
+}
+
+function YtdlpNotice() {
+  return (
+    <section aria-labelledby="ytdlp-heading" className="flex flex-col gap-3">
+      <h2 id="ytdlp-heading" className="text-[15px] font-bold">yt-dlp</h2>
+      <div className="rounded-[18px] bg-card p-2">
+        <p className="max-w-[72ch] rounded-[14px] bg-frame p-3.5 text-sm text-pretty text-muted-foreground">
+          Impor dari URL memakai{" "}
+          <a href="https://github.com/yt-dlp/yt-dlp" target="_blank" rel="noreferrer" className="font-semibold text-foreground underline underline-offset-4">yt-dlp</a>{" "}
+          (Unlicense). Aplikasi tidak menyertakannya: yt-dlp diunduh langsung dari rilis resmi proyeknya atas
+          persetujuan Anda, lalu diverifikasi dengan tanda tangan GPG dan checksum SHA-256. Mode web memakai yt-dlp
+          dari PATH bila ada.
+        </p>
+      </div>
+    </section>
   );
 }
 

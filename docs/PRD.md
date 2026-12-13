@@ -71,7 +71,7 @@ Persyaratan runner:
 
 ### 3. Motion
 
-- Input: 1 foto karakter + 1 video referensi (mp4/mov) **maks 15 detik**; video lebih panjang ditolak dengan pesan untuk memotongnya.
+- Input: 1 foto karakter + 1 video referensi (mp4/mov). Analisis memakai potongan **maks 15 detik**; video lebih panjang membuka pemilih titik mulai (D23).
 - ffmpeg sistem mengambil 9 frame merata → satu grid 3×3 untuk runner. ffmpeg tidak ada → menu Motion menampilkan petunjuk instalasi.
 - Terkunci dari foto: identitas, tubuh, outfit, background, cahaya. Ditransfer dari video: gerak tubuh, gestur, ekspresi, gerak kamera. Pakaian dan aksesori kepala bergerak alami mengikuti gerakan.
 - Output default 1 prompt `MOTION`.
@@ -117,6 +117,17 @@ Ditambahkan 2026-12-12 (D21).
 - Media tile: "Pilih dari galeri" saat kosong, "Ganti dari galeri" saat berisi, tombol `G` saat tile fokus. Picker tidak mengunggah; unggah tetap lewat tile.
 - Buang memindahkan ke Sampah dengan toast "Urungkan". Hapus permanen dan Kosongkan Sampah hanya untuk media yang tidak dipakai job atau Karakter Tersimpan; sisanya diberi alasan "Dipakai di JOB 012". Tanpa pengosongan otomatis.
 - Pesan kosong: belum ada unggahan, dan tidak ada yang cocok dengan pencarian.
+
+## Impor dari URL
+
+Ditambahkan 2026-12-13 (D23). Rencana: [URL-IMPORT-PLAN.md](URL-IMPORT-PLAN.md).
+
+- Tiap slot media di Karakter, Composer, Motion, dan Reverse menerima URL postingan (Instagram, TikTok, Pinterest, Facebook, X, YouTube, atau situs lain yang didukung yt-dlp) lewat tombol **Dari URL** atau ⌘V/Ctrl+V URL ke slot. Hasilnya masuk Galeri seperti unggahan biasa, dengan URL sumber tanpa parameter pelacak (`si`, `igsh`, `utm_*`, dan sejenisnya).
+- Carousel membuka pemilih item; satu item per slot. Item video di slot gambar membuka pemilih frame; item gambar dinonaktifkan di slot video.
+- Video lebih dari 15 detik, dari URL maupun file, membuka **pemilih titik mulai**: jendela 15 detik digeser di timeline, bisa diputar, default 0:00, presisi per frame. Potongannya disimpan sebagai H.264 tanpa audio.
+- Video di slot gambar, dari URL maupun file, membuka **pemilih frame**; frame terpilih disimpan sebagai gambar.
+- Progres tampil di slot (membaca postingan → mengunduh → memotong) dengan tombol Batal. Postingan privat, butuh login, lebih dari 10 menit, atau lebih dari 300 MB ditolak dengan pesan dan saran mengunduh manual.
+- yt-dlp diunduh sekali setelah izin user (~40 MB); versinya tampil di Pengaturan dengan tombol Perbarui dan Hapus.
 
 ## Generate gambar
 

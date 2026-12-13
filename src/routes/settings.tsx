@@ -8,6 +8,7 @@ import { ImagegenSection } from "@/components/settings/imagegen-section";
 import { RunnersSection } from "@/components/settings/runners-section";
 import { SystemSection } from "@/components/settings/system-section";
 import { UpdatesSection } from "@/components/settings/updates-section";
+import { YtdlpSection } from "@/components/settings/ytdlp-section";
 import { useRunner } from "@/lib/runner-context";
 
 export const Route = createFileRoute("/settings")({
@@ -74,7 +75,7 @@ function SettingsPage() {
       <header>
         <h1 className="text-lg font-bold tracking-tight">Pengaturan</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          Koneksi API, tes vision runner, generate gambar, dan prasyarat sistem.
+          Koneksi API, tes vision runner, generate gambar, impor dari URL, dan prasyarat sistem.
         </p>
       </header>
 
@@ -96,6 +97,8 @@ function SettingsPage() {
       />
 
       <ImagegenSection />
+
+      <YtdlpSection />
 
       <SystemSection
         status={motionStatus}
