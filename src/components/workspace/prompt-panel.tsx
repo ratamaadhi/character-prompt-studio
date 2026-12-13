@@ -511,20 +511,20 @@ export function FlowStrip({ attachments, guide, pulse }: { attachments: PanelAtt
       aria-label="Urutan lampiran di Flow"
       className={cn("rounded-[18px] bg-chip px-5 py-4 transition-colors duration-300", pulse && "bg-foreground/15")}
     >
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <span className="text-sm font-semibold text-muted-foreground">Lampirkan di Flow dengan urutan</span>
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-3">
+      <h2 className="text-sm font-semibold text-muted-foreground">Lampirkan di Flow dengan urutan</h2>
+      <ol className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-x-5 gap-y-3">
         {attachments.map((a) => (
-          <span key={`${a.order}-${a.label}`} className="flex max-w-full min-w-0 items-center gap-2 text-sm font-semibold">
-            <span className="size-9 shrink-0 overflow-hidden rounded-[8px] bg-card"><AttachmentThumb attachment={a} /></span>
-            <span className="min-w-0 break-words tabular-nums">
-              {a.order}. {a.label}
-              {a.name ? <span className="font-normal text-muted-foreground"> {a.name}</span> : null}
+          <li key={`${a.order}-${a.label}`} className="flex min-w-0 items-center gap-3">
+            <span className="size-10 shrink-0 overflow-hidden rounded-[8px] bg-card"><AttachmentThumb attachment={a} /></span>
+            <span className="flex min-w-0 flex-col">
+              <span className="text-sm font-semibold tabular-nums">
+                {a.order}. {a.label}
+              </span>
+              {a.name ? <span className="truncate text-xs text-muted-foreground" title={a.name}>{a.name}</span> : null}
             </span>
-          </span>
+          </li>
         ))}
-        </div>
-      </div>
+      </ol>
       {guide && guide.length > 0 && (
         <ul className="mt-3 space-y-1 text-sm text-pretty text-muted-foreground">
           {guide.map((g) => (

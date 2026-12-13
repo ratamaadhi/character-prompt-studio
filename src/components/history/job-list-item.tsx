@@ -70,7 +70,7 @@ export function JobListItem({
       data-history-detail-loaded={!!detail}
       {...selection.cardProps(current)}
       className={cn(
-        "relative flex flex-col gap-2.5 rounded-[18px] p-3.5 transition-[color,background-color,opacity]",
+        "relative flex scroll-mt-20 scroll-mb-6 flex-col gap-2.5 rounded-[18px] p-3.5 transition-[color,background-color,opacity]",
         selectedCardClass,
         selection.active && (picked ? "ring-2 ring-foreground ring-inset lg:ring-foreground" : "opacity-50"),
       )}
