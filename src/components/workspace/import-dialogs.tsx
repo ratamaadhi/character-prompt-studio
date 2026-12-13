@@ -35,7 +35,8 @@ function ImportThumbnail({ sessionId, item }: { sessionId: string; item: ImportI
 }
 
 export function ItemDialog({ sessionId, items, kind, onChoose, onClose }: { sessionId: string; items: ImportItem[]; kind: "image" | "video"; onChoose: (item: ImportItem) => void; onClose: () => void }) {
-  const [selected, setSelected] = useState<ImportItem>();
+  // The first usable item starts selected, so the focused tile and the confirm button agree.
+  const [selected, setSelected] = useState<ImportItem | undefined>(() => items.find((item) => kind !== "video" || item.kind === "video"));
   return <Modal title="Pilih media dari postingan" onClose={onClose}>
     <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-4">{items.map((item) => {
       const disabled = kind === "video" && item.kind !== "video";
@@ -239,8 +240,9 @@ function Timeline({ source, duration, playhead, start, windowSeconds, onSeek, on
     >
       <div aria-hidden className="relative h-7 text-[11px] text-muted-foreground tabular-nums">
         {ticks.map((tick) => (
-          <span key={tick} className="absolute top-0 bottom-0 border-l border-foreground/10 pt-1.5 pl-1.5" style={{ left: percent(tick) }}>
-            {rulerLabel(tick, duration)}
+          <span key={tick} className="absolute top-0 bottom-0 border-l border-foreground/10" style={{ left: percent(tick) }}>
+            {/* The label sits right of its tick, except where that would run past the strip. */}
+            <span className={cn("absolute top-1.5", (duration - tick) / duration * width < 28 ? "right-1.5" : "left-1.5")}>{rulerLabel(tick, duration)}</span>
           </span>
         ))}
       </div>

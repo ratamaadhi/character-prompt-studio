@@ -86,9 +86,9 @@ export function useMediaImport(kind: "image" | "video", onUploaded: (upload: Upl
       const item = result.items.length === 1 ? result.items[0] : await ask<ImportItem>(current, { type: "items", sessionId: current.sessionId, items: result.items });
       if (!item) return;
       if (kind === "video" && item.kind !== "video") throw new Error("Item ini bukan video.");
-      setStatus("Mengunduh 0%");
+      setStatus("Mengunduh…");
       const sessionId = current.sessionId;
-      const timer = window.setInterval(() => { void importProgress({ data: { sessionId } }).then((p) => { if (operation.current === current) setStatus(`Mengunduh ${Math.round(p.percent)}%`); }).catch(() => {}); }, 500);
+      const timer = window.setInterval(() => { void importProgress({ data: { sessionId } }).then((p) => { if (operation.current === current) setStatus(p.percent > 0 ? `Mengunduh ${Math.round(p.percent)}%` : "Mengunduh…"); }).catch(() => {}); }, 500);
       let downloaded: Awaited<ReturnType<typeof downloadImportItem>>;
       try { downloaded = await downloadImportItem({ data: { sessionId, index: item.index } }); } finally { window.clearInterval(timer); }
       current.controller.signal.throwIfAborted();

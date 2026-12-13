@@ -1,4 +1,4 @@
-import { FilmIcon, ImagePlusIcon, ImagesIcon, Loader2Icon, LinkIcon, UploadIcon, XIcon } from "lucide-react";
+import { CircleAlertIcon, FilmIcon, ImagePlusIcon, ImagesIcon, Loader2Icon, LinkIcon, UploadIcon, XIcon } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -73,6 +73,38 @@ function UrlImportPopover({ open, onOpenChange, onImport }: { open: boolean; onO
               <Button type="submit" size="sm">Impor</Button>
             </div>
           </form>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+/**
+ * The message itself reaches the user through `reject` (inline or toast); this pin keeps the
+ * technical yt-dlp output one click away without covering the tile.
+ */
+function ImportErrorDetail({ message, detail, onClose }: { message: string; detail: string; onClose: () => void }) {
+  return (
+    <Popover.Root>
+      <Popover.Trigger
+        aria-label="Detail galat impor"
+        className="absolute top-1.5 left-1.5 z-30 grid size-6 place-items-center rounded-full bg-destructive text-white outline-none after:absolute after:-inset-1 focus-visible:ring-3 focus-visible:ring-ring/60"
+      >
+        <CircleAlertIcon className="size-3.5" aria-hidden />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          side="bottom"
+          align="start"
+          sideOffset={8}
+          collisionPadding={8}
+          className="z-50 flex w-96 max-w-[calc(100vw-1rem)] flex-col gap-3 rounded-[18px] bg-card p-4 text-sm text-popover-foreground shadow-[0_12px_32px_-8px_rgb(0_0_0/0.28)] outline-none"
+        >
+          <p className="font-semibold text-pretty">{message}</p>
+          <pre className="max-h-48 overflow-auto rounded-[10px] bg-chip p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-words text-muted-foreground">{detail}</pre>
+          <div className="flex justify-end">
+            <Button type="button" variant="ghost" size="sm" onClick={onClose}>Tutup</Button>
+          </div>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
@@ -362,7 +394,9 @@ export function MediaTile({
         }}
       />
       {importer.status && <div role="status" className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-2 bg-card/90 p-2 text-center text-xs font-semibold"><span>{importer.status}</span><button type="button" onClick={importer.cancel} className="underline">Batal</button></div>}
-      {importer.error && <details className="absolute inset-0 z-30 overflow-auto bg-card p-2 text-xs"><summary className="cursor-pointer font-semibold">{importer.error.message}</summary><p className="mt-2 break-words">{importer.error.detail || importer.error.message}</p><button type="button" onClick={importer.clearError} className="mt-2 underline">Tutup</button></details>}
+      {importer.error?.detail && importer.error.detail !== importer.error.message && (
+        <ImportErrorDetail message={importer.error.message} detail={importer.error.detail} onClose={importer.clearError} />
+      )}
       {importer.dialogs}
       {nameplate && <span title={nameplate} aria-label={`Karakter tersimpan: ${nameplate}`} className="pointer-events-none absolute top-1 left-1 z-20 max-w-[calc(100%-0.5rem)] group-hover:max-w-[calc(100%-6rem)] group-focus-within:max-w-[calc(100%-6rem)] [@media(hover:none)]:max-w-[calc(100%-6rem)] truncate rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">{nameplate}</span>}
       {label && (
