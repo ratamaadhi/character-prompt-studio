@@ -69,6 +69,7 @@ export function JobLibrary({ archived, search, setSearch }: {
 
   const inFlight = useRef(new Set<string>());
   const listRef = useRef<HTMLDivElement>(null);
+  const detailRef = useRef<HTMLElement>(null);
   const backButtonRef = useRef<HTMLButtonElement>(null);
   const lastViewedIdRef = useRef<string | undefined>(undefined);
   const prevMobileShowingDetailRef = useRef(false);
@@ -363,6 +364,16 @@ export function JobLibrary({ archived, search, setSearch }: {
     }
   }, [mobileShowingDetail]);
 
+  // On desktop the list and detail sit side by side: a newly opened job starts its detail at
+  // the top and keeps its card in view (a duplicate lands at the top of the list).
+  useEffect(() => {
+    if (!displayedId || !isDesktop) return;
+    detailRef.current?.scrollTo({ top: 0 });
+    listRef.current
+      ?.querySelector<HTMLElement>(`[data-history-job-id="${CSS.escape(displayedId)}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [displayedId, isDesktop]);
+
   if (summaries === null && !loadError) {
     return <HistorySkeleton />;
   }
@@ -473,6 +484,7 @@ export function JobLibrary({ archived, search, setSearch }: {
       </section>
 
       <main
+        ref={detailRef}
         aria-label="Detail job"
         className={cn(
           "@container min-w-0 flex-col gap-4 self-start lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:rounded-[18px]",

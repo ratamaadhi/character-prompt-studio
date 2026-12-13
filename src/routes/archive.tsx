@@ -15,7 +15,7 @@ function ArchivePage() {
     <JobLibrary
       archived={true}
       search={search}
-      setSearch={(patch) => navigate({ search: (prev) => ({ ...prev, ...patch }) })}
+      setSearch={(patch) => navigate({ search: (prev) => ({ ...prev, ...patch }), resetScroll: false })}
     />
   );
 }

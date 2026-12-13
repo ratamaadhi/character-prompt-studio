@@ -15,7 +15,7 @@ function HistoryPage() {
     <JobLibrary
       archived={false}
       search={search}
-      setSearch={(patch) => navigate({ search: (prev) => ({ ...prev, ...patch }) })}
+      setSearch={(patch) => navigate({ search: (prev) => ({ ...prev, ...patch }), resetScroll: false })}
     />
   );
 }
