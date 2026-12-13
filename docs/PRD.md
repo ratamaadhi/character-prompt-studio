@@ -135,11 +135,11 @@ Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md).
 
 - Prompt Karakter (Base, Sheet), Composer (tiap varian), dan Reverse (Replika, Template, Instruksi edit) bisa dibuat menjadi gambar **hasil akhir** lewat Codex `$imagegen` (gpt-image-2) milik user. Motion tidak.
 - **Syarat:** Codex ≥ 0.175.0 dengan login ChatGPT berpaket berbayar. Runner analisis job boleh apa saja.
-- **Tombol "Generate gambar"** ada di samping Salin pada tiap kartu prompt. Generate tidak pernah berjalan otomatis.
+- **Pemicu Generate.** Di desktop, tombol **Generate gambar** ada di samping Salin pada tiap kartu prompt. Dalam [rencana MCP untuk Codex](#mcp-untuk-codex), Codex juga bisa memulai Generate saat user memintanya secara eksplisit. Analisis dan penyuntingan prompt tidak memicu Generate otomatis.
 - **Rasio:** dipilih di tombol, yaitu Otomatis (default), 1:1, 2:3, 3:2, 9:16, atau 16:9. Selain Otomatis, rasio ditambahkan sebagai satu kalimat di awal prompt yang dikirim; teks prompt untuk Flow tidak berubah.
 - **Yang dikirim:** teks panel saat ini (termasuk editan) dan lampiran yang sama dengan panduan lampiran Flow, berurutan. Instruksi edit Reverse dikirim bersama gambar asli.
 - **Hasil:**
-  - Satu gambar per klik. Generate ulang menambah hasil, tidak menimpa.
+  - Satu gambar per permintaan Generate. Generate ulang menambah hasil.
   - Hasil tampil sebagai deret thumbnail di bawah kartu prompt, dengan pratinjau yang sama dengan Galeri.
   - Hasil bisa diunduh sebagai file asli, dengan nama job + jenis prompt + nomor.
 - **Proses:**
@@ -156,6 +156,15 @@ Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md).
   - Login API key ditandai "tidak tersedia".
   - Bila status bermasalah, tombol di job nonaktif dengan alasan dan tautan ke Pengaturan.
   - Generate yang ditolak memperbarui status.
+
+## MCP untuk Codex
+
+**Status fitur masih dalam rencana.** Codex bisa memakai fitur Prompt Studio melalui MCP di komputer yang sama, termasuk saat aplikasi desktop ditutup. Rincian implementasi dan pengujian ada di [MCP-PLAN.md](MCP-PLAN.md).
+
+- **Alur kerja.** Codex bisa mengunggah atau memakai ulang media dari Galeri, menjalankan Karakter, Composer, Motion, dan Reverse, memeriksa status, membatalkan job, serta membaca dan menyunting hasil. Cakupan juga meliputi Karakter Tersimpan, Riwayat, Arsip, Sampah, pengaturan, dan operasi desktop yang tersedia di platform tersebut.
+- **Data bersama.** Job, media, prompt, hasil edit, dan gambar hasil Generate dari Codex dan desktop tersimpan di data lokal yang sama. User bisa memulai dari satu antarmuka dan melanjutkan dari yang lain.
+- **Generate gambar.** Codex hanya menjalankan Generate atau uji Generate yang memakai kuota saat user memintanya secara eksplisit. Hasilnya masuk ke Galeri dan Riwayat job yang sama.
+- **Konfirmasi administratif.** Tindakan administratif memerlukan konfirmasi user sebelum dijalankan, termasuk hapus permanen, perubahan pengaturan runner atau koneksi, dan pemasangan update. User bisa meninjau dan mengonfirmasi tindakan saat jendela desktop ditutup. API key dikelola secara lokal dan ditampilkan dalam bentuk tersamar.
 
 ## Aturan prompt
 
