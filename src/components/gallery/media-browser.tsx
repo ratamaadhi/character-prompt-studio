@@ -1,3 +1,4 @@
+import { mediaTime } from "@/lib/media/import-ui";
 import { FilterTabs } from "@/components/filter-tabs";
 import { useDesktop } from "@/lib/use-desktop";
 import { ImageIcon, PlayIcon, RefreshCwIcon, SearchIcon, XIcon, ZoomInIcon } from "lucide-react";
@@ -554,6 +555,12 @@ function MediaDetails({ item, actions, metaExtra, compact = false }: { item: Gal
   const resolution = formatResolution(item.width, item.height);
   const duration = formatMediaDuration(item.durationSeconds);
   const lastUsed = formatJobTime(item.lastUsedAt ?? item.createdAt ?? "");
+  const source = item.origin?.kind === "url" ? item.origin : undefined;
+  const sourceLink = source && (() => {
+    const url = new URL(source.url);
+    const position = source.startSeconds ?? source.frameSeconds;
+    return <p className="text-xs">Sumber: <a href={source.url} target="_blank" rel="noopener noreferrer" className="break-all underline">{url.hostname.replace(/^www\./, "")}{url.pathname}{position !== undefined && ` @ ${mediaTime(position)}`}</a></p>;
+  })();
   if (compact) return <>
     <div className="flex items-center gap-3">
       <div className="size-11 shrink-0 overflow-hidden rounded-[8px] bg-chip"><GridMediaThumb key={item.id} item={item} /></div>
@@ -563,6 +570,7 @@ function MediaDetails({ item, actions, metaExtra, compact = false }: { item: Gal
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>
     </div>
+    {sourceLink}
     {metaExtra && <div className="text-xs">{metaExtra}</div>}
   </>;
   return <>
@@ -592,6 +600,7 @@ function MediaDetails({ item, actions, metaExtra, compact = false }: { item: Gal
         </dl>
       </div>
 
+      {sourceLink}
       <div className="flex flex-wrap items-center gap-2">{actions}</div>
 
       {metaExtra && <div className="flex flex-col gap-2 pt-1">{metaExtra}</div>}

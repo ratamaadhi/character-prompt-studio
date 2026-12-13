@@ -1,10 +1,12 @@
-import { FilmIcon, ImagePlusIcon, ImagesIcon, Loader2Icon, UploadIcon, XIcon } from "lucide-react";
+import { FilmIcon, ImagePlusIcon, ImagesIcon, Loader2Icon, LinkIcon, UploadIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { GalleryPicker } from "@/components/gallery/gallery-picker";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
+import { useMediaImport } from "@/components/workspace/use-media-import";
+import { pastedUrl } from "@/lib/media/import-ui";
 import { isOverlayOpen, isTypingTarget } from "@/lib/shortcuts";
 import type { Upload } from "@/server/contract";
 import { uploadMedia } from "@/server/api";
@@ -64,13 +66,23 @@ export function MediaTile({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const uploading = useRef(false);
-  const [busy, setBusy] = useState(false);
+  const [uploadBusy, setBusy] = useState(false);
+  const [urlOpen, setUrlOpen] = useState(false);
+  const [urlText, setUrlText] = useState("");
   const [over, setOver] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const tile = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
   const restorePickerFocus = useRef(false);
   const openPickerAfterMenu = useRef(false);
+
+  const reject = useCallback((message: string) => {
+    if (onError) onError(message);
+    else toast.error(message);
+  }, [onError]);
+
+  const importer = useMediaImport(kind, onUploaded, reject);
+  const busy = uploadBusy || !!importer.status;
 
   // Uploading and removing swap out the focused control; keep keyboard focus in the tile.
   useEffect(() => {
@@ -79,18 +91,15 @@ export function MediaTile({
     if (document.activeElement === document.body) tile.current?.querySelector<HTMLButtonElement>("button")?.focus();
   }, [busy, upload]);
 
-  const reject = useCallback((message: string) => {
-    if (onError) onError(message);
-    else toast.error(message);
-  }, [onError]);
 
   const send = useCallback(async (file: File | undefined) => {
-    if (!file || uploading.current) return;
+    if (!file || uploading.current || importer.status) return;
     // Refuse the wrong kind before spending time on the upload.
-    if (!(kind === "video" ? VIDEO_TYPES : IMAGE_TYPES).includes(file.type)) {
+    if (!(kind === "video" ? VIDEO_TYPES : [...IMAGE_TYPES, ...VIDEO_TYPES]).includes(file.type)) {
       reject(kind === "video" ? "Pilih video MP4 atau MOV." : "Pilih foto PNG, JPEG, atau WebP.");
       return;
     }
+    if (VIDEO_TYPES.includes(file.type)) { importer.importFile(file); return; }
     restoreFocus.current ||= !!tile.current?.contains(document.activeElement);
     uploading.current = true;
     setBusy(true);
@@ -104,7 +113,7 @@ export function MediaTile({
       uploading.current = false;
       setBusy(false);
     }
-  }, [kind, onUploaded, reject]);
+  }, [kind, onUploaded, reject, importer.status, importer.importFile]);
 
   const pasteImage = useCallback((event: Pick<ClipboardEvent, "clipboardData" | "defaultPrevented" | "preventDefault">, fallback = false) => {
     if (kind !== "image" || event.defaultPrevented) return;
@@ -142,7 +151,8 @@ export function MediaTile({
       aria-busy={busy}
       aria-keyshortcuts="g"
       className={cn(
-        "group @container relative overflow-hidden rounded-[14px] bg-chip transition-[box-shadow,transform] duration-200",
+        "group @container relative rounded-[14px] bg-chip transition-[box-shadow,transform] duration-200",
+        urlOpen ? "z-40 overflow-visible" : "overflow-hidden",
         (lit || over) && "ring-3 ring-foreground/60",
         className,
       )}
@@ -165,7 +175,10 @@ export function MediaTile({
           setPickerOpen(true);
         }
       }}
-      onPaste={(event) => pasteImage(event)}
+      onPaste={(event) => {
+        const url = !importer.hosted && !isTypingTarget(event.target) ? pastedUrl(event.clipboardData.getData("text/plain")) : null;
+        if (url) { event.preventDefault(); importer.importUrl(url); } else pasteImage(event);
+      }}
       onMouseEnter={() => onHover?.(true)}
       onMouseLeave={() => onHover?.(false)}
       onDragOver={(e) => {
@@ -264,6 +277,7 @@ export function MediaTile({
                 <UploadIcon />
                 {kind === "video" ? "Unggah video" : "Unggah gambar"}
               </DropdownMenuItem>
+              {!importer.hosted && <DropdownMenuItem onSelect={() => setUrlOpen(true)}><LinkIcon />Dari URL</DropdownMenuItem>}
               <DropdownMenuItem onSelect={() => { openPickerAfterMenu.current = true; }}>
                 <ImagesIcon />
                 Pilih dari galeri
@@ -273,6 +287,14 @@ export function MediaTile({
           </DropdownMenu>
         </div>
       )}
+      {!importer.hosted && upload && !busy && <button type="button" onClick={() => setUrlOpen(true)} className="absolute bottom-2 right-2 z-30 rounded-full bg-foreground px-2 py-1 text-xs font-semibold text-background opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"><LinkIcon className="inline size-3" /> Dari URL</button>}
+      {urlOpen && !busy && <form onSubmit={(event) => { event.preventDefault(); importer.importUrl(urlText); setUrlOpen(false); }} className="absolute top-0 left-0 z-40 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl bg-card p-4 shadow-xl">
+        <label className="text-xs font-semibold" htmlFor={undefined}>URL postingan<input autoFocus type="url" required value={urlText} onChange={(event) => setUrlText(event.target.value)} placeholder="https://…" className="mt-1 w-full rounded-lg border bg-background p-2 text-sm" /></label>
+        <div className="flex flex-wrap gap-2"><button type="submit" className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">Impor</button><button type="button" onClick={() => setUrlOpen(false)} className="text-xs">Batal</button></div>
+      </form>}
+      {importer.status && <div role="status" className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-2 bg-card/90 p-2 text-center text-xs font-semibold"><span>{importer.status}</span><button type="button" onClick={importer.cancel} className="underline">Batal</button></div>}
+      {importer.error && <details className="absolute inset-0 z-30 overflow-auto bg-card p-2 text-xs"><summary className="cursor-pointer font-semibold">{importer.error.message}</summary><p className="mt-2 break-words">{importer.error.detail || importer.error.message}</p><button type="button" onClick={importer.clearError} className="mt-2 underline">Tutup</button></details>}
+      {importer.dialogs}
       {nameplate && <span title={nameplate} aria-label={`Karakter tersimpan: ${nameplate}`} className="pointer-events-none absolute top-1 left-1 z-20 max-w-[calc(100%-0.5rem)] group-hover:max-w-[calc(100%-4rem)] group-focus-within:max-w-[calc(100%-4rem)] [@media(hover:none)]:max-w-[calc(100%-4rem)] truncate rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">{nameplate}</span>}
       {label && (
         <span className="pointer-events-none absolute bottom-1 left-1/2 z-10 -translate-x-1/2 rounded-full bg-card px-1 py-0.5 text-[10px] font-semibold whitespace-nowrap @min-[4.5rem]:text-[11px] @min-[6rem]:left-1.5 @min-[6rem]:translate-x-0 @min-[6rem]:px-2">
@@ -283,7 +305,7 @@ export function MediaTile({
         ref={input}
         type="file"
         hidden
-        accept={(kind === "image" ? IMAGE_TYPES : VIDEO_TYPES).join(",")}
+        accept={(kind === "image" ? [...IMAGE_TYPES, ...VIDEO_TYPES] : VIDEO_TYPES).join(",")}
         onChange={(e) => {
           void send(e.target.files?.[0]);
           e.target.value = "";
