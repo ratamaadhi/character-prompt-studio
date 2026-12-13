@@ -1,4 +1,4 @@
-import { PauseIcon, PlayIcon, SkipBackIcon, SkipForwardIcon } from "lucide-react";
+import { PauseIcon, PlayIcon, SkipBackIcon, SkipForwardIcon, Volume2Icon, VolumeXIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -58,6 +58,7 @@ export function VideoSelectionDialog({ source, mode, duration, frames, onChoose,
   const [selected, setSelected] = useState(0);
   const [playhead, setPlayhead] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(true);
   const [url, setUrl] = useState("");
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => { const objectUrl = URL.createObjectURL(source); setUrl(objectUrl); return () => URL.revokeObjectURL(objectUrl); }, [source]);
@@ -122,7 +123,7 @@ export function VideoSelectionDialog({ source, mode, duration, frames, onChoose,
         <video
           ref={video}
           src={url}
-          muted
+          muted={muted}
           playsInline
           onEnded={() => { setPlaying(false); selectAt(duration); }}
           className="max-h-[44dvh] w-auto max-w-full rounded-[10px] object-contain"
@@ -133,6 +134,8 @@ export function VideoSelectionDialog({ source, mode, duration, frames, onChoose,
         end={clip ? start + windowSeconds : duration}
         playing={playing}
         onToggle={toggle}
+        muted={muted}
+        onMute={() => setMuted((value) => !value)}
         onStep={(delta) => { if (playing) { video.current?.pause(); setPlaying(false); } select(selected + delta); }}
         stepLabel={clip ? "titik mulai" : "frame"}
       />
@@ -149,7 +152,7 @@ export function VideoSelectionDialog({ source, mode, duration, frames, onChoose,
     </div>
     <div className="flex flex-wrap items-center justify-end gap-3">
       <p className="mr-auto text-sm text-muted-foreground tabular-nums">
-        {clip ? `${timecode(start)} – ${timecode(start + windowSeconds)}` : `Frame di ${timecode(start)}`}
+        {clip ? `${timecode(start)} – ${timecode(start + windowSeconds)}${muted ? "" : " · disimpan tanpa suara"}` : `Frame di ${timecode(start)}`}
       </p>
       <Button variant="outline" onClick={onClose}>Batal</Button>
       <Button onClick={() => onChoose(start)}>{clip ? "Pakai potongan" : "Pakai frame ini"}</Button>
@@ -157,10 +160,15 @@ export function VideoSelectionDialog({ source, mode, duration, frames, onChoose,
   </Modal>;
 }
 
-function Transport({ current, end, playing, onToggle, onStep, stepLabel }: { current: number; end: number; playing: boolean; onToggle: () => void; onStep: (delta: number) => void; stepLabel: string }) {
+function Transport({ current, end, playing, onToggle, muted, onMute, onStep, stepLabel }: { current: number; end: number; playing: boolean; onToggle: () => void; muted: boolean; onMute: () => void; onStep: (delta: number) => void; stepLabel: string }) {
   const icon = "grid size-9 place-items-center rounded-full text-foreground outline-none transition-colors hover:bg-chip focus-visible:ring-3 focus-visible:ring-ring/50";
   return <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
-    <span className="justify-self-end text-sm font-semibold tabular-nums">{timecode(current)}</span>
+    <div className="flex items-center gap-3 justify-self-end">
+      <button type="button" aria-label={muted ? "Nyalakan suara" : "Matikan suara"} aria-pressed={!muted} onClick={onMute} className={icon}>
+        {muted ? <VolumeXIcon className="size-4" /> : <Volume2Icon className="size-4" />}
+      </button>
+      <span className="text-sm font-semibold tabular-nums">{timecode(current)}</span>
+    </div>
     <div className="flex items-center gap-2">
       <button type="button" aria-label={`${stepLabel} sebelumnya`} onClick={() => onStep(-1)} className={icon}><SkipBackIcon className="size-4" /></button>
       <button type="button" data-autofocus aria-label={playing ? "Jeda" : "Putar"} onClick={onToggle} className="grid size-11 place-items-center rounded-full bg-foreground text-background outline-none transition-transform active:scale-95 focus-visible:ring-3 focus-visible:ring-ring/60">
