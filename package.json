@@ -25,7 +25,8 @@
     "desktop:build": "pnpm licenses:generate && vite build && vite build -c desktop/vite.config.ts && vite build -c desktop/vite.preload.config.ts",
     "desktop:dist": "pnpm desktop:build && electron-builder",
     "desktop": "pnpm desktop:build && electron .",
-    "desktop:dev": "vite build -c desktop/vite.config.ts && vite build -c desktop/vite.preload.config.ts && ELECTRON_DEV_URL=http://127.0.0.1:3000 electron ."
+    "desktop:dev": "vite build -c desktop/vite.config.ts && vite build -c desktop/vite.preload.config.ts && ELECTRON_DEV_URL=http://127.0.0.1:3000 electron .",
+    "check:webcodecs": "electron scripts/webcodecs-check/main.cjs"
   },
   "dependencies": {
     "@tanstack/react-router": "^1.171.0",
@@ -34,6 +35,7 @@
     "cross-spawn": "7.1.2",
     "electron-updater": "6.8.12",
     "lucide-react": "^1.88.0",
+    "mediabunny": "1.66.7",
     "openpgp": "6.3.3",
     "radix-ui": "^1.8.2",
     "react": "^19.3.1",

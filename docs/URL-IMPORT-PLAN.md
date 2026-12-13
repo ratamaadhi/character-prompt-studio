@@ -58,7 +58,7 @@ Pemotongan dan pengambilan frame terjadi di UI (PR 3), jadi server hanya mengund
 
 ## PR 3 — UI: tile, pemilih item, pemilih potongan/frame
 
-1. **CI dulu**: jalankan `spike/webcodecs-cut/` di CI desktop Windows dan Linux. Bila encoder H.264 WebCodecs tidak tersedia di salah satunya, berhenti dan tanya pemilik sebelum membangun UI.
+1. **CI dulu**: langkah `pnpm check:webcodecs` (`scripts/webcodecs-check/`) di workflow test berjalan di ubuntu, macOS, dan Windows. Bila encoder H.264 WebCodecs tidak tersedia di salah satunya, berhenti dan tanya pemilik sebelum membangun UI.
 2. **`src/lib/media/clip.ts`** (lapisan UI, bukan `src/core`), memakai Mediabunny (MPL-2.0, tanpa modifikasi):
    - `cutClip(source: Blob, startSeconds)` → MP4 H.264 `Blob`: `Conversion` dengan `trim: { start, end: start + 15 }`, `video: { codec: "avc", forceTranscode: true, quality: QUALITY_HIGH }`, `audio: { discard: true }`, resolusi asli, `BlobSource` supaya file besar tidak dimuat utuh ke memori. Progres dari `conversion.onProgress`.
    - `grabFrame(source: Blob, seconds)` → JPEG `Blob` resolusi asli (`CanvasSink` → `canvas.toBlob("image/jpeg", 0.92)`).

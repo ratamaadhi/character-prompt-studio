@@ -36,3 +36,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+      # D23: the clip and frame pickers encode H.264 through WebCodecs in Electron on every platform.
+      - if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum pnpm check:webcodecs
+      - if: runner.os != 'Linux'
+        run: pnpm check:webcodecs
