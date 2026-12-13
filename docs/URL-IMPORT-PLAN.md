@@ -45,7 +45,7 @@ Pemotongan dan pengambilan frame terjadi di UI (PR 3), jadi server hanya mengund
 1. **`Upload.origin`** diperluas menjadi union: tambah `{ kind: "url"; url: string; startSeconds?: number; frameSeconds?: number }`. Tanpa nama akun atau caption.
 2. **`Service.ingest`**: jenis ditentukan `sniffMedia` (MIME browser hanya petunjuk). Batas 15 detik tetap berlaku di sini, karena UI sudah memotong video panjang sebelum mengunggah. `uploadMedia` menerima `origin` opsional supaya klip dan frame hasil UI membawa URL sumbernya.
 3. **Sesi impor** di `<dataDir>/tmp/import/<sessionId>/`, dilacak di map `AbortController` seperti `Service.running`. Server function:
-   - `startUrlImport({ url })` → `{ sessionId, items }` (memanggil `maybeUpdate`, lalu `inspectUrl`).
+   - `startUrlImport({ url, sessionId })` → `{ needsInstall: true }` atau `{ needsInstall: false, items }`. `sessionId` (UUID) dibuat UI supaya Batal sudah bisa dipakai saat postingan masih dibaca. Memanggil `maybeUpdate` (kegagalannya tidak memblokir impor), lalu `inspectUrl`. Tidak pernah memasang yt-dlp.
    - `importItemThumbnail({ sessionId, index })`: proksi thumbnail carousel, karena CDN IG menolak pemuatan langsung.
    - `downloadImportItem({ sessionId, index })` → progres lewat polling `importProgress({ sessionId })`, lalu `{ kind, mimeType, durationSeconds? }`.
    - Route `/api/import/<sessionId>/<index>` menyajikan file sementara ke UI, untuk pemilih potongan dan frame.

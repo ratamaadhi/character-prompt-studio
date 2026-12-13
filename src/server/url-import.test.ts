@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { randomUUID } from 'node:crypto';
 import { Store } from './store.server.ts';
 import { Service } from './service.server.ts';
 import { UrlImport } from './url-import.server.ts';
@@ -14,18 +15,18 @@ beforeEach(async()=>{
  const bin=join(dir,'bin'); mkdirSync(bin); writeFileSync(join(bin,'image'),jpeg);
  writeFileSync(join(bin,'yt-dlp'),`#!/usr/bin/env node
 const fs=require('node:fs'), path=require('node:path'), a=process.argv.slice(2);
-if(a.includes('--dump-json')) console.log(JSON.stringify({id:'photo',thumbnail:'https://example.com/image'}));
+if(a.includes('--dump-json')) { if(process.env.FAKE_INSPECT_WAIT) {setTimeout(()=>{},10000);return;} console.log(JSON.stringify({id:'photo',thumbnail:'https://example.com/image'})); }
 else { if(process.env.FAKE_WAIT) {setTimeout(()=>{},10000);return;} fs.copyFileSync(path.join(__dirname,'image'),a[a.indexOf('-o')+1].replace('%(ext)s','heic')); console.log('progress: 42%'); }
 `); chmodSync(join(bin,'yt-dlp'),0o755);
  writeFileSync(join(bin,'yt-dlp.json'),JSON.stringify({version:'2026.12.12',checkedAt:new Date().toISOString()}));
  importer=new UrlImport(db,(...args)=>service.ingest(...args),{dir:bin,fetch:vi.fn(async()=>new Response(new Uint8Array(jpeg),{headers:{'content-type':'image/jpeg'}})) as typeof fetch});
 });
-afterEach(()=>{delete process.env.PROMPT_STUDIO_HOSTED; delete process.env.FAKE_WAIT; db.db.close(); rmSync(dir,{recursive:true,force:true});});
-async function start() { const result=await importer.start('https://example.com/post'); if(result.needsInstall) throw new Error('missing'); return result; }
+afterEach(()=>{delete process.env.PROMPT_STUDIO_HOSTED; delete process.env.FAKE_WAIT; delete process.env.FAKE_INSPECT_WAIT; db.db.close(); rmSync(dir,{recursive:true,force:true});});
+async function start() { const sessionId=randomUUID(), result=await importer.start('https://example.com/post',sessionId); if(result.needsInstall) throw new Error('missing'); return {...result,sessionId}; }
 describe('URL import sessions',()=>{
  it('detects content, preserves URL in gallery, and deduplicates',async()=>{
   const first=await start(); await importer.download(first.sessionId,1); const upload=await importer.finish(first.sessionId,1);
-  expect(upload).toMatchObject({kind:'image',origin:{kind:'url',url:'https://example.com/post'}});
+  expect(upload).toMatchObject({kind:'image',name:'example.com-photo.jpg',origin:{kind:'url',url:'https://example.com/post'}});
   expect(db.upload(upload.id).mime).toBe('image/jpeg'); expect(service.listGallery(false)[0]?.origin).toEqual(upload.origin);
   const second=await start(); await importer.download(second.sessionId,1); expect((await importer.finish(second.sessionId,1)).id).toBe(upload.id);
   expect(service.listGallery(false)).toHaveLength(1);
@@ -44,16 +45,30 @@ describe('URL import sessions',()=>{
   const s=await start(); process.env.FAKE_WAIT='1'; const downloading=importer.download(s.sessionId,1); const rejected=expect(downloading).rejects.toBeDefined();
   await importer.cancel(s.sessionId); await rejected; expect(existsSync(join(dir,'tmp','import',s.sessionId))).toBe(false);
  });
+ it('cancels while the post is still being read',async()=>{
+  process.env.FAKE_INSPECT_WAIT='1'; const sessionId=randomUUID(); const starting=importer.start('https://example.com/post',sessionId); const rejected=expect(starting).rejects.toBeDefined();
+  await new Promise(r=>setTimeout(r,100)); await importer.cancel(sessionId); await rejected; expect(existsSync(join(dir,'tmp','import',sessionId))).toBe(false);
+ });
+ it('rejects a malformed or reused session id',async()=>{
+  await expect(importer.start('https://example.com','../x')).rejects.toThrow('Sesi'); const s=await start(); await expect(importer.start('https://example.com',s.sessionId)).rejects.toThrow('Sesi');
+ });
+ it('imports when the daily update check fails',async()=>{
+  writeFileSync(join(dir,'bin','yt-dlp.json'),JSON.stringify({version:'2026.12.12',checkedAt:'2000-01-01T00:00:00Z'})); vi.mocked(importer.options.fetch!).mockRejectedValueOnce(new Error('offline'));
+  expect((await start()).items).toHaveLength(1);
+ });
+ it('refuses a thumbnail that is not an image',async()=>{
+  const s=await start(); vi.mocked(importer.options.fetch!).mockResolvedValueOnce(new Response('<html>',{headers:{'content-type':'text/html'}})); await expect(importer.thumbnail(s.sessionId,1)).rejects.toThrow('Thumbnail');
+ });
  it('cleans abandoned sessions on Store open',()=>{
   const path=join(dir,'tmp','import','old'); mkdirSync(path,{recursive:true}); writeFileSync(join(path,'file'),'x');
   const reopened=new Store(dir); expect(existsSync(path)).toBe(false); reopened.db.close();
  });
  it('returns needs-install without contacting the network',async()=>{
-  rmSync(join(dir,'bin','yt-dlp')); expect(await importer.start('https://example.com')).toEqual({needsInstall:true}); expect(importer.options.fetch).not.toHaveBeenCalled();
+  rmSync(join(dir,'bin','yt-dlp')); expect(await importer.start('https://example.com',randomUUID())).toEqual({needsInstall:true}); expect(importer.options.fetch).not.toHaveBeenCalled();
  });
  it('rejects every operation in hosted mode',async()=>{
   const s=await start(); process.env.PROMPT_STUDIO_HOSTED='1';
-  for(const call of [()=>importer.start('https://example.com'),()=>importer.thumbnail(s.sessionId,1),()=>importer.download(s.sessionId,1),()=>importer.file(s.sessionId,1),()=>importer.finish(s.sessionId,1),()=>importer.cancel(s.sessionId),()=>importer.status(),()=>importer.install(),()=>importer.update(),()=>importer.remove()]) await expect(call()).rejects.toThrow('hosted');
+  for(const call of [()=>importer.start('https://example.com',randomUUID()),()=>importer.thumbnail(s.sessionId,1),()=>importer.download(s.sessionId,1),()=>importer.file(s.sessionId,1),()=>importer.finish(s.sessionId,1),()=>importer.cancel(s.sessionId),()=>importer.status(),()=>importer.install(),()=>importer.update(),()=>importer.remove()]) await expect(call()).rejects.toThrow('hosted');
   expect(()=>importer.progress(s.sessionId)).toThrow('hosted');
  });
 });

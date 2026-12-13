@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import type * as z from 'zod';
 import { mkdir, writeFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { sniffMediaBytes } from '../core/media/url-import.ts';
+import { MEDIA_EXTENSIONS, sniffMediaBytes } from '../core/media/url-import.ts';
 import { UrlImport, parseUrlOrigin, isHosted } from './url-import.server.ts';
 import { prepareImage } from '../core/media/resize.ts';
 import { ensureThumbnail } from '../core/media/thumbnail.ts';
@@ -73,12 +73,12 @@ export class Service {
  async upload(form: FormData): Promise<Upload> {
   const file=form.get('file'); if (!(file instanceof File)) throw new Error('Pilih file untuk diunggah.');
   const raw=form.get('origin'); let origin: UploadOrigin | undefined; if(raw!==null) { if(isHosted()) throw new Error('Impor URL tidak tersedia dalam mode hosted.'); if(typeof raw!=='string') throw new Error('Sumber URL tidak valid.'); try { origin=parseUrlOrigin(JSON.parse(raw)); } catch { throw new Error('Sumber URL tidak valid.'); } }
-  return this.ingest(Buffer.from(await file.arrayBuffer()),file.name,file.type,origin);
+  return this.ingest(Buffer.from(await file.arrayBuffer()),file.name,origin);
  }
  /** Stores media once per content hash. A known hash returns the existing entry, used again and out of Sampah. */
- async ingest(buffer: Buffer, name: string, type: string, origin?: UploadOrigin): Promise<Upload> {
-  const allowed: Record<string,string>={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','video/mp4':'mp4','video/quicktime':'mov'};
-  type=sniffMediaBytes(buffer); const ext=allowed[type]; if(!ext) throw new Error('Format file harus PNG, JPEG, WebP, MP4, atau MOV.');
+ async ingest(buffer: Buffer, name: string, origin?: UploadOrigin): Promise<Upload> {
+  let type: string; try { type=sniffMediaBytes(buffer); } catch { type=''; }
+  const ext=MEDIA_EXTENSIONS[type]; if(!ext) throw new Error('Format file harus PNG, JPEG, WebP, MP4, atau MOV.');
   const hash=createHash('sha256').update(buffer).digest('hex');
   const previous=this.uploadQueue; let release!:()=>void; this.uploadQueue=new Promise<void>(resolve=>{release=resolve;});
   await previous;

@@ -52,7 +52,7 @@ export const cancelGeneration = createServerFn({method:'POST'}).validator((data:
 
 // URL import and explicit yt-dlp management (D23).
 export const urlImportMode = createServerFn().handler(async () => ({hosted:(await import('./url-import.server.ts')).isHosted()}));
-export const startUrlImport = createServerFn({method:'POST'}).validator((data:{url:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().urlImport.start(data.url));
+export const startUrlImport = createServerFn({method:'POST'}).validator((data:{url:string;sessionId:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().urlImport.start(data.url,data.sessionId));
 export const importItemThumbnail = createServerFn().validator((data:{sessionId:string;index:number})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().urlImport.thumbnail(data.sessionId,data.index));
 export const downloadImportItem = createServerFn({method:'POST'}).validator((data:{sessionId:string;index:number})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().urlImport.download(data.sessionId,data.index));
 export const importProgress = createServerFn().validator((data:{sessionId:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().urlImport.progress(data.sessionId));
