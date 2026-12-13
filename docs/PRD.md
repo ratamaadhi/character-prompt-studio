@@ -161,7 +161,7 @@ Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md).
 
 **Status fitur masih dalam rencana.** Codex bisa memakai fitur Prompt Studio melalui MCP di komputer yang sama, termasuk saat aplikasi desktop ditutup. Rincian implementasi dan pengujian ada di [MCP-PLAN.md](MCP-PLAN.md).
 
-- **Alur kerja.** Codex bisa mengunggah atau memakai ulang media dari Galeri, menjalankan Karakter, Composer, Motion, dan Reverse, memeriksa status, membatalkan job, serta membaca dan menyunting hasil. Cakupan juga meliputi Karakter Tersimpan, Riwayat, Arsip, Sampah, pengaturan, dan operasi desktop yang tersedia di platform tersebut.
+- **Alur kerja.** Codex bisa mengunggah atau memakai ulang media dari Galeri, mengimpor media dari URL, menjalankan Karakter, Composer, Motion, dan Reverse, memeriksa status, membatalkan job, serta membaca dan menyunting hasil. Cakupan juga meliputi Karakter Tersimpan, Riwayat, Arsip, Sampah, pengaturan, dan operasi desktop yang tersedia di platform tersebut.
 - **Data bersama.** Job, media, prompt, hasil edit, dan gambar hasil Generate dari Codex dan desktop tersimpan di data lokal yang sama. User bisa memulai dari satu antarmuka dan melanjutkan dari yang lain.
 - **Generate gambar.** Codex hanya menjalankan Generate atau uji Generate yang memakai kuota saat user memintanya secara eksplisit. Hasilnya masuk ke Galeri dan Riwayat job yang sama.
 - **Konfirmasi administratif.** Tindakan administratif memerlukan konfirmasi user sebelum dijalankan, termasuk hapus permanen, perubahan pengaturan runner atau koneksi, dan pemasangan update. User bisa meninjau dan mengonfirmasi tindakan saat jendela desktop ditutup. API key dikelola secara lokal dan ditampilkan dalam bentuk tersamar.

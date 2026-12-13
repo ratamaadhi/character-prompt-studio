@@ -1,6 +1,6 @@
 # Rencana MCP untuk Prompt Studio
 
-Status **Rencana untuk ditinjau sebelum implementasi.** Codex dan Prompt Studio berjalan di komputer dan akun OS yang sama. Codex bisa menggunakan fitur Prompt Studio saat jendela desktop ditutup. Generate gambar hanya berjalan atas permintaan eksplisit pengguna. Tindakan administratif menunggu konfirmasi pengguna.
+Status **Tahap 1 diuji sebagai prototipe.** [Hasil dan cara uji](../spike/mcp/README.md). Target produk memakai Codex dan Prompt Studio di komputer dan akun OS yang sama, termasuk saat jendela desktop ditutup. Generate gambar hanya berjalan atas permintaan eksplisit pengguna. Tindakan administratif menunggu konfirmasi pengguna.
 
 Rujukan produk dan arsitektur ada di [PRD](PRD.md), [Keputusan](DECISIONS.md), [Rencana desktop](DESKTOP-PLAN.md), dan [Rencana Generate gambar](IMAGEGEN-PLAN.md).
 
@@ -21,6 +21,7 @@ Nama di bawah adalah usulan kontrak. Gunakan skema input yang eksplisit, respons
 | Area | Operasi untuk Codex |
 | --- | --- |
 | Media, Galeri, dan Sampah | Unggah gambar atau video, cari dan filter Galeri, ambil detail dan pratinjau, ekspor media, lihat referensi pemakaian, pakai ulang media melalui `mediaId`, pindahkan ke Sampah, pulihkan, serta hapus permanen atau kosongkan Sampah dengan konfirmasi. Pertahankan deduplikasi dan perlindungan media yang dirujuk sesuai D21. |
+| Impor dari URL | Jalankan sesi impor, baca progres, pilih item carousel, dan batalkan. Minta pilihan titik mulai untuk potongan video 15 detik atau waktu frame untuk slot gambar. Gunakan hasil sebagai `mediaId` dan pertahankan batas, verifikasi binary, serta persetujuan unduhan awal yt-dlp sesuai D23. |
 | Job dan Riwayat | Mulai Karakter, Composer dengan semua preset, Motion, atau Reverse. Cek status dan hasil, batalkan, cari di Riwayat, duplikasi, ganti nama, arsipkan, dan pulihkan. Hasil memuat panel prompt, peringatan, dan urutan lampiran. |
 | Penyuntingan | Edit teks prompt dan blok, pratinjau draft Composer, regenerasi slot, serta baca, ubah, dan perhalus bagian Reverse sesuai mode yang didukung aplikasi. |
 | Karakter Tersimpan | Cari, lihat, simpan dari job, ganti nama, gunakan sebagai referensi, dan hapus dengan konfirmasi. |
@@ -46,13 +47,14 @@ Nama di bawah adalah usulan kontrak. Gunakan skema input yang eksplisit, respons
 
 1. **Buktikan startup dan koneksi.** Uji satu backend dari Codex `stdio` saat desktop belum berjalan. Uji start bersamaan, sambung ulang, kompatibilitas build desktop, serta jalur konfirmasi pengguna di Codex dan saat desktop ditutup. Putuskan mekanisme IPC dan kemasan entry point berdasarkan hasil uji.
 2. **Satukan eksekusi job dan media.** Pindahkan kepemilikan `Service` dan `Store` ke backend bersama. Hubungkan UI dan tool unggah, mulai job, cek hasil, serta batal. Buktikan Reverse dari Codex sampai hasilnya terlihat di desktop, lalu aktifkan ketiga menu lainnya.
-3. **Lengkapi alur kerja.** Tambahkan penyuntingan, Karakter Tersimpan, Galeri, Riwayat, Arsip, Sampah, pengaturan yang dapat dibaca, dan Generate dengan izin eksplisit. Pastikan job lama tetap bisa diakses dan diedit dari kedua klien.
+3. **Lengkapi alur kerja.** Tambahkan penyuntingan, Karakter Tersimpan, Galeri, Impor dari URL, Riwayat, Arsip, Sampah, pengaturan yang dapat dibaca, dan Generate dengan izin eksplisit. Buktikan pemilihan frame dan potongan sesuai D23 saat desktop tertutup, karena jalur yang ada memakai WebCodecs di UI. Pastikan job lama tetap bisa diakses dan diedit dari kedua klien.
 4. **Tambahkan operasi administratif dan desktop.** Hubungkan konfirmasi lokal, pengelolaan runner serta koneksi, hapus permanen, dan updater. Uji build terpasang dan dokumentasikan cara mendaftarkan entry point di Codex serta cara memeriksa status backend.
 
 ## Kriteria penerimaan
 
 - Dari Codex lokal, jalankan keempat menu pada saat proses desktop tidak berjalan. Buka desktop setelahnya dan temukan job, prompt, media, peringatan, dan urutan lampiran yang sama. Uji juga akses ke job dari sebelum perubahan.
 - Ubah prompt dan kelola media dari kedua klien. Cek bahwa perubahan terlihat setelah pemuatan ulang, bahwa pembatalan dapat dimulai dari kedua sisi, dan bahwa media yang masih dirujuk tetap terlindungi saat penghapusan sudah dikonfirmasi.
+- Uji impor URL, pemilihan item carousel, potongan Motion, dan pemilihan frame saat desktop tertutup. Hasil masuk Galeri dengan metadata sumber yang sama dan unduhan awal yt-dlp menunggu persetujuan pengguna.
 - Tutup desktop dan putuskan MCP ketika job aktif. Hubungkan kembali dan ambil status berdasarkan ID. Putuskan backend di tengah job dan pastikan status pulih tanpa tertinggal sebagai `running` atau mengulang Generate yang terputus.
 - Uji startup bersamaan dan retry setelah respons hilang. Hanya ada satu backend per folder data dan satu job per permintaan mulai yang diulang. Batas antrean Generate berlaku lintas desktop dan MCP.
 - Buktikan bahwa analisis dan edit biasa tidak menjalankan Generate. Permintaan Generate yang disetujui memakai panel dan lampiran yang tepat, tampil di Galeri, dan bisa dibatalkan.
