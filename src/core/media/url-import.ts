@@ -89,7 +89,10 @@ export async function downloadItem(url: string, item: ImportItem, dir: string, o
   if (item.kind === "video") {
     const ffmpeg = await resolveBinary("ffmpeg", o.env ?? process.env);
     if (!ffmpeg) throw new MediaError("ffmpeg-missing", "ffmpeg belum terpasang atau tidak ditemukan.");
-    args.push("-f", "bv*[vcodec^=avc1]/bv*/b", "--ffmpeg-location", dirname(ffmpeg), "--newline", "--progress-template", "download:progress:%(progress._percent_str)s");
+    // Prefer H.264 by sort, not by filter: TikTok names it "h264", and the Facebook/Instagram H.264 files list no codec.
+    // The bundled LGPL ffmpeg cannot decode AV1, which Facebook serves for its video-only streams.
+    // "bv*" takes one file that contains video, so nothing needs merging.
+    args.push("-f", "bv*", "-S", "vcodec:h264,res,ext:mp4:m4a", "--ffmpeg-location", dirname(ffmpeg), "--newline", "--progress-template", "download:progress:%(progress._percent_str)s");
   } else args.push("--ignore-no-formats-error", "--skip-download", "--write-thumbnail");
   args.push("--", url);
   try {

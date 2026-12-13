@@ -99,3 +99,21 @@ Ran `node --experimental-strip-types src/core/media/url-import.smoke.ts` on macO
 | Instagram carousel | OK, 10 items; first downloaded as JPEG |
 | Instagram photo | OK, JPEG |
 | Pinterest image | OK, JPEG |
+
+## Round 4: bundled LGPL ffmpeg only (2026-12-13)
+
+ffmpeg 8.1.4 built with `scripts/fetch-ffmpeg.mjs` at `FFMPEG_BUILD_REV=3` (adds the MP4/MOV muxer) for darwin-arm64. The source tarball came from the Gentoo distfiles mirror because ffmpeg.org served about 12 KB/s; its SHA-256 matched the pin in `scripts/ffmpeg-source.env`. The smoke ran with `PATH=/usr/bin:/bin:/usr/sbin:/sbin` (no Homebrew ffmpeg) and `PROMPT_STUDIO_FFMPEG_DIR` pointing at the build. The smoke now also runs `listKeyframes`, `cutClip` from the second keyframe, and `extractFrame`.
+
+**First run: Facebook failed.** With `-f "bv*[vcodec^=avc1]/bv*/b"`, Facebook has no H.264 video-only stream, so yt-dlp took its best video-only stream, which is **AV1**. The bundled ffmpeg has no AV1 decoder: stream-copy cutting worked, but the keyframe list came back empty and frame extraction failed. The filter also missed TikTok's H.264 (named `h264`, not `avc1`) and picked HEVC.
+
+**Fix:** `-f "bv*" -S "vcodec:h264,res,ext:mp4:m4a"`. Sorting picks H.264 even when the metadata lists no codec (Facebook `hd`, Instagram `7` are single H.264 files with audio), and `bv*` takes one file, so nothing is merged.
+
+| Post | Result with the bundled ffmpeg |
+|---|---|
+| Instagram reel | OK, 6.8 s, keyframes at 0 and 5 s, clip and frame OK |
+| TikTok | OK, 15 s, keyframes at 0 and 8.3 s, clip and frame OK |
+| Pinterest video | OK, 10 s, 5 keyframes, clip and frame OK |
+| Facebook reel | OK, 10 s, keyframes at 0 and 5 s, clip and frame OK |
+| Instagram carousel / photo, Pinterest image | OK, JPEG |
+
+yt-dlp never needed a system ffmpeg. **Keyframes are sparse**: the H.264 versions of these posts have a keyframe every 5–8 s, so the start picker offers a start point every 5–8 s, not every second.

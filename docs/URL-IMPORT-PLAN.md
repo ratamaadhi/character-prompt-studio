@@ -26,7 +26,7 @@ Tidak ada UI di PR ini. Semua di `src/core/media/`, TypeScript murni.
    - `inspectUrl(url, { signal })`: `--dump-json --ignore-no-formats-error --no-warnings` dengan timeout. Hasilnya `{ items: ImportItem[] }`, berisi `index` (`playlist_index` atau 1), `id`, `kind: "video" | "image"`, `durationSeconds?`, `filesizeBytes?`, dan `thumbnailUrl` (thumbnail terbesar). Item tanpa format video menjadi `image`.
    - Batas dicek di sini: durasi > 600 dtk atau ukuran > 300 MB → `MediaError("import-too-large")` sebelum mengunduh.
    - `downloadItem(url, item, dir, { signal, onProgress })`:
-     - Video: `--playlist-items N -f "bv*[vcodec^=avc1]/bv*/b" --ffmpeg-location <dir ffmpeg> --newline --progress-template` untuk persen. Format video saja menghindari penggabungan audio. Jalur `b` (gabungan) tetap memakai muxer MP4 dari langkah 1.
+     - Video: `--playlist-items N -f "bv*" -S "vcodec:h264,res,ext:mp4:m4a" --ffmpeg-location <dir ffmpeg> --newline --progress-template` untuk persen. `bv*` mengambil satu file berisi video (boleh dengan audio), jadi tidak ada penggabungan. H.264 diutamakan lewat sort, bukan filter: TikTok menamainya `h264`, dan file H.264 Facebook/Instagram tidak mencantumkan codec. Ffmpeg bawaan tidak bisa men-decode AV1, yang dipakai Facebook untuk stream video-saja.
      - Gambar: `--playlist-items N --ignore-no-formats-error --skip-download --write-thumbnail`.
      - Timeout 2 menit. `signal` membunuh proses (pola runner, termasuk Windows).
    - `sniffMedia(path)`: jenis dari isi file (magic bytes PNG/JPEG/WebP/MP4/MOV), bukan ekstensi.
