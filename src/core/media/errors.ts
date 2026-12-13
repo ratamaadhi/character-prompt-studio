@@ -1,4 +1,13 @@
 export type MediaErrorKind =
+  | "ytdlp-unsupported"
+  | "ytdlp-unverified"
+  | "import-login-required"
+  | "import-not-found"
+  | "import-unsupported"
+  | "import-no-media"
+  | "import-too-large"
+  | "import-network"
+  | "import-failed"
   | "not-found"
   | "invalid-image"
   | "unsupported-format"
