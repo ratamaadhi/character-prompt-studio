@@ -35,7 +35,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm test
+      # Windows runners have 4 vCPUs, and the default workers plus the processes and sharp threads the
+      # tests start left short tests over the 5 s timeout (PR #36). Two workers leave room for them.
+      - run: pnpm test ${{ runner.os == 'Windows' && '--maxWorkers=2' || '' }}
       # D23: the clip and frame pickers encode H.264 through WebCodecs in Electron on every platform.
       - if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum pnpm check:webcodecs
