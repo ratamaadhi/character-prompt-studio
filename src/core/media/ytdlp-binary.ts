@@ -111,7 +111,7 @@ export async function install(o: BinaryOptions): Promise<void> { await installRe
 /** Install the latest release only when it is newer than the app-managed copy. Returns whether a new version was installed. */
 export async function updateIfNewer(o: BinaryOptions): Promise<boolean> {
   const current = await status(o);
-  if (current.system) return false;
+  if (!current.installed || current.system) return false;
   const release = await latest(o);
   if (current.installed && current.version && release.tag_name.localeCompare(current.version, "en", { numeric: true }) <= 0) {
     await writeMetadata(o, current.version);
@@ -123,7 +123,7 @@ export async function updateIfNewer(o: BinaryOptions): Promise<boolean> {
 /** Check for a newer release at most once per day. */
 export async function maybeUpdate(o: BinaryOptions): Promise<void> {
   const current = await status(o);
-  if (current.system) return;
+  if (!current.installed || current.system) return;
   if (current.installed && current.checkedAt && (o.now ?? (() => new Date()))().getTime() - Date.parse(current.checkedAt) < DAY) return;
   await updateIfNewer(o);
 }

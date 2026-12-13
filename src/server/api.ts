@@ -49,3 +49,16 @@ export const setImagegenEnabled = createServerFn({method:'POST'}).validator((dat
 export const testImagegen = createServerFn({method:'POST'}).handler(async ()=>(await import('./service.server.ts')).service().imagegen.test());
 export const generateImage = createServerFn({method:'POST'}).validator((data:{jobId:string;panelIndex:number;ratio:ImageRatio})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.generate(data.jobId,data.panelIndex,data.ratio));
 export const cancelGeneration = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.cancel(data.id));
+
+// URL import and explicit yt-dlp management (D23).
+export const urlImportMode = createServerFn().handler(async () => ({hosted:(await import('./url-import.server.ts')).isHosted()}));
+export const startUrlImport = createServerFn({method:'POST'}).validator((data:{url:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().urlImport.start(data.url));
+export const importItemThumbnail = createServerFn().validator((data:{sessionId:string;index:number})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().urlImport.thumbnail(data.sessionId,data.index));
+export const downloadImportItem = createServerFn({method:'POST'}).validator((data:{sessionId:string;index:number})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().urlImport.download(data.sessionId,data.index));
+export const importProgress = createServerFn().validator((data:{sessionId:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().urlImport.progress(data.sessionId));
+export const finishImport = createServerFn({method:'POST'}).validator((data:{sessionId:string;index:number})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().urlImport.finish(data.sessionId,data.index));
+export const cancelImport = createServerFn({method:'POST'}).validator((data:{sessionId:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().urlImport.cancel(data.sessionId));
+export const ytdlpStatus = createServerFn().handler(async ()=>(await import('./service.server.ts')).service().urlImport.status());
+export const installYtdlp = createServerFn({method:'POST'}).handler(async ()=>(await import('./service.server.ts')).service().urlImport.install());
+export const updateYtdlp = createServerFn({method:'POST'}).handler(async ()=>(await import('./service.server.ts')).service().urlImport.update());
+export const removeYtdlp = createServerFn({method:'POST'}).handler(async ()=>(await import('./service.server.ts')).service().urlImport.remove());

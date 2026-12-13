@@ -50,7 +50,7 @@ function GalleryPage() {
 
 /** Where a generated image came from: its job and prompt. */
 function GeneratedFrom({ item }: { item: GalleryItem }) {
-  if (!item.origin) return null;
+  if (item.origin?.kind !== "generated") return null;
   const job = item.originJob;
   return (
     <div className="flex flex-col gap-1.5">

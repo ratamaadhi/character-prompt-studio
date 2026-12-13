@@ -38,11 +38,9 @@ export interface Upload {
   origin?: UploadOrigin;
 }
 
-export interface UploadOrigin {
-  kind: "generated";
-  jobId: string;
-  panelIndex: number;
-}
+export type UploadOrigin =
+  | { kind: "generated"; jobId: string; panelIndex: number }
+  | { kind: "url"; url: string; startSeconds?: number; frameSeconds?: number };
 
 export type GalleryItem = Upload & {
   usedBy: { jobs: {id:string;number:number}[]; characters: {id:string;name:string}[] };

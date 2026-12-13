@@ -111,10 +111,14 @@ export async function sniffMedia(path: string): Promise<string> {
   const file = await open(path, "r");
   try {
     const bytes = Buffer.alloc(16); const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
-    if (bytesRead >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
-    if (bytesRead >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return "image/png";
-    if (bytesRead >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") return "image/webp";
-    if (bytesRead >= 12 && bytes.toString("ascii", 4, 8) === "ftyp") return bytes.toString("ascii", 8, 12) === "qt  " ? "video/quicktime" : "video/mp4";
-    throw new MediaError("unsupported-format", "Format media tidak didukung.");
+    return sniffMediaBytes(bytes.subarray(0, bytesRead));
   } finally { await file.close(); }
+}
+
+export function sniffMediaBytes(bytes: Buffer): string {
+    if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+    if (bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return "image/png";
+    if (bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") return "image/webp";
+    if (bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp") return bytes.toString("ascii", 8, 12) === "qt  " ? "video/quicktime" : "video/mp4";
+    throw new MediaError("unsupported-format", "Format media tidak didukung.");
 }
