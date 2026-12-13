@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -7,17 +7,17 @@ import { randomUUID } from 'node:crypto';
 import { Store } from './store.server.ts';
 import { Service } from './service.server.ts';
 import { UrlImport } from './url-import.server.ts';
+import { writeFakeYtdlp } from '../core/media/__fixtures__/fake-ytdlp.ts';
 
-let dir:string, db:Store, service:Service, importer:UrlImport, jpeg:Buffer;
+let dir:string, db:Store, service:Service, importer:UrlImport, jpeg:Buffer, launcher:string;
 beforeEach(async()=>{
  dir=mkdtempSync(join(tmpdir(),'import-server-')); db=new Store(dir); service=new Service(db);
  jpeg=await sharp({create:{width:4,height:4,channels:3,background:'red'}}).jpeg().toBuffer();
  const bin=join(dir,'bin'); mkdirSync(bin); writeFileSync(join(bin,'image'),jpeg);
- writeFileSync(join(bin,'yt-dlp'),`#!/usr/bin/env node
-const fs=require('node:fs'), path=require('node:path'), a=process.argv.slice(2);
+ launcher=await writeFakeYtdlp(bin,`const fs=require('node:fs'), path=require('node:path'), a=process.argv.slice(2);
 if(a.includes('--dump-json')) { fs.writeFileSync(path.join(__dirname,'inspected'),''); if(process.env.FAKE_INSPECT_WAIT) {setTimeout(()=>{},10000);return;} console.log(JSON.stringify({id:'photo',thumbnail:'https://example.com/image'})); }
 else { if(process.env.FAKE_WAIT) {setTimeout(()=>{},10000);return;} fs.copyFileSync(path.join(__dirname,'image'),a[a.indexOf('-o')+1].replace('%(ext)s','heic')); console.log('progress: 42%'); }
-`); chmodSync(join(bin,'yt-dlp'),0o755);
+`);
  writeFileSync(join(bin,'yt-dlp.json'),JSON.stringify({version:'2026.12.12',checkedAt:new Date().toISOString()}));
  importer=new UrlImport(db,(...args)=>service.ingest(...args),{dir:bin,fetch:vi.fn(async()=>new Response(new Uint8Array(jpeg),{headers:{'content-type':'image/jpeg'}})) as typeof fetch});
 });
@@ -71,7 +71,7 @@ describe('URL import sessions',()=>{
   const reopened=new Store(dir); expect(existsSync(path)).toBe(false); reopened.db.close();
  });
  it('returns needs-install without contacting the network',async()=>{
-  rmSync(join(dir,'bin','yt-dlp')); expect(await importer.start('https://example.com',randomUUID())).toEqual({needsInstall:true}); expect(importer.options.fetch).not.toHaveBeenCalled();
+  rmSync(launcher); expect(await importer.start('https://example.com',randomUUID())).toEqual({needsInstall:true}); expect(importer.options.fetch).not.toHaveBeenCalled();
  });
  it('rejects every operation in hosted mode',async()=>{
   const s=await start(); process.env.PROMPT_STUDIO_HOSTED='1';

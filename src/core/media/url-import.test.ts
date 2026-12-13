@@ -3,21 +3,20 @@ import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspectUrl, downloadItem, sniffMedia, type ImportOptions } from "./url-import.ts";
+import { writeFakeYtdlp } from "./__fixtures__/fake-ytdlp.ts";
 
 let dir: string;
 let options: ImportOptions;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "url-import-test-"));
-  const script = `#!/usr/bin/env node
-const fs = require('node:fs');
+  const script = `const fs = require('node:fs');
 const args = process.argv.slice(2);
 if (process.env.FAKE_ERROR) { console.error(process.env.FAKE_ERROR); process.exit(1); }
 if (process.env.FAKE_WAIT) { setTimeout(() => {}, 10000); return; }
 if (args.includes('--dump-json')) console.log(process.env.FAKE_JSON);
 else { const out = args[args.indexOf('-o')+1].replace('%(ext)s', 'heic'); fs.writeFileSync(out, Buffer.from(args.includes('--skip-download') ? [255,216,255,0] : [0,0,0,16,102,116,121,112,105,115,111,109])); console.log('progress: 42.0%'); }
 `;
-  await writeFile(join(dir, "yt-dlp"), script);
-  await chmod(join(dir, "yt-dlp"), 0o755);
+  await writeFakeYtdlp(dir, script);
   options = { dir, update: vi.fn(async () => true) };
 });
 afterEach(async () => { delete process.env.FAKE_ERROR; delete process.env.FAKE_JSON; delete process.env.FAKE_WAIT; await rm(dir, { recursive: true, force: true }); });
@@ -31,7 +30,7 @@ describe("URL import", () => {
     expect(await sniffMedia(result.path)).toBe("image/jpeg");
   });
   it("downloads a video and reports progress", async () => {
-    const ffmpeg = join(dir, "ffmpeg");
+    const ffmpeg = join(dir, process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg");
     await writeFile(ffmpeg, "fake");
     await chmod(ffmpeg, 0o755);
     const onProgress = vi.fn();
@@ -64,7 +63,8 @@ describe("URL import", () => {
   });
   it("never updates a system yt-dlp", async () => {
     process.env.FAKE_ERROR = "unknown error";
-    const env = { ...process.env, PATH: dir };
+    // Windows spells it "Path"; drop every spelling so the fake is the only yt-dlp on PATH.
+    const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== "PATH")), PATH: dir };
     await expect(inspectUrl("https://example.com", { ...options, web: true, env, dir: join(dir, "app-bin") })).rejects.toMatchObject({ kind: "import-failed" });
     expect(options.update).not.toHaveBeenCalled();
   });
