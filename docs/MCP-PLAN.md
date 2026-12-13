@@ -1,6 +1,6 @@
 # Rencana MCP untuk Prompt Studio
 
-Status **Tahap 1 diuji sebagai prototipe.** [Hasil dan cara uji](../spike/mcp/README.md). Target produk memakai Codex dan Prompt Studio di komputer dan akun OS yang sama, termasuk saat jendela desktop ditutup. Generate gambar hanya berjalan atas permintaan eksplisit pengguna. Tindakan administratif menunggu konfirmasi pengguna.
+Status **Tahap 2 menghubungkan operasi media dan job ke backend lokal bersama.** [Hasil tahap 1](../spike/mcp/README.md) dan [pengujian tahap 2](#pengujian-tahap-2). Target produk memakai Codex dan Prompt Studio di komputer dan akun OS yang sama, termasuk saat jendela desktop ditutup. Generate gambar hanya berjalan atas permintaan eksplisit pengguna. Tindakan administratif menunggu konfirmasi pengguna.
 
 Rujukan produk dan arsitektur ada di [PRD](PRD.md), [Keputusan](DECISIONS.md), [Rencana desktop](DESKTOP-PLAN.md), dan [Rencana Generate gambar](IMAGEGEN-PLAN.md).
 
@@ -41,7 +41,7 @@ Nama di bawah adalah usulan kontrak. Gunakan skema input yang eksplisit, respons
 
 **Koneksi API.** API key dimasukkan lewat antarmuka lokal yang disediakan aplikasi atau lewat env sesuai D10. Hasil tool hanya memuat status dan nilai tersamarkan. Permintaan konfirmasi dan log tidak memuat key, token, atau isi unggahan.
 
-**Catatan keputusan saat implementasi.** Tambahkan entri baru di `DECISIONS.md` yang menggantikan bagian D17 tentang lokasi backend dan bagian D22 tentang pemicu Generate. Catat persetujuan pemilik untuk cakupan tersebut sebelum perubahan arsitektur diterapkan. Gunakan updater D18 dan skema penyimpanan D10 yang sudah ada.
+**Catatan keputusan.** D24 menggantikan bagian D17 tentang lokasi backend. Catat perubahan pemicu Generate sebagai entri baru yang menggantikan bagian D22 saat jalur MCP untuk Generate dibangun. Gunakan updater D18 dan penyimpanan lokal D10.
 
 ## Tahapan implementasi
 
@@ -60,3 +60,9 @@ Nama di bawah adalah usulan kontrak. Gunakan skema input yang eksplisit, respons
 - Buktikan bahwa analisis dan edit biasa tidak menjalankan Generate. Permintaan Generate yang disetujui memakai panel dan lampiran yang tepat, tampil di Galeri, dan bisa dibatalkan.
 - Uji tindakan administratif saat desktop tertutup. Pengguna dapat menolak atau menyetujui target yang ditampilkan. Persetujuan kedaluwarsa, dipakai ulang, atau diberikan untuk target lain tidak menjalankan operasi. Cek bahwa respons dan log tidak membocorkan kredensial.
 - Jalankan tes unit, typecheck, lint, dan smoke test instalasi pada platform yang didukung. Gunakan runner palsu untuk pengujian berulang dan lakukan smoke test dengan Codex asli setelah konfigurasi lokal siap.
+
+## Pengujian tahap 2
+
+Entry point MCP hasil build ada di `dist-desktop/mcp.mjs`. Pada macOS, paket desktop bisa menjalankannya memakai binary Electron dari instalasi yang sama dengan `ELECTRON_RUN_AS_NODE=1` dan path ke `Contents/Resources/app.asar/dist-desktop/mcp.mjs`. Untuk pengembangan dengan Node 24, jalankan `pnpm desktop:build` lalu `node scripts/smoke-mcp.mjs`. Untuk menguji paket macOS dan tampilan desktop, tambahkan `--app "/path/to/Character Prompt Studio.app"`.
+
+Smoke test menggunakan Codex app-server dengan konfigurasi dan data sementara serta runner API tiruan. Tes mencakup unggah, deduplikasi, keempat menu, percobaan ulang `start_job`, pembatalan, dan pengambilan hasil setelah worker dimulai ulang. Uji paket macOS arm64 juga membuka Riwayat dan hasil Reverse, membaca sebagian byte video lewat HTTP Range, serta membatalkan job MCP dari tombol **Batalkan**. Dukungan paket Linux dan Windows masih memerlukan verifikasi pada platform masing-masing.

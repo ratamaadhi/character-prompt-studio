@@ -52,6 +52,7 @@ export interface UpdaterDeps {
   native: () => Promise<NativeUpdater>;
   /** Quit the app so the swap helper can replace the bundle. */
   quit: () => void;
+  beforeInstall?: () => Promise<(() => Promise<void>) | undefined>;
   now?: () => Date;
   /** Tests only: other trusted keys, and a stand-in for starting the swap helper. */
   keys?: readonly TrustedKey[];
@@ -142,6 +143,7 @@ export class UpdaterController {
     const p = this.prepared;
     if (!p || this.installing) return false;
     this.installing = true;
+    let resumeBackend: (() => Promise<void>) | undefined;
     try {
       if (p.kind === "native") {
         // Re-check the installer right before handing it over: it sat in a cache since download.
@@ -151,6 +153,7 @@ export class UpdaterController {
           throw new InstallFailed("Installer pembaruan berubah setelah diunduh; tidak dipasang.");
         }
       }
+      resumeBackend = await this.deps.beforeInstall?.();
       this.settings = { ...this.settings, pending: { version: p.version, at: this.now().toISOString() } };
       saveSettings(this.deps.dataDir, this.settings);
       this.deps.log.info(`updater: installing ${p.version}`);
@@ -170,6 +173,7 @@ export class UpdaterController {
       }
       return true;
     } catch (err) {
+      await resumeBackend?.().catch(error => this.deps.log.error(`updater: resume backend failed: ${String(error)}`));
       this.installing = false;
       this.settings = { ...this.settings, pending: null };
       saveSettings(this.deps.dataDir, this.settings);

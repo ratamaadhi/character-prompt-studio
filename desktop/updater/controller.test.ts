@@ -144,10 +144,15 @@ describe("UpdaterController", () => {
   });
 
   it.runIf(posix)("macOS: clears the pending install when the helper cannot be launched", async () => {
-    const s = setup({ launch: vi.fn(async () => Promise.reject(new Error("spawn failed"))) });
+    const resume = vi.fn(async () => undefined);
+    const beforeInstall = vi.fn(async () => resume);
+    const launch = vi.fn(async () => { throw new Error("spawn failed"); });
+    const s = setup({ beforeInstall, launch });
     await s.controller.check();
     expect(await s.controller.install()).toBe(false);
     expect(s.quit).not.toHaveBeenCalled();
+    expect(beforeInstall).toHaveBeenCalledBefore(launch);
+    expect(resume).toHaveBeenCalledTimes(1);
     expect(loadSettings(s.dataDir).pending).toBeNull();
     expect(s.controller.state().status).toMatchObject({ state: "error" });
   });

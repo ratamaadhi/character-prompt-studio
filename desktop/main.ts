@@ -1,5 +1,5 @@
-// Electron main process: serves the built TanStack Start app over the app:// scheme (no port is
-// opened) and shows it in a window. In dev, ELECTRON_DEV_URL points the window at `vite dev`.
+// The window loads app:// assets here and sends dynamic requests to the local backend.
+// In dev, ELECTRON_DEV_URL points the window at `vite dev`.
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, screen, shell } from "electron";
 import { buildContextMenuTemplate } from "./context-menu.ts";
 import { isSameApp, mediaFileName, mediaIdFromUrl } from "./open-media.ts";
@@ -16,11 +16,14 @@ import { buildMenuTemplate } from "./menu.ts";
 import { loadLoginShellPath } from "./shell-path.ts";
 import { loadWindowState, resolveWindowBounds, saveWindowState, MIN_SIZE, type WindowState } from "./window-state.ts";
 import { UpdaterController } from "./updater/controller.ts";
+import { InstallFailed } from "./updater/mac-install.ts";
 import { createNativeUpdater } from "./updater/native.ts";
+import { BackendClient } from "./backend-client.ts";
 
 const SCHEME = "app";
 const ORIGIN = `${SCHEME}://local`;
 const devUrl = process.env.ELECTRON_DEV_URL;
+let backend: BackendClient | undefined;
 
 app.setName("Character Prompt Studio");
 
@@ -176,6 +179,12 @@ const updater = new UpdaterController({
   },
   log,
   native: () => createNativeUpdater(log),
+  async beforeInstall() {
+    try { return await backend?.pauseForUpdate(); }
+    catch (error) {
+      throw new InstallFailed(error instanceof Error ? error.message : "Backend Prompt Studio belum siap diperbarui.");
+    }
+  },
   quit: () => app.quit(),
 });
 updater.onChange((state) => {
@@ -217,15 +226,11 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
-interface ServerEntry {
-  fetch(request: Request): Promise<Response> | Response;
-}
-
 async function registerAppProtocol() {
   const root = app.getAppPath();
   const clientDir = join(root, "dist", "client");
-  const serverPath = join(root, "dist", "server", "server.js");
-  const server = (await import(pathToFileURL(serverPath).href)).default as ServerEntry;
+  const server = backend = new BackendClient(dataDir);
+  await server.ready();
 
   protocol.handle(SCHEME, async (request) => {
     const url = new URL(request.url);
