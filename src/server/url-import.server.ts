@@ -31,13 +31,16 @@ export class UrlImport {
  async start(url:string,id:string):Promise<{needsInstall:true}|{needsInstall:false;items:ImportItem[]}> {
   assertLocal(); parseUrlOrigin({kind:'url',url});
   if(!SESSION_ID.test(id) || this.sessions.has(id)) throw new Error('Sesi impor tidak valid.');
-  if(!await resolveYtdlp(this.options)) return {needsInstall:true};
-  // A failed update check must not block an import that the installed copy can still do.
-  try { await maybeUpdate(this.options); } catch { /* retried on the next import */ }
-  const s:Session={url,items:[],controller:new AbortController(),progress:0,files:new Map()}, dir=join(this.db.dir,'tmp','import',id);
-  this.sessions.set(id,s); await mkdir(dir,{recursive:true,mode:0o700});
-  try { s.items=(await inspectUrl(url,{...this.options,signal:s.controller.signal})).items; return {needsInstall:false,items:s.items}; }
-  catch(e) { this.sessions.delete(id); await rm(dir,{recursive:true,force:true}); throw e; }
+  // Registered before any await, so cancelImport works from the first moment.
+  const s:Session={url,items:[],controller:new AbortController(),progress:0,files:new Map()}, dir=join(this.db.dir,'tmp','import',id), signal=s.controller.signal;
+  this.sessions.set(id,s);
+  try {
+   if(!await resolveYtdlp(this.options)) { this.sessions.delete(id); return {needsInstall:true}; }
+   // A failed update check must not block an import that the installed copy can still do.
+   try { await maybeUpdate({...this.options,signal}); } catch { /* retried on the next import */ }
+   signal.throwIfAborted(); await mkdir(dir,{recursive:true,mode:0o700});
+   s.items=(await inspectUrl(url,{...this.options,signal})).items; return {needsInstall:false,items:s.items};
+  } catch(e) { this.sessions.delete(id); await rm(dir,{recursive:true,force:true}); throw e; }
  }
  async thumbnail(id:string,index:number) {
   const s=this.session(id), url=this.item(s,index).thumbnailUrl;

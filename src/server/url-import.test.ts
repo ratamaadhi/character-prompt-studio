@@ -15,7 +15,7 @@ beforeEach(async()=>{
  const bin=join(dir,'bin'); mkdirSync(bin); writeFileSync(join(bin,'image'),jpeg);
  writeFileSync(join(bin,'yt-dlp'),`#!/usr/bin/env node
 const fs=require('node:fs'), path=require('node:path'), a=process.argv.slice(2);
-if(a.includes('--dump-json')) { if(process.env.FAKE_INSPECT_WAIT) {setTimeout(()=>{},10000);return;} console.log(JSON.stringify({id:'photo',thumbnail:'https://example.com/image'})); }
+if(a.includes('--dump-json')) { fs.writeFileSync(path.join(__dirname,'inspected'),''); if(process.env.FAKE_INSPECT_WAIT) {setTimeout(()=>{},10000);return;} console.log(JSON.stringify({id:'photo',thumbnail:'https://example.com/image'})); }
 else { if(process.env.FAKE_WAIT) {setTimeout(()=>{},10000);return;} fs.copyFileSync(path.join(__dirname,'image'),a[a.indexOf('-o')+1].replace('%(ext)s','heic')); console.log('progress: 42%'); }
 `); chmodSync(join(bin,'yt-dlp'),0o755);
  writeFileSync(join(bin,'yt-dlp.json'),JSON.stringify({version:'2026.12.12',checkedAt:new Date().toISOString()}));
@@ -48,6 +48,13 @@ describe('URL import sessions',()=>{
  it('cancels while the post is still being read',async()=>{
   process.env.FAKE_INSPECT_WAIT='1'; const sessionId=randomUUID(); const starting=importer.start('https://example.com/post',sessionId); const rejected=expect(starting).rejects.toBeDefined();
   await new Promise(r=>setTimeout(r,100)); await importer.cancel(sessionId); await rejected; expect(existsSync(join(dir,'tmp','import',sessionId))).toBe(false);
+ });
+ it('cancels during the update check without starting inspection',async()=>{
+  writeFileSync(join(dir,'bin','yt-dlp.json'),JSON.stringify({version:'2026.12.12',checkedAt:'2000-01-01T00:00:00Z'}));
+  vi.mocked(importer.options.fetch!).mockImplementationOnce((_url,init)=>new Promise((_,reject)=>init?.signal?.addEventListener('abort',()=>reject(init.signal!.reason))));
+  const sessionId=randomUUID(); const starting=importer.start('https://example.com/post',sessionId); const rejected=expect(starting).rejects.toBeDefined();
+  await new Promise(r=>setTimeout(r,50)); await importer.cancel(sessionId); await rejected;
+  expect(existsSync(join(dir,'bin','inspected'))).toBe(false); expect(existsSync(join(dir,'tmp','import',sessionId))).toBe(false);
  });
  it('rejects a malformed or reused session id',async()=>{
   await expect(importer.start('https://example.com','../x')).rejects.toThrow('Sesi'); const s=await start(); await expect(importer.start('https://example.com',s.sessionId)).rejects.toThrow('Sesi');
