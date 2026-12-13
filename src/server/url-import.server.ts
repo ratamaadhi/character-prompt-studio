@@ -1,6 +1,7 @@
 import { mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { downloadItem, inspectUrl, MEDIA_EXTENSIONS, type ImportItem } from '../core/media/url-import.ts';
+import { importStem } from '../core/media/import-stem.ts';
 import { install, maybeUpdate, remove, resolveYtdlp, status, updateIfNewer, type BinaryOptions } from '../core/media/ytdlp-binary.ts';
 import type { UploadOrigin } from './contract.ts';
 import type { Ingest } from './imagegen.server.ts';
@@ -19,7 +20,7 @@ export function parseUrlOrigin(value: unknown): Extract<UploadOrigin, {kind:'url
 }
 const SESSION_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** A readable Gallery name such as "instagram.com-DUfz70WkxKU.jpg". */
-function importName(url:string,item:ImportItem,mime:string) { return `${new URL(url).hostname.replace(/^www\./,'')}-${item.id}.${MEDIA_EXTENSIONS[mime] ?? 'bin'}`; }
+function importName(url:string,item:ImportItem,mime:string) { return `${importStem(url,item.id)}.${MEDIA_EXTENSIONS[mime] ?? 'bin'}`; }
 type Session = { url:string; items:ImportItem[]; controller:AbortController; progress:number; active?:Promise<unknown>; files:Map<number,{path:string;mimeType:string}> };
 export class UrlImport {
  private sessions=new Map<string,Session>();

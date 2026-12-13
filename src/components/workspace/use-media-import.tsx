@@ -3,6 +3,7 @@ import { InstallDialog, ItemDialog, VideoSelectionDialog } from "@/components/wo
 import { cutClip, grabFrame, videoInfo } from "@/lib/media/clip";
 import { pastedUrl, urlOrigin } from "@/lib/media/import-ui";
 import { cancelImport, downloadImportItem, finishImport, importProgress, installYtdlp, startUrlImport, uploadMedia, urlImportMode } from "@/server/api";
+import { importStem } from "@/core/media/import-stem";
 import type { ImportItem } from "@/core/media/url-import";
 import type { Upload } from "@/server/contract";
 
@@ -35,7 +36,8 @@ export function useMediaImport(kind: "image" | "video", onUploaded: (upload: Upl
     const data = new FormData(); data.set("file", blob, name); if (origin) data.set("origin", JSON.stringify(origin));
     return uploadMedia({ data });
   }
-  async function processVideo(current: Operation, source: Blob, url?: string) {
+  /** `stem` names the upload, e.g. "instagram.com-DUfz70WkxKU-potongan.mp4" or "liburan-frame.jpg". */
+  async function processVideo(current: Operation, source: Blob, stem: string, url?: string) {
     const info = await videoInfo(source, current.controller.signal); current.controller.signal.throwIfAborted();
     const mode = kind === "image" ? "frame" : info.duration > 15 ? "clip" : undefined;
     if (!mode) return undefined;
@@ -45,7 +47,7 @@ export function useMediaImport(kind: "image" | "video", onUploaded: (upload: Upl
     setStatus(mode === "clip" ? "Memotong 0%" : "Mengambil frame…");
     const result = mode === "clip" ? await cutClip(source, seconds, { signal: current.controller.signal, onProgress: (p) => setStatus(`Memotong ${Math.round(p * 100)}%`) }) : await grabFrame(source, seconds);
     current.controller.signal.throwIfAborted(); setStatus("Mengunggah…");
-    const upload = await uploadBlob(result, mode === "clip" ? "potongan.mp4" : "frame.jpg", url ? urlOrigin(url, mode, seconds) : undefined);
+    const upload = await uploadBlob(result, `${stem}-${mode === "clip" ? "potongan.mp4" : "frame.jpg"}`, url ? urlOrigin(url, mode, seconds) : undefined);
     current.controller.signal.throwIfAborted(); return upload;
   }
   async function run(task: (current: Operation) => Promise<Upload | undefined>) {
@@ -93,7 +95,7 @@ export function useMediaImport(kind: "image" | "video", onUploaded: (upload: Upl
       if (downloaded.kind === "video") {
         const response = await fetch(`/api/import/${sessionId}/${item.index}`, { signal: current.controller.signal });
         if (!response.ok) throw new Error("Video impor gagal dibaca.");
-        const processed = await processVideo(current, await response.blob(), url);
+        const processed = await processVideo(current, await response.blob(), importStem(url, item.id), url);
         if (processed) return processed;
       }
       current.controller.signal.throwIfAborted(); setStatus("Menyimpan…");
@@ -103,7 +105,7 @@ export function useMediaImport(kind: "image" | "video", onUploaded: (upload: Upl
   function importFile(file: File) {
     void run(async (current) => {
       setStatus("Membaca video…");
-      const processed = await processVideo(current, file);
+      const processed = await processVideo(current, file, file.name.replace(/\.[^.]+$/, "") || "video");
       if (processed) return processed;
       current.controller.signal.throwIfAborted(); setStatus("Mengunggah…"); return uploadBlob(file, file.name);
     });
