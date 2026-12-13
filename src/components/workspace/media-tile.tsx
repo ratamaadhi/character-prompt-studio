@@ -1,7 +1,9 @@
 import { FilmIcon, ImagePlusIcon, ImagesIcon, Loader2Icon, LinkIcon, UploadIcon, XIcon } from "lucide-react";
+import { Popover } from "radix-ui";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { GalleryPicker } from "@/components/gallery/gallery-picker";
+import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
@@ -14,6 +16,8 @@ import { cn } from "@/lib/utils";
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const VIDEO_TYPES = ["video/mp4", "video/quicktime"];
+/** Hover actions in a filled tile's top-right corner. */
+const TILE_ACTION = "relative inline-flex h-6 items-center gap-1 rounded-full bg-foreground text-[11px] font-semibold text-background opacity-0 after:absolute after:-inset-1 outline-none transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 disabled:opacity-50 [@media(hover:none)]:opacity-100";
 
 function uploadError(e: unknown) {
   // fetch() rejects with a TypeError when the local server is gone.
@@ -29,6 +33,50 @@ function clipboardImage(data: DataTransfer | null) {
     ?? items.find((item) => IMAGE_TYPES.includes(item.type))?.getAsFile()
     ?? files.find((file) => file.type.startsWith("image/"))
     ?? items.find((item) => item.type.startsWith("image/"))?.getAsFile();
+}
+
+/** Post-URL field, portaled and anchored to the whole tile so it never widens the panel. */
+function UrlImportPopover({ open, onOpenChange, onImport }: { open: boolean; onOpenChange: (open: boolean) => void; onImport: (url: string) => void }) {
+  const [url, setUrl] = useState("");
+  return (
+    <Popover.Root open={open} onOpenChange={onOpenChange}>
+      <Popover.Anchor aria-hidden className="pointer-events-none absolute inset-0" />
+      <Popover.Portal>
+        <Popover.Content
+          side="bottom"
+          align="start"
+          sideOffset={8}
+          collisionPadding={8}
+          className="z-50 w-80 max-w-[calc(100vw-1rem)] rounded-[18px] bg-card p-4 text-popover-foreground shadow-[0_12px_32px_-8px_rgb(0_0_0/0.28)] origin-(--radix-popover-content-transform-origin) duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+        >
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onImport(url.trim());
+            }}
+          >
+            <label className="flex flex-col gap-2 text-xs font-semibold text-muted-foreground">
+              URL postingan
+              <input
+                autoFocus
+                type="url"
+                required
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+                placeholder="https://…"
+                className="h-9 w-full rounded-full bg-chip px-3.5 text-sm font-normal text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Batal</Button>
+              <Button type="submit" size="sm">Impor</Button>
+            </div>
+          </form>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
 }
 
 /** One reference slot: empty drop target, uploading, or the uploaded image with its @label. */
@@ -68,13 +116,13 @@ export function MediaTile({
   const uploading = useRef(false);
   const [uploadBusy, setBusy] = useState(false);
   const [urlOpen, setUrlOpen] = useState(false);
-  const [urlText, setUrlText] = useState("");
   const [over, setOver] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const tile = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
   const restorePickerFocus = useRef(false);
-  const openPickerAfterMenu = useRef(false);
+  /** What the add menu opens once it has closed and handed focus back. */
+  const afterMenu = useRef<"picker" | "url" | null>(null);
 
   const reject = useCallback((message: string) => {
     if (onError) onError(message);
@@ -152,7 +200,7 @@ export function MediaTile({
       aria-keyshortcuts="g"
       className={cn(
         "group @container relative rounded-[14px] bg-chip transition-[box-shadow,transform] duration-200",
-        urlOpen ? "z-40 overflow-visible" : "overflow-hidden",
+        "overflow-hidden",
         (lit || over) && "ring-3 ring-foreground/60",
         className,
       )}
@@ -204,38 +252,54 @@ export function MediaTile({
           ) : (
             <ImagePreview src={upload.url} name={upload.name} label={label} replaceable busy={busy} />
           )}
-          <Tooltip>
-            <TooltipTrigger asChild>
+          <div className="absolute top-1.5 right-1.5 z-30 flex gap-1">
+            {/* Three actions do not fit a narrow tile; there, clear it and use the add menu or paste the URL. */}
+            {!importer.hosted && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={() => setUrlOpen(true)}
+                    disabled={busy}
+                    aria-label={`Ganti dari URL${label ? ` (${label})` : ""}`}
+                    className={cn(TILE_ACTION, "hidden w-6 justify-center @min-[6.5rem]:inline-flex")}
+                  >
+                    <LinkIcon className="size-3.5 shrink-0" aria-hidden />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">Ganti dari URL</TooltipContent>
+              </Tooltip>
+            )}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen(true)}
+                  disabled={busy}
+                  aria-label={`Ganti dari galeri${label ? ` (${label})` : ""}`}
+                  className={cn(TILE_ACTION, "px-1.5")}
+                >
+                  <ImagesIcon className="size-3.5 shrink-0" aria-hidden />
+                  <span className="sr-only @min-[14rem]:not-sr-only">Ganti dari galeri</span>
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">Ganti dari galeri (G)</TooltipContent>
+            </Tooltip>
+            {onRemove && (
               <button
                 type="button"
-                onClick={() => setPickerOpen(true)}
+                onClick={() => {
+                  restoreFocus.current = true;
+                  onRemove();
+                }}
+                aria-label={`Hapus ${label ?? upload.name}`}
                 disabled={busy}
-                aria-label={`Ganti dari galeri${label ? ` (${label})` : ""}`}
-                className={cn(
-                  "absolute top-1.5 z-30 inline-flex h-6 items-center gap-1 rounded-full bg-foreground px-1.5 text-[11px] font-semibold text-background opacity-0 after:absolute after:-inset-1 outline-none transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 disabled:opacity-50 [@media(hover:none)]:opacity-100",
-                  onRemove ? "right-8" : "right-1.5",
-                )}
+                className={cn(TILE_ACTION, "w-6 justify-center")}
               >
-                <ImagesIcon className="size-3.5 shrink-0" aria-hidden />
-                <span className="sr-only @min-[11rem]:not-sr-only">Ganti dari galeri</span>
+                <XIcon className="size-3.5" />
               </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">Ganti dari galeri (G)</TooltipContent>
-          </Tooltip>
-          {onRemove && (
-            <button
-              type="button"
-              onClick={() => {
-                restoreFocus.current = true;
-                onRemove();
-              }}
-              aria-label={`Hapus ${label ?? upload.name}`}
-              disabled={busy}
-              className="absolute top-1.5 right-1.5 z-30 grid size-6 place-items-center rounded-full bg-foreground text-background opacity-0 after:absolute after:-inset-1.5 outline-none transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 [@media(hover:none)]:opacity-100"
-            >
-              <XIcon className="size-3.5" />
-            </button>
-          )}
+            )}
+          </div>
           {busy && (
             <span role="status" className="absolute inset-0 z-40 grid place-items-center bg-card/80 text-xs font-semibold">
               Mengunggah…
@@ -266,19 +330,21 @@ export function MediaTile({
               align="start"
               className="w-auto min-w-48"
               onCloseAutoFocus={(event) => {
-                // The picker takes focus itself; returning it to the tile first would close it again.
-                if (!openPickerAfterMenu.current) return;
-                openPickerAfterMenu.current = false;
+                // The picker and URL field take focus themselves; returning it to the tile first would close them again.
+                const next = afterMenu.current;
+                if (!next) return;
+                afterMenu.current = null;
                 event.preventDefault();
-                setPickerOpen(true);
+                if (next === "picker") setPickerOpen(true);
+                else setUrlOpen(true);
               }}
             >
               <DropdownMenuItem onSelect={() => input.current?.click()}>
                 <UploadIcon />
                 {kind === "video" ? "Unggah video" : "Unggah gambar"}
               </DropdownMenuItem>
-              {!importer.hosted && <DropdownMenuItem onSelect={() => setUrlOpen(true)}><LinkIcon />Dari URL</DropdownMenuItem>}
-              <DropdownMenuItem onSelect={() => { openPickerAfterMenu.current = true; }}>
+              {!importer.hosted && <DropdownMenuItem onSelect={() => { afterMenu.current = "url"; }}><LinkIcon />Dari URL</DropdownMenuItem>}
+              <DropdownMenuItem onSelect={() => { afterMenu.current = "picker"; }}>
                 <ImagesIcon />
                 Pilih dari galeri
                 <DropdownMenuShortcut>G</DropdownMenuShortcut>
@@ -287,15 +353,18 @@ export function MediaTile({
           </DropdownMenu>
         </div>
       )}
-      {!importer.hosted && upload && !busy && <button type="button" onClick={() => setUrlOpen(true)} className="absolute bottom-2 right-2 z-30 rounded-full bg-foreground px-2 py-1 text-xs font-semibold text-background opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"><LinkIcon className="inline size-3" /> Dari URL</button>}
-      {urlOpen && !busy && <form onSubmit={(event) => { event.preventDefault(); importer.importUrl(urlText); setUrlOpen(false); }} className="absolute top-0 left-0 z-40 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl bg-card p-4 shadow-xl">
-        <label className="text-xs font-semibold" htmlFor={undefined}>URL postingan<input autoFocus type="url" required value={urlText} onChange={(event) => setUrlText(event.target.value)} placeholder="https://…" className="mt-1 w-full rounded-lg border bg-background p-2 text-sm" /></label>
-        <div className="flex flex-wrap gap-2"><button type="submit" className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">Impor</button><button type="button" onClick={() => setUrlOpen(false)} className="text-xs">Batal</button></div>
-      </form>}
+      <UrlImportPopover
+        open={urlOpen && !busy}
+        onOpenChange={setUrlOpen}
+        onImport={(url) => {
+          setUrlOpen(false);
+          importer.importUrl(url);
+        }}
+      />
       {importer.status && <div role="status" className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-2 bg-card/90 p-2 text-center text-xs font-semibold"><span>{importer.status}</span><button type="button" onClick={importer.cancel} className="underline">Batal</button></div>}
       {importer.error && <details className="absolute inset-0 z-30 overflow-auto bg-card p-2 text-xs"><summary className="cursor-pointer font-semibold">{importer.error.message}</summary><p className="mt-2 break-words">{importer.error.detail || importer.error.message}</p><button type="button" onClick={importer.clearError} className="mt-2 underline">Tutup</button></details>}
       {importer.dialogs}
-      {nameplate && <span title={nameplate} aria-label={`Karakter tersimpan: ${nameplate}`} className="pointer-events-none absolute top-1 left-1 z-20 max-w-[calc(100%-0.5rem)] group-hover:max-w-[calc(100%-4rem)] group-focus-within:max-w-[calc(100%-4rem)] [@media(hover:none)]:max-w-[calc(100%-4rem)] truncate rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">{nameplate}</span>}
+      {nameplate && <span title={nameplate} aria-label={`Karakter tersimpan: ${nameplate}`} className="pointer-events-none absolute top-1 left-1 z-20 max-w-[calc(100%-0.5rem)] group-hover:max-w-[calc(100%-6rem)] group-focus-within:max-w-[calc(100%-6rem)] [@media(hover:none)]:max-w-[calc(100%-6rem)] truncate rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">{nameplate}</span>}
       {label && (
         <span className="pointer-events-none absolute bottom-1 left-1/2 z-10 -translate-x-1/2 rounded-full bg-card px-1 py-0.5 text-[10px] font-semibold whitespace-nowrap @min-[4.5rem]:text-[11px] @min-[6rem]:left-1.5 @min-[6rem]:translate-x-0 @min-[6rem]:px-2">
           {label}
