@@ -151,33 +151,36 @@ export function VideoSelectionDialog({ source, mode, duration, frames, onChoose,
         onJump={(edge) => select(edge === "start" ? 0 : stops.length - 1)}
       />
     </div>
-    <div className="flex flex-wrap items-center justify-end gap-3">
-      <p className="mr-auto text-sm text-muted-foreground tabular-nums">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-4">
+      <p className="basis-full text-sm text-muted-foreground tabular-nums sm:basis-auto">
         {clip ? `${timecode(start)} – ${timecode(start + windowSeconds)}${muted ? "" : " · disimpan tanpa suara"}` : `Frame di ${timecode(start)}`}
       </p>
-      <Button variant="outline" onClick={onClose}>Batal</Button>
-      <Button onClick={() => onChoose(start)}>{clip ? "Pakai potongan" : "Pakai frame ini"}</Button>
+      <div className="ml-auto flex gap-3">
+        <Button variant="outline" onClick={onClose}>Batal</Button>
+        <Button onClick={() => onChoose(start)}>{clip ? "Pakai potongan" : "Pakai frame ini"}</Button>
+      </div>
     </div>
   </Modal>;
 }
 
 function Transport({ current, end, playing, onToggle, muted, onMute, onStep, stepLabel }: { current: number; end: number; playing: boolean; onToggle: () => void; muted: boolean; onMute: () => void; onStep: (delta: number) => void; stepLabel: string }) {
   const icon = "grid size-9 place-items-center rounded-full text-foreground outline-none transition-colors hover:bg-chip focus-visible:ring-3 focus-visible:ring-ring/50";
-  return <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
-    <div className="flex items-center gap-3 justify-self-end">
+  // Narrow screens put the buttons on their own row so neither timecode gets cut off.
+  return <div className="grid grid-cols-2 items-center gap-x-4 gap-y-3 [grid-template-areas:'controls_controls'_'now_end'] sm:grid-cols-[1fr_auto_1fr] sm:[grid-template-areas:'now_controls_end']">
+    <div className="flex items-center gap-3 [grid-area:now] sm:justify-self-end">
       <button type="button" aria-label={muted ? "Nyalakan suara" : "Matikan suara"} aria-pressed={!muted} onClick={onMute} className={icon}>
         {muted ? <VolumeXIcon className="size-4" /> : <Volume2Icon className="size-4" />}
       </button>
       <span className="text-sm font-semibold tabular-nums">{timecode(current)}</span>
     </div>
-    <div className="flex items-center gap-2">
+    <div className="flex items-center justify-center gap-2 [grid-area:controls]">
       <button type="button" aria-label={`${stepLabel} sebelumnya`} onClick={() => onStep(-1)} className={icon}><SkipBackIcon className="size-4" /></button>
       <button type="button" data-autofocus aria-label={playing ? "Jeda" : "Putar"} onClick={onToggle} className="grid size-11 place-items-center rounded-full bg-foreground text-background outline-none transition-transform active:scale-95 focus-visible:ring-3 focus-visible:ring-ring/60">
         {playing ? <PauseIcon className="size-5 fill-current" /> : <PlayIcon className="ml-0.5 size-5 fill-current" />}
       </button>
       <button type="button" aria-label={`${stepLabel} berikutnya`} onClick={() => onStep(1)} className={icon}><SkipForwardIcon className="size-4" /></button>
     </div>
-    <span className="text-sm text-muted-foreground tabular-nums">{timecode(end)}</span>
+    <span className="justify-self-end text-sm text-muted-foreground tabular-nums [grid-area:end] sm:justify-self-start">{timecode(end)}</span>
   </div>;
 }
 
