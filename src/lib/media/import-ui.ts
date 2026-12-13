@@ -1,6 +1,18 @@
+// Share and tracking parameters that platforms append; none of them changes which post is opened.
+const TRACKING = new Set(["si", "igsh", "igshid", "fbclid", "gclid", "mibextid", "feature", "pp", "is_from_webapp", "sender_device", "web_id", "_r", "_t"]);
+const X_HOSTS = new Set(["x.com", "twitter.com", "mobile.twitter.com"]);
+
+/** A complete http(s) URL from typed or pasted text, without tracking parameters; null otherwise. */
 export function pastedUrl(text: string): string | null {
-  const value = text.trim();
-  try { const url = new URL(value); return (url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password ? value : null; } catch { return null; }
+  let url: URL;
+  try { url = new URL(text.trim()); } catch { return null; }
+  if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password) return null;
+  const host = url.hostname.replace(/^www\./, "");
+  for (const key of [...url.searchParams.keys()]) {
+    // On X, "s" and "t" are share tokens; elsewhere "t" can be a timestamp (YouTube), so it stays.
+    if (TRACKING.has(key) || key.startsWith("utm_") || (X_HOSTS.has(host) && (key === "s" || key === "t"))) url.searchParams.delete(key);
+  }
+  return url.href;
 }
 export function timelineFrames(frames: readonly number[], duration: number, clip: boolean) {
   const max = clip ? Math.max(0, duration - 15) : duration;

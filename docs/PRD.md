@@ -122,7 +122,7 @@ Ditambahkan 2026-12-12 (D21).
 
 Ditambahkan 2026-12-13 (D23). Rencana: [URL-IMPORT-PLAN.md](URL-IMPORT-PLAN.md).
 
-- Tiap slot media di Karakter, Composer, Motion, dan Reverse menerima URL postingan (Instagram, TikTok, Pinterest, Facebook, X, atau situs lain yang didukung yt-dlp) lewat tombol **Dari URL** atau ⌘V/Ctrl+V URL ke slot. Hasilnya masuk Galeri seperti unggahan biasa, dengan URL sumber.
+- Tiap slot media di Karakter, Composer, Motion, dan Reverse menerima URL postingan (Instagram, TikTok, Pinterest, Facebook, X, YouTube, atau situs lain yang didukung yt-dlp) lewat tombol **Dari URL** atau ⌘V/Ctrl+V URL ke slot. Hasilnya masuk Galeri seperti unggahan biasa, dengan URL sumber tanpa parameter pelacak (`si`, `igsh`, `utm_*`, dan sejenisnya).
 - Carousel membuka pemilih item; satu item per slot. Item video di slot gambar membuka pemilih frame; item gambar dinonaktifkan di slot video.
 - Video lebih dari 15 detik, dari URL maupun file, membuka **pemilih titik mulai**: jendela 15 detik digeser di timeline, bisa diputar, default 0:00, presisi per frame. Potongannya disimpan sebagai H.264 tanpa audio.
 - Video di slot gambar, dari URL maupun file, membuka **pemilih frame**; frame terpilih disimpan sebagai gambar.

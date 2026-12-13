@@ -60,7 +60,7 @@ export function YtdlpSection() {
       <SectionHeader
         id="ytdlp-heading"
         title="Impor dari URL"
-        description="Mengambil foto atau video dari postingan Instagram, TikTok, Facebook, X, dan Pinterest lewat yt-dlp. Diunduh dari rilis resmi GitHub hanya saat dibutuhkan, lalu dicek pembaruannya paling sering sekali sehari."
+        description="Mengambil foto atau video dari postingan Instagram, TikTok, Facebook, X, Pinterest, dan YouTube lewat yt-dlp. Diunduh dari rilis resmi GitHub hanya saat dibutuhkan, lalu dicek pembaruannya paling sering sekali sehari."
         action={
           <Button variant="secondary" onClick={() => void check()} disabled={!!busy}>
             <RefreshCwIcon />

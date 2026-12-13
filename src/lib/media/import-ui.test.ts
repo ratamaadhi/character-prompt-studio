@@ -3,6 +3,12 @@ import { nearestFrame, pastedUrl, rulerStep, timecode, timelineFrames, urlOrigin
 describe("URL import helpers", () => {
   it("accepts only complete http(s) URLs from paste", () => {
     expect(pastedUrl(" https://example.com/post ")).toBe("https://example.com/post");
+    expect(pastedUrl("https://youtu.be/iKuf3ps7VEM?si=t3lMNZ3I05K0yOmM")).toBe("https://youtu.be/iKuf3ps7VEM");
+    expect(pastedUrl("https://www.youtube.com/watch?v=abc&t=42&si=x&feature=shared")).toBe("https://www.youtube.com/watch?v=abc&t=42");
+    expect(pastedUrl("https://www.instagram.com/p/DUf0DYTE9QE/?igsh=MW1x&img_index=3")).toBe("https://www.instagram.com/p/DUf0DYTE9QE/?img_index=3");
+    expect(pastedUrl("https://www.tiktok.com/@a/video/1?is_from_webapp=1&sender_device=pc&_r=1&_t=ZS")).toBe("https://www.tiktok.com/@a/video/1");
+    expect(pastedUrl("https://x.com/a/status/1?s=20&t=abc")).toBe("https://x.com/a/status/1");
+    expect(pastedUrl("https://example.com/a?utm_source=x&id=7")).toBe("https://example.com/a?id=7");
     expect(pastedUrl("look https://example.com")).toBeNull();
     expect(pastedUrl("file:///tmp/a")).toBeNull();
     expect(pastedUrl("https://user:pass@example.com")).toBeNull();
