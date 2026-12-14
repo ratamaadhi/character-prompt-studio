@@ -135,7 +135,7 @@ Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md).
 
 - Prompt Karakter (Base, Sheet), Composer (tiap varian), dan Reverse (Replika, Template, Instruksi edit) bisa dibuat menjadi gambar **hasil akhir** lewat Codex `$imagegen` (gpt-image-2) milik user. Motion tidak.
 - **Syarat:** Codex ≥ 0.175.0 dengan login ChatGPT berpaket berbayar. Runner analisis job boleh apa saja.
-- **Pemicu Generate.** Di desktop, tombol **Generate gambar** ada di samping Salin pada tiap kartu prompt. Dalam [rencana MCP untuk Codex](#mcp-untuk-codex), Codex juga bisa memulai Generate saat user memintanya secara eksplisit. Analisis dan penyuntingan prompt tidak memicu Generate otomatis.
+- **Pemicu Generate.** Di desktop, tombol **Generate gambar** ada di samping Salin pada tiap kartu prompt. Lewat [MCP untuk Codex](#mcp-untuk-codex), Generate menunggu persetujuan user di dialog lokal. Dialog menunjukkan prompt, rasio, dan urutan lampiran. Analisis dan penyuntingan prompt tidak memicu Generate otomatis.
 - **Rasio:** dipilih di tombol, yaitu Otomatis (default), 1:1, 2:3, 3:2, 9:16, atau 16:9. Selain Otomatis, rasio ditambahkan sebagai satu kalimat di awal prompt yang dikirim; teks prompt untuk Flow tidak berubah.
 - **Yang dikirim:** teks panel saat ini (termasuk editan) dan lampiran yang sama dengan panduan lampiran Flow, berurutan. Instruksi edit Reverse dikirim bersama gambar asli.
 - **Hasil:**
@@ -159,7 +159,7 @@ Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md).
 
 ## MCP untuk Codex
 
-**Tahap 2 mencakup unggah, mulai job, cek hasil, dan batal.** Codex memakai backend lokal yang sama dengan desktop, termasuk saat aplikasi desktop ditutup. Rincian pengujian dan cakupan tahap berikutnya ada di [MCP-PLAN.md](MCP-PLAN.md).
+**Tahap 3 menambah penyuntingan, pengelolaan workspace, impor media, dan Generate dengan konfirmasi.** Codex memakai backend lokal yang sama dengan desktop, termasuk saat aplikasi desktop ditutup. Rincian pengujian dan cakupan administratif tahap berikutnya ada di [MCP-PLAN.md](MCP-PLAN.md).
 
 - **Cakupan yang direncanakan.** Codex bisa mengunggah atau memakai ulang media dari Galeri, mengimpor media dari URL, menjalankan Karakter, Composer, Motion, dan Reverse, memeriksa status, membatalkan job, serta membaca dan menyunting hasil. Cakupan juga meliputi Karakter Tersimpan, Riwayat, Arsip, Sampah, pengaturan, dan operasi desktop yang tersedia di platform tersebut.
 - **Data bersama.** Job, media, prompt, hasil edit, dan gambar hasil Generate dari Codex dan desktop tersimpan di data lokal yang sama. User bisa memulai dari satu antarmuka dan melanjutkan dari yang lain.

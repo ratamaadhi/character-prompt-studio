@@ -12,6 +12,7 @@ import {
   updateInProgress, writePrivateFile,
 } from './backend-address.ts';
 import { backendTokenHeader, nodeBody, readHeaders } from './backend-http.ts';
+import { mcpServices } from './backend-helpers.ts';
 import { createRotatingLog, describeError } from './log.ts';
 import type entryType from '../src/server.ts';
 
@@ -106,7 +107,7 @@ async function run() {
           method, headers, body, signal: signal.signal,
           ...(body ? { duplex: 'half' } : {}),
         } as RequestInit);
-        const result = await (surface === 'app' ? entry.fetch(input) : entry.mcp(input));
+        const result = await (surface === 'app' ? entry.fetch(input) : entry.mcp(input, mcpServices(input.signal)));
         result.headers.forEach((value, name) => { if (name !== 'set-cookie') response.setHeader(name, value); });
         const cookies = result.headers.getSetCookie();
         if (cookies.length) response.setHeader('set-cookie', cookies);

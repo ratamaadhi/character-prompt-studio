@@ -8,6 +8,7 @@ import { delimiter, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import sharp from 'sharp';
+import { writeFakeYtdlp } from '../src/core/media/__fixtures__/fake-ytdlp.ts';
 import { createFakeCliBin, startMockOpenAIServer, TEST_CLIP_MP4_BASE64 } from './mcp-smoke/fixtures.mjs';
 
 const limit = 15_000;
@@ -18,6 +19,27 @@ if (process.argv.length > 2 && (process.argv[2] !== '--app' || !app || process.a
 }
 const desktop = app && resolve(app, 'Contents/MacOS/Character Prompt Studio');
 const entry = app ? resolve(app, 'Contents/Resources/app.asar/dist-desktop/mcp.mjs') : resolve('dist-desktop/mcp.mjs');
+
+async function seedImport(root, data) {
+  const source = join(root, 'selection.mp4');
+  const base64 = await readFile(new URL('./mcp-smoke/selection.mp4.base64', import.meta.url), 'utf8');
+  await writeFile(source, Buffer.from(base64, 'base64'));
+  const bin = join(data, 'bin');
+  await mkdir(bin);
+  await writeFile(join(bin, 'yt-dlp.json'), JSON.stringify({ version: '2026.12.12', checkedAt: new Date().toISOString() }));
+  await writeFakeYtdlp(bin, `
+const { copyFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+if (args.includes('--dump-json')) {
+  console.log(JSON.stringify({ id: 'image', playlist_index: 1, thumbnail: 'https://example.test/image.jpg' }));
+  console.log(JSON.stringify({ id: 'video', playlist_index: 2, duration: 18, vcodec: 'avc1' }));
+} else {
+  if (args[args.indexOf('--playlist-items') + 1] !== '2') process.exit(1);
+  copyFileSync(${JSON.stringify(source)}, args[args.indexOf('-o') + 1].replace('%(ext)s', 'mp4'));
+  console.log('progress:100%');
+}`);
+  return source;
+}
 
 async function poll(description, probe) {
   const deadline = Date.now() + limit;
@@ -41,7 +63,7 @@ async function openCodex(root, codexHome, workerEnv, mockUrl) {
   const env = Object.entries(workerEnv).map(([key, value]) => `${key}=${JSON.stringify(value)}`).join(',');
   const config = `mcp_servers.${serverName}={command=${JSON.stringify(desktop || process.execPath)},args=${JSON.stringify([entry])},env={${env}},required=true}`;
   const provider = `model_providers.local_smoke={name="Local smoke",base_url=${JSON.stringify(mockUrl)},wire_api="responses",requires_openai_auth=false,supports_websockets=false}`;
-  const child = spawn('codex', ['-c', config, '-c', 'model_provider="local_smoke"', '-c', provider, 'app-server'], {
+  const child = spawn('codex', ['-c', config, '-c', 'model_provider="local_smoke"', '-c', provider, '-c', 'features.plugins=false', 'app-server'], {
     cwd: root, env: { ...process.env, CODEX_HOME: codexHome }, stdio: ['pipe', 'pipe', 'inherit'],
   });
   const exited = once(child, 'exit');
@@ -141,6 +163,7 @@ let codex;
 let backend;
 try {
   await mkdir(data);
+  const selectionVideo = await seedImport(root, data);
   const codexHome = join(root, 'codex-home');
   await mkdir(codexHome);
   const fakeBin = await createFakeCliBin(join(root, 'bin'));
@@ -209,13 +232,68 @@ try {
   assert.equal((await start(reverse, 'reverse-once')).jobId, reverseId);
   console.log('Pembatalan MCP, sambung ulang, dan penjagaan update saat job aktif lulus.');
 
+  const editedPrompt = `${reverseJob.panels[0].text}\nSuntingan melalui MCP.`;
+  await codex.call('edit_panel_text', { jobId: reverseId, index: 0, text: editedPrompt });
+  assert.equal((await getJob(reverseId)).panels[0].text, editedPrompt);
+  await codex.call('archive_jobs', { jobIds: [reverseId], archived: true });
+  assert.equal((await codex.call('list_jobs', { archived: true })).items[0].id, reverseId);
+  await codex.call('archive_jobs', { jobIds: [reverseId], archived: false });
+  const character = await codex.call('save_character', { jobId: jobs[1].id, name: 'Karakter Uji MCP' });
+  assert.equal((await codex.call('get_saved_character', { characterId: character.id })).name, 'Karakter Uji MCP');
+  assert.equal((await codex.call('preview_media', { uploadId: photo.id })).hasImageContent, true);
+  const destination = join(root, 'exported.png');
+  assert.equal((await codex.call('export_media', { uploadId: photo.id, destination })).exported, true);
+  assert.deepEqual(await readFile(destination), await readFile(imagePath));
+  await codex.call('trash_media', { uploadIds: [photo.id], trashed: true });
+  assert.ok((await codex.call('list_gallery', { trashed: true })).items.some(item => item.id === photo.id));
+  await codex.call('trash_media', { uploadIds: [photo.id], trashed: false });
+  assert.equal(typeof (await codex.call('get_imagegen_status', {})).enabled, 'boolean');
+  assert.ok(!JSON.stringify(await codex.call('get_settings', {})).includes(mock.apiKey));
+
+  const inspect = await codex.call('inspect_local_video', { filePath: selectionVideo });
+  assert.equal(inspect.durationSeconds, 18);
+  const sourceUrl = 'https://example.test/post';
+  const imported = await codex.call('start_url_import', { url: `${sourceUrl}?utm_source=smoke` });
+  assert.deepEqual(imported.items.map(item => item.kind), ['image', 'video']);
+  const item = { sessionId: imported.sessionId, index: 2 };
+  assert.equal((await codex.call('download_url_import_item', { ...item, targetKind: 'video' })).needsClipForVideoSlot, true);
+  const clip = await codex.call('finish_url_import', { ...item, selection: { kind: 'clip', seconds: 2 } });
+  assert.equal(clip.kind, 'video');
+  assert.equal(clip.durationSeconds, 15);
+  assert.deepEqual(clip.origin, { kind: 'url', url: sourceUrl, startSeconds: 2 });
+  const frameImport = await codex.call('start_url_import', { url: sourceUrl });
+  const frameItem = { sessionId: frameImport.sessionId, index: 2 };
+  await codex.call('download_url_import_item', { ...frameItem, targetKind: 'image' });
+  const importedFrame = await codex.call('finish_url_import', { ...frameItem, selection: { kind: 'frame', seconds: 1.2 } });
+  assert.equal(importedFrame.kind, 'image');
+  assert.deepEqual(importedFrame.origin, { kind: 'url', url: sourceUrl, frameSeconds: 1 });
+  const frame = await codex.call('select_local_video', { filePath: selectionVideo, kind: 'frame', seconds: 1 });
+  assert.equal(frame.id, importedFrame.id);
+  console.log('Penyuntingan, Galeri, Arsip, Karakter Tersimpan, serta frame dan potongan video tanpa jendela desktop lulus.');
+
   if (desktop) await desktopWindow(root, env, async ({ navigate, evaluate }) => {
     const text = 'document.body?.innerText ?? ""';
     await navigate(`/reverse?job=${reverseId}`);
     await poll('Reverse result in desktop', async () => {
       const page = await evaluate(text);
-      return page?.includes('[SUBJECT]') && page.includes('cinematic urban fashion photograph');
+      return page?.includes('[SUBJECT]') && page.includes('Suntingan melalui MCP.');
     });
+    const desktopPrompt = `${editedPrompt}\nSuntingan dari desktop.`;
+    await evaluate(`[...document.querySelectorAll('button')].find(el => el.textContent.trim() === 'Edit teks')?.click()`);
+    await poll('desktop raw editor', () => evaluate(`(() => {
+      const input = document.querySelector('textarea[data-raw-editor]');
+      if (!input) return false;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, ${JSON.stringify(desktopPrompt)});
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`));
+    await poll('desktop save button', () => evaluate(`(() => {
+      const button = [...document.querySelectorAll('button')].find(el => el.textContent.trim() === 'Simpan teks' && !el.disabled);
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`));
+    await poll('desktop edit visible in MCP', async () => (await getJob(reverseId)).panels[0].text === desktopPrompt);
     const mediaRange = await evaluate(`(async () => {
       const response = await fetch('/api/media/${video.id}', { headers: { Range: 'bytes=0-31' } });
       return { status: response.status, length: (await response.arrayBuffer()).byteLength };
@@ -239,7 +317,7 @@ try {
     })()`));
     await hold.waitForAbort();
     assert.equal((await finished(cancelId)).status, 'cancelled');
-    console.log('Desktop menampilkan job dari Codex dan membatalkan analisis di worker yang sama.');
+    console.log('Desktop dan MCP berbagi suntingan, Riwayat, media, serta pembatalan job.');
   });
 } finally {
   await codex?.close();
@@ -248,5 +326,7 @@ try {
     const resume = await backend.pauseForUpdate();
     await resume();
   }
-  await rm(root, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(error => {
+    console.warn(`Folder data uji belum bisa dibersihkan: ${error.message}`);
+  });
 }

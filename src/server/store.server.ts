@@ -30,6 +30,7 @@ export class Store {
     this.db.exec('CREATE TABLE IF NOT EXISTS generations (id TEXT PRIMARY KEY, job_id TEXT NOT NULL, data TEXT NOT NULL); CREATE INDEX IF NOT EXISTS generations_job ON generations(job_id)');
     this.db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, data TEXT NOT NULL)');
     this.db.exec('CREATE TABLE IF NOT EXISTS start_requests (request_id TEXT PRIMARY KEY, job_id TEXT NOT NULL, payload_hash TEXT NOT NULL, created_at TEXT NOT NULL)');
+    this.db.exec('CREATE TABLE IF NOT EXISTS generation_requests (request_id TEXT PRIMARY KEY, generation_id TEXT NOT NULL, payload_hash TEXT NOT NULL, created_at TEXT NOT NULL)');
     if(version<2) this.migrateGallery();
   }
   private migrateGallery() {
@@ -138,11 +139,46 @@ export class Store {
   private withName(row: Record<string, unknown>): Job { const job=JSON.parse(row.data as string) as Job; const generations=this.generations(job.id); return {...job,...(typeof row.name==='string' ? {name:row.name} : {}),...(generations.length ? {generations} : {})}; }
   // Kept apart from the job record, so a save already in flight (panel edit, regenerate) cannot drop a generation.
   saveGeneration(g: Generation) { const {image:_, ...record}=g; this.db.prepare('INSERT INTO generations VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(g.id,g.jobId,JSON.stringify(record)); }
-  generation(id: string): Generation { const row=this.db.prepare('SELECT data FROM generations WHERE id=?').get(id); if (!row) throw new Error('Hasil generate tidak ditemukan.'); return JSON.parse(row.data as string); }
+  private withGenerationImage(g: Generation): Generation {
+    if (!g.uploadId) return g;
+    try { return { ...g, image: this.upload(g.uploadId).view }; } catch { return g; }
+  }
+  generation(id: string): Generation { const row=this.db.prepare('SELECT data FROM generations WHERE id=?').get(id); if (!row) throw new Error('Hasil generate tidak ditemukan.'); return this.withGenerationImage(JSON.parse(row.data as string) as Generation); }
   /** Oldest first, each with its image when the image still exists. */
   generations(jobId?: string): Generation[] {
     const rows=jobId ? this.db.prepare('SELECT data FROM generations WHERE job_id=? ORDER BY rowid').all(jobId) : this.db.prepare('SELECT data FROM generations ORDER BY rowid').all();
-    return rows.map(r=>{ const g=JSON.parse(r.data as string) as Generation; if(!g.uploadId) return g; try { return {...g,image:this.upload(g.uploadId).view}; } catch { return g; } });
+    return rows.map(r => this.withGenerationImage(JSON.parse(r.data as string) as Generation));
+  }
+  generationRequest(requestId: string): { generationId: string; payloadHash: string } | null {
+    const row = this.db.prepare('SELECT generation_id, payload_hash FROM generation_requests WHERE request_id=?').get(requestId);
+    return row ? { generationId: row.generation_id as string, payloadHash: row.payload_hash as string } : null;
+  }
+  createGenerationWithRequest(
+    g: Generation,
+    request?: { requestId: string; payloadHash: string },
+  ): { generation: Generation; created: boolean } {
+    let inTx = false;
+    this.db.exec('BEGIN IMMEDIATE');
+    inTx = true;
+    try {
+      if (request) {
+        const existing = this.generationRequest(request.requestId);
+        if (existing) {
+          this.db.exec('ROLLBACK');
+          inTx = false;
+          if (existing.payloadHash !== request.payloadHash) throw new Error('ID permintaan sudah digunakan dengan payload berbeda.');
+          return { generation: this.generation(existing.generationId), created: false };
+        }
+      }
+      this.saveGeneration(g);
+      if (request) this.db.prepare('INSERT INTO generation_requests VALUES (?,?,?,?)').run(request.requestId, g.id, request.payloadHash, g.createdAt);
+      this.db.exec('COMMIT');
+      inTx = false;
+      return { generation: this.generation(g.id), created: true };
+    } catch (e) {
+      if (inTx) this.db.exec('ROLLBACK');
+      throw e;
+    }
   }
   hasActiveGenerations(): boolean {
     return this.db.prepare('SELECT data FROM generations').all().some(r => {

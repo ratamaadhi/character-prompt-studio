@@ -6,9 +6,9 @@ import { isSameApp, mediaFileName, mediaIdFromUrl } from "./open-media.ts";
 import { accessSync, constants as fsConstants, existsSync, readFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { delimiter, dirname, join, relative, resolve, isAbsolute } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { IPC, type DesktopInfo } from "./ipc.ts";
 import { createRotatingLog, describeError, type RotatingLog } from "./log.ts";
@@ -19,10 +19,13 @@ import { UpdaterController } from "./updater/controller.ts";
 import { InstallFailed } from "./updater/mac-install.ts";
 import { createNativeUpdater } from "./updater/native.ts";
 import { BackendClient } from "./backend-client.ts";
+import { staticFile } from "./app-file.ts";
 
 const SCHEME = "app";
 const ORIGIN = `${SCHEME}://local`;
 const devUrl = process.env.ELECTRON_DEV_URL;
+const confirmationRequest = process.argv.find(arg => arg.startsWith("--prompt-studio-confirmation="))?.slice("--prompt-studio-confirmation=".length);
+const mediaRequest = process.argv.find(arg => arg.startsWith("--prompt-studio-media="))?.slice("--prompt-studio-media=".length);
 let backend: BackendClient | undefined;
 
 app.setName("Character Prompt Studio");
@@ -49,7 +52,15 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-if (!app.requestSingleInstanceLock()) {
+if (confirmationRequest || mediaRequest) {
+  const task = confirmationRequest
+    ? import("./confirmation-helper.ts").then(helper => helper.runConfirmationHelper(confirmationRequest))
+    : import("./media-helper.ts").then(helper => helper.runMediaHelper(mediaRequest!));
+  void task.then(() => app.exit(0)).catch(error => {
+    console.error(describeError(error));
+    app.exit(1);
+  });
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", () => {
@@ -223,7 +234,7 @@ app.on("render-process-gone", (_event, _contents, details) => log.error(`render-
 app.on("child-process-gone", (_event, details) => log.error(`child-process-gone: ${details.type} ${details.reason} (exit ${details.exitCode})`));
 
 app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
+  if (!confirmationRequest && !mediaRequest && process.platform !== "darwin") app.quit();
 });
 
 async function registerAppProtocol() {
@@ -287,25 +298,6 @@ function toAppResponse(response: Response): Response {
   const headers = new Headers(response.headers);
   headers.set("location", swapOrigin(location, SERVER_ORIGIN, ORIGIN));
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
-}
-
-/** Resolve a request path to a file inside `dir`, or undefined (also for paths escaping `dir`). */
-async function staticFile(dir: string, pathname: string): Promise<string | undefined> {
-  if (pathname === "/") return undefined;
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(pathname);
-  } catch {
-    return undefined;
-  }
-  const file = resolve(dir, "." + decoded);
-  const rel = relative(dir, file);
-  if (!rel || rel.startsWith("..") || isAbsolute(rel)) return undefined;
-  try {
-    return (await stat(file)).isFile() ? file : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function createWindow(): BrowserWindow {
