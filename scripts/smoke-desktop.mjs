@@ -470,7 +470,7 @@ async function main() {
             missing: text.includes("ffmpeg belum tersedia"),
             error: text.includes("Pemeriksaan ffmpeg gagal"),
             hasPhotoInput: Boolean(document.querySelector('input[type="file"][accept*="image/png"]')),
-            hasVideoInput: Boolean(document.querySelector('input[type="file"][accept*="video/mp4"]')),
+            hasVideoInput: Boolean(document.querySelector('input[type="file"][accept^="video/"]')),
           };
         })()`);
         if (state?.missing || state?.error) {
@@ -514,7 +514,7 @@ async function main() {
     );
 
     console.log("Uploading 2s test video (exercises bundled ffprobe + uploadMedia + SQLite) ...");
-    await setInputFile(cdp, 'input[type="file"][accept*="video/mp4"]', videoPath);
+    await setInputFile(cdp, 'input[type="file"][accept^="video/"]', videoPath);
     const videoState = await waitForCondition(
       "Waiting for video duration label on /motion",
       async () => {
