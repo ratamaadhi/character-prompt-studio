@@ -1,6 +1,6 @@
 # Rencana MCP untuk Prompt Studio
 
-Tahap 4 menambahkan operasi administratif dengan konfirmasi lokal, operasi desktop, dan updater. Codex dan desktop memakai backend lokal yang sama saat jendela desktop ditutup. Lihat [panduan setup Codex](MCP-SETUP.md), [hasil tahap 1](../spike/mcp/README.md), dan [verifikasi](#pengujian-mcp).
+Tahap 4 menambahkan operasi administratif dengan konfirmasi lokal, operasi desktop, dan updater. Codex dan desktop memakai backend lokal yang sama saat jendela desktop ditutup. Lihat [panduan setup](MCP-SETUP.md), [hasil tahap 1](../spike/mcp/README.md), dan [verifikasi](#pengujian-mcp).
 
 Rujukan produk dan arsitektur ada di [PRD](PRD.md), [Keputusan](DECISIONS.md), [Rencana desktop](DESKTOP-PLAN.md), dan [Rencana Generate gambar](IMAGEGEN-PLAN.md).
 

@@ -1,0 +1,97 @@
+# Character Prompt Studio
+
+Aplikasi desktop lokal yang mengubah foto atau video referensi menjadi prompt terstruktur untuk Google Flow. Analisisnya dikerjakan agent AI milik Anda sendiri, di komputer Anda.
+
+Prompt berbahasa Inggris, bisa disunting per bagian, dan disertai urutan lampiran gambar untuk Flow.
+
+![Halaman Karakter: foto maskot di kiri, prompt Base per bagian di kanan](docs/images/karakter.webp)
+
+## Yang bisa dilakukan
+
+| Menu | Masukan | Hasil |
+|---|---|---|
+| **Karakter** | 1 foto orang dewasa atau hewan | Prompt Base dan Sheet yang konsisten; bisa disimpan sebagai Karakter Tersimpan |
+| **Composer** | Sampai 4 gambar | Matching, Ganti Outfit, Ganti Background, atau Ganti Pose |
+| **Motion** | 1 foto dan 1 video (15 detik) | Prompt gerakan yang meniru video referensi |
+| **Reverse** | 1 gambar | Prompt Replika dan Template gaya yang bisa diubah per bagian |
+
+Selain itu:
+
+- **Galeri, Riwayat, dan Arsip** untuk memakai ulang media dan membuka lagi hasil lama.
+- **Impor dari URL** postingan (Instagram, TikTok, Pinterest, YouTube, dan lainnya) lewat yt-dlp.
+- **Generate gambar** langsung dari prompt lewat Codex, sebagai pilihan selain Google Flow.
+- **MCP** supaya agent Anda bisa menjalankan semua itu dari percakapan.
+
+**Composer**, mode Ganti Outfit:
+
+![Halaman Composer: dua gambar referensi dan prompt Ganti Outfit dengan urutan lampiran](docs/images/composer.webp)
+
+**Galeri**:
+
+![Halaman Galeri berisi gambar referensi yang pernah dipakai](docs/images/galeri.webp)
+
+## Unduh dan pasang
+
+Unduh dari [halaman Releases](https://github.com/ratamaadhi/character-prompt-studio/releases), pilih rilis teratas.
+
+| Sistem | File |
+|---|---|
+| Mac Apple Silicon (M1 dan seterusnya) | `…-mac-arm64.dmg` |
+| Mac Intel | `…-mac-x64.dmg` |
+| Windows 10/11 64-bit | `…-win-x64-setup.exe` |
+| Linux | `…-linux-x64.AppImage` |
+| Ubuntu/Debian | `…-linux-x64.deb` |
+
+Installer belum ditandatangani secara digital, jadi sistem operasi memperingatkan saat pertama dibuka:
+
+- **macOS:** seret aplikasi ke **Applications**, coba buka, klik **Done** (jangan **Move to Trash**), lalu buka **System Settings → Privacy & Security → Open Anyway**.
+- **Windows:** di layar "Windows protected your PC", klik **More info → Run anyway**.
+- **Linux AppImage:** `chmod +x` filenya, lalu jalankan. Sebagian distro memerlukan `libfuse2`.
+- **Linux `.deb`:** `sudo apt install ./<nama-file>.deb`.
+
+## Yang dibutuhkan
+
+Salah satu dari berikut:
+
+- Agent CLI yang sudah terpasang dan login: **Claude Code**, **Codex**, **OpenCode**, atau **Antigravity**.
+- Koneksi API kompatibel OpenAI dengan key milik Anda, diisi di **Pengaturan**.
+
+FFmpeg untuk mengolah video sudah disertakan di installer. Bila agent tidak terdeteksi, isi path-nya di **Pengaturan → Runner & tes vision**.
+
+Generate gambar punya syarat tambahan: Codex versi 0.175.0 atau lebih baru dengan login ChatGPT berpaket berbayar.
+
+## Pakai lewat agent (MCP)
+
+Tersedia mulai versi 0.5.0, untuk Codex, Claude Code, Antigravity, dan OpenCode. Tempel pesan ini ke agent Anda setelah aplikasi terpasang:
+
+```text
+Pasang MCP Character Prompt Studio di agent ini. Ikuti panduan di
+https://raw.githubusercontent.com/ratamaadhi/character-prompt-studio/main/docs/MCP-SETUP.md
+untuk sistem operasi saya, lalu beri tahu cara mengeceknya.
+```
+
+Perintah manual, contoh pemakaian, dan daftar tool ada di [panduan MCP](docs/MCP-SETUP.md).
+
+## Data dan privasi
+
+Riwayat, karakter, dan media disimpan di `~/.prompt-studio` (Windows: `C:\Users\<nama>\.prompt-studio`). Tidak ada akun dan tidak ada server kami. Gambar dan video referensi hanya dikirim ke agent atau API yang Anda pilih.
+
+## Untuk pengembang
+
+Butuh Node.js 24 atau lebih baru dan pnpm 11.
+
+```sh
+pnpm install
+pnpm dev            # versi web di http://127.0.0.1:3000 (memakai ffmpeg sistem)
+pnpm test
+pnpm typecheck
+pnpm ffmpeg:fetch   # sekali saja, sebelum membuat installer
+pnpm desktop        # build lalu jalankan versi desktop
+pnpm desktop:dist   # buat installer
+```
+
+Logika inti ada di `src/core` (TypeScript murni), UI dan server di `src`, kulit Electron di `desktop`. Spesifikasi ada di [PRD](docs/PRD.md) dan alasan tiap pilihan di [Keputusan](docs/DECISIONS.md).
+
+## Lisensi
+
+Hak cipta dilindungi. Kode ini belum berlisensi open source, jadi tidak boleh disalin, diubah, atau disebarkan ulang tanpa izin pemilik. Komponen pihak ketiga, termasuk FFmpeg yang disertakan, mengikuti lisensinya masing-masing; daftarnya tampil di dalam aplikasi.
