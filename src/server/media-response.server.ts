@@ -1,11 +1,26 @@
 import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
+import { sniffMedia, sniffMediaBytes } from '../core/media/url-import.ts';
 
 export interface MediaFile {
   path: string;
   mime: string;
   /** Bytes on disk. */
   size: number;
+}
+
+export async function localVideoFile(path: string): Promise<MediaFile> {
+  const file = await stat(path).catch(() => undefined);
+  if (!file?.isFile()) throw new Error('File video sumber tidak dapat dibaca.');
+  const mime = await sniffMedia(path);
+  if (!mime.startsWith('video/')) throw new Error('File sumber harus berupa video MP4 atau MOV.');
+  return { path, mime, size: file.size };
+}
+
+export function validateMediaSelection(bytes: Buffer, kind: 'frame' | 'clip'): void {
+  const expected = kind === 'clip' ? 'video/mp4' : 'image/jpeg';
+  if (sniffMediaBytes(bytes) !== expected) throw new Error('Format keluaran pemilihan media tidak sesuai.');
 }
 
 // Media ids are random and a file never changes under its id (a thumbnail size change gets a new

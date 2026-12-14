@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:mcp-spike": "node --test spike/mcp/smoke.mjs",
     "dev": "vite dev",
     "build": "pnpm licenses:generate && vite build",
     "start": "vite preview --host 127.0.0.1 --port 3000",
@@ -29,6 +30,7 @@
     "check:webcodecs": "electron scripts/webcodecs-check/main.cjs"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
     "@tanstack/react-router": "^1.171.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
@@ -47,6 +49,7 @@
   "devDependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
     "@fontsource-variable/host-grotesk": "^5.3.1",
+    "@modelcontextprotocol/client": "2.4.0",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-start": "^1.170.1",
     "@types/cross-spawn": "^6.0.6",

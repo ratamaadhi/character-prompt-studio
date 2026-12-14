@@ -149,10 +149,38 @@ export class Service {
  /** Current saved identity; a duplicated job keeps its frozen copy if the character is gone. */
  private frozenIdentity(id:string,fallback?:string) { try { return this.db.character(id).identity; } catch(e) { if(fallback) return fallback; throw e; } }
  private uploads(input:JobInput) { return uploadIds(input).map(id=>this.db.upload(id).view); }
- start(req:StartJobRequest) { if(this.db.vision(selectionKey(req.runner))?.passed===false) throw new Error('Model ini tidak lolos tes vision.'); const uploads=this.uploads(req.input); const label=req.runner.runnerId==='openai-compatible'?this.db.connection(req.runner.connectionId ?? '').name:labels[req.runner.runnerId]; if(!label) throw new Error('Runner tidak valid.'); // Freeze the saved identity on the job so later block edits survive the character being renamed or deleted.
+ /** Reports whether this service still owns running analysis jobs or queued/running image generations. */
+ hasActiveJobs(): boolean { return this.running.size > 0 || this.db.hasActiveGenerations(); }
+ /** Marks orphaned running jobs (not owned by this process) as failed; invoke only at worker startup. */
+ reconcileInterrupted(): string[] {
+  const reconciled: string[] = [];
+  const finishedAt = new Date().toISOString();
+  for (const job of this.db.jobs()) {
+   if (job.status !== 'running' || this.running.has(job.id)) continue;
+   this.db.saveJob({ ...job, status: 'failed', finishedAt, error: { kind: 'runner-failed', message: 'Analisis terhenti karena backend berhenti sebelum job selesai.' } });
+   reconciled.push(job.id);
+  }
+  return reconciled;
+ }
+ start(req:StartJobRequest,requestId?:string) {
+  let idempotency: { requestId: string; payloadHash: string } | undefined;
+  if (requestId !== undefined) {
+   if (typeof requestId !== 'string' || !requestId.trim()) throw new Error('ID permintaan tidak valid.');
+   const payloadHash = requestPayloadHash(req);
+   const existing = this.db.startRequest(requestId);
+   if (existing) {
+    if (existing.payloadHash !== payloadHash) throw new Error('ID permintaan sudah digunakan dengan payload berbeda.');
+    return { jobId: existing.jobId };
+   }
+   idempotency = { requestId, payloadHash };
+  }
+  if(this.db.vision(selectionKey(req.runner))?.passed===false) throw new Error('Model ini tidak lolos tes vision.'); const uploads=this.uploads(req.input); const label=req.runner.runnerId==='openai-compatible'?this.db.connection(req.runner.connectionId ?? '').name:labels[req.runner.runnerId]; if(!label) throw new Error('Runner tidak valid.'); // Freeze the saved identity on the job so later block edits survive the character being renamed or deleted.
   const input:JobInput=(req.input.menu==='composer' || req.input.menu==='reverse') && req.input.savedCharacterId ? {...req.input,savedIdentity:this.frozenIdentity(req.input.savedCharacterId,req.input.savedIdentity)} : req.input;
-  const now=new Date().toISOString(); for(const id of new Set(uploadIds(input))) { const u=this.db.upload(id); u.view.lastUsedAt=now; this.db.saveUpload(u); }
-  const job=this.db.createJob({id:randomUUID(),menu:req.input.menu,status:'running',createdAt:now,runner:{...req.runner,label},input,uploads,panels:[],rawEdited:false}); const controller=new AbortController(); this.running.set(job.id,controller); void this.execute(job.id,controller); return {jobId:job.id}; }
+  const now=new Date().toISOString();
+  const { job, created } = this.db.createJobWithRequest({id:randomUUID(),menu:req.input.menu,status:'running',createdAt:now,runner:{...req.runner,label},input,uploads,panels:[],rawEdited:false},idempotency,uploadIds(input));
+  if (!created) return { jobId: job.id };
+  const controller=new AbortController(); this.running.set(job.id,controller); void this.execute(job.id,controller); return {jobId:job.id};
+ }
  private async execute(id:string,controller:AbortController) { const job=this.db.job(id); try { const input=await this.input(job.input); const request=input.menu==='character'?character.buildAnalysisRequest(input.value):input.menu==='composer'?composer.buildAnalysisRequest(input.value):input.menu==='reverse'?reverse.buildAnalysisRequest(input.value,reverse.overlayRunners.has(job.runner.runnerId)):motion.buildAnalysisRequest(input.value); const output=await runStructured<z.ZodType>(await this.adapter(job.runner,this.db),{...request,model:job.runner.model || undefined,signal:controller.signal}); if(controller.signal.aborted) throw new RunnerError(job.runner.runnerId,'aborted','cancelled'); if(input.menu==='reverse' && job.input.menu==='reverse') { delete job.input.options.legacyOrigin; delete input.value.legacyOrigin; const pruned=reverse.pruneParts(reverse.analysisSchema.parse(output.data),input.value); job.input.options.parts=pruned.settings; input.value.parts=pruned.settings; if(pruned.removed) (input.value as typeof input.value & {staleWarning?:boolean}).staleWarning=true; } const result=assembleFor(input,output.data); if(input.menu==='reverse' && 'staleWarning' in input.value && input.value.staleWarning) result.warnings=[...(result.warnings??[]),reverse.stalePartsWarning]; if(job.runner.connectionId && ['json_schema','json_object','prompt'].includes(String(output.meta?.structuredMode))) this.db.setMode(job.runner.connectionId,output.meta!.structuredMode as StructuredMode); Object.assign(job,{status: result.refusal ? 'failed':'done',analysis:output.data,result,panels:result.prompts.map((text,index)=>({index,text,edited:false})),usage:output.usage,durationMs:output.durationMs,attempts:output.attempts,finishedAt:new Date().toISOString(),...(result.refusal ? {error:{kind:'refused',message:result.refusal}} : {})}); if(this.db.job(id).status==='running') this.db.saveJob(job,output.rawOutput); } catch(e) { const cancelled=controller.signal.aborted || (e instanceof RunnerError && e.kind==='aborted'); const kind=e instanceof RunnerError ? e.kind : 'input'; const messages: Record<string,string>={unavailable:'Runner tidak tersedia.',auth:'Autentikasi runner gagal.',timeout:'Waktu analisis habis.',aborted:'Job dibatalkan.','runner-failed':'Runner gagal menjalankan analisis.',refused:'Runner menolak permintaan.','invalid-output':'Hasil runner tidak valid.',input:'Input atau media tidak valid.'}; Object.assign(job,{status:cancelled?'cancelled':'failed',finishedAt:new Date().toISOString(),error:{kind,message:e instanceof RunnerError && e.kind==='refused' ? e.message : messages[kind]}}); if(this.db.job(id).status==='running') this.db.saveJob(job); } finally {this.running.delete(id);} }
  cancel(id:string) { const job=this.db.job(id); if(job.status==='running') { const controller=this.running.get(id); if(controller) controller.abort(); else this.db.saveJob({...job,status:'cancelled',finishedAt:new Date().toISOString(),error:{kind:'aborted',message:'Job dibatalkan.'}}); } return this.db.job(id); }
  /** Refresh deterministic Reverse output on read, preserving manually edited panels. */
@@ -272,6 +300,20 @@ export class Service {
  async refineReversePart(id:string,partId:reverse.PartId,text:string) {const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='reverse') throw new Error('Job Reverse belum selesai.'); const analysis=parseReverse(job.analysis).analysis; const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error('Input tidak valid.'); const part=reverse.parts(analysis,input.value).find(p=>p.id===partId); if(!part) throw new Error('Bagian tidak dikenal.'); if(part.group==='text') throw new Error('Teks tidak memerlukan perapian.'); if(!text.trim()) throw new Error('Teks wajib diisi.'); const request=reverse.buildRefineRequest(part,text,analysis,input.value.agentNotes); const output=await runStructured(await this.adapter(job.runner,this.db),{...request,model:job.runner.model || undefined}); return output.data; }
  panel(id:string,index:number,text?:string) {const job=this.db.job(id); const panel=job.panels[index]; if(!panel) throw new Error('Panel tidak ditemukan.'); if(text===undefined) {panel.copiedAt=new Date().toISOString(); panel.copiedHash=promptTextHash(panel.text);} else {panel.text=text;panel.edited=true;job.rawEdited=true;} this.db.saveJob(job); return job;}
  async saveCharacter(id:string,name:string):Promise<SavedCharacter> { const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='character') throw new Error('Job karakter belum selesai.'); const input=await this.input(job.input); if(input.menu!=='character') throw new Error('Input tidak valid.'); const identity=character.identityString(character.analysisSchema.parse(job.analysis),input.value); if(!identity || !job.panels[0] || !job.panels[1]) throw new Error('Identitas karakter tidak tersedia.'); const saved={id:randomUUID(),name:name.trim() || 'Karakter',identity,sourceUpload:this.db.upload(job.input.uploadId).view,basePrompt:job.panels[0].text,sheetPrompt:job.panels[1].text,createdAt:new Date().toISOString()}; this.db.saveCharacter(saved); return saved; }
+}
+function canonicalValue(value: unknown): unknown {
+ if (value === null || typeof value !== 'object') return value;
+ if (Array.isArray(value)) return value.map(v => (v === undefined ? null : canonicalValue(v)));
+ const out: Record<string, unknown> = {};
+ for (const key of Object.keys(value).sort()) {
+  const v = (value as Record<string, unknown>)[key];
+  if (v !== undefined) out[key] = canonicalValue(v);
+ }
+ return out;
+}
+function requestPayloadHash(req: StartJobRequest): string {
+ const canonical = JSON.stringify(canonicalValue({ runner: req.runner, input: req.input }));
+ return createHash('sha256').update(canonical).digest('hex');
 }
 function parseReverse(value:unknown): {analysis:reverse.Analysis;upgraded:boolean} {const parsed=reverse.analysisSchema.safeParse(value); return parsed.success ? {analysis:parsed.data,upgraded:false} : {analysis:reverse.upgradeAnalysis(reverse.analysisSchemaV1.parse(value)),upgraded:true};}
 /** Latest generated image that still exists and is not in Sampah, and how many images the job has made. */

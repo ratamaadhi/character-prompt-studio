@@ -1,14 +1,14 @@
-// Electron main process: serves the built TanStack Start app over the app:// scheme (no port is
-// opened) and shows it in a window. In dev, ELECTRON_DEV_URL points the window at `vite dev`.
+// The window loads app:// assets here and sends dynamic requests to the local backend.
+// In dev, ELECTRON_DEV_URL points the window at `vite dev`.
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, screen, shell } from "electron";
 import { buildContextMenuTemplate } from "./context-menu.ts";
 import { isSameApp, mediaFileName, mediaIdFromUrl } from "./open-media.ts";
 import { accessSync, constants as fsConstants, existsSync, readFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { delimiter, dirname, join, relative, resolve, isAbsolute } from "node:path";
+import { delimiter, dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { IPC, type DesktopInfo } from "./ipc.ts";
 import { createRotatingLog, describeError, type RotatingLog } from "./log.ts";
@@ -16,11 +16,31 @@ import { buildMenuTemplate } from "./menu.ts";
 import { loadLoginShellPath } from "./shell-path.ts";
 import { loadWindowState, resolveWindowBounds, saveWindowState, MIN_SIZE, type WindowState } from "./window-state.ts";
 import { UpdaterController } from "./updater/controller.ts";
+import { InstallFailed } from "./updater/mac-install.ts";
 import { createNativeUpdater } from "./updater/native.ts";
+import { BackendClient } from "./backend-client.ts";
+import { backendAddress, recordInstalledVersion, recoverInterruptedUpdate } from "./backend-address.ts";
+import { staticFile } from "./app-file.ts";
+import { mcpServices } from "./backend-helpers.ts";
+import { desktopRequestFlag, respondToDesktopOperation } from "./desktop-bridge.ts";
+import { createDesktopBridgeHandler, DESKTOP_BRIDGE_OPERATIONS, type DesktopBridgeOperation } from "./mcp-desktop-tools.ts";
 
 const SCHEME = "app";
 const ORIGIN = `${SCHEME}://local`;
 const devUrl = process.env.ELECTRON_DEV_URL;
+const confirmationRequest = process.argv.find(arg => arg.startsWith("--prompt-studio-confirmation="))?.slice("--prompt-studio-confirmation=".length);
+const credentialRequest = process.argv.find(arg => arg.startsWith("--prompt-studio-credential="))?.slice("--prompt-studio-credential=".length);
+const mediaRequest = process.argv.find(arg => arg.startsWith("--prompt-studio-media="))?.slice("--prompt-studio-media=".length);
+const desktopRequest = process.argv.find(arg => arg.startsWith(desktopRequestFlag))?.slice(desktopRequestFlag.length);
+const helperMode = Boolean(confirmationRequest || credentialRequest || mediaRequest);
+let headless = Boolean(desktopRequest);
+let startupProtocol: Promise<void> | undefined;
+let updaterStarted = false;
+let activeDesktopRequests = 0;
+let installRepliesPending = 0;
+let quitAfterReply = false;
+let idleDesktop: ReturnType<typeof setTimeout> | undefined;
+let backend: BackendClient | undefined;
 
 app.setName("Character Prompt Studio");
 
@@ -46,20 +66,33 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-if (!app.requestSingleInstanceLock()) {
+if (helperMode) {
+  const task = confirmationRequest
+    ? import("./confirmation-helper.ts").then(helper => helper.runConfirmationHelper(confirmationRequest))
+    : credentialRequest
+      ? import("./credential-helper.ts").then(helper => helper.runCredentialHelper(credentialRequest))
+      : import("./media-helper.ts").then(helper => helper.runMediaHelper(mediaRequest!));
+  void task.then(() => app.exit(0)).catch(error => {
+    console.error(describeError(error));
+    app.exit(1);
+  });
+} else if (!app.requestSingleInstanceLock(desktopRequest ? { promptStudioRequest: desktopRequest } : undefined)) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
-    const win = BrowserWindow.getAllWindows()[0];
-    if (win) {
-      if (win.isMinimized()) win.restore();
-      win.focus();
-    }
-  });
   if (process.platform === "win32") app.setAppUserModelId("dev.tama.characterpromptstudio");
-  app.whenReady().then(start).catch((err) => {
+  const initialized = app.whenReady().then(start);
+  void initialized.catch(err => {
     console.error(err);
     app.exit(1);
+  });
+  app.on("second-instance", (_event, _args, _directory, additional) => {
+    if (additional && typeof additional === 'object' && 'promptStudioRequest' in additional &&
+        typeof additional.promptStudioRequest === 'string') {
+      const path = additional.promptStudioRequest;
+      void initialized.then(() => serveDesktopRequest(path)).catch(reportDesktopError);
+      return;
+    }
+    void initialized.then(showDesktop).catch(reportDesktopError);
   });
 }
 
@@ -78,12 +111,58 @@ async function start() {
       }),
     ),
   );
-  if (!devUrl) await registerAppProtocol();
-  createWindow();
-  void updater.start().catch((err) => log.error(`updater start: ${describeError(err)}`));
+  if (desktopRequest) {
+    void app.dock?.hide();
+    await updater.start(false).catch(reportDesktopError);
+    void serveDesktopRequest(desktopRequest).catch(reportDesktopError);
+  } else {
+    if (await recoverInterruptedUpdate(await backendAddress(dataDir))) log.warn("updater: recovered an interrupted install");
+    await showDesktop();
+  }
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (!activeDesktopRequests && BrowserWindow.getAllWindows().length === 0) void showDesktop().catch(reportDesktopError);
   });
+}
+
+function reportDesktopError(error: unknown) { log.error(`desktop: ${describeError(error)}`); }
+
+async function showDesktop() {
+  const wasHeadless = headless;
+  headless = false;
+  clearTimeout(idleDesktop);
+  if (!devUrl) await (startupProtocol ??= registerAppProtocol());
+  const win = BrowserWindow.getAllWindows()[0];
+  if (wasHeadless) await app.dock?.show();
+  if (win) {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  } else createWindow();
+  if (!updaterStarted) {
+    updaterStarted = true;
+    void updater.start().catch(reportDesktopError);
+  }
+}
+
+async function serveDesktopRequest(path: string) {
+  clearTimeout(idleDesktop);
+  activeDesktopRequests++;
+  let install = false;
+  try {
+    await respondToDesktopOperation(path, dataDir, (request, signal) => {
+      const operation = request.operation as DesktopBridgeOperation;
+      if (!DESKTOP_BRIDGE_OPERATIONS.includes(operation)) throw new Error('Operasi desktop tidak dikenal.');
+      install = operation === 'install_update';
+      if (install) installRepliesPending++;
+      return desktopBridge(operation, request.data, signal);
+    });
+  } finally {
+    activeDesktopRequests--;
+    if (install && --installRepliesPending === 0 && quitAfterReply) app.quit();
+    if (headless && activeDesktopRequests === 0) {
+      idleDesktop = setTimeout(() => app.quit(), 5 * 60_000);
+    }
+  }
 }
 
 function configureBundledFfmpeg() {
@@ -176,17 +255,53 @@ const updater = new UpdaterController({
   },
   log,
   native: () => createNativeUpdater(log),
+  async beforeInstall() {
+    try { return await (backend ??= new BackendClient(dataDir)).pauseForUpdate(true); }
+    catch (error) {
+      throw new InstallFailed(error instanceof Error ? error.message : "Backend Prompt Studio belum siap diperbarui.");
+    }
+  },
+  // Older copies that were not replaced (an extracted AppImage) stop with instructions to re-extract.
+  afterInstalled: async (version) => recordInstalledVersion(await backendAddress(dataDir), version),
   quit: () => app.quit(),
 });
 updater.onChange((state) => {
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.updateChanged, state);
 });
 
+const desktopBridge = createDesktopBridgeHandler({
+  getInfo: () => ({ ...desktopInfo(), version: app.getVersion(), windowOpen: BrowserWindow.getAllWindows().some(win => win.isVisible()) }),
+  updater,
+  async openMedia(uploadId, signal) {
+    const server = backend ??= new BackendClient(dataDir);
+    const result = await server.fetch(new Request('http://app.local/desktop/media-path', {
+      method: 'POST', body: JSON.stringify({ uploadId }), headers: { 'content-type': 'application/json' }, signal,
+    }), 'mcp');
+    if (!result.ok) {
+      await result.body?.cancel();
+      throw new Error('Media Galeri tidak ditemukan atau tidak dapat dibuka.');
+    }
+    const { path } = await result.json() as { path: string };
+    const original = await realpath(path);
+    const mediaDir = await realpath(join(dataDir, 'media'));
+    const rel = relative(mediaDir, original);
+    if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error('File berada di luar Galeri Prompt Studio.');
+    signal?.throwIfAborted();
+    return await shell.openPath(original) === '';
+  },
+  async openLogFolder(signal) {
+    signal?.throwIfAborted();
+    return openLogFolder();
+  },
+  authorize: (request, signal) => mcpServices(signal ?? AbortSignal.timeout(35_000)).confirm(request),
+});
+
 function registerIpc() {
   // Only this app's own pages may call the bridge.
   const trusted = (event: Electron.IpcMainInvokeEvent) => {
     try {
-      return new URL(event.senderFrame?.url ?? "").origin === new URL(devUrl ?? `${ORIGIN}/`).origin;
+      const sender = new URL(event.senderFrame?.url ?? "");
+      return devUrl ? sender.origin === new URL(devUrl).origin : sender.protocol === `${SCHEME}:` && sender.host === 'local';
     } catch {
       return false;
     }
@@ -214,18 +329,19 @@ app.on("render-process-gone", (_event, _contents, details) => log.error(`render-
 app.on("child-process-gone", (_event, details) => log.error(`child-process-gone: ${details.type} ${details.reason} (exit ${details.exitCode})`));
 
 app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
+  if (!helperMode && process.platform !== "darwin") app.quit();
 });
-
-interface ServerEntry {
-  fetch(request: Request): Promise<Response> | Response;
-}
+app.on('before-quit', event => {
+  if (!installRepliesPending) return;
+  event.preventDefault();
+  quitAfterReply = true;
+});
 
 async function registerAppProtocol() {
   const root = app.getAppPath();
   const clientDir = join(root, "dist", "client");
-  const serverPath = join(root, "dist", "server", "server.js");
-  const server = (await import(pathToFileURL(serverPath).href)).default as ServerEntry;
+  const server = backend ??= new BackendClient(dataDir);
+  await server.ready();
 
   protocol.handle(SCHEME, async (request) => {
     const url = new URL(request.url);
@@ -282,25 +398,6 @@ function toAppResponse(response: Response): Response {
   const headers = new Headers(response.headers);
   headers.set("location", swapOrigin(location, SERVER_ORIGIN, ORIGIN));
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
-}
-
-/** Resolve a request path to a file inside `dir`, or undefined (also for paths escaping `dir`). */
-async function staticFile(dir: string, pathname: string): Promise<string | undefined> {
-  if (pathname === "/") return undefined;
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(pathname);
-  } catch {
-    return undefined;
-  }
-  const file = resolve(dir, "." + decoded);
-  const rel = relative(dir, file);
-  if (!rel || rel.startsWith("..") || isAbsolute(rel)) return undefined;
-  try {
-    return (await stat(file)).isFile() ? file : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function createWindow(): BrowserWindow {

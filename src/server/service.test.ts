@@ -302,3 +302,185 @@ it('maps RunnerError failures cleanly on Composer draft regeneration', async () 
  } finally { rmSync(dir,{recursive:true,force:true}); }
 });
 it('names running and finished jobs, keeps the name through later saves, and clears it when empty',()=>{const dir=mkdtempSync(join(tmpdir(),'studio-test-')); try {const db=new Store(dir); db.createJob({id:'busy',menu:'composer',status:'running',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'composer',images:[],preset:'matching',mapping:{identity:'@image_1'}},uploads:[],panels:[{index:0,text:'p',edited:false}],rawEdited:false}); const s=new Service(db); expect(s.renameJob('busy','  Iklan   sepatu  ')).toBe('Iklan sepatu'); s.panel('busy',0,'edited after renaming'); expect(db.job('busy').name).toBe('Iklan sepatu'); expect(s.list()[0]?.name).toBe('Iklan sepatu'); expect(JSON.parse(db.db.prepare('SELECT data FROM jobs WHERE id=?').get('busy')!.data as string).name).toBeUndefined(); expect(()=>s.renameJob('busy','x'.repeat(61))).toThrow('maksimal 60'); expect(()=>s.renameJob('missing','Nama')).toThrow('Job tidak ditemukan.'); expect(s.renameJob('busy','   ')).toBeNull(); expect(db.job('busy').name).toBeUndefined(); expect(s.list()[0]).not.toHaveProperty('name'); db.db.close(); } finally {rmSync(dir,{recursive:true,force:true});}});
+
+describe('worker lifecycle and start idempotency', () => {
+ it('reconciles orphaned running jobs only when explicitly invoked, leaving live and finished jobs intact', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'studio-reconcile-'));
+  try {
+   const db = new Store(dir);
+   db.putUpload({ view: { id: 'image', kind: 'image', name: 'image.jpg', url: '/api/media/image' }, original: '/tmp/image.jpg', mime: 'image/jpeg', prepared: { path: '/tmp/image.jpg', mimeType: 'image/jpeg' } });
+   const input = { menu: 'composer' as const, images: [{ label: '@image_1' as const, uploadId: 'image' }], preset: 'matching' as const, mapping: { identity: '@image_1' as const } };
+   db.createJob({ id: 'orphan', menu: 'composer', status: 'running', createdAt: new Date().toISOString(), runner: { runnerId: 'codex', label: 'Codex' }, input, uploads: [], panels: [], rawEdited: false });
+   db.setJobName('orphan', 'Job terputus');
+   db.createJob({ id: 'done-job', menu: 'composer', status: 'done', createdAt: new Date().toISOString(), finishedAt: '2026-12-01T00:00:00.000Z', runner: { runnerId: 'codex', label: 'Codex' }, input, uploads: [], panels: [{ index: 0, text: 'kept', edited: false }], rawEdited: false });
+
+   let releaseLive!: () => void;
+   const liveDone = new Promise<void>(resolve => { releaseLive = resolve; });
+   const s = new Service(db, () => ({ id: 'codex', invoke: async () => { await liveDone; return { output: sample }; } }));
+
+   // Normal Service initialization must not reconcile orphans automatically.
+   expect(db.job('orphan').status).toBe('running');
+
+   const { jobId: liveId } = s.start({ runner: { runnerId: 'codex' }, input });
+   expect(s.reconcileInterrupted()).toEqual(['orphan']);
+
+   const orphan = db.job('orphan');
+   expect(orphan.status).toBe('failed');
+   expect(orphan.finishedAt).toBeTruthy();
+   expect(orphan.error?.kind).toBe('runner-failed');
+   expect(orphan.error?.message).toMatch(/terhenti|berhenti/i);
+   expect(orphan.name).toBe('Job terputus');
+
+   expect(db.job('done-job')).toMatchObject({ status: 'done', finishedAt: '2026-12-01T00:00:00.000Z' });
+   expect(db.job(liveId).status).toBe('running');
+   expect(s.reconcileInterrupted()).toEqual([]);
+
+   releaseLive();
+   await viWait(() => db.job(liveId).status !== 'running');
+   expect(db.job(liveId).status).toBe('done');
+   db.db.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+ });
+
+ it('tracks active analysis jobs and queued/running image generations via hasActiveJobs()', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'studio-active-'));
+  try {
+   const db = new Store(dir);
+   const { default: sharp } = await import('sharp');
+   const imgPath = join(dir, 'image.jpg');
+   await sharp({ create: { width: 32, height: 32, channels: 3, background: '#336699' } }).jpeg().toFile(imgPath);
+   db.putUpload({ view: { id: 'image', kind: 'image', name: 'image.jpg', url: '/api/media/image' }, original: imgPath, mime: 'image/jpeg', prepared: { path: imgPath, mimeType: 'image/jpeg' } });
+   const input = { menu: 'composer' as const, images: [{ label: '@image_1' as const, uploadId: 'image' }], preset: 'matching' as const, mapping: { identity: '@image_1' as const } };
+   db.createJob({ id: 'orphan', menu: 'composer', status: 'running', createdAt: new Date().toISOString(), runner: { runnerId: 'codex', label: 'Codex' }, input, uploads: [], panels: [], rawEdited: false });
+
+   let releaseAnalysis!: () => void;
+   const analysisGate = new Promise<void>(resolve => { releaseAnalysis = resolve; });
+   let finishGen!: () => void;
+   const s = new Service(
+    db,
+    () => ({ id: 'codex', invoke: async () => { await analysisGate; return { output: sample }; } }),
+    undefined,
+    async () => ({
+     availability: async () => ({ state: 'ready', version: '0.175.0' }),
+     generate: (req) => new Promise((resolve, reject) => {
+      finishGen = async () => {
+       try {
+        const out = join(req.workDir, 'gen.png');
+        await sharp({ create: { width: 32, height: 32, channels: 3, background: '#996633' } }).png().toFile(out);
+        resolve({ path: out, durationMs: 5, sentPrompt: req.prompt });
+       } catch (e) { reject(e); }
+      };
+     }),
+    }),
+   );
+
+   expect(s.hasActiveJobs()).toBe(false);
+   const { jobId } = s.start({ runner: { runnerId: 'codex' }, input });
+   expect(s.hasActiveJobs()).toBe(true);
+   releaseAnalysis();
+   await viWait(() => db.job(jobId).status === 'done');
+   expect(s.hasActiveJobs()).toBe(false);
+
+   const gen = await s.imagegen.generate(jobId, 0, '1:1');
+   expect(s.hasActiveJobs()).toBe(true);
+   await viWait(() => typeof finishGen === 'function');
+   expect(s.hasActiveJobs()).toBe(true);
+   finishGen();
+   await viWait(() => db.generation(gen.id).status === 'done');
+   expect(s.hasActiveJobs()).toBe(false);
+   db.db.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+ });
+
+ it('deduplicates Service.start by requestId across concurrent retries, payload key order, and restarts, and rejects changed payloads', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'studio-idempotency-'));
+  try {
+   const db = new Store(dir);
+   db.putUpload({ view: { id: 'image', kind: 'image', name: 'image.jpg', url: '/api/media/image', lastUsedAt: '2026-12-01T00:00:00.000Z' }, original: '/tmp/image.jpg', mime: 'image/jpeg', prepared: { path: '/tmp/image.jpg', mimeType: 'image/jpeg' } });
+   db.saveCharacter({ id: 'nala', name: 'Nala', identity: 'nala id', sourceUpload: db.upload('image').view, basePrompt: 'b', sheetPrompt: 's', createdAt: new Date().toISOString() });
+
+   let invokeCount = 0;
+   let release!: () => void;
+   const gate = new Promise<void>(resolve => { release = resolve; });
+   const s = new Service(db, () => ({ id: 'codex', invoke: async () => { invokeCount++; await gate; return { output: sample }; } }));
+
+   const req = {
+    runner: { runnerId: 'codex' as const, model: undefined },
+    input: { menu: 'composer' as const, images: [{ label: '@image_1' as const, uploadId: 'image' }], preset: 'matching' as const, mapping: { identity: '@image_1' as const }, savedCharacterId: 'nala' },
+   };
+
+   expect(() => s.start(req, '')).toThrow('ID permintaan tidak valid.');
+   expect(() => s.start(req, '   ')).toThrow('ID permintaan tidak valid.');
+
+   // Failed validation before creation must not consume the requestId.
+   expect(() => s.start({ ...req, input: { ...req.input, images: [{ label: '@image_1', uploadId: 'missing' }] } }, 'req-retry-after-fix')).toThrow('Media tidak ditemukan.');
+   const fixed = s.start(req, 'req-retry-after-fix');
+   expect(db.jobs()).toHaveLength(1);
+
+   const [c1, c2] = await Promise.all([
+    Promise.resolve().then(() => s.start(req, 'req-1')),
+    Promise.resolve().then(() => s.start({
+     input: { savedCharacterId: 'nala', mapping: { identity: '@image_1' as const }, preset: 'matching' as const, images: [{ uploadId: 'image', label: '@image_1' as const }], menu: 'composer' as const },
+     runner: { runnerId: 'codex' as const },
+    }, 'req-1')),
+   ]);
+   expect(c1.jobId).toBe(c2.jobId);
+   expect(c1.jobId).not.toBe(fixed.jobId);
+   expect(db.jobs()).toHaveLength(2);
+
+   // Changed payload with same requestId is rejected.
+   expect(() => s.start({ ...req, input: { ...req.input, notes: 'different' } }, 'req-1')).toThrow('payload berbeda');
+   expect(db.jobs()).toHaveLength(2);
+
+   // Without requestId, identical payload starts a distinct job as usual.
+   const unkeyed = s.start(req);
+   expect(unkeyed.jobId).not.toBe(c1.jobId);
+   expect(db.jobs()).toHaveLength(3);
+
+   release();
+   await viWait(() => db.jobs().every(j => j.status !== 'running'));
+   expect(invokeCount).toBe(3);
+
+   // Retry after completion & savedCharacter deletion still returns the original job without re-running or touching upload timestamp.
+   const lastUsedBeforeRetry = db.upload('image').view.lastUsedAt;
+   await new Promise(r => setTimeout(r, 5));
+   db.deleteCharacter('nala');
+   expect(s.start(req, 'req-1')).toEqual(c1);
+   expect(db.upload('image').view.lastUsedAt).toBe(lastUsedBeforeRetry);
+   expect(invokeCount).toBe(3);
+
+   // Durable across worker restart + reconcileInterrupted.
+   db.createJobWithRequest(
+    { id: 'interrupted-id', menu: 'composer', status: 'running', createdAt: new Date().toISOString(), runner: { runnerId: 'codex', label: 'Codex' }, input: req.input, uploads: [], panels: [], rawEdited: false },
+    { requestId: 'req-restart', payloadHash: db.startRequest('req-1')!.payloadHash },
+   );
+   db.db.close();
+
+   const db2 = new Store(dir);
+   let restartedInvokes = 0;
+   const s2 = new Service(db2, () => ({ id: 'codex', invoke: async () => { restartedInvokes++; return { output: sample }; } }));
+   expect(s2.reconcileInterrupted()).toEqual(['interrupted-id']);
+   expect(s2.start(req, 'req-restart')).toEqual({ jobId: 'interrupted-id' });
+   expect(s2.start(req, 'req-1')).toEqual(c1);
+   expect(db2.job('interrupted-id').status).toBe('failed');
+   expect(() => s2.start({ ...req, runner: { runnerId: 'codex', model: 'other' } }, 'req-restart')).toThrow('payload berbeda');
+   expect(restartedInvokes).toBe(0);
+   db2.db.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+ });
+
+ it('rolls back Store.createJobWithRequest atomically when touching uploads fails', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'studio-atomic-'));
+  try {
+   const db = new Store(dir);
+   expect(() => db.createJobWithRequest(
+    { id: 'rolled-back', menu: 'composer', status: 'running', createdAt: new Date().toISOString(), runner: { runnerId: 'codex', label: 'Codex' }, input: { menu: 'composer', images: [], preset: 'matching', mapping: { identity: '@image_1' } }, uploads: [], panels: [], rawEdited: false },
+    { requestId: 'req-atomic', payloadHash: 'hash' },
+    ['missing-upload'],
+   )).toThrow('Media tidak ditemukan.');
+   expect(db.jobs()).toEqual([]);
+   expect(db.startRequest('req-atomic')).toBeNull();
+   db.db.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+ });
+});

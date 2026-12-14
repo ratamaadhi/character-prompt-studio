@@ -1,10 +1,10 @@
 // Image generation through the user's Codex (D22): status, queue, and storing results.
-import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { createCodexImageGenerator, imagegenAvailability, type GenerateImageRequest, type GeneratedImage, type ImageRatio, IMAGE_RATIOS } from '../core/runner/codex-imagegen.ts';
+import { extname, join } from 'node:path';
+import { createCodexImageGenerator, imagegenAvailability, promptWithRatio, type GenerateImageRequest, type GeneratedImage, type ImageRatio, IMAGE_RATIOS } from '../core/runner/codex-imagegen.ts';
 import { resolveRunnerCommand } from '../core/runner/detect.ts';
 import { RunnerError, type ImageInput } from '../core/runner/types.ts';
 import type { Store } from './store.server.ts';
@@ -28,13 +28,38 @@ export const defaultImagegenBackend: ImagegenBackendFactory = async (db) => {
   return { generate: createCodexImageGenerator({ command: path }).generateImage, availability: () => imagegenAvailability({ command: path }) };
 };
 
-/** Something that stores an image the way an upload is stored (dedupe, prepared copy, thumbnails). */
 /** Stores media; the type comes from the bytes, never from the caller. */
 export type Ingest = (buffer: Buffer, name: string, origin?: UploadOrigin) => Promise<Upload>;
 
 const MAX_RUNNING = 2;
 const SETTINGS_KEY = 'imagegen';
-const TEST_PROMPT = 'A small glossy red ceramic cup on a plain white table, soft daylight, photographic.';
+export const IMAGEGEN_TEST_PROMPT = 'A small glossy red ceramic cup on a plain white table, soft daylight, photographic.';
+const TEST_PROMPT = IMAGEGEN_TEST_PROMPT;
+
+export interface GenerationSnapshotAttachment {
+  order: number;
+  label: string;
+  name: string;
+  uploadId?: string;
+  mimeType: ImageInput['mimeType'];
+  path: string;
+  sha256: string;
+  trashedAt?: string;
+}
+
+export interface GenerationSnapshot {
+  jobId: string;
+  jobNumber: number;
+  jobName?: string;
+  menu: Exclude<Job['menu'], 'motion'>;
+  panelIndex: number;
+  panelName: string;
+  ratio: ImageRatio;
+  prompt: string;
+  sentPrompt: string;
+  attachments: GenerationSnapshotAttachment[];
+  snapshotHash: string;
+}
 
 interface StoredSettings { enabled: boolean; test?: ImagegenStatus['test'] }
 
@@ -48,7 +73,7 @@ const ERRORS: Record<string, string> = {
 };
 
 export class Imagegen {
-  private queue: string[] = [];
+  private queue: Array<{ id: string; approved?: GenerationSnapshotAttachment[] }> = [];
   private active = new Map<string, AbortController>();
   private status?: Promise<ImagegenStatus>;
 
@@ -77,14 +102,30 @@ export class Imagegen {
   async setEnabled(enabled: boolean): Promise<ImagegenStatus> { this.saveSettings({ enabled }); return this.getStatus(); }
 
   /** Generates one image from a fixed prompt. The image is not kept. */
-  async test(): Promise<ImagegenStatus> {
+  async test(options?: { signal?: AbortSignal; timeoutMs?: number }): Promise<ImagegenStatus> {
+    options?.signal?.throwIfAborted();
     const status = await this.getStatus(true);
     if (status.state !== 'ready') throw new Error(status.reason ?? 'Codex belum siap.');
     const workDir = await mkdtemp(join(tmpdir(), 'prompt-studio-imagegen-'));
+    const controller = new AbortController();
+    const signal = options?.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;
     try {
-      await (await this.backend(this.db)).generate({ prompt: TEST_PROMPT, images: [], ratio: '1:1', workDir, signal: new AbortController().signal });
+      const backend = await this.backend(this.db);
+      signal.throwIfAborted();
+      await backend.generate({
+        prompt: TEST_PROMPT,
+        images: [],
+        ratio: '1:1',
+        workDir,
+        signal,
+        ...(options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+      });
       this.recordTest(true);
     } catch (e) {
+      if (options?.signal?.aborted) {
+        this.recordTest(false, 'Waktu uji generate gambar habis.');
+        throw new Error('Waktu uji generate gambar habis.', { cause: e });
+      }
       this.recordTest(false, message(e));
     } finally {
       await rm(workDir, { recursive: true, force: true });
@@ -93,6 +134,134 @@ export class Imagegen {
   }
 
   private recordTest(passed: boolean, reason?: string) { this.saveSettings({ test: { passed, ...(reason ? { reason } : {}), testedAt: new Date().toISOString() } }); }
+
+  async prepareGenerate(
+    jobId: string,
+    panelIndex: number,
+    ratio: ImageRatio,
+    options: { refreshStatus?: boolean; checkAvailability?: boolean } = {},
+  ): Promise<GenerationSnapshot> {
+    if (!IMAGE_RATIOS.includes(ratio)) throw new Error('Rasio tidak valid.');
+    if (!Number.isInteger(panelIndex) || panelIndex < 0) throw new Error('Prompt tidak ditemukan.');
+    if (options.checkAvailability !== false) {
+      const status = await this.getStatus(options.refreshStatus ?? false);
+      if (!status.enabled) throw new Error('Generate gambar dimatikan di Pengaturan.');
+      if (status.state !== 'ready') throw new Error(status.reason ?? 'Codex belum siap.');
+    }
+    const job = this.db.job(jobId);
+    if (job.menu === 'motion') throw new Error('Motion menghasilkan prompt video; generate gambar tidak tersedia.');
+    if (job.status !== 'done') throw new Error('Job belum selesai.');
+    if (job.result?.refusal != null) throw new Error('Job ditolak dan tidak memiliki prompt untuk di-generate.');
+    const panel = job.panels.find((p) => p.index === panelIndex);
+    if (!panel) throw new Error('Prompt tidak ditemukan.');
+    if (!panel.text.trim()) throw new Error('Prompt kosong tidak dapat di-generate.');
+
+    const checked = this.checkedAttachments(job, panelIndex);
+    const byLabel = this.attachmentUploadIds(job);
+    const attachments: GenerationSnapshotAttachment[] = [];
+    for (let i = 0; i < checked.length; i++) {
+      const att = checked[i]!;
+      const uploadId = byLabel.get(att.label);
+      const trashedAt = uploadId ? this.db.upload(uploadId).view.trashedAt : undefined;
+      let bytes: Buffer;
+      try {
+        bytes = await readFile(att.path);
+      } catch (e) {
+        throw new Error(`Gambar referensi ${att.label} sudah tidak ada. ${MISSING_HINT}`, { cause: e });
+      }
+      const sha256 = createHash('sha256').update(bytes).digest('hex');
+      attachments.push({
+        order: i + 1,
+        label: att.label,
+        name: att.name,
+        ...(uploadId !== undefined ? { uploadId } : {}),
+        mimeType: att.mimeType,
+        path: att.path,
+        sha256,
+        ...(trashedAt !== undefined ? { trashedAt } : {}),
+      });
+    }
+
+    const sentPrompt = promptWithRatio(panel.text, ratio);
+    const snapshotHash = createHash('sha256')
+      .update(
+        JSON.stringify({
+          jobId: job.id,
+          jobNumber: job.number,
+          menu: job.menu,
+          jobStatus: job.status,
+          panelIndex,
+          ratio,
+          prompt: panel.text,
+          sentPrompt,
+          attachments: attachments.map((a) => ({
+            order: a.order,
+            label: a.label,
+            name: a.name,
+            uploadId: a.uploadId ?? null,
+            mimeType: a.mimeType,
+            path: a.path,
+            sha256: a.sha256,
+            trashedAt: a.trashedAt ?? null,
+          })),
+        }),
+      )
+      .digest('hex');
+
+    return {
+      jobId: job.id,
+      jobNumber: job.number,
+      ...(job.name !== undefined ? { jobName: job.name } : {}),
+      menu: job.menu,
+      panelIndex,
+      panelName: panelName(job.menu, panelIndex),
+      ratio,
+      prompt: panel.text,
+      sentPrompt,
+      attachments,
+      snapshotHash,
+    };
+  }
+
+  async generateFromSnapshot(
+    expected: GenerationSnapshot,
+    request?: { requestId: string; payloadHash: string },
+    signal?: AbortSignal,
+  ): Promise<Generation> {
+    signal?.throwIfAborted();
+    if (request) {
+      const existing = this.db.generationRequest(request.requestId);
+      if (existing) {
+        if (existing.payloadHash !== request.payloadHash) throw new Error('ID permintaan sudah digunakan dengan payload berbeda.');
+        return this.db.generation(existing.generationId);
+      }
+    }
+    const status = await this.getStatus(true);
+    if (!status.enabled) throw new Error('Generate gambar dimatikan di Pengaturan.');
+    if (status.state !== 'ready') throw new Error(status.reason ?? 'Codex belum siap.');
+    const current = await this.prepareGenerate(expected.jobId, expected.panelIndex, expected.ratio, { checkAvailability: false });
+    if (current.snapshotHash !== expected.snapshotHash) {
+      throw new Error('Snapshot prompt atau lampiran berubah saat menunggu konfirmasi. Generate dibatalkan.');
+    }
+    signal?.throwIfAborted();
+    const generation: Generation = {
+      id: randomUUID(),
+      jobId: current.jobId,
+      panelIndex: current.panelIndex,
+      status: 'queued',
+      ratio: current.ratio,
+      createdAt: new Date().toISOString(),
+      sent: {
+        prompt: current.prompt,
+        attachments: current.attachments.map((a) => ({ order: a.order, name: a.name })),
+      },
+    };
+    const { generation: stored, created } = this.db.createGenerationWithRequest(generation, request);
+    if (!created) return stored;
+    this.queue.push({ id: stored.id, approved: current.attachments });
+    this.pump();
+    return stored;
+  }
 
   async generate(jobId: string, panelIndex: number, ratio: ImageRatio): Promise<Generation> {
     if (!IMAGE_RATIOS.includes(ratio)) throw new Error('Rasio tidak valid.');
@@ -109,14 +278,14 @@ export class Imagegen {
       sent: { prompt: panel.text, attachments: this.checkedAttachments(job, panelIndex).map((a, i) => ({ order: i + 1, name: a.name })) },
     };
     this.db.saveGeneration(generation);
-    this.queue.push(generation.id);
+    this.queue.push({ id: generation.id });
     this.pump();
     return generation;
   }
 
   cancel(id: string): Generation {
     const g = this.db.generation(id);
-    if (g.status === 'queued') { this.queue = this.queue.filter((x) => x !== id); this.finish(g, { status: 'cancelled', error: ERRORS.aborted }); }
+    if (g.status === 'queued') { this.queue = this.queue.filter((x) => x.id !== id); this.finish(g, { status: 'cancelled', error: ERRORS.aborted }); }
     else if (g.status === 'running') this.active.get(id)?.abort();
     return this.db.generation(id);
   }
@@ -126,10 +295,18 @@ export class Imagegen {
    * Each image is read from the upload the job uses now, by label: paths stored in the result go stale when
    * uploads are merged (store migration v2) or replaced.
    */
+  private attachmentUploadIds(job: Job): Map<string, string> {
+    const input = job.input;
+    if (input.menu === 'reverse') return new Map([['@image_1', input.uploadId]]);
+    if (input.menu === 'composer') return new Map(input.images.map((x) => [x.label, x.uploadId]));
+    if (input.menu === 'character') return new Map([['@image_1', input.uploadId]]);
+    return new Map();
+  }
+
   private attachments(job: Job, panelIndex: number): Attachment[] {
     const input = job.input;
     if (input.menu === 'reverse') return panelIndex === 2 ? [this.uploadImage(input.uploadId, '@image_1')] : [];
-    const byLabel = new Map(input.menu === 'composer' ? input.images.map((x) => [x.label, x.uploadId]) : input.menu === 'character' ? [['@image_1', input.uploadId]] : []);
+    const byLabel = this.attachmentUploadIds(job);
     return (job.result?.attachments ?? []).slice().sort((a, b) => a.order - b.order).map((a) => {
       const id = byLabel.get(a.label);
       return id ? this.uploadImage(id, a.label) : { path: a.image.path, mimeType: a.image.mimeType, label: a.label, name: a.name ?? a.label };
@@ -152,20 +329,44 @@ export class Imagegen {
   }
 
   private pump() {
-    while (this.active.size < MAX_RUNNING && this.queue.length) void this.run(this.queue.shift()!);
+    while (this.active.size < MAX_RUNNING && this.queue.length) {
+      const next = this.queue.shift()!;
+      void this.run(next.id, next.approved);
+    }
   }
 
-  private async run(id: string) {
+  private async approvedImages(attachments: GenerationSnapshotAttachment[], directory: string): Promise<Attachment[]> {
+    const images: Attachment[] = [];
+    for (const attachment of attachments) {
+      const bytes = await readFile(attachment.path).catch(() => {
+        throw new Error(`Gambar referensi ${attachment.label} sudah tidak ada. ${MISSING_HINT}`);
+      });
+      const trashedAt = attachment.uploadId ? this.db.upload(attachment.uploadId).view.trashedAt : undefined;
+      if (trashedAt !== attachment.trashedAt || createHash('sha256').update(bytes).digest('hex') !== attachment.sha256) {
+        throw new Error('Lampiran berubah setelah disetujui. Generate dibatalkan.');
+      }
+      const path = join(directory, `approved-${attachment.order}${extname(attachment.path)}`);
+      await writeFile(path, bytes, { mode: 0o600 });
+      images.push({ path, mimeType: attachment.mimeType, label: attachment.label, name: attachment.name });
+    }
+    return images;
+  }
+
+  private async run(id: string, approved?: GenerationSnapshotAttachment[]) {
     const controller = new AbortController();
     this.active.set(id, controller);
     let g = this.db.generation(id);
-    const workDir = await mkdtemp(join(tmpdir(), 'prompt-studio-imagegen-'));
+    let workDir: string | undefined;
     try {
+      workDir = await mkdtemp(join(tmpdir(), 'prompt-studio-imagegen-'));
       g = { ...g, status: 'running', startedAt: new Date().toISOString() };
       this.db.saveGeneration(g);
       const job = this.db.job(g.jobId);
       const status = await this.getStatus();
-      const result = await (await this.backend(this.db)).generate({ prompt: g.sent.prompt, images: this.checkedAttachments(job, g.panelIndex), ratio: g.ratio, workDir, signal: controller.signal });
+      const images = approved ? await this.approvedImages(approved, workDir) : this.checkedAttachments(job, g.panelIndex);
+      const backend = await this.backend(this.db);
+      controller.signal.throwIfAborted();
+      const result = await backend.generate({ prompt: g.sent.prompt, images, ratio: g.ratio, workDir, signal: controller.signal });
       const image = await this.ingest(await readFile(result.path), this.fileName(job, g), { kind: 'generated', jobId: job.id, panelIndex: g.panelIndex });
       this.finish(g, { status: 'done', uploadId: image.id, durationMs: result.durationMs, sent: { ...g.sent, prompt: result.sentPrompt }, ...(status.version ? { codexVersion: status.version } : {}) });
       if (!this.settings().test?.passed) this.recordTest(true);
@@ -177,8 +378,8 @@ export class Imagegen {
       if (e instanceof RunnerError && (e.kind === 'auth' || e.kind === 'unavailable')) void this.getStatus(true).catch(() => {});
     } finally {
       this.active.delete(id);
-      await rm(workDir, { recursive: true, force: true });
-      this.pump();
+      try { if (workDir) await rm(workDir, { recursive: true, force: true }); }
+      finally { this.pump(); }
     }
   }
 

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createKey } from "../../scripts/release-keygen.ts";
 import { signDetached } from "../../scripts/release-sign.ts";
 import { RELEASE_DOWNLOAD_BASE, RELEASES_URL, UpdaterController, type NativeUpdater, type UpdaterDeps } from "./controller.ts";
+import { InstallFailed } from "./mac-install.ts";
 import { APP_ID, buildManifest, classify, serializeManifest, type ManifestFile } from "./manifest.ts";
 import { loadSettings, saveSettings } from "./settings.ts";
 
@@ -22,28 +23,32 @@ afterEach(() => {
 
 const payload = (name: string) => Buffer.from(`installer bytes of ${name}`);
 
-function entry(name: string): ManifestFile {
+function entry(name: string, version = V): ManifestFile {
   const bytes = payload(name);
-  return { name, ...classify(name, V)!, size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
+  return { name, ...classify(name, version)!, size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
 }
 
-const NAMES = ["mac-arm64.zip", "mac-x64.zip", "win-x64-setup.exe", "linux-x64.AppImage", "linux-x64.deb"].map(
-  (s) => `Character-Prompt-Studio-${V}-${s}`,
-);
+const namesFor = (version: string) =>
+  ["mac-arm64.zip", "mac-x64.zip", "win-x64-setup.exe", "linux-x64.AppImage", "linux-x64.deb"].map(
+    (s) => `Character-Prompt-Studio-${version}-${s}`,
+  );
+const NAMES = namesFor(V);
 
 /** A fake GitHub: releases list, manifest, signature and installers served from memory. */
-function fakeGitHub(opts: { signWith?: string; prerelease?: boolean } = {}) {
-  const manifestText = serializeManifest(buildManifest(V, NAMES.map(entry)));
+function fakeGitHub(opts: { version?: string; signWith?: string; prerelease?: boolean } = {}) {
+  const version = opts.version ?? V;
+  const names = namesFor(version);
+  const manifestText = serializeManifest(buildManifest(version, names.map((n) => entry(n, version))));
   const files = new Map<string, Buffer>([
     ["update-manifest.json", Buffer.from(manifestText)],
     ["update-manifest.json.sig", Buffer.from(`${signDetached(Buffer.from(manifestText), opts.signWith ?? key.privateKey)}\n`)],
-    ...NAMES.map((n) => [n, payload(n)] as const),
+    ...names.map((n) => [n, payload(n)] as const),
   ]);
   const release = {
-    tag_name: `v${V}`,
+    tag_name: `v${version}`,
     draft: false,
     prerelease: opts.prerelease ?? true,
-    html_url: `https://example.test/releases/v${V}`,
+    html_url: `https://example.test/releases/v${version}`,
     assets: [...files].map(([name, bytes]) => ({ name, size: bytes.length, browser_download_url: `https://dl.test/${name}` })),
   };
   const requested: string[] = [];
@@ -144,10 +149,15 @@ describe("UpdaterController", () => {
   });
 
   it.runIf(posix)("macOS: clears the pending install when the helper cannot be launched", async () => {
-    const s = setup({ launch: vi.fn(async () => Promise.reject(new Error("spawn failed"))) });
+    const resume = vi.fn(async () => undefined);
+    const beforeInstall = vi.fn(async () => resume);
+    const launch = vi.fn(async () => { throw new Error("spawn failed"); });
+    const s = setup({ beforeInstall, launch });
     await s.controller.check();
     expect(await s.controller.install()).toBe(false);
     expect(s.quit).not.toHaveBeenCalled();
+    expect(beforeInstall).toHaveBeenCalledBefore(launch);
+    expect(resume).toHaveBeenCalledTimes(1);
     expect(loadSettings(s.dataDir).pending).toBeNull();
     expect(s.controller.state().status).toMatchObject({ state: "error" });
   });
@@ -284,10 +294,303 @@ describe("UpdaterController", () => {
   });
 
   it("on start, records a successful install", async () => {
-    const s = setup({ current: V });
+    const afterInstalled = vi.fn(async () => undefined);
+    const s = setup({ current: V, afterInstalled });
     saveSettings(s.dataDir, pendingV);
     await started(s);
     expect(loadSettings(s.dataDir)).toMatchObject({ pending: null, failedVersions: [] });
     expect(readFileSync(join(s.dataDir, "updater.json"), "utf8")).toContain('"pending": null');
+    expect(afterInstalled).toHaveBeenCalledWith(V);
+  });
+
+  it("on start, retries recording the installed version if the marker could not be persisted", async () => {
+    const afterInstalled = vi.fn<NonNullable<UpdaterDeps["afterInstalled"]>>()
+      .mockRejectedValueOnce(new Error("marker unavailable"))
+      .mockResolvedValueOnce(undefined);
+    const s = setup({ current: V, afterInstalled });
+    saveSettings(s.dataDir, pendingV);
+    await started(s);
+    expect(loadSettings(s.dataDir).pending).toEqual(pendingV.pending);
+    await started(s);
+    expect(loadSettings(s.dataDir).pending).toBeNull();
+    expect(afterInstalled).toHaveBeenCalledTimes(2);
+  });
+
+  it("on start, leaves the desktop update record alone in development", async () => {
+    const afterInstalled = vi.fn(async () => undefined);
+    const s = setup({ current: V, afterInstalled, packaged: false });
+    saveSettings(s.dataDir, pendingV);
+    await started(s);
+    expect(loadSettings(s.dataDir).pending).toEqual(pendingV.pending);
+    expect(afterInstalled).not.toHaveBeenCalled();
+  });
+
+  it("on start, does not report an install that was cancelled or rolled back as completed", async () => {
+    const afterInstalled = vi.fn(async () => undefined);
+    const s = setup({ current: "0.1.0", afterInstalled });
+    saveSettings(s.dataDir, pendingV);
+    await started(s);
+    expect(afterInstalled).not.toHaveBeenCalled();
+  });
+
+  describe("Stage 4 approval & handover safeguards", () => {
+    function nativeServing(bytes: Buffer, dir: string, fileName = "setup.exe") {
+      return {
+        download: vi.fn<NativeUpdater["download"]>(async (_v, _feed, progress) => {
+          progress(50);
+          const file = join(dir, fileName);
+          writeFileSync(file, bytes);
+          return file;
+        }),
+        install: vi.fn<() => void>(),
+      };
+    }
+
+    it.runIf(posix)("macOS: install(expectedVersion) succeeds when matching and preserves GUI install()", async () => {
+      const s = setup();
+      await s.controller.check();
+      expect(await s.controller.install(V)).toBe(true);
+      expect(s.launch).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: V }));
+      expect(s.quit).toHaveBeenCalledTimes(1);
+      // Single flight still blocks a subsequent call without or with version.
+      expect(await s.controller.install()).toBe(false);
+      expect(await s.controller.install(V)).toBe(false);
+    });
+
+    it.runIf(posix)("refuses mismatched or empty expectedVersion without disturbing the ready update for GUI install()", async () => {
+      const beforeInstall = vi.fn(async () => undefined);
+      const s = setup({ beforeInstall });
+      expect(await s.controller.install(V)).toBe(false);
+
+      await s.controller.check();
+      expect(await s.controller.install("0.3.0")).toBe(false);
+      expect(await s.controller.install("")).toBe(false);
+      expect(beforeInstall).not.toHaveBeenCalled();
+      expect(s.launch).not.toHaveBeenCalled();
+      expect(s.quit).not.toHaveBeenCalled();
+      expect(loadSettings(s.dataDir).pending).toBeNull();
+      expect(s.controller.state().status).toEqual({ state: "ready", version: V, notesUrl: `https://example.test/releases/v${V}` });
+
+      // GUI no-arg install() remains fully compatible.
+      expect(await s.controller.install()).toBe(true);
+      expect(s.launch).toHaveBeenCalledTimes(1);
+      expect(s.quit).toHaveBeenCalledTimes(1);
+    });
+
+    it("never installs an older approved version after a newer release becomes ready", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "native-change-"));
+      dirs.push(dir);
+      const vNext = "0.3.0";
+      const exeNext = `Character-Prompt-Studio-${vNext}-win-x64-setup.exe`;
+      const gh = fakeGitHub({ version: vNext, prerelease: false });
+      const native = nativeServing(payload(exeNext), dir);
+      const s = setup({
+        platform: "win32",
+        arch: "x64",
+        exePath: "C:\\x\\app.exe",
+        fetch: gh.fetch,
+        native: async () => native,
+      });
+      await s.controller.check();
+      expect(s.controller.state().status).toMatchObject({ state: "ready", version: vNext });
+
+      expect(await s.controller.install(V)).toBe(false);
+      expect(native.install).not.toHaveBeenCalled();
+      expect(await s.controller.install(vNext)).toBe(true);
+      expect(native.install).toHaveBeenCalledTimes(1);
+    });
+
+    it.runIf(posix)("invalidates a prepared prerelease when setAllowPrerelease(false) is called", async () => {
+      const s = setup();
+      await s.controller.check();
+      expect(s.controller.state().status).toMatchObject({ state: "ready", version: V });
+
+      const next = s.controller.setAllowPrerelease(false);
+      expect(next.allowPrerelease).toBe(false);
+      expect(next.status).toMatchObject({ state: "idle" });
+      expect(await s.controller.install(V)).toBe(false);
+      expect(await s.controller.install()).toBe(false);
+      expect(s.launch).not.toHaveBeenCalled();
+      expect(s.quit).not.toHaveBeenCalled();
+    });
+
+    it("keeps a prepared stable release ready when setAllowPrerelease(false) is called", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "native-stable-"));
+      dirs.push(dir);
+      const exe = `Character-Prompt-Studio-${V}-win-x64-setup.exe`;
+      const gh = fakeGitHub({ prerelease: false });
+      const native = nativeServing(payload(exe), dir);
+      const s = setup({
+        platform: "win32",
+        arch: "x64",
+        exePath: "C:\\x\\app.exe",
+        fetch: gh.fetch,
+        native: async () => native,
+      });
+      await s.controller.check();
+      const next = s.controller.setAllowPrerelease(false);
+      expect(next.status).toMatchObject({ state: "ready", version: V });
+      expect(await s.controller.install(V)).toBe(true);
+      expect(native.install).toHaveBeenCalledTimes(1);
+    });
+
+    it.runIf(posix)("aborts install when setAllowPrerelease(false) runs during beforeInstall()", async () => {
+      const resume = vi.fn(async () => undefined);
+      let ctrl: UpdaterController;
+      const beforeInstall = vi.fn(async () => {
+        ctrl.setAllowPrerelease(false);
+        return resume;
+      });
+      const s = setup({ beforeInstall });
+      ctrl = s.controller;
+      await s.controller.check();
+
+      expect(await s.controller.install(V)).toBe(false);
+      expect(resume).toHaveBeenCalledTimes(1);
+      expect(s.launch).not.toHaveBeenCalled();
+      expect(s.quit).not.toHaveBeenCalled();
+      expect(loadSettings(s.dataDir).pending).toBeNull();
+      expect(s.controller.state().status).toMatchObject({ state: "error" });
+    });
+
+    it.runIf(posix)("does not become ready if setAllowPrerelease(false) is called while downloading", async () => {
+      let ctrl: UpdaterController;
+      const gh = fakeGitHub({ prerelease: true });
+      const slowFetch: typeof gh.fetch = vi.fn(async (url: string) => {
+        const res = await gh.fetch(url);
+        if (url.endsWith(".zip")) ctrl.setAllowPrerelease(false);
+        return res;
+      });
+      const s = setup({ fetch: slowFetch });
+      ctrl = s.controller;
+
+      const state = await s.controller.check();
+      expect(state.status).toMatchObject({ state: "idle" });
+      expect(readdirSync(s.apps).filter((n) => n.startsWith(".cps-update-"))).toEqual([]);
+      expect(await s.controller.install(V)).toBe(false);
+    });
+
+    it("revalidates native installer immediately before handing over (tampered during beforeInstall)", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "native-before-"));
+      dirs.push(dir);
+      const exe = `Character-Prompt-Studio-${V}-win-x64-setup.exe`;
+      const native = nativeServing(payload(exe), dir);
+      const resume = vi.fn(async () => undefined);
+      const beforeInstall = vi.fn(async () => {
+        writeFileSync(join(dir, "setup.exe"), Buffer.from("tampered during beforeInstall"));
+        return resume;
+      });
+      const s = setup({
+        platform: "win32",
+        arch: "x64",
+        exePath: "C:\\x\\app.exe",
+        native: async () => native,
+        beforeInstall,
+      });
+      await s.controller.check();
+
+      expect(await s.controller.install(V)).toBe(false);
+      expect(resume).toHaveBeenCalledTimes(1);
+      expect(native.install).not.toHaveBeenCalled();
+      expect(loadSettings(s.dataDir).pending).toBeNull();
+      expect(s.controller.state().status).toMatchObject({ state: "error", message: expect.stringContaining("berubah") });
+    });
+
+    it("revalidates AppImage folder writability immediately before handing over", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "appimage-before-"));
+      dirs.push(dir);
+      const appImage = `Character-Prompt-Studio-${V}-linux-x64.AppImage`;
+      const native = nativeServing(payload(appImage), dir, "app.AppImage");
+      let writable = true;
+      const resume = vi.fn(async () => undefined);
+      const beforeInstall = vi.fn(async () => {
+        writable = false;
+        return resume;
+      });
+      const s = setup({
+        platform: "linux",
+        arch: "x64",
+        exePath: "/tmp/.mount_x/prompt-studio",
+        env: { APPIMAGE: "/opt/apps/Character-Prompt-Studio.AppImage" },
+        isWritable: () => writable,
+        native: async () => native,
+        beforeInstall,
+      });
+      await s.controller.check();
+
+      expect(await s.controller.install(V)).toBe(false);
+      expect(resume).toHaveBeenCalledTimes(1);
+      expect(native.install).not.toHaveBeenCalled();
+      expect(loadSettings(s.dataDir).pending).toBeNull();
+    });
+
+    it.runIf(posix)("macOS: revalidates staged bundle signature & version immediately before handing over", async () => {
+      let rejectCodesign = false;
+      const resume = vi.fn(async () => undefined);
+      const beforeInstall = vi.fn(async () => {
+        rejectCodesign = true;
+        return resume;
+      });
+      const base = setup();
+      const s = setup({
+        beforeInstall,
+        run: vi.fn(async (cmd: string, args: string[]) => {
+          if (cmd.endsWith("codesign") && rejectCodesign) throw new Error("invalid signature");
+          return base.run(cmd, args);
+        }),
+      });
+      await s.controller.check();
+
+      expect(await s.controller.install(V)).toBe(false);
+      expect(resume).toHaveBeenCalledTimes(1);
+      expect(s.launch).not.toHaveBeenCalled();
+      expect(s.quit).not.toHaveBeenCalled();
+      expect(loadSettings(s.dataDir).pending).toBeNull();
+      expect(s.controller.state().status).toMatchObject({ state: "error", message: expect.stringContaining("Tanda tangan") });
+    });
+
+    it.runIf(posix)("resumes the backend if the MCP request is cancelled during the drain", async () => {
+      const cancel = new AbortController();
+      const resume = vi.fn(async () => undefined);
+      const launch = vi.fn(async () => undefined);
+      const s = setup({
+        launch,
+        beforeInstall: async () => {
+          cancel.abort();
+          return resume;
+        },
+      });
+      const ready = await s.controller.check();
+      expect(ready.status.state).toBe("ready");
+      if (ready.status.state !== "ready") throw new Error("Expected a prepared update.");
+      expect(await s.controller.install(ready.status.version, cancel.signal)).toBe(false);
+      expect(launch).not.toHaveBeenCalled();
+      expect(resume).toHaveBeenCalledOnce();
+    });
+
+    it.runIf(posix)("protects active backend jobs via beforeInstall and allows re-checking afterward", async () => {
+      let activeJobs = true;
+      const beforeInstall = vi.fn(async () => {
+        if (activeJobs) throw new InstallFailed("Masih ada pekerjaan yang berjalan. Selesaikan pekerjaan sebelum memasang pembaruan.");
+        return undefined;
+      });
+      const s = setup({ beforeInstall });
+      await s.controller.check();
+
+      expect(await s.controller.install(V)).toBe(false);
+      expect(s.launch).not.toHaveBeenCalled();
+      expect(s.quit).not.toHaveBeenCalled();
+      expect(loadSettings(s.dataDir).pending).toBeNull();
+      expect(s.controller.state().status).toMatchObject({
+        state: "error",
+        message: expect.stringContaining("pekerjaan yang berjalan"),
+      });
+
+      activeJobs = false;
+      expect((await s.controller.check()).status).toMatchObject({ state: "ready", version: V });
+      expect(await s.controller.install(V)).toBe(true);
+      expect(s.launch).toHaveBeenCalledTimes(1);
+      expect(s.quit).toHaveBeenCalledTimes(1);
+    });
   });
 });

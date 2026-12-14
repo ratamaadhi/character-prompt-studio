@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Outlet, createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
+import { Outlet, createRootRoute, HeadContent, Scripts, useRouterState } from "@tanstack/react-router";
 import appCss from "../styles/app.css?url";
 import { AppShell, themeBootScript } from "@/components/app-shell";
 import { RunnerProvider } from "@/lib/runner-context";
@@ -23,6 +23,14 @@ export const Route = createRootRoute({
 });
 
 function RootComponent() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  if (pathname === "/media-helper") {
+    return (
+      <RootDocument>
+        <Outlet />
+      </RootDocument>
+    );
+  }
   return (
     <RootDocument>
       <TooltipProvider delayDuration={300}>

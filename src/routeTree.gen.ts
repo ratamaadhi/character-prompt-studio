@@ -16,6 +16,7 @@ import { Route as CharacterRouteImport } from './routes/character'
 import { Route as ComposerRouteImport } from './routes/composer'
 import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as HistoryRouteImport } from './routes/history'
+import { Route as MediaHelperRouteImport } from './routes/media-helper'
 import { Route as MotionRouteImport } from './routes/motion'
 import { Route as ReverseRouteImport } from './routes/reverse'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -58,6 +59,11 @@ const HistoryRoute = HistoryRouteImport.update({
   path: '/history',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MediaHelperRoute = MediaHelperRouteImport.update({
+  id: '/media-helper',
+  path: '/media-helper',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MotionRoute = MotionRouteImport.update({
   id: '/motion',
   path: '/motion',
@@ -97,6 +103,7 @@ export interface FileRoutesByFullPath {
   '/composer': typeof ComposerRoute
   '/gallery': typeof GalleryRoute
   '/history': typeof HistoryRoute
+  '/media-helper': typeof MediaHelperRoute
   '/motion': typeof MotionRoute
   '/reverse': typeof ReverseRoute
   '/settings': typeof SettingsRoute
@@ -112,6 +119,7 @@ export interface FileRoutesByTo {
   '/composer': typeof ComposerRoute
   '/gallery': typeof GalleryRoute
   '/history': typeof HistoryRoute
+  '/media-helper': typeof MediaHelperRoute
   '/motion': typeof MotionRoute
   '/reverse': typeof ReverseRoute
   '/settings': typeof SettingsRoute
@@ -128,6 +136,7 @@ export interface FileRoutesById {
   '/composer': typeof ComposerRoute
   '/gallery': typeof GalleryRoute
   '/history': typeof HistoryRoute
+  '/media-helper': typeof MediaHelperRoute
   '/motion': typeof MotionRoute
   '/reverse': typeof ReverseRoute
   '/settings': typeof SettingsRoute
@@ -145,6 +154,7 @@ export interface FileRouteTypes {
     | '/composer'
     | '/gallery'
     | '/history'
+    | '/media-helper'
     | '/motion'
     | '/reverse'
     | '/settings'
@@ -160,6 +170,7 @@ export interface FileRouteTypes {
     | '/composer'
     | '/gallery'
     | '/history'
+    | '/media-helper'
     | '/motion'
     | '/reverse'
     | '/settings'
@@ -175,6 +186,7 @@ export interface FileRouteTypes {
     | '/composer'
     | '/gallery'
     | '/history'
+    | '/media-helper'
     | '/motion'
     | '/reverse'
     | '/settings'
@@ -191,6 +203,7 @@ export interface RootRouteChildren {
   ComposerRoute: typeof ComposerRoute
   GalleryRoute: typeof GalleryRoute
   HistoryRoute: typeof HistoryRoute
+  MediaHelperRoute: typeof MediaHelperRoute
   MotionRoute: typeof MotionRoute
   ReverseRoute: typeof ReverseRoute
   SettingsRoute: typeof SettingsRoute
@@ -250,6 +263,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HistoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/media-helper': {
+      id: '/media-helper'
+      path: '/media-helper'
+      fullPath: '/media-helper'
+      preLoaderRoute: typeof MediaHelperRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/motion': {
       id: '/motion'
       path: '/motion'
@@ -303,6 +323,7 @@ const rootRouteChildren: RootRouteChildren = {
   ComposerRoute: ComposerRoute,
   GalleryRoute: GalleryRoute,
   HistoryRoute: HistoryRoute,
+  MediaHelperRoute: MediaHelperRoute,
   MotionRoute: MotionRoute,
   ReverseRoute: ReverseRoute,
   SettingsRoute: SettingsRoute,
