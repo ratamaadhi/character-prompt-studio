@@ -101,6 +101,12 @@ Sebagian tool menunggu Anda, misalnya dialog konfirmasi atau pengisian API key. 
 tool_timeout_sec = 360
 ```
 
+Di **Linux**, tambahkan juga baris ini di tabel yang sama. Codex tidak meneruskan variabel tampilan ke server MCP, sehingga dialog konfirmasi dan pemilihan frame tidak bisa dibuka:
+
+```toml
+env_vars = ["DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR"]
+```
+
 **Antigravity**, di `~/.gemini/config/mcp_config.json`, tambahkan `timeoutSeconds` pada entri yang baru dibuat (bawaannya 180 detik):
 
 ```json
@@ -189,6 +195,7 @@ API key tidak pernah lewat agent. Key diisi di dialog lokal aplikasi, dan tool h
 | Jendela aplikasi terbuka, MCP gagal tersambung | `ELECTRON_RUN_AS_NODE=1` belum terpasang di `env`. |
 | Server gagal dijalankan | Path `EXE` atau `ENTRY` salah, atau aplikasi dipindahkan. Daftarkan ulang. |
 | Panggilan habis waktu saat menunggu dialog | Jalankan [langkah 3](#3-naikkan-batas-waktu-codex-dan-antigravity). |
+| Linux: dialog tidak muncul, atau pemilihan frame/potongan video gagal | Server MCP tidak menerima `DISPLAY`. Di Codex, tambahkan `env_vars` pada [langkah 3](#3-naikkan-batas-waktu-codex-dan-antigravity), lalu mulai sesi baru. |
 | "Dialog Prompt Studio lain sedang terbuka" | Selesaikan dialog itu, lalu ulangi. |
 | Gagal setelah aplikasi diperbarui | Mulai sesi agent baru. Desktop dan MCP harus dari versi dan instalasi yang sama. Bila pembaruan dibatalkan atau gagal, buka aplikasi desktop sekali lebih dulu. |
 
