@@ -53,6 +53,8 @@ export interface UpdaterDeps {
   /** Quit the app so the swap helper can replace the bundle. */
   quit: () => void;
   beforeInstall?: () => Promise<(() => Promise<void>) | undefined>;
+  /** Runs once when this version starts after its own update was installed. */
+  afterInstalled?: (version: string) => Promise<void>;
   now?: () => Date;
   /** Tests only: other trusted keys, and a stand-in for starting the swap helper. */
   keys?: readonly TrustedKey[];
@@ -87,16 +89,26 @@ export class UpdaterController {
 
   /** Resolves a pending install, cleans leftovers, and schedules checks (30 s after start, then daily). */
   async start(schedule = true): Promise<void> {
+    if (this.status.state === "unsupported") return;
     this.settings = loadSettings(this.deps.dataDir);
     const pending = resolvePending(this.settings, this.deps.current, await this.takeSwapResult());
-    if (pending.outcome !== "none") {
+    let recorded = true;
+    if (pending.outcome === "installed") {
+      try {
+        await this.deps.afterInstalled?.(this.deps.current);
+      } catch (error) {
+        recorded = false;
+        this.deps.log.error(`updater: after install failed: ${String(error)}`);
+      }
+    }
+    // Keep the pending result for the next startup if the durable version marker could not be written.
+    if (pending.outcome !== "none" && recorded) {
       this.settings = pending.settings;
       saveSettings(this.deps.dataDir, this.settings);
       if (pending.outcome === "installed") this.deps.log.info(`updater: installed ${pending.version}`);
       else if (pending.outcome === "failed") this.deps.log.warn(`updater: install of ${pending.version} ${pending.detail}; skipping that version`);
       else this.deps.log.warn(`updater: install of ${pending.version} did not happen; it will be offered again`);
     }
-    if (this.status.state === "unsupported") return;
     await this.cleanStaging();
     if (!schedule) return;
     this.timers.push(setTimeout(() => void this.check(), FIRST_CHECK_MS));

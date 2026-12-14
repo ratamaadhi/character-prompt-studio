@@ -1,14 +1,13 @@
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
-import type { McpConfirmation, McpServices } from '../src/server/mcp-services.ts';
+import { confirmationBusyMessage, type McpConfirmation, type McpServices } from '../src/server/mcp-services.ts';
+import { backendAddress, dataDirectory, tryLock } from './backend-address.ts';
 
-const exec = promisify(execFile);
 const require = createRequire(import.meta.url);
 const appRoot = normalize(fileURLToPath(new URL('../', import.meta.url))).replace(/[\\/]$/, '');
 
@@ -32,16 +31,31 @@ async function invoke(kind: 'confirmation' | 'credential' | 'media', path: strin
   delete env.ELECTRON_DEV_URL;
   delete env.PROMPT_STUDIO_API_KEY;
   delete env.OPENAI_API_KEY;
-  await exec(command, [...args, `--user-data-dir=${join(dirname(path), 'electron')}`, `--prompt-studio-${kind}=${path}`], {
-    env, signal, windowsHide: true, maxBuffer: 128 * 1024, killSignal: 'SIGKILL',
+  signal.throwIfAborted();
+  // Pass killSignal to spawn directly. An Electron native modal can keep waiting after SIGTERM.
+  const child = spawn(command, [...args, `--user-data-dir=${join(dirname(path), 'electron')}`, `--prompt-studio-${kind}=${path}`], {
+    env, signal, stdio: ['ignore', kind === 'credential' ? 'pipe' : 'ignore', 'ignore'], killSignal: 'SIGKILL',
   });
+  let failure: Error | undefined;
+  const output: Buffer[] = [];
+  let outputBytes = 0;
+  child.stdout?.on('data', (chunk: Buffer) => {
+    outputBytes += chunk.length;
+    if (outputBytes <= 64 * 1024) output.push(chunk);
+    else child.kill('SIGKILL');
+  });
+  child.once('error', error => { failure = error; });
+  const code = await new Promise<number | null>(resolve => child.once('close', resolve));
+  if (failure) throw failure;
+  if (code !== 0) throw new Error('Proses pendamping Prompt Studio berhenti sebelum selesai.');
+  return Buffer.concat(output).toString('utf8');
 }
 
-let showingConfirmation = false;
-
 async function localAnswer(kind: 'confirmation' | 'credential', options: McpConfirmation, request: AbortSignal, deadline?: AbortSignal) {
-  if (showingConfirmation || request.aborted || deadline?.aborted) return null;
-  showingConfirmation = true;
+  if (request.aborted || deadline?.aborted) return null;
+  const address = await backendAddress(dataDirectory());
+  const lock = tryLock(address.confirmationLock);
+  if (!lock) throw new Error(confirmationBusyMessage);
   let directory: string | undefined;
   try {
     directory = await mkdtemp(join(tmpdir(), 'prompt-studio-confirm-'));
@@ -49,15 +63,17 @@ async function localAnswer(kind: 'confirmation' | 'credential', options: McpConf
     await writeFile(path, JSON.stringify(options), { mode: 0o600 });
     const expires = AbortSignal.timeout(kind === 'credential' ? 90_000 : 35_000);
     const signal = AbortSignal.any([request, expires, ...(deadline ? [deadline] : [])]);
-    await invoke(kind, path, signal);
-    const answer = await readFile(join(directory, 'answer'), 'utf8');
-    return signal.aborted ? null : answer;
+    const output = await invoke(kind, path, signal);
+    if (signal.aborted) return null;
+    if (kind === 'confirmation') return await readFile(join(directory, 'answer'), 'utf8');
+    const credential: unknown = JSON.parse(output);
+    return typeof credential === 'string' && credential.length <= 8192 ? credential : null;
   } catch {
     // No usable local session, an expired dialog, or a disconnected tool is not approval.
     return null;
   } finally {
     if (directory) await rm(directory, { recursive: true, force: true }).catch(() => undefined);
-    showingConfirmation = false;
+    lock.close();
   }
 }
 

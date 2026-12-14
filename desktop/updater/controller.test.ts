@@ -294,11 +294,43 @@ describe("UpdaterController", () => {
   });
 
   it("on start, records a successful install", async () => {
-    const s = setup({ current: V });
+    const afterInstalled = vi.fn(async () => undefined);
+    const s = setup({ current: V, afterInstalled });
     saveSettings(s.dataDir, pendingV);
     await started(s);
     expect(loadSettings(s.dataDir)).toMatchObject({ pending: null, failedVersions: [] });
     expect(readFileSync(join(s.dataDir, "updater.json"), "utf8")).toContain('"pending": null');
+    expect(afterInstalled).toHaveBeenCalledWith(V);
+  });
+
+  it("on start, retries recording the installed version if the marker could not be persisted", async () => {
+    const afterInstalled = vi.fn<NonNullable<UpdaterDeps["afterInstalled"]>>()
+      .mockRejectedValueOnce(new Error("marker unavailable"))
+      .mockResolvedValueOnce(undefined);
+    const s = setup({ current: V, afterInstalled });
+    saveSettings(s.dataDir, pendingV);
+    await started(s);
+    expect(loadSettings(s.dataDir).pending).toEqual(pendingV.pending);
+    await started(s);
+    expect(loadSettings(s.dataDir).pending).toBeNull();
+    expect(afterInstalled).toHaveBeenCalledTimes(2);
+  });
+
+  it("on start, leaves the desktop update record alone in development", async () => {
+    const afterInstalled = vi.fn(async () => undefined);
+    const s = setup({ current: V, afterInstalled, packaged: false });
+    saveSettings(s.dataDir, pendingV);
+    await started(s);
+    expect(loadSettings(s.dataDir).pending).toEqual(pendingV.pending);
+    expect(afterInstalled).not.toHaveBeenCalled();
+  });
+
+  it("on start, does not report an install that was cancelled or rolled back as completed", async () => {
+    const afterInstalled = vi.fn(async () => undefined);
+    const s = setup({ current: "0.1.0", afterInstalled });
+    saveSettings(s.dataDir, pendingV);
+    await started(s);
+    expect(afterInstalled).not.toHaveBeenCalled();
   });
 
   describe("Stage 4 approval & handover safeguards", () => {

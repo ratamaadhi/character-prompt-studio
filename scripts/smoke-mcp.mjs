@@ -1,28 +1,38 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { on, once } from 'node:events';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
-import sharp from 'sharp';
+import { parseArgs } from 'node:util';
 import { writeFakeYtdlp } from '../src/core/media/__fixtures__/fake-ytdlp.ts';
 import { createFakeCliBin, startMockOpenAIServer, TEST_CLIP_MP4_BASE64 } from './mcp-smoke/fixtures.mjs';
 
 const limit = 15_000;
 const serverName = 'prompt_studio_smoke';
-const app = process.argv[3];
-if (process.argv.length > 2 && (process.argv[2] !== '--app' || !app || process.argv.length !== 4)) {
-  throw new Error('Usage: node scripts/smoke-mcp.mjs [--app "/path/to/Character Prompt Studio.app"]');
+const { values } = parseArgs({ options: {
+  app: { type: 'string' }, exe: { type: 'string' }, 'resources-dir': { type: 'string' },
+  codex: { type: 'string' }, 'confirm-admin': { type: 'boolean' }, 'desktop-tools': { type: 'boolean' },
+} });
+const app = values.app && await realpath(values.app);
+const exe = values.exe;
+const resources = values['resources-dir'];
+if (Boolean(exe) !== Boolean(resources) || (app && exe) || ((values['confirm-admin'] || values['desktop-tools']) && !app && !exe)) {
+  throw new Error('Usage: node scripts/smoke-mcp.mjs [--app APP | --exe EXE --resources-dir DIR] [--codex EXE] [--confirm-admin | --desktop-tools]');
 }
 const desktop = app && resolve(app, 'Contents/MacOS/Character Prompt Studio');
-const entry = app ? resolve(app, 'Contents/Resources/app.asar/dist-desktop/mcp.mjs') : resolve('dist-desktop/mcp.mjs');
+const packaged = Boolean(app || exe);
+const command = desktop || (exe ? resolve(exe) : process.execPath);
+const entry = packaged ? resolve(resources || join(app, 'Contents/Resources'), 'app.asar/dist-desktop/mcp.mjs') : resolve('dist-desktop/mcp.mjs');
+const referenceImage = new URL('./mcp-smoke/reference.png.base64', import.meta.url);
+const selectionClip = new URL('./mcp-smoke/selection.mp4.base64', import.meta.url);
 
 async function seedImport(root, data) {
   const source = join(root, 'selection.mp4');
-  const base64 = await readFile(new URL('./mcp-smoke/selection.mp4.base64', import.meta.url), 'utf8');
+  const base64 = await readFile(selectionClip, 'utf8');
   await writeFile(source, Buffer.from(base64, 'base64'));
   const bin = join(data, 'bin');
   await mkdir(bin);
@@ -62,9 +72,9 @@ async function stop(child, exited) {
 async function openCodex(root, codexHome, workerEnv, mockUrl, profile) {
   const env = Object.entries(workerEnv).map(([key, value]) => `${key}=${JSON.stringify(value)}`).join(',');
   const args = profile ? [entry, `--user-data-dir=${profile}`] : [entry];
-  const config = `mcp_servers.${serverName}={command=${JSON.stringify(desktop || process.execPath)},args=${JSON.stringify(args)},env={${env}},required=true}`;
+  const config = `mcp_servers.${serverName}={command=${JSON.stringify(command)},args=${JSON.stringify(args)},env={${env}},required=true,startup_timeout_sec=25,tool_timeout_sec=360}`;
   const provider = `model_providers.local_smoke={name="Local smoke",base_url=${JSON.stringify(mockUrl)},wire_api="responses",requires_openai_auth=false,supports_websockets=false}`;
-  const child = spawn('codex', ['-c', config, '-c', 'model_provider="local_smoke"', '-c', provider, '-c', 'features.plugins=false', 'app-server'], {
+  const child = spawn(values.codex || 'codex', ['-c', config, '-c', 'model_provider="local_smoke"', '-c', provider, '-c', 'features.plugins=false', 'app-server'], {
     cwd: root, env: { ...process.env, CODEX_HOME: codexHome }, stdio: ['pipe', 'pipe', 'inherit'],
   });
   const exited = once(child, 'exit');
@@ -72,10 +82,10 @@ async function openCodex(root, codexHome, workerEnv, mockUrl, profile) {
   const close = () => stop(child, exited);
   let id = 0;
   const write = message => child.stdin.write(`${JSON.stringify(message)}\n`);
-  async function rpc(method, params) {
+  async function rpc(method, params, duration = limit) {
     const expected = ++id;
     write({ id: expected, method, params });
-    const deadline = AbortSignal.timeout(limit);
+    const deadline = AbortSignal.timeout(duration);
     const timeout = once(deadline, 'abort').then(() => { throw new Error(`Codex did not answer ${method}`); });
     for (;;) {
       const line = await Promise.race([lines.next(), timeout]);
@@ -92,14 +102,16 @@ async function openCodex(root, codexHome, workerEnv, mockUrl, profile) {
       clientInfo: { name: 'prompt-studio-smoke', version: '1.0.0' }, capabilities: { experimentalApi: true },
     });
     write({ method: 'initialized' });
-    const { data } = await rpc('mcpServerStatus/list', {});
+    const { data } = await rpc('mcpServerStatus/list', {}, 30_000);
     const tools = Object.keys(data.find(server => server.name === serverName)?.tools ?? {});
     for (const tool of ['upload_media', 'start_job', 'get_job', 'cancel_job', 'get_backend_status', 'get_desktop_info',
       'get_update_status', 'install_update', 'create_api_connection', 'delete_trash_items']) {
       assert.ok(tools.includes(tool), `Missing ${tool}`);
     }
     const { thread } = await rpc('thread/start', { cwd: root, ephemeral: true });
-    const invoke = (tool, args) => rpc('mcpServer/tool/call', { threadId: thread.id, server: serverName, tool, arguments: args });
+    const invoke = (tool, args) => rpc('mcpServer/tool/call', {
+      threadId: thread.id, server: serverName, tool, arguments: args,
+    }, tool === 'set_imagegen_enabled' ? 45_000 : limit);
     return {
       invoke,
       async call(tool, args) {
@@ -123,7 +135,7 @@ async function desktopWindow(root, env, run) {
   await new Promise(resolve => listener.close(resolve));
   const desktopEnv = { ...process.env, ...env };
   delete desktopEnv.ELECTRON_RUN_AS_NODE;
-  const child = spawn(desktop, [`--user-data-dir=${join(root, 'desktop-profile')}`, `--remote-debugging-port=${port}`], {
+  const child = spawn(command, [`--user-data-dir=${join(root, 'desktop-profile')}`, `--remote-debugging-port=${port}`], {
     env: desktopEnv, stdio: 'inherit',
   });
   const exited = once(child, 'exit');
@@ -162,19 +174,25 @@ async function desktopWindow(root, env, run) {
   }
 }
 
-const root = await mkdtemp(join(tmpdir(), 'prompt-studio-mcp-smoke-'));
+const root = await realpath(await mkdtemp(join(tmpdir(), 'prompt-studio-mcp-smoke-')));
 const mock = await startMockOpenAIServer();
 const data = join(root, 'data');
 const headlessProfile = join(root, 'headless-profile');
 let codex;
 let backend;
-try {
+async function run() {
   await mkdir(data);
-  const selectionVideo = await seedImport(root, data);
   const codexHome = join(root, 'codex-home');
   await mkdir(codexHome);
   const fakeBin = await createFakeCliBin(join(root, 'bin'));
-  const env = { PATH: `${fakeBin}${delimiter}${process.env.PATH ?? ''}`, PROMPT_STUDIO_DATA_DIR: data, SHELL: '/usr/bin/false' };
+  const env = { PROMPT_STUDIO_DATA_DIR: data, PATH: `${fakeBin}${delimiter}${process.env.PATH ?? ''}` };
+  if (process.platform !== 'win32') {
+    // Only the login shell exposes the fake runners. Starting MCP first must still find them.
+    env.SHELL = join(root, 'login-shell');
+    await writeFile(env.SHELL, '#!/bin/sh\nprintf "__PROMPT_STUDIO_PATH__%s__PROMPT_STUDIO_PATH__" "$PROMPT_STUDIO_TEST_LOGIN_PATH"\n', { mode: 0o700 });
+    env.PROMPT_STUDIO_TEST_LOGIN_PATH = env.PATH;
+    env.PATH = '/usr/bin:/bin';
+  }
   const runner = { runnerId: 'openai-compatible', connectionId: 'smoke-mock', model: mock.modelId };
   await writeFile(join(data, 'connections.json'), JSON.stringify([{
     id: runner.connectionId, name: 'Smoke mock', baseUrl: mock.baseUrl, apiKey: mock.apiKey, defaultModel: runner.model,
@@ -183,21 +201,19 @@ try {
   const { BackendClient } = await import('../desktop/backend-client.ts');
   backend = new BackendClient(data);
   const connect = (profile = join(root, 'desktop-profile')) => openCodex(root, codexHome,
-    desktop ? { ...env, ELECTRON_RUN_AS_NODE: '1' } : env, mock.baseUrl, desktop && profile);
+    packaged ? { ...env, ELECTRON_RUN_AS_NODE: '1' } : env, mock.baseUrl, packaged && profile);
   codex = await connect();
   const health = await codex.call('get_backend_status', {});
   assert.deepEqual(health, { state: 'ready', version: globalThis.__APP_VERSION__, protocol: health.protocol, activeJobs: false });
   assert.ok(Number.isInteger(health.protocol));
+  const runnerList = await codex.call('list_runners', {});
+  assert.ok(runnerList.runners.some(runner => runner.runnerId === 'codex' && runner.installed), 'Codex runner missing from worker PATH.');
 
   const imagePath = join(root, 'reference.png');
-  await sharp({ create: { width: 128, height: 128, channels: 3, background: '#687e9b' } }).png().toFile(imagePath);
-  const videoPath = join(root, 'reference.mp4');
-  await writeFile(videoPath, Buffer.from(TEST_CLIP_MP4_BASE64, 'base64'));
+  await writeFile(imagePath, Buffer.from(await readFile(referenceImage, 'utf8'), 'base64'));
   const upload = filePath => codex.call('upload_media', { filePath });
   const photo = await upload(imagePath);
   assert.equal((await upload(imagePath)).id, photo.id);
-  const video = await upload(videoPath);
-  assert.equal(video.kind, 'video');
 
   const start = (input, requestId) => codex.call('start_job', { runner, input, requestId });
   const getJob = jobId => codex.call('get_job', { jobId });
@@ -214,6 +230,64 @@ try {
   assert.match(reverseJob.panels[0].text, /cinematic urban fashion photograph/i);
   assert.match(reverseJob.panels[1].text, /\[SUBJECT\]/);
   assert.equal(mock.requests.length, 1, 'Retry must not re-run the analysis.');
+
+  if (values['confirm-admin']) {
+    const { enabled } = await codex.call('get_imagegen_status', {});
+    const target = { enabled: !enabled };
+    console.log('Dialog 1 dari 2: pilih Tolak untuk pengaturan Generate pada data sementara.');
+    const denial = await codex.invoke('set_imagegen_enabled', target);
+    assert.equal(denial.isError, true);
+    assert.match(JSON.stringify(denial.content), /tidak disetujui/i);
+    assert.equal((await codex.call('get_imagegen_status', {})).enabled, enabled);
+    await delay(2_000);
+    console.log('Dialog 2 dari 2: pilih Izinkan untuk pengaturan yang sama pada data sementara.');
+    assert.equal((await codex.call('set_imagegen_enabled', target)).enabled, target.enabled);
+    assert.equal((await codex.call('get_imagegen_status', {})).enabled, target.enabled);
+    console.log('Penolakan mempertahankan pengaturan dan persetujuan mengubah pengaturan data uji.');
+    return;
+  }
+
+  if (exe) {
+    const hold = mock.holdNext('packaged-cancel');
+    const { jobId } = await start(reverse);
+    await hold.waitForArrival();
+    assert.equal((await codex.call('get_backend_status', {})).activeJobs, true);
+    await codex.call('cancel_job', { jobId });
+    await hold.waitForAbort();
+    assert.equal((await finished(jobId)).status, 'cancelled');
+    await codex.close();
+    const resume = await backend.pauseForUpdate();
+    await resume();
+    codex = await connect();
+    assert.deepEqual((await getJob(reverseId)).panels, reverseJob.panels);
+    assert.equal((await start(reverse, 'reverse-once')).jobId, reverseId);
+    console.log('MCP paket terpasang: status backend, Reverse, deduplikasi, pembatalan, dan sambung ulang lulus.');
+    if (values['desktop-tools']) {
+      const clip = join(root, 'selection.mp4');
+      await writeFile(clip, Buffer.from(await readFile(selectionClip, 'utf8'), 'base64'));
+      const frame = await codex.call('select_local_video', { filePath: clip, kind: 'frame', seconds: 1 });
+      assert.equal(frame.kind, 'image');
+      const selected = await codex.call('select_local_video', { filePath: clip, kind: 'clip', seconds: 1 });
+      assert.equal(selected.kind, 'video');
+      assert.equal(selected.durationSeconds, 15);
+      await desktopWindow(root, env, async () => {
+        const info = await poll('visible desktop bridge', async () => {
+          const result = await codex.call('get_desktop_info', {});
+          return result.windowOpen ? result : undefined;
+        });
+        assert.equal(info.packaged, true);
+        assert.equal((await codex.call('get_update_status', {})).current, info.version);
+      });
+      console.log('Jembatan desktop, pemilihan frame, dan potongan video dari paket terpasang lulus.');
+    }
+    return;
+  }
+
+  const selectionVideo = await seedImport(root, data);
+  const videoPath = join(root, 'reference.mp4');
+  await writeFile(videoPath, Buffer.from(TEST_CLIP_MP4_BASE64, 'base64'));
+  const video = await upload(videoPath);
+  assert.equal(video.kind, 'video');
 
   const jobs = [reverseJob];
   for (const input of [
@@ -353,6 +427,10 @@ try {
     assert.equal((await finished(cancelId)).status, 'cancelled');
     console.log('Desktop dan MCP berbagi suntingan, Riwayat, media, serta pembatalan job.');
   });
+}
+
+try {
+  await run();
 } finally {
   await codex?.close();
   if (desktop) {

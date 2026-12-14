@@ -25,6 +25,7 @@ permissions:
 
 env:
   NODE_VERSION: "24"
+  CODEX_SMOKE_VERSION: "0.177.4"
   # The ffmpeg cache keys below hash the pinned source (version, checksums and build revision live in
   # scripts/ffmpeg-source.env) and every script that shapes the binary, so any change rebuilds it.
 
@@ -351,6 +352,14 @@ jobs:
             --resources-dir $resourcesDir `
             --fake-bin (Join-Path $env:RUNNER_TEMP "fake-bin") `
             --screenshot "smoke-screenshot-${{ matrix.ffmpeg }}.png"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $codexPrefix = Join-Path $env:RUNNER_TEMP "mcp-codex"
+          npm install --prefix $codexPrefix --no-audit --no-fund --no-package-lock "@openai/codex@$env:CODEX_SMOKE_VERSION"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $codex = Join-Path $codexPrefix "node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe"
+          if (-not (Test-Path -LiteralPath $codex -PathType Leaf)) { throw "Pinned Windows Codex binary not found: $codex" }
+          node scripts/smoke-mcp.mjs --exe $exe --resources-dir $resourcesDir --codex $codex --desktop-tools
 
       - name: Smoke-test AppImage and .deb (Linux)
         if: matrix.platform == 'linux'
@@ -382,6 +391,22 @@ jobs:
             --resources-dir "/opt/Character Prompt Studio/resources" \
             --fake-bin "$RUNNER_TEMP/fake-bin" \
             --screenshot "smoke-screenshot-${{ matrix.ffmpeg }}-deb.png"
+
+          CODEX_PREFIX="$RUNNER_TEMP/mcp-codex"
+          npm install --prefix "$CODEX_PREFIX" --no-audit --no-fund --no-package-lock "@openai/codex@$CODEX_SMOKE_VERSION"
+          CODEX="$CODEX_PREFIX/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex"
+          if [ ! -x "$CODEX" ]; then echo "Pinned Linux Codex binary not found: $CODEX" >&2; exit 1; fi
+          xvfb-run -a node scripts/smoke-mcp.mjs --exe "$DEB_EXE" --resources-dir "$(dirname "$DEB_EXE")/resources" --codex "$CODEX" --desktop-tools
+
+          # Codex needs a stable app.asar path even when the AppImage window is closed.
+          APPIMAGE="$(realpath "$APPIMAGE")"
+          EXTRACT_DIR="$RUNNER_TEMP/mcp-appimage"
+          mkdir -p "$EXTRACT_DIR"
+          (cd "$EXTRACT_DIR" && "$APPIMAGE" --appimage-extract > /dev/null)
+          node scripts/smoke-mcp.mjs \
+            --exe "$EXTRACT_DIR/squashfs-root/prompt-studio" \
+            --resources-dir "$EXTRACT_DIR/squashfs-root/resources" \
+            --codex "$CODEX"
 
       - name: Upload smoke screenshots
         if: always()

@@ -5,7 +5,7 @@ import { lstat, mkdir, mkdtemp, open, readFile, realpath, rm, writeFile } from '
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { dataDirectory, writePrivateFile } from './backend-address.ts';
+import { assertBackendAvailable, backendAddress, dataDirectory, writePrivateFile } from './backend-address.ts';
 import { electronAppArgs, electronExecutable } from './backend-helpers.ts';
 
 export const desktopRequestFlag = '--prompt-studio-desktop=';
@@ -37,13 +37,14 @@ async function readReply(path: string): Promise<DesktopReply | undefined> {
 
 /** Dispatches to the desktop profile. A running instance receives the path through Electron's lock. */
 export async function requestDesktopOperation(operation: string, data: Record<string, unknown>, signal?: AbortSignal) {
-  const wait = operation === 'check_for_updates' ? maximumLifetime : 60_000;
+  const wait = operation === 'check_for_updates' ? maximumLifetime : operation === 'install_update' ? 180_000 : 60_000;
   const deadline = AbortSignal.timeout(wait);
   const abort = signal ? AbortSignal.any([signal, deadline]) : deadline;
   const temporary = await mkdtemp(join(tmpdir(), prefix));
   try {
     abort.throwIfAborted();
     const directory = await canonicalDataDir(dataDirectory());
+    await assertBackendAvailable(await backendAddress(directory));
     const path = join(temporary, requestName);
     const req = { operation, data, directory, expiresAt: Date.now() + wait } satisfies DesktopRequest;
     await writeFile(path, JSON.stringify(req), { mode: 0o600, flag: 'wx' });
@@ -55,7 +56,7 @@ export async function requestDesktopOperation(operation: string, data: Record<st
     delete env.PROMPT_STUDIO_API_KEY;
     delete env.OPENAI_API_KEY;
     const child = spawn(command, [...electronAppArgs(), ...(profile ? [profile] : []), `${desktopRequestFlag}${path}`], {
-      env, detached: true, windowsHide: true, stdio: 'ignore',
+      env, detached: true, stdio: 'ignore',
     });
     await once(child, 'spawn');
     child.unref();
@@ -70,7 +71,11 @@ export async function requestDesktopOperation(operation: string, data: Record<st
     throw new Error('Permintaan desktop melewati batas waktu.');
   } catch (error) {
     if (signal?.aborted) throw new Error('Permintaan desktop dibatalkan.');
-    if (deadline.aborted) throw new Error('Permintaan desktop melewati batas waktu.');
+    if (deadline.aborted) {
+      throw new Error(operation === 'install_update'
+        ? 'Desktop belum melaporkan hasil pemasangan. Cek status pembaruan sebelum mencoba memasang lagi.'
+        : 'Permintaan desktop melewati batas waktu.');
+    }
     throw error;
   } finally {
     await rm(temporary, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);

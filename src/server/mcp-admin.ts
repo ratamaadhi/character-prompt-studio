@@ -7,6 +7,7 @@ import { uploadRefReason } from "../lib/upload-ref-reason.ts";
 import type { ConnectionView } from "./contract.ts";
 import { mcpImagegenStatusOutputSchema, type McpImagegenStatusView } from "./mcp-imagegen.ts";
 import { isAbsoluteLocalPath } from "./mcp-operations.ts";
+import { confirmationLabel, isConfirmationBusy } from "./mcp-services.ts";
 import {
   mcpConnectionViewSchema,
   mcpYtdlpStatusSchema,
@@ -440,7 +441,7 @@ async function runConfirmedMutation<TSnapshot, TResult>(
     );
   } catch (error) {
     ticket.consumed = true;
-    if (error instanceof Error && error.message === "Konfirmasi lokal melewati batas waktu.") {
+    if (isConfirmationBusy(error) || (error instanceof Error && error.message === "Konfirmasi lokal melewati batas waktu.")) {
       throw error;
     }
     throw new Error("Konfirmasi lokal gagal atau dibatalkan.", { cause: error });
@@ -508,7 +509,7 @@ async function promptCredential(
       controller,
     );
   } catch (error) {
-    if (error instanceof Error && error.message === "Input kredensial lokal melewati batas waktu.") {
+    if (isConfirmationBusy(error) || (error instanceof Error && error.message === "Input kredensial lokal melewati batas waktu.")) {
       throw error;
     }
     throw new Error("Input kredensial lokal gagal atau dibatalkan.", { cause: error });
@@ -612,7 +613,7 @@ function buildTrashDeleteConfirmOptions(
   const blocked = candidates.filter((c) => c.refReason !== null);
   const previewNames = deletable
     .slice(0, 10)
-    .map((c) => `- ${sanitizeText(c.name, secrets, storeDir)} (${c.id})`)
+    .map((c) => `- ${confirmationLabel(sanitizeText(c.name, secrets, storeDir))} (${c.id})`)
     .join("\n");
   const extraCount = deletable.length > 10 ? `\n… dan ${deletable.length - 10} media lainnya.` : "";
   const blockedText =
@@ -620,7 +621,7 @@ function buildTrashDeleteConfirmOptions(
       ? `\n\nDilewati karena perlindungan D21 / belum di Sampah (${blocked.length}):\n` +
         blocked
           .slice(0, 5)
-          .map((c) => `- ${sanitizeText(c.name, secrets, storeDir)}: ${sanitizeText(c.refReason!, secrets, storeDir)}`)
+          .map((c) => `- ${confirmationLabel(sanitizeText(c.name, secrets, storeDir))}: ${confirmationLabel(sanitizeText(c.refReason!, secrets, storeDir))}`)
           .join("\n")
       : "";
   return {
@@ -714,8 +715,8 @@ async function handleCreateConnection(
     services,
     {
       title: "Masukkan API Key Koneksi Baru",
-      message: `Masukkan API key untuk koneksi "${cleanName}".`,
-      detail: `Endpoint: ${normalizedUrl}\nModel default: ${cleanModel}\nAPI key disimpan lokal (0600) dan tidak pernah dikirim ke model.`,
+      message: `Masukkan API key untuk koneksi "${confirmationLabel(cleanName)}".`,
+      detail: `Endpoint: ${normalizedUrl}\nModel default: ${confirmationLabel(cleanModel)}\nAPI key disimpan lokal (0600) dan tidak pernah dikirim ke model.`,
     },
     budget,
     extraSecrets,
@@ -735,11 +736,11 @@ async function handleCreateConnection(
       hashSnapshot,
       buildConfirm: () => ({
         title: "Konfirmasi Tambah Koneksi API",
-        message: `Simpan koneksi API "${cleanName}"?`,
+        message: `Simpan koneksi API "${confirmationLabel(cleanName)}"?`,
         detail: [
-          `Nama: ${cleanName}`,
+          `Nama: ${confirmationLabel(cleanName)}`,
           `Base URL: ${normalizedUrl}`,
-          `Model default: ${cleanModel}`,
+          `Model default: ${confirmationLabel(cleanModel)}`,
           "API key: Diisi melalui dialog kredensial lokal (tidak ditampilkan).",
         ].join("\n"),
       }),
@@ -811,12 +812,12 @@ async function handleUpdateConnection(
   if (initialSnapshot.needsNewKey) {
     const reasonText = initialSnapshot.originChanged
       ? `Origin endpoint berubah dari ${initialSnapshot.oldOrigin} ke ${initialSnapshot.newOrigin}. Demi keamanan, masukkan API key baru.`
-      : `Masukkan API key baru untuk koneksi "${initialSnapshot.nextName}".`;
+      : `Masukkan API key baru untuk koneksi "${confirmationLabel(initialSnapshot.nextName)}".`;
     newApiKey = await promptCredential(
       services,
       {
         title: "Masukkan API Key Koneksi",
-        message: `Masukkan API key untuk koneksi "${initialSnapshot.nextName}".`,
+        message: `Masukkan API key untuk koneksi "${confirmationLabel(initialSnapshot.nextName)}".`,
         detail: `${reasonText}\nEndpoint tujuan: ${initialSnapshot.nextBaseUrl}`,
       },
       budget,
@@ -841,12 +842,12 @@ async function handleUpdateConnection(
           : "API key: Pertahankan key tersimpan pada origin yang sama.";
         return {
           title: "Konfirmasi Perbarui Koneksi API",
-          message: `Perbarui koneksi API "${snap.existing.name}"?`,
+          message: `Perbarui koneksi API "${confirmationLabel(snap.existing.name)}"?`,
           detail: [
             `ID: ${snap.existing.id}`,
-            `Nama: ${snap.existing.name} → ${snap.nextName}`,
+            `Nama: ${confirmationLabel(snap.existing.name)} → ${confirmationLabel(snap.nextName)}`,
             `Base URL: ${snap.existing.baseUrl} → ${snap.nextBaseUrl}`,
-            `Model default: ${snap.existing.defaultModel} → ${snap.nextDefaultModel}`,
+            `Model default: ${confirmationLabel(snap.existing.defaultModel)} → ${confirmationLabel(snap.nextDefaultModel)}`,
             keyNote,
           ].join("\n"),
         };
@@ -883,12 +884,12 @@ async function handleDeleteConnection(
     hashSnapshot: (snap) => sha256Hex({ action: "connection-delete", existing: connectionDigest(snap) }),
     buildConfirm: (snap) => ({
       title: "Konfirmasi Hapus Koneksi API",
-      message: `Hapus koneksi API "${snap.name}" secara permanen?`,
+      message: `Hapus koneksi API "${confirmationLabel(snap.name)}" secara permanen?`,
       detail: [
         `ID: ${snap.id}`,
-        `Nama: ${snap.name}`,
+        `Nama: ${confirmationLabel(snap.name)}`,
         `Base URL: ${snap.baseUrl}`,
-        `Model default: ${snap.defaultModel}`,
+        `Model default: ${confirmationLabel(snap.defaultModel)}`,
       ].join("\n"),
     }),
     execute: (snap) => {
@@ -1028,10 +1029,10 @@ async function handleDeleteSavedCharacter(
     hashSnapshot: (snap) => sha256Hex({ action: "character-delete", character: snap }),
     buildConfirm: (snap) => ({
       title: "Konfirmasi Hapus Karakter Tersimpan",
-      message: `Hapus Karakter Tersimpan "${sanitizeText(snap.name, secrets, storeDir)}" secara permanen?`,
+      message: `Hapus Karakter Tersimpan "${confirmationLabel(sanitizeText(snap.name, secrets, storeDir))}" secara permanen?`,
       detail: [
         `ID: ${snap.id}`,
-        `Identitas: ${sanitizeText(snap.identity.slice(0, 160), secrets, storeDir)}`,
+        `Identitas: ${confirmationLabel(sanitizeText(snap.identity, secrets, storeDir))}`,
         "Job lama yang sudah memakai karakter ini tetap menyimpan salinan identitasnya.",
       ].join("\n"),
     }),

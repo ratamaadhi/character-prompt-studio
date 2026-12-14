@@ -14,6 +14,7 @@ import {
 import { backendTokenHeader, nodeBody, readHeaders } from './backend-http.ts';
 import { mcpServices } from './backend-helpers.ts';
 import { createRotatingLog, describeError } from './log.ts';
+import { loadLoginShellPath } from './shell-path.ts';
 import type entryType from '../src/server.ts';
 
 const directory = dataDirectory();
@@ -39,6 +40,7 @@ async function run() {
 
     // Do not pass Electron's bootstrap mode along to CLI runners or helper apps.
     delete process.env.ELECTRON_RUN_AS_NODE;
+    log.info(`PATH source: ${loadLoginShellPath()}`);
     const resources = process.resourcesPath ?? resolve(dirname(process.execPath), process.platform === 'darwin' ? '../Resources' : 'resources');
     const ffmpeg = join(resources, 'ffmpeg');
     if (!process.env.PROMPT_STUDIO_FFMPEG_DIR && existsSync(ffmpeg)) process.env.PROMPT_STUDIO_FFMPEG_DIR = ffmpeg;
@@ -48,6 +50,8 @@ async function run() {
     await entry.initializeWorker();
 
     const token = randomBytes(32).toString('hex');
+    const pipeSuffix = process.platform === 'win32' ? randomBytes(16).toString('hex') : '';
+    const socket = pipeSuffix ? `${address.socket}-${pipeSuffix}` : address.socket;
     let calls = 0;
     let draining = false;
     const server = createServer((request, response) => {
@@ -140,11 +144,11 @@ async function run() {
     process.once('SIGINT', stop);
     try {
       if (await updateInProgress(address)) return;
-      server.listen(address.socket);
+      server.listen(socket);
       await once(server, 'listening');
       const closed = once(server, 'close');
       try {
-        await writePrivateFile(address.credential, token);
+        await writePrivateFile(address.credential, pipeSuffix ? `${token}\n${pipeSuffix}` : token);
         await closed;
       } catch (error) {
         stop();

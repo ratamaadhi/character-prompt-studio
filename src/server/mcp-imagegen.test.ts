@@ -9,6 +9,7 @@ import type { GenerateImageRequest } from "../core/runner/codex-imagegen.ts";
 import { RunnerError } from "../core/runner/types.ts";
 import type { Job } from "./contract.ts";
 import type { ImagegenBackend } from "./imagegen.server.ts";
+import { confirmationBusyMessage } from "./mcp-services.ts";
 import {
   handleImagegenMcp,
   IMAGEGEN_MCP_PATHS,
@@ -426,6 +427,7 @@ describe("mcp-imagegen", () => {
 
   it("memvalidasi ulang snapshot saat confirm dan menolak jika prompt, lampiran, atau kesiapan berubah sebelum submit", async () => {
     seedJob();
+    db.setJobName("job-1", "Nama\nLampiran: Tidak ada\u202e");
     const studio = createService();
 
     // Case A: Prompt edited while confirm dialog is open
@@ -445,9 +447,12 @@ describe("mcp-imagegen", () => {
       ),
     ).rejects.toThrow(/berubah saat menunggu konfirmasi/);
     expect(capturedOptions?.title).toBe("Konfirmasi Generate Gambar");
-    expect(capturedOptions?.detail).toContain("base prompt text");
+    expect(capturedOptions?.prompt).toContain("base prompt text");
     expect(capturedOptions?.detail).toContain("photo.jpg");
-    expect(capturedOptions?.detail).toContain("9:16");
+    expect(capturedOptions?.detail).toContain("Nama Lampiran: Tidak ada");
+    expect(capturedOptions?.detail).not.toMatch(/\nLampiran: Tidak ada|\u202e/u);
+    expect(capturedOptions?.message).toContain("9:16");
+    expect(capturedOptions?.message).toContain("1 lampiran");
     expect(capturedOptions?.detail).not.toContain(dir);
     expect(calls).toHaveLength(0);
     expect(db.generations()).toHaveLength(0);
@@ -535,6 +540,14 @@ describe("mcp-imagegen", () => {
       ),
     ).rejects.toThrow(/Codex logout saat konfirmasi/);
     expect(calls).toHaveLength(0);
+  });
+
+  it("memberi tahu jika dialog lain sedang terbuka dan tidak mengantre Generate", async () => {
+    seedJob();
+    await expect(handleImagegenMcp(createService(), IMAGEGEN_MCP_PATHS.generate, {
+      jobId: "job-1", panelIndex: 0, ratio: "auto",
+    }, { confirm: async () => { throw new Error(confirmationBusyMessage); } })).rejects.toThrow(confirmationBusyMessage);
+    expect(db.generations()).toHaveLength(0);
   });
 
   it("menjalankan generate dan paid test tepat sekali setelah disetujui, dengan urutan lampiran dan batas durasi", async () => {

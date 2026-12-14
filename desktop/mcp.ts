@@ -11,14 +11,21 @@ import { registerWorkspaceTools } from '../src/server/mcp-workspace-tools.ts';
 import { registerImagegenTools } from '../src/server/mcp-imagegen.ts';
 import { registerImportTools } from '../src/server/mcp-import.ts';
 import { registerAdminTools } from '../src/server/mcp-admin.ts';
-import { appVersion } from './backend-address.ts';
+import { appVersion, backendAddress, BackendUpdateError, dataDirectory, installInProgress, recordRunningUpdate } from './backend-address.ts';
 import { BackendClient } from './backend-client.ts';
 import { nodeBody } from './backend-http.ts';
 import { requestDesktopOperation } from './desktop-bridge.ts';
 import { registerDesktopTools } from './mcp-desktop-tools.ts';
 
 const backend = new BackendClient();
-await backend.ready();
+const address = await backendAddress(dataDirectory());
+try {
+  await recordRunningUpdate(address);
+  await backend.ready();
+} catch (error) {
+  // Keep stdio available so a blocked package can return the recovery instructions to Codex.
+  if (!(error instanceof BackendUpdateError)) throw error;
+}
 
 async function send(path: string, data: FormData | object, signal?: AbortSignal): Promise<Response> {
   const body = data instanceof FormData ? data : JSON.stringify(data);
@@ -96,7 +103,13 @@ registerWorkspaceTools(server, call, transferMedia);
 registerImagegenTools(server, call);
 registerImportTools(server, call);
 registerAdminTools(server, call);
-registerDesktopTools(server, requestDesktopOperation);
+let installRequests = 0;
+registerDesktopTools(server, async (operation, data, signal) => {
+  if (operation !== 'install_update') return requestDesktopOperation(operation, data, signal);
+  installRequests++;
+  try { return await requestDesktopOperation(operation, data, signal); }
+  finally { installRequests--; }
+});
 server.registerTool('get_backend_status', {
   description: 'Memeriksa versi, protokol, dan aktivitas backend lokal Prompt Studio.',
   inputSchema: z.strictObject({}),
@@ -107,3 +120,17 @@ server.registerTool('get_backend_status', {
   return { content: [{ type: 'text', text: JSON.stringify(status) }], structuredContent: status };
 });
 await server.connect(new StdioServerTransport());
+
+// A packaged stdio process runs from the same Windows executable that NSIS needs to replace.
+// An initiating tool gets time to return its response before exiting with the other sessions.
+if (process.platform === 'win32' && process.versions.electron) {
+  const watcher = setInterval(() => {
+    if (installRequests) return;
+    void installInProgress(address).then(installing => {
+      if (!installing || installRequests) return;
+      clearInterval(watcher);
+      process.stdout.write('', () => process.exit(0));
+    }).catch(() => undefined);
+  }, 250);
+  watcher.unref();
+}

@@ -5,6 +5,7 @@ import { IMAGE_RATIOS, type ImageRatio, type ImagegenState } from "../core/runne
 import type { Generation, ImagegenStatus, Job } from "./contract.ts";
 import { IMAGEGEN_TEST_PROMPT, type GenerationSnapshot } from "./imagegen.server.ts";
 import { mcpGenerationSchema } from "./mcp-operations.ts";
+import { confirmationLabel, isConfirmationBusy, type McpConfirmation } from "./mcp-services.ts";
 import type { Service } from "./service.server.ts";
 import type { Store } from "./store.server.ts";
 
@@ -47,11 +48,7 @@ const RATIO_LABELS: Record<ImageRatio, string> = {
   "16:9": "16:9",
 };
 
-export interface ImagegenConfirmOptions {
-  title: string;
-  message: string;
-  detail?: string;
-}
+export type ImagegenConfirmOptions = McpConfirmation;
 
 export interface ImagegenMcpServices {
   signal?: AbortSignal;
@@ -316,23 +313,21 @@ function buildGenerateConfirmOptions(
   storeDir?: string,
 ): ImagegenConfirmOptions {
   const jobCode = `JOB ${String(snapshot.jobNumber).padStart(3, "0")}`;
-  const jobLabel = snapshot.jobName ? `${jobCode} (${redactSensitiveText(snapshot.jobName, secrets, storeDir)})` : jobCode;
+  const jobLabel = snapshot.jobName ? `${jobCode} (${confirmationLabel(redactSensitiveText(snapshot.jobName, secrets, storeDir))})` : jobCode;
   const attachmentsText = snapshot.attachments.length
-    ? snapshot.attachments.map(a => `${a.order}. ${a.label} — ${redactSensitiveText(a.name, secrets, storeDir)}`).join("\n")
+    ? snapshot.attachments.map(a => `${a.order}. ${a.label} — ${confirmationLabel(redactSensitiveText(a.name, secrets, storeDir))}`).join("\n")
     : "Tidak ada";
-  const safePrompt = redactSensitiveText(snapshot.prompt, secrets, storeDir);
+  const ratio = RATIO_LABELS[snapshot.ratio];
   return {
     title: "Konfirmasi Generate Gambar",
-    message: `Buat 1 gambar lewat Codex (gpt-image-2) untuk ${jobLabel} — ${snapshot.panelName}?`,
+    message: `Buat 1 gambar dengan kuota Codex ChatGPT berbayar? Rasio ${ratio}. ${snapshot.attachments.length} lampiran.`,
     detail: [
       `Menu: ${MENU_LABELS[snapshot.menu]}`,
-      `Job: ${snapshot.jobId} (${jobCode})`,
+      `Job: ${jobLabel}`,
       `Panel: ${snapshot.panelName} (#${snapshot.panelIndex})`,
-      `Rasio: ${RATIO_LABELS[snapshot.ratio]} (${snapshot.ratio})`,
       `Lampiran (${snapshot.attachments.length}):\n${attachmentsText}`,
-      `Prompt:\n${safePrompt}`,
-      "Tindakan ini memakai kuota Codex ChatGPT berbayar.",
     ].join("\n\n"),
+    prompt: redactSensitiveText(snapshot.sentPrompt, secrets, storeDir),
   };
 }
 
@@ -371,7 +366,7 @@ async function requestNativeConfirmation(
       controller,
     );
   } catch (error) {
-    if (error instanceof Error && error.message === "Konfirmasi pengguna melewati batas waktu.") {
+    if (isConfirmationBusy(error) || (error instanceof Error && error.message === "Konfirmasi pengguna melewati batas waktu.")) {
       throw error;
     }
     throw new Error("Konfirmasi pengguna gagal atau dibatalkan.", { cause: error });

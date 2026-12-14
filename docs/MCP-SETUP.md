@@ -15,7 +15,9 @@ Rujukan arsitektur dan keamanan ada di [Rencana MCP](MCP-PLAN.md) dan [Keputusan
 
 Codex membaca konfigurasi server MCP `stdio` dari `~/.codex/config.toml` (di Windows: `%USERPROFILE%\.codex\config.toml`) di bawah tabel `[mcp_servers.<nama>]` dengan field `command`, `args`, dan `env` opsional.
 
-Tambahkan `tool_timeout_sec = 300` pada tabel server bila Codex membutuhkan waktu lebih untuk menunggu dialog lokal atau unduhan pembaruan.
+Gunakan `tool_timeout_sec = 360` pada tabel server agar Codex dapat menunggu pengisian kredensial, konfirmasi, dan unduhan pembaruan. Jika mendaftarkan server lewat `codex mcp add`, tambahkan pengaturan waktu ini pada tabel yang dihasilkan di `config.toml`.
+
+Setelah paket diganti, mulai sesi Codex baru agar proses MCP memakai versi Prompt Studio yang baru. Prompt Studio mencatat versi yang berhasil dipasang saat versi baru pertama kali dibuka lewat desktop atau MCP. Pada Windows, proses MCP dari paket lama keluar ketika pemasangan dimulai agar installer dapat mengganti executable. Jika pemasangan dibatalkan, tutup installer lalu buka Prompt Studio dari sistem operasi sebelum memulai ulang sesi Codex.
 
 Saat menjalankan `dist-desktop/mcp.mjs` memakai binary Electron milik aplikasi terpasang, **`ELECTRON_RUN_AS_NODE = "1"` wajib disetel** di `env` agar binary Electron berjalan sebagai runtime Node, bukan membuka jendela aplikasi baru. (Proses worker backend dan helper dialog/media internal akan membersihkan `ELECTRON_RUN_AS_NODE` saat memanggil runner CLI atau jendela helper.)
 
@@ -36,6 +38,7 @@ Tambahkan ke `~/.codex/config.toml`:
 command = "/Applications/Character Prompt Studio.app/Contents/MacOS/Character Prompt Studio"
 args = ["/Applications/Character Prompt Studio.app/Contents/Resources/app.asar/dist-desktop/mcp.mjs"]
 env = { ELECTRON_RUN_AS_NODE = "1" }
+tool_timeout_sec = 360
 ```
 
 Atau lewat perintah CLI Codex:
@@ -63,6 +66,7 @@ Pastikan path di sistem Anda ada sebelum menulis ke `%USERPROFILE%\.codex\config
 command = 'C:\Users\<nama-user>\AppData\Local\Programs\Character Prompt Studio\Character Prompt Studio.exe'
 args = ['C:\Users\<nama-user>\AppData\Local\Programs\Character Prompt Studio\resources\app.asar\dist-desktop\mcp.mjs']
 env = { ELECTRON_RUN_AS_NODE = "1" }
+tool_timeout_sec = 360
 ```
 
 Atau lewat CLI Codex (PowerShell):
@@ -97,6 +101,7 @@ Lalu daftarkan di `~/.codex/config.toml`:
 command = "/opt/Character Prompt Studio/prompt-studio"
 args = ["/opt/Character Prompt Studio/resources/app.asar/dist-desktop/mcp.mjs"]
 env = { ELECTRON_RUN_AS_NODE = "1" }
+tool_timeout_sec = 360
 ```
 
 Atau lewat CLI Codex:
@@ -121,7 +126,7 @@ Pilihan di Linux untuk MCP Codex:
    ```sh
    ./Character-Prompt-Studio-<versi>-linux-x64.AppImage --appimage-extract
    ```
-   Lalu arahkan `command` ke `<folder-tetap>/squashfs-root/prompt-studio` dan `args` ke `<folder-tetap>/squashfs-root/resources/app.asar/dist-desktop/mcp.mjs` dengan `ELECTRON_RUN_AS_NODE = "1"`. *(Catatan: salinan hasil ekstrak tidak memperbarui dirinya sendiri otomatis; ekstrak ulang saat mengganti versi.)*
+   Lalu arahkan `command` ke `<folder-tetap>/squashfs-root/prompt-studio` dan `args` ke `<folder-tetap>/squashfs-root/resources/app.asar/dist-desktop/mcp.mjs` dengan `ELECTRON_RUN_AS_NODE = "1"`. Ekstrak ulang saat mengganti versi. Setelah versi baru berjalan dari pembaruan, MCP dari hasil ekstrak lama berhenti dengan pesan untuk mengekstrak ulang dan membuka sesi Codex baru. Operasi yang membuka Electron, seperti dialog kredensial dan pemilihan frame, memerlukan sandbox Chromium yang bisa berjalan pada sistem. Gunakan paket `.deb` bila kebijakan sandbox sistem memblokir AppImage ekstrak.
 3. **Jalankan dari build pengembangan repo** (lihat bagian di bawah).
 
 ### 5. Lingkungan Pengembangan (`pnpm desktop:build`)
@@ -138,6 +143,7 @@ Untuk pengembangan lokal dari source repo (membutuhkan Node.js `>= 24`):
 [mcp_servers.prompt_studio_dev]
 command = "node"
 args = ["/path/ke/repo/dist-desktop/mcp.mjs"]
+tool_timeout_sec = 360
 # Opsional, untuk mengisolasi data uji dari ~/.prompt-studio:
 # env = { PROMPT_STUDIO_DATA_DIR = "/tmp/prompt-studio-dev-data" }
 ```
@@ -150,6 +156,8 @@ node scripts/smoke-mcp.mjs
 # Atau terhadap bundle macOS terpasang:
 node scripts/smoke-mcp.mjs --app "/Applications/Character Prompt Studio.app"
 ```
+
+Tambahkan `--confirm-admin` untuk menguji penolakan dan persetujuan pada dialog admin. Skrip memakai direktori data sementara dan hanya mengubah pengaturan Generate. Pada Windows dan Linux, berikan `--exe` dan `--resources-dir` untuk menguji koneksi MCP dan job Reverse dari paket, serta `--desktop-tools` untuk menguji jembatan desktop dan pemilihan video. Jika executable Codex tidak dikenali lewat `PATH`, berikan path binernya melalui `--codex`.
 
 ## Verifikasi Setup dan Tool Status (`get_backend_status`)
 
@@ -168,5 +176,5 @@ Setelah mendaftarkan konfigurasi:
 ## Batasan Keamanan & Administratif
 
 - **Tidak ada API key di MCP:** API key provider tetap disimpan di penyimpanan lokal aplikasi (D10) dan tidak pernah dikirim melalui respons, log, atau dialog konfirmasi MCP. Tool MCP hanya menampilkan status koneksi dan nilai tersamarkan.
-- **Tidak ada mutasi pengaturan atau instalasi diam-diam:** Menjalankan pemeriksaan status (`get_backend_status`) tidak mengubah konfigurasi apa pun. Operasi administratif atau pemasangan pembaruan melalui MCP tidak dapat mengeksekusi mutasi pengaturan atau instalasi tanpa persetujuan lokal pengguna yang terikat pada target dan status terkini (`UpdateState` / versi yang disetujui), dan updater tetap menolak pemasangan selama masih ada job backend yang aktif.
+- **Tidak ada mutasi pengaturan atau instalasi diam-diam:** Menjalankan pemeriksaan status (`get_backend_status`) tidak mengubah konfigurasi apa pun. Operasi administratif atau pemasangan pembaruan melalui MCP tidak dapat mengeksekusi mutasi pengaturan atau instalasi tanpa persetujuan lokal pengguna yang terikat pada target dan status terkini (`UpdateState` / versi yang disetujui), dan updater tetap menolak pemasangan selama masih ada job backend yang aktif. Bila pemasangan dibatalkan atau gagal, MCP menolak menyalakan backend sampai aplikasi desktop Prompt Studio dibuka langsung oleh pengguna.
 - **Isolasi runner Codex (D14 & D22):** Saat Prompt Studio menjalankan job analisis atau Generate gambar lewat Codex CLI milik pengguna, proses runner dijalankan dalam mode terkunci (`--ignore-user-config` dan tool dimatikan sesuai mode), sehingga runner tidak memuat ulang konfigurasi `[mcp_servers.*]` milik pengguna dan tidak bisa memanggil MCP Prompt Studio secara rekursif.

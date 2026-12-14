@@ -19,6 +19,7 @@ import { UpdaterController } from "./updater/controller.ts";
 import { InstallFailed } from "./updater/mac-install.ts";
 import { createNativeUpdater } from "./updater/native.ts";
 import { BackendClient } from "./backend-client.ts";
+import { backendAddress, recordInstalledVersion, recoverInterruptedUpdate } from "./backend-address.ts";
 import { staticFile } from "./app-file.ts";
 import { mcpServices } from "./backend-helpers.ts";
 import { desktopRequestFlag, respondToDesktopOperation } from "./desktop-bridge.ts";
@@ -114,7 +115,10 @@ async function start() {
     void app.dock?.hide();
     await updater.start(false).catch(reportDesktopError);
     void serveDesktopRequest(desktopRequest).catch(reportDesktopError);
-  } else await showDesktop();
+  } else {
+    if (await recoverInterruptedUpdate(await backendAddress(dataDir))) log.warn("updater: recovered an interrupted install");
+    await showDesktop();
+  }
   app.on("activate", () => {
     if (!activeDesktopRequests && BrowserWindow.getAllWindows().length === 0) void showDesktop().catch(reportDesktopError);
   });
@@ -252,11 +256,13 @@ const updater = new UpdaterController({
   log,
   native: () => createNativeUpdater(log),
   async beforeInstall() {
-    try { return await (backend ??= new BackendClient(dataDir)).pauseForUpdate(); }
+    try { return await (backend ??= new BackendClient(dataDir)).pauseForUpdate(true); }
     catch (error) {
       throw new InstallFailed(error instanceof Error ? error.message : "Backend Prompt Studio belum siap diperbarui.");
     }
   },
+  // Older copies that were not replaced (an extracted AppImage) stop with instructions to re-extract.
+  afterInstalled: async (version) => recordInstalledVersion(await backendAddress(dataDir), version),
   quit: () => app.quit(),
 });
 updater.onChange((state) => {
