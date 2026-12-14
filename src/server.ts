@@ -26,6 +26,12 @@ export default {
         }
         case '/job': return Response.json(await studio.job((await request.json() as { jobId: string }).jobId));
         case '/cancel': return Response.json(studio.cancel((await request.json() as { jobId: string }).jobId));
+        case '/desktop/media-path': {
+          const { uploadId } = await request.json() as { uploadId: string };
+          const file = await studio.media(uploadId);
+          if (!file.mime.startsWith('image/') && !file.mime.startsWith('video/')) return new Response(null, { status: 404 });
+          return Response.json({ path: file.path });
+        }
         case '/workspace/media': {
           const { resolveWorkspaceMediaFile } = await import('./server/mcp-workspace.ts');
           const { file } = await resolveWorkspaceMediaFile(studio, await request.json());
@@ -44,6 +50,10 @@ export default {
       if (path.startsWith('/import/')) {
         const { handleImportMcp } = await import('./server/mcp-import.ts');
         return Response.json(await handleImportMcp(studio, path, await request.json(), services));
+      }
+      if (path.startsWith('/admin/')) {
+        const { handleAdminMcp } = await import('./server/mcp-admin.ts');
+        return Response.json(await handleAdminMcp(studio, path, await request.json(), services));
       }
       return new Response(null, { status: 404 });
     } catch (error) {

@@ -4,14 +4,18 @@ import { basename, isAbsolute } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
+import * as z from 'zod';
 import type { Job, StartJobRequest, Upload } from '../src/server/contract.ts';
 import { registerJobTools } from '../src/server/mcp-tools.ts';
 import { registerWorkspaceTools } from '../src/server/mcp-workspace-tools.ts';
 import { registerImagegenTools } from '../src/server/mcp-imagegen.ts';
 import { registerImportTools } from '../src/server/mcp-import.ts';
+import { registerAdminTools } from '../src/server/mcp-admin.ts';
 import { appVersion } from './backend-address.ts';
 import { BackendClient } from './backend-client.ts';
 import { nodeBody } from './backend-http.ts';
+import { requestDesktopOperation } from './desktop-bridge.ts';
+import { registerDesktopTools } from './mcp-desktop-tools.ts';
 
 const backend = new BackendClient();
 await backend.ready();
@@ -91,4 +95,15 @@ registerJobTools(server, {
 registerWorkspaceTools(server, call, transferMedia);
 registerImagegenTools(server, call);
 registerImportTools(server, call);
+registerAdminTools(server, call);
+registerDesktopTools(server, requestDesktopOperation);
+server.registerTool('get_backend_status', {
+  description: 'Memeriksa versi, protokol, dan aktivitas backend lokal Prompt Studio.',
+  inputSchema: z.strictObject({}),
+  outputSchema: z.object({ state: z.literal('ready'), version: z.string(), protocol: z.number(), activeJobs: z.boolean() }),
+  annotations: { readOnlyHint: true, openWorldHint: false },
+}, async () => {
+  const status = await backend.health();
+  return { content: [{ type: 'text', text: JSON.stringify(status) }], structuredContent: status };
+});
 await server.connect(new StdioServerTransport());

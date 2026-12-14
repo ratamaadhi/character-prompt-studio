@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { on, once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -59,9 +59,10 @@ async function stop(child, exited) {
   await exited;
 }
 
-async function openCodex(root, codexHome, workerEnv, mockUrl) {
+async function openCodex(root, codexHome, workerEnv, mockUrl, profile) {
   const env = Object.entries(workerEnv).map(([key, value]) => `${key}=${JSON.stringify(value)}`).join(',');
-  const config = `mcp_servers.${serverName}={command=${JSON.stringify(desktop || process.execPath)},args=${JSON.stringify([entry])},env={${env}},required=true}`;
+  const args = profile ? [entry, `--user-data-dir=${profile}`] : [entry];
+  const config = `mcp_servers.${serverName}={command=${JSON.stringify(desktop || process.execPath)},args=${JSON.stringify(args)},env={${env}},required=true}`;
   const provider = `model_providers.local_smoke={name="Local smoke",base_url=${JSON.stringify(mockUrl)},wire_api="responses",requires_openai_auth=false,supports_websockets=false}`;
   const child = spawn('codex', ['-c', config, '-c', 'model_provider="local_smoke"', '-c', provider, '-c', 'features.plugins=false', 'app-server'], {
     cwd: root, env: { ...process.env, CODEX_HOME: codexHome }, stdio: ['pipe', 'pipe', 'inherit'],
@@ -93,11 +94,16 @@ async function openCodex(root, codexHome, workerEnv, mockUrl) {
     write({ method: 'initialized' });
     const { data } = await rpc('mcpServerStatus/list', {});
     const tools = Object.keys(data.find(server => server.name === serverName)?.tools ?? {});
-    for (const tool of ['upload_media', 'start_job', 'get_job', 'cancel_job']) assert.ok(tools.includes(tool), `Missing ${tool}`);
+    for (const tool of ['upload_media', 'start_job', 'get_job', 'cancel_job', 'get_backend_status', 'get_desktop_info',
+      'get_update_status', 'install_update', 'create_api_connection', 'delete_trash_items']) {
+      assert.ok(tools.includes(tool), `Missing ${tool}`);
+    }
     const { thread } = await rpc('thread/start', { cwd: root, ephemeral: true });
+    const invoke = (tool, args) => rpc('mcpServer/tool/call', { threadId: thread.id, server: serverName, tool, arguments: args });
     return {
+      invoke,
       async call(tool, args) {
-        const result = await rpc('mcpServer/tool/call', { threadId: thread.id, server: serverName, tool, arguments: args });
+        const result = await invoke(tool, args);
         assert.ok(!result.isError && result.structuredContent, JSON.stringify(result));
         return result.structuredContent;
       },
@@ -159,6 +165,7 @@ async function desktopWindow(root, env, run) {
 const root = await mkdtemp(join(tmpdir(), 'prompt-studio-mcp-smoke-'));
 const mock = await startMockOpenAIServer();
 const data = join(root, 'data');
+const headlessProfile = join(root, 'headless-profile');
 let codex;
 let backend;
 try {
@@ -175,8 +182,12 @@ try {
   globalThis.__APP_VERSION__ = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
   const { BackendClient } = await import('../desktop/backend-client.ts');
   backend = new BackendClient(data);
-  const connect = () => openCodex(root, codexHome, desktop ? { ...env, ELECTRON_RUN_AS_NODE: '1' } : env, mock.baseUrl);
+  const connect = (profile = join(root, 'desktop-profile')) => openCodex(root, codexHome,
+    desktop ? { ...env, ELECTRON_RUN_AS_NODE: '1' } : env, mock.baseUrl, desktop && profile);
   codex = await connect();
+  const health = await codex.call('get_backend_status', {});
+  assert.deepEqual(health, { state: 'ready', version: globalThis.__APP_VERSION__, protocol: health.protocol, activeJobs: false });
+  assert.ok(Number.isInteger(health.protocol));
 
   const imagePath = join(root, 'reference.png');
   await sharp({ create: { width: 128, height: 128, channels: 3, background: '#687e9b' } }).png().toFile(imagePath);
@@ -220,6 +231,7 @@ try {
   const mcpHold = mock.holdNext('mcp-cancel');
   const { jobId: mcpCancelId } = await start(reverse);
   await mcpHold.waitForArrival();
+  assert.equal((await codex.call('get_backend_status', {})).activeJobs, true);
   await assert.rejects(backend.pauseForUpdate(), /pekerjaan yang berjalan/);
   await codex.call('cancel_job', { jobId: mcpCancelId });
   await mcpHold.waitForAbort();
@@ -271,6 +283,24 @@ try {
   assert.equal(frame.id, importedFrame.id);
   console.log('Penyuntingan, Galeri, Arsip, Karakter Tersimpan, serta frame dan potongan video tanpa jendela desktop lulus.');
 
+  if (desktop) {
+    await codex.close();
+    codex = await connect(headlessProfile);
+    const info = await codex.call('get_desktop_info', {});
+    assert.equal(info.packaged, true);
+    assert.equal(info.windowOpen, false);
+    assert.equal(info.dataDir, data);
+    const update = await codex.call('get_update_status', {});
+    assert.equal(update.current, info.version);
+    assert.notEqual(update.status.state, 'ready');
+    const denied = await codex.invoke('install_update', {});
+    assert.equal(denied.isError, true);
+    assert.equal((await codex.call('get_desktop_info', {})).windowOpen, false);
+    console.log('Tool desktop dan status pembaruan dapat dipanggil saat jendela tertutup.');
+    await codex.close();
+    codex = await connect();
+  }
+
   if (desktop) await desktopWindow(root, env, async ({ navigate, evaluate }) => {
     const text = 'document.body?.innerText ?? ""';
     await navigate(`/reverse?job=${reverseId}`);
@@ -278,6 +308,10 @@ try {
       const page = await evaluate(text);
       return page?.includes('[SUBJECT]') && page.includes('Suntingan melalui MCP.');
     });
+    const info = await codex.call('get_desktop_info', {});
+    assert.equal(info.windowOpen, true);
+    assert.equal(info.dataDir, data);
+    assert.equal((await codex.call('get_update_status', {})).current, info.version);
     const desktopPrompt = `${editedPrompt}\nSuntingan dari desktop.`;
     await evaluate(`[...document.querySelectorAll('button')].find(el => el.textContent.trim() === 'Edit teks')?.click()`);
     await poll('desktop raw editor', () => evaluate(`(() => {
@@ -321,6 +355,17 @@ try {
   });
 } finally {
   await codex?.close();
+  if (desktop) {
+    // The bridge can outlive its MCP client. Stop only the process using this run's private profile.
+    const processes = execFileSync('/bin/ps', ['-ax', '-o', 'pid=,command='], { encoding: 'utf8' });
+    for (const line of processes.split('\n')) {
+      const processEntry = /^\s*(\d+)\s+(.+)$/.exec(line);
+      if (processEntry?.[2].startsWith(`${desktop} --user-data-dir=${headlessProfile} --prompt-studio-desktop=`)) {
+        try { process.kill(Number(processEntry[1])); }
+        catch (error) { if (error.code !== 'ESRCH') throw error; }
+      }
+    }
+  }
   await mock.close();
   if (backend) {
     const resume = await backend.pauseForUpdate();

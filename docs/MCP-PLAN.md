@@ -1,6 +1,6 @@
 # Rencana MCP untuk Prompt Studio
 
-Status **Tahap 3 menambah operasi workspace, impor media, dan Generate dengan konfirmasi lokal.** [Hasil tahap 1](../spike/mcp/README.md) dan [pengujian](#pengujian-tahap-2-dan-3). Codex dan desktop memakai backend lokal yang sama saat jendela desktop ditutup. Cakupan administratif ada di tahap 4.
+Tahap 4 menambahkan operasi administratif dengan konfirmasi lokal, operasi desktop, dan updater. Codex dan desktop memakai backend lokal yang sama saat jendela desktop ditutup. Lihat [panduan setup Codex](MCP-SETUP.md), [hasil tahap 1](../spike/mcp/README.md), dan [verifikasi](#pengujian-mcp).
 
 Rujukan produk dan arsitektur ada di [PRD](PRD.md), [Keputusan](DECISIONS.md), [Rencana desktop](DESKTOP-PLAN.md), dan [Rencana Generate gambar](IMAGEGEN-PLAN.md).
 
@@ -37,7 +37,7 @@ Nama di bawah adalah usulan kontrak. Gunakan skema input yang eksplisit, respons
 
 **Generate.** `generate_image` dan uji Generate yang memakai kuota menunggu persetujuan pengguna di dialog lokal. Panggilan tool Codex tidak membawa bukti persetujuan yang terikat pada argumennya. Dialog menampilkan panel, prompt, rasio, dan urutan lampiran yang akan dipakai. Backend memvalidasi ulang saat memasukkan permintaan ke antrean dan memeriksa isi lampiran saat permintaan mulai berjalan. Pemeriksaan status, pengambilan hasil, dan pembatalan dapat dilakukan langsung.
 
-**Administrasi.** Tindakan dari MCP seperti hapus permanen, hapus Karakter Tersimpan, ubah pengaturan runner atau koneksi, dan pasang update dibuat sebagai permintaan tertunda. Tampilkan target dan dampak, misalnya daftar media yang akan dihapus atau versi update yang akan dipasang. Pengguna menyetujui melalui antarmuka lokal tepercaya yang dapat muncul walaupun jendela utama tertutup. Backend mengikat persetujuan sekali pakai dan berumur pendek ke tindakan dan target yang ditampilkan, lalu memvalidasi ulang keadaan sebelum mengeksekusi. Penolakan, kedaluwarsa, perubahan target, atau ketiadaan antarmuka persetujuan membuat operasi tetap belum dijalankan. Untuk pasang update, backend menuntaskan atau menjadwalkan penghentian job aktif sebelum updater mengganti instalasi.
+**Administrasi.** Tindakan dari MCP seperti hapus permanen, hapus Karakter Tersimpan, ubah pengaturan runner atau koneksi, dan pasang update dibuat sebagai permintaan tertunda. Dialog menampilkan target dan dampak, misalnya daftar media yang akan dihapus atau versi update yang akan dipasang. Pengguna dapat menyetujui walaupun jendela utama tertutup. Persetujuan lokal berlaku sekali dan berumur pendek. Backend memvalidasi ulang keadaan sebelum menjalankan tindakan. Updater menolak pemasangan selama masih ada job aktif dan memeriksa ulang paket pembaruan sebelum menyerahkan pemasangan ke sistem operasi.
 
 **Koneksi API.** API key dimasukkan lewat antarmuka lokal yang disediakan aplikasi atau lewat env sesuai D10. Hasil tool hanya memuat status dan nilai tersamarkan. Permintaan konfirmasi dan log tidak memuat key, token, atau isi unggahan.
 
@@ -61,8 +61,10 @@ Nama di bawah adalah usulan kontrak. Gunakan skema input yang eksplisit, respons
 - Uji tindakan administratif saat desktop tertutup. Pengguna dapat menolak atau menyetujui target yang ditampilkan. Persetujuan kedaluwarsa, dipakai ulang, atau diberikan untuk target lain tidak menjalankan operasi. Cek bahwa respons dan log tidak membocorkan kredensial.
 - Jalankan tes unit, typecheck, lint, dan smoke test instalasi pada platform yang didukung. Gunakan runner palsu untuk pengujian berulang dan lakukan smoke test dengan Codex asli setelah konfigurasi lokal siap.
 
-## Pengujian tahap 2 dan 3
+## Pengujian MCP
 
 Entry point MCP hasil build ada di `dist-desktop/mcp.mjs`. Pada macOS, paket desktop bisa menjalankannya memakai binary Electron dari instalasi yang sama dengan `ELECTRON_RUN_AS_NODE=1` dan path ke `Contents/Resources/app.asar/dist-desktop/mcp.mjs`. Untuk pengembangan dengan Node 24, jalankan `pnpm desktop:build` lalu `node scripts/smoke-mcp.mjs`. Untuk menguji paket macOS dan tampilan desktop, tambahkan `--app "/path/to/Character Prompt Studio.app"`.
 
 Smoke test menggunakan Codex app-server dengan konfigurasi dan data sementara serta runner dan yt-dlp tiruan. Tes mencakup keempat menu, pembatalan silang, pengulangan job, penyuntingan, Galeri, Arsip, Karakter Tersimpan, impor carousel, pemilihan frame, dan potongan H.264 15 detik melalui WebCodecs saat jendela desktop tertutup. Jalur Generate yang memakai kuota diuji dengan backend tiruan, termasuk penolakan, perubahan lampiran, pembatalan, dan permintaan ulang. Paket Linux dan Windows masih perlu diuji pada platform masing-masing.
+
+Smoke test paket macOS arm64 juga memeriksa status backend saat ada job aktif, informasi desktop saat jendela terbuka dan tertutup, serta penolakan pemasangan saat pembaruan belum siap. Tes otomatis dengan konfirmasi dan installer tiruan mencakup penolakan, perubahan target, perlindungan referensi Galeri, redaksi kredensial, dan verifikasi ulang versi serta paket pembaruan.

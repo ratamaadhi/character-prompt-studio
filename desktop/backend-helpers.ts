@@ -6,13 +6,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import type { McpServices } from '../src/server/mcp-services.ts';
+import type { McpConfirmation, McpServices } from '../src/server/mcp-services.ts';
 
 const exec = promisify(execFile);
 const require = createRequire(import.meta.url);
 const appRoot = normalize(fileURLToPath(new URL('../', import.meta.url))).replace(/[\\/]$/, '');
 
-async function electronExecutable(): Promise<string> {
+export async function electronExecutable(): Promise<string> {
   if (process.versions.electron) return process.execPath;
   const packageRoot = dirname(require.resolve('electron'));
   const executable = join(packageRoot, 'dist', (await readFile(join(packageRoot, 'path.txt'), 'utf8')).trim());
@@ -20,9 +20,13 @@ async function electronExecutable(): Promise<string> {
   return executable;
 }
 
-async function invoke(kind: 'confirmation' | 'media', path: string, signal: AbortSignal) {
+export function electronAppArgs(): string[] {
+  return appRoot.endsWith('.asar') ? [] : [appRoot];
+}
+
+async function invoke(kind: 'confirmation' | 'credential' | 'media', path: string, signal: AbortSignal) {
   const command = await electronExecutable();
-  const args = appRoot.endsWith('.asar') ? [] : [appRoot];
+  const args = electronAppArgs();
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.ELECTRON_DEV_URL;
@@ -35,29 +39,35 @@ async function invoke(kind: 'confirmation' | 'media', path: string, signal: Abor
 
 let showingConfirmation = false;
 
+async function localAnswer(kind: 'confirmation' | 'credential', options: McpConfirmation, request: AbortSignal, deadline?: AbortSignal) {
+  if (showingConfirmation || request.aborted || deadline?.aborted) return null;
+  showingConfirmation = true;
+  let directory: string | undefined;
+  try {
+    directory = await mkdtemp(join(tmpdir(), 'prompt-studio-confirm-'));
+    const path = join(directory, 'request.json');
+    await writeFile(path, JSON.stringify(options), { mode: 0o600 });
+    const expires = AbortSignal.timeout(kind === 'credential' ? 90_000 : 35_000);
+    const signal = AbortSignal.any([request, expires, ...(deadline ? [deadline] : [])]);
+    await invoke(kind, path, signal);
+    const answer = await readFile(join(directory, 'answer'), 'utf8');
+    return signal.aborted ? null : answer;
+  } catch {
+    // No usable local session, an expired dialog, or a disconnected tool is not approval.
+    return null;
+  } finally {
+    if (directory) await rm(directory, { recursive: true, force: true }).catch(() => undefined);
+    showingConfirmation = false;
+  }
+}
+
 export function mcpServices(request: AbortSignal): McpServices {
   return {
     signal: request,
     async confirm(options, deadline) {
-      if (showingConfirmation || request.aborted) return false;
-      showingConfirmation = true;
-      let directory: string | undefined;
-      try {
-        directory = await mkdtemp(join(tmpdir(), 'prompt-studio-confirm-'));
-        const path = join(directory, 'request.json');
-        await writeFile(path, JSON.stringify(options), { mode: 0o600 });
-        const signal = AbortSignal.any([request, AbortSignal.timeout(35_000), ...(deadline ? [deadline] : [])]);
-        await invoke('confirmation', path, signal);
-        const answer = await readFile(join(directory, 'answer'), 'utf8');
-        return !signal.aborted && answer === 'approved';
-      } catch {
-        // No usable local session, an expired dialog, or a disconnected tool is not approval.
-        return false;
-      } finally {
-        if (directory) await rm(directory, { recursive: true, force: true }).catch(() => undefined);
-        showingConfirmation = false;
-      }
+      return await localAnswer('confirmation', options, request, deadline) === 'approved';
     },
+    requestCredential: (options, deadline) => localAnswer('credential', options, request, deadline),
     async selectMedia(input) {
       const directory = await mkdtemp(join(tmpdir(), 'prompt-studio-media-'));
       try {

@@ -72,6 +72,11 @@ async function run() {
           idle.refresh();
           response.writeHead(draining ? 503 : 200, { 'content-type': 'application/json' })
             .end(JSON.stringify({ protocol: backendProtocol, version: appVersion }));
+        } else if (request.method === 'GET' && request.url === '/health' && !draining) {
+          idle.refresh();
+          const activeJobs = await entry.hasActiveJobs();
+          response.writeHead(200, { 'content-type': 'application/json' })
+            .end(JSON.stringify({ state: 'ready', version: appVersion, protocol: backendProtocol, activeJobs }));
         } else if (request.method === 'POST' && request.url === '/shutdown') {
           draining = true;
           if (calls || await entry.hasActiveJobs()) {

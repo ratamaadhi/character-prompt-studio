@@ -58,6 +58,17 @@ export class BackendClient {
     await this.connect(await this.address);
   }
 
+  async health(): Promise<{ state: 'ready'; version: string; protocol: number; activeJobs: boolean }> {
+    const address = await this.address;
+    await this.connect(address);
+    const checked = await control(address, '/health');
+    if (!checked?.response.ok) {
+      await checked?.response.body?.cancel();
+      throw new Error('Status backend Prompt Studio belum tersedia.');
+    }
+    return await checked.response.json();
+  }
+
   async fetch(input: Request, surface: Exclude<BackendSurface, 'control'> = 'app'): Promise<Response> {
     const address = await this.address;
     const token = await this.connect(address);

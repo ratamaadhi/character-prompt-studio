@@ -159,9 +159,9 @@ Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md).
 
 ## MCP untuk Codex
 
-**Tahap 3 menambah penyuntingan, pengelolaan workspace, impor media, dan Generate dengan konfirmasi.** Codex memakai backend lokal yang sama dengan desktop, termasuk saat aplikasi desktop ditutup. Rincian pengujian dan cakupan administratif tahap berikutnya ada di [MCP-PLAN.md](MCP-PLAN.md).
+Codex memakai backend lokal yang sama dengan desktop, termasuk saat jendela desktop ditutup. Lihat [panduan setup](MCP-SETUP.md) dan [rincian pengujian](MCP-PLAN.md#pengujian-mcp).
 
-- **Cakupan yang direncanakan.** Codex bisa mengunggah atau memakai ulang media dari Galeri, mengimpor media dari URL, menjalankan Karakter, Composer, Motion, dan Reverse, memeriksa status, membatalkan job, serta membaca dan menyunting hasil. Cakupan juga meliputi Karakter Tersimpan, Riwayat, Arsip, Sampah, pengaturan, dan operasi desktop yang tersedia di platform tersebut.
+- **Cakupan.** Codex bisa mengunggah atau memakai ulang media dari Galeri, mengimpor media dari URL, menjalankan Karakter, Composer, Motion, dan Reverse, memeriksa status, membatalkan job, serta membaca dan menyunting hasil. Cakupan juga meliputi Karakter Tersimpan, Riwayat, Arsip, Sampah, pengaturan, dan operasi desktop yang tersedia di platform tersebut.
 - **Data bersama.** Job, media, prompt, hasil edit, dan gambar hasil Generate dari Codex dan desktop tersimpan di data lokal yang sama. User bisa memulai dari satu antarmuka dan melanjutkan dari yang lain.
 - **Generate gambar.** Codex hanya menjalankan Generate atau uji Generate yang memakai kuota saat user memintanya secara eksplisit. Hasilnya masuk ke Galeri dan Riwayat job yang sama.
 - **Konfirmasi administratif.** Tindakan administratif memerlukan konfirmasi user sebelum dijalankan, termasuk hapus permanen, perubahan pengaturan runner atau koneksi, dan pemasangan update. User bisa meninjau dan mengonfirmasi tindakan saat jendela desktop ditutup. API key dikelola secara lokal dan ditampilkan dalam bentuk tersamar.

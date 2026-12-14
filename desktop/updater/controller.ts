@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { checkMacBundleLocation, linuxUpdateKind } from "./install-location.ts";
 import { InstallFailed, bundleNameOf, downloadVerified, launchSwap, stageMacUpdate, type Fetch, type Runner } from "./mac-install.ts";
 import type { TrustedKey } from "./keys.ts";
-import { MANIFEST_FILE, SIGNATURE_FILE, type Arch } from "./manifest.ts";
+import { APP_ID, MANIFEST_FILE, SIGNATURE_FILE, type Arch } from "./manifest.ts";
 import { parseReleases, pickUpdate, type FeedRelease } from "./release-feed.ts";
 import { effectiveAllowPrerelease, loadSettings, resolvePending, saveSettings, type SwapOutcome, type UpdaterSettings } from "./settings.ts";
 import { UpdateRejected, verifyRelease, type UpdateTarget, type VerifiedUpdate } from "./verify-release.ts";
@@ -60,8 +60,8 @@ export interface UpdaterDeps {
 }
 
 type Prepared =
-  | { kind: "mac"; version: string; bundlePath: string; stagedBundlePath: string; stagingDir: string }
-  | { kind: "native"; version: string; updater: NativeUpdater; file: string; size: number; sha256: string };
+  | { kind: "mac"; version: string; prerelease: boolean; bundlePath: string; stagedBundlePath: string; stagingDir: string }
+  | { kind: "native"; version: string; prerelease: boolean; updater: NativeUpdater; file: string; size: number; sha256: string };
 
 export const RELEASE_DOWNLOAD_BASE = "https://github.com/ratamaadhi/character-prompt-studio/releases/download";
 /** Staging folders younger than this are left alone at start-up: a swap may still be using them. */
@@ -71,6 +71,8 @@ export class UpdaterController {
   private settings: UpdaterSettings;
   private status: UpdateStatus;
   private prepared: Prepared | null = null;
+  private offerPrerelease = false;
+  private lastChecked: string | null = null;
   private running: Promise<UpdateState> | null = null;
   private installing = false;
   private nativeUpdater: Promise<NativeUpdater> | null = null;
@@ -84,7 +86,7 @@ export class UpdaterController {
   }
 
   /** Resolves a pending install, cleans leftovers, and schedules checks (30 s after start, then daily). */
-  async start(): Promise<void> {
+  async start(schedule = true): Promise<void> {
     this.settings = loadSettings(this.deps.dataDir);
     const pending = resolvePending(this.settings, this.deps.current, await this.takeSwapResult());
     if (pending.outcome !== "none") {
@@ -96,6 +98,7 @@ export class UpdaterController {
     }
     if (this.status.state === "unsupported") return;
     await this.cleanStaging();
+    if (!schedule) return;
     this.timers.push(setTimeout(() => void this.check(), FIRST_CHECK_MS));
     const interval = setInterval(() => void this.check(), CHECK_INTERVAL_MS);
     this.timers.push(interval);
@@ -122,13 +125,24 @@ export class UpdaterController {
   setAllowPrerelease(value: boolean): UpdateState {
     this.settings = { ...this.settings, allowPrerelease: value };
     saveSettings(this.deps.dataDir, this.settings);
+    if (!effectiveAllowPrerelease(this.settings, this.deps.current) && (this.prepared?.prerelease || this.offerPrerelease)) {
+      const stale = this.prepared;
+      this.prepared = null;
+      this.offerPrerelease = false;
+      if (!this.installing && stale?.kind === "mac") {
+        void rm(stale.stagingDir, { recursive: true, force: true }).catch(() => undefined);
+      }
+      if (this.status.state === "ready" || this.status.state === "manual") {
+        this.status = { state: "idle", lastChecked: this.lastChecked };
+      }
+    }
     this.emit();
     return this.state();
   }
 
   /** One check; concurrent calls share it. A prepared update is not checked again. */
   check(): Promise<UpdateState> {
-    if (this.status.state === "unsupported" || this.prepared) return Promise.resolve(this.state());
+    if (this.status.state === "unsupported" || this.prepared || this.installing) return Promise.resolve(this.state());
     this.running ??= this.runCheck().finally(() => {
       this.running = null;
     });
@@ -136,24 +150,25 @@ export class UpdaterController {
   }
 
   /**
-   * Installs the prepared update; returns false when there is none or one is already being
-   * installed (single flight: a second click never starts a second helper). The app quits.
+   * Installs the prepared update; returns false when there is none, `expectedVersion` does not
+   * match the ready update, or one is already being installed (single flight: a second click never
+   * starts a second helper). The app quits.
    */
-  async install(): Promise<boolean> {
+  async install(expectedVersion?: string, signal?: AbortSignal): Promise<boolean> {
+    if (this.installing || signal?.aborted) return false;
     const p = this.prepared;
-    if (!p || this.installing) return false;
+    if (!this.isReadyToInstall(p, expectedVersion)) return false;
     this.installing = true;
     let resumeBackend: (() => Promise<void>) | undefined;
     try {
-      if (p.kind === "native") {
-        // Re-check the installer right before handing it over: it sat in a cache since download.
-        const { size } = await stat(p.file);
-        if (size !== p.size || (await sha256Of(p.file)) !== p.sha256) {
-          this.prepared = null;
-          throw new InstallFailed("Installer pembaruan berubah setelah diunduh; tidak dipasang.");
-        }
-      }
+      await this.verifyPreparedTarget(p);
+      if (signal?.aborted) throw new InstallFailed("Permintaan pemasangan sudah dibatalkan.");
       resumeBackend = await this.deps.beforeInstall?.();
+      await this.verifyPreparedTarget(p);
+      if (signal?.aborted) throw new InstallFailed("Permintaan pemasangan sudah dibatalkan.");
+      if (!this.isReadyToInstall(p, expectedVersion)) {
+        throw new InstallFailed("Status atau versi pembaruan berubah sebelum dipasang; tidak dipasang.");
+      }
       this.settings = { ...this.settings, pending: { version: p.version, at: this.now().toISOString() } };
       saveSettings(this.deps.dataDir, this.settings);
       this.deps.log.info(`updater: installing ${p.version}`);
@@ -174,6 +189,10 @@ export class UpdaterController {
       return true;
     } catch (err) {
       await resumeBackend?.().catch(error => this.deps.log.error(`updater: resume backend failed: ${String(error)}`));
+      this.prepared = null;
+      if (p.kind === "mac") {
+        await rm(p.stagingDir, { recursive: true, force: true }).catch(() => undefined);
+      }
       this.installing = false;
       this.settings = { ...this.settings, pending: null };
       saveSettings(this.deps.dataDir, this.settings);
@@ -181,6 +200,63 @@ export class UpdaterController {
       this.deps.log.error(`updater: install failed: ${err instanceof Error ? err.message : String(err)}`);
       this.set({ state: "error", message, lastChecked: null });
       return false;
+    }
+  }
+
+  private prereleaseDisallowed(prerelease: boolean): boolean {
+    return prerelease && !effectiveAllowPrerelease(this.settings, this.deps.current);
+  }
+
+  private isReadyToInstall(prepared: Prepared | null, expectedVersion?: string): prepared is Prepared {
+    if (!prepared || this.prepared !== prepared) return false;
+    if (this.status.state !== "ready" || this.status.version !== prepared.version) return false;
+    if (expectedVersion !== undefined && (!expectedVersion || prepared.version !== expectedVersion)) return false;
+    if (this.prereleaseDisallowed(prepared.prerelease)) return false;
+    return true;
+  }
+
+  private async verifyPreparedTarget(p: Prepared): Promise<void> {
+    if (p.kind === "mac") {
+      const location = checkMacBundleLocation(this.deps.exePath, { isWritable: this.deps.isWritable });
+      if (!location.ok) throw new InstallFailed(location.reason);
+      if (location.bundlePath !== p.bundlePath) {
+        throw new InstallFailed("Lokasi aplikasi berubah; pembaruan tidak dipasang.");
+      }
+      const stagedInfo = await stat(p.stagedBundlePath).catch(() => null);
+      if (!stagedInfo?.isDirectory()) {
+        throw new InstallFailed("Paket pembaruan yang disiapkan tidak ditemukan lagi.");
+      }
+      const plist = async (key: string) =>
+        (await this.deps.run("/usr/bin/plutil", ["-extract", key, "raw", join(p.stagedBundlePath, "Contents", "Info.plist")])).stdout.trim();
+      let id: string;
+      let version: string;
+      try {
+        id = await plist("CFBundleIdentifier");
+        version = await plist("CFBundleShortVersionString");
+      } catch {
+        throw new InstallFailed(`Paket pembaruan tidak berisi ${bundleNameOf(p.bundlePath)} yang valid.`);
+      }
+      if (id !== APP_ID) throw new InstallFailed(`Paket pembaruan berisi app lain (${id}).`);
+      if (version !== p.version) {
+        throw new InstallFailed(`Paket pembaruan berisi versi ${version}, bukan ${p.version}.`);
+      }
+      try {
+        await this.deps.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", p.stagedBundlePath]);
+      } catch {
+        throw new InstallFailed("Tanda tangan kode app pembaruan tidak valid.");
+      }
+      return;
+    }
+
+    if (this.deps.platform === "linux" && linuxUpdateKind(this.deps.env) === "appimage") {
+      const appImage = this.deps.env.APPIMAGE ?? "";
+      if (!this.deps.isWritable(dirname(appImage))) {
+        throw new InstallFailed("Folder AppImage tidak bisa ditulis oleh akun ini; pembaruan tidak dipasang.");
+      }
+    }
+    const info = await stat(p.file).catch(() => null);
+    if (!info?.isFile() || info.size !== p.size || (await sha256Of(p.file)) !== p.sha256) {
+      throw new InstallFailed("Installer pembaruan berubah setelah diunduh; tidak dipasang.");
     }
   }
 
@@ -209,6 +285,9 @@ export class UpdaterController {
   }
 
   private set(status: UpdateStatus) {
+    if (status.state === "idle" || status.state === "error" || status.state === "unsupported") {
+      this.offerPrerelease = false;
+    }
     this.status = status;
     this.emit();
   }
@@ -220,6 +299,7 @@ export class UpdaterController {
 
   private async runCheck(): Promise<UpdateState> {
     const checkedAt = this.now().toISOString();
+    this.lastChecked = checkedAt;
     this.set({ state: "checking" });
     try {
       const release = await this.findRelease();
@@ -284,16 +364,25 @@ export class UpdaterController {
     return verified;
   }
 
+  private offerManual(version: string, url: string, reason: string, prerelease: boolean, checkedAt: string): void {
+    if (this.prereleaseDisallowed(prerelease)) {
+      this.set({ state: "idle", lastChecked: checkedAt });
+      return;
+    }
+    this.offerPrerelease = prerelease;
+    this.set({ state: "manual", version, url, reason });
+  }
+
   private async prepare(release: FeedRelease, v: VerifiedUpdate, checkedAt: string): Promise<void> {
     const kind = v.file.kind;
     if (kind === "deb") {
-      this.set({ state: "manual", version: v.version, url: release.htmlUrl, reason: "Paket .deb tidak bisa memperbarui dirinya sendiri. Unduh versi baru dari halaman rilis." });
+      this.offerManual(v.version, release.htmlUrl, "Paket .deb tidak bisa memperbarui dirinya sendiri. Unduh versi baru dari halaman rilis.", release.prerelease, checkedAt);
       return;
     }
     if (kind === "zip") {
       const location = checkMacBundleLocation(this.deps.exePath, { isWritable: this.deps.isWritable });
       if (!location.ok) {
-        this.set({ state: "manual", version: v.version, url: release.htmlUrl, reason: location.reason });
+        this.offerManual(v.version, release.htmlUrl, location.reason, release.prerelease, checkedAt);
         return;
       }
       this.set({ state: "downloading", version: v.version, percent: 0 });
@@ -305,7 +394,13 @@ export class UpdaterController {
           { zipPath, stagingDir, bundleName: bundleNameOf(location.bundlePath), expectedVersion: v.version },
           this.deps.run,
         );
-        this.prepared = { kind: "mac", version: v.version, bundlePath: location.bundlePath, stagedBundlePath: staged, stagingDir };
+        if (this.prereleaseDisallowed(release.prerelease)) {
+          await rm(stagingDir, { recursive: true, force: true });
+          this.deps.log.info(`updater: prerelease ${v.version} skipped after policy change`);
+          this.set({ state: "idle", lastChecked: checkedAt });
+          return;
+        }
+        this.prepared = { kind: "mac", version: v.version, prerelease: release.prerelease, bundlePath: location.bundlePath, stagedBundlePath: staged, stagingDir };
       } catch (err) {
         await rm(stagingDir, { recursive: true, force: true });
         throw err;
@@ -314,7 +409,7 @@ export class UpdaterController {
       if (kind === "appimage") {
         const appImage = this.deps.env.APPIMAGE ?? "";
         if (!this.deps.isWritable(dirname(appImage))) {
-          this.set({ state: "manual", version: v.version, url: release.htmlUrl, reason: "Folder AppImage tidak bisa ditulis oleh akun ini. Unduh versi baru dari halaman rilis." });
+          this.offerManual(v.version, release.htmlUrl, "Folder AppImage tidak bisa ditulis oleh akun ini. Unduh versi baru dari halaman rilis.", release.prerelease, checkedAt);
           return;
         }
       }
@@ -329,8 +424,14 @@ export class UpdaterController {
       if (size !== v.file.size || sha256 !== v.file.sha256) {
         throw new InstallFailed("Installer yang diunduh tidak cocok dengan manifest bertanda tangan; tidak dipasang.");
       }
-      this.prepared = { kind: "native", version: v.version, updater, file, size, sha256 };
+      if (this.prereleaseDisallowed(release.prerelease)) {
+        this.deps.log.info(`updater: prerelease ${v.version} skipped after policy change`);
+        this.set({ state: "idle", lastChecked: checkedAt });
+        return;
+      }
+      this.prepared = { kind: "native", version: v.version, prerelease: release.prerelease, updater, file, size, sha256 };
     }
+    this.offerPrerelease = release.prerelease;
     this.deps.log.info(`updater: ${v.version} ready (checked ${checkedAt})`);
     this.set({ state: "ready", version: v.version, notesUrl: release.htmlUrl });
   }
