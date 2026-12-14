@@ -4,6 +4,7 @@ export const IPC = {
   info: "desktop:info",
   openLogFolder: "desktop:open-log-folder",
   ffmpegLicense: "desktop:ffmpeg-license",
+  mcpLocation: "desktop:mcp-location",
   navigate: "desktop:navigate",
   updateState: "desktop:update-state",
   updateCheck: "desktop:update-check",
@@ -44,12 +45,18 @@ export interface DesktopInfo {
   ffmpegDir: string | null;
 }
 
+/** How an agent starts this installation's MCP server, or why no lasting path exists. */
+export type McpLocation =
+  | { ok: true; platform: string; command: string; entry: string }
+  | { ok: false; reason: string };
+
 /** What preload.ts exposes as `window.promptStudioDesktop`. Absent in a plain browser. */
 export interface DesktopApi {
   getInfo(): Promise<DesktopInfo>;
   openLogFolder(): Promise<boolean>;
   /** Text of the LICENSE.txt shipped next to the bundled ffmpeg, or null. */
   getFfmpegLicense(): Promise<string | null>;
+  getMcpLocation(): Promise<McpLocation | null>;
   /** Called when the app menu asks to open an in-app path (e.g. "/about"). Returns an unsubscribe. */
   onNavigate(listener: (path: string) => void): () => void;
   /** In-app updater (D18). */

@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
@@ -12,4 +13,6 @@ export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version) },
   resolve: { tsconfigPaths: true },
   plugins: [tanstackStart(), viteReact(), tailwindcss()],
+  // A developer's .env must not add the env API connection to tests that expect only their own.
+  test: { env: { PROMPT_STUDIO_API_BASE_URL: "", PROMPT_STUDIO_API_MODEL: "", PROMPT_STUDIO_API_KEY: "" } },
 });

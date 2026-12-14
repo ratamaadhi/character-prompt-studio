@@ -5,6 +5,7 @@ import type { ConnectionView } from "@/server/contract";
 import { checkMotionAvailability, listConnections } from "@/server/api";
 import { ConnectionsSection } from "@/components/settings/connections-section";
 import { ImagegenSection } from "@/components/settings/imagegen-section";
+import { McpSection } from "@/components/settings/mcp-section";
 import { RunnersSection } from "@/components/settings/runners-section";
 import { SystemSection } from "@/components/settings/system-section";
 import { UpdatesSection } from "@/components/settings/updates-section";
@@ -75,7 +76,7 @@ function SettingsPage() {
       <header>
         <h1 className="text-lg font-bold tracking-tight">Pengaturan</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          Koneksi API, tes vision runner, generate gambar, impor dari URL, dan prasyarat sistem.
+          Koneksi API, tes vision runner, generate gambar, impor dari URL, MCP, dan prasyarat sistem.
         </p>
       </header>
 
@@ -99,6 +100,8 @@ function SettingsPage() {
       <ImagegenSection />
 
       <YtdlpSection />
+
+      <McpSection />
 
       <SystemSection
         status={motionStatus}
