@@ -50,7 +50,7 @@ https://raw.githubusercontent.com/ratamaadhi/character-prompt-studio/main/docs/M
 untuk sistem operasi saya, lalu beri tahu cara mengeceknya.
 ```
 
-Langkah manual dan daftar tool ada di [panduan MCP](https://github.com/ratamaadhi/character-prompt-studio/blob/v{{VERSION}}/docs/MCP-SETUP.md). Langkah untuk Windows dan Linux belum diuji.
+Mulai versi 0.5.1, pesan ini dan perintah per agent juga ada di **Pengaturan › MCP**, sudah berisi lokasi aplikasi Anda. Langkah manual dan daftar tool ada di [panduan MCP](https://github.com/ratamaadhi/character-prompt-studio/blob/v{{VERSION}}/docs/MCP-SETUP.md). Langkah untuk Windows dan Linux belum diuji.
 
 ## Pembaruan otomatis
 
