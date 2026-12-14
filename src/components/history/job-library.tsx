@@ -1,4 +1,4 @@
-import { FilterTabs } from "@/components/filter-tabs";
+import { FilterTabs, filterTabId } from "@/components/filter-tabs";
 import { useDesktop } from "@/lib/use-desktop";
 import { Link } from "@tanstack/react-router";
 import { ArchiveIcon, ArrowLeftIcon, HistoryIcon, Loader2Icon, RefreshCwIcon, XIcon } from "lucide-react";
@@ -410,7 +410,7 @@ export function JobLibrary({ archived, search, setSearch }: {
       >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <h1 className="text-sm font-bold">{archived ? "Arsip" : "Riwayat"}</h1>
-          <FilterTabs label="Filter menu" value={filter} filters={FILTERS} counts={counts} onChange={changeFilter} history />
+          <FilterTabs label="Filter menu" value={filter} filters={FILTERS} counts={counts} onChange={changeFilter} panelId="history-filtered-list" history />
           {q && (
             <span className="inline-flex items-center gap-1 rounded-full bg-card py-1 pr-1 pl-3 text-xs font-semibold">
               Cari: “{q}”
@@ -429,7 +429,7 @@ export function JobLibrary({ archived, search, setSearch }: {
           </span>
         </div>
 
-        <div ref={listRef} id="history-filtered-list" role="tabpanel" aria-labelledby={`history-filter-${filter}`} className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] content-start gap-3">
+        <div ref={listRef} id="history-filtered-list" role="tabpanel" aria-labelledby={filterTabId("history-filtered-list", filter)} className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] content-start gap-3">
           {filtered.length === 0 ? (
             query ? (
               <div className="col-span-full flex flex-col items-start gap-3 rounded-[18px] bg-card p-5">

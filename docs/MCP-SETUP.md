@@ -16,10 +16,13 @@ https://raw.githubusercontent.com/ratamaadhi/character-prompt-studio/main/docs/M
 untuk sistem operasi saya, lalu beri tahu cara mengeceknya.
 ```
 
+Mulai versi 0.5.1, pesan yang sama ada di aplikasi, di **Pengaturan › MCP**, lengkap dengan lokasi aplikasi Anda. Di sana juga ada perintah siap salin untuk tiap agent.
+
 Agent akan meminta izin sebelum menjalankan perintah. Setelah selesai, mulai sesi agent baru, lalu lanjut ke [Cek hasil pemasangan](#cek-hasil-pemasangan).
 
 ### Aturan untuk agent yang memasang
 
+- Bila pesan pengguna menyertakan `Program:` dan `Server MCP:`, pakai kedua path itu sebagai `EXE` dan `ENTRY`, dan lewati penentuan lokasi di [langkah 1](#1-tentukan-lokasi-aplikasi).
 - Pastikan kedua file di [langkah 1](#1-tentukan-lokasi-aplikasi) ada sebelum mendaftarkan apa pun. Bila tidak ada, berhenti dan tanyakan lokasi aplikasinya.
 - Daftarkan hanya di agent yang sedang dipakai, dengan nama `prompt_studio`. Bila nama itu sudah terdaftar, tunjukkan isinya dan tanyakan dulu sebelum menggantinya.
 - Jangan menaruh API key atau token apa pun di `env`.

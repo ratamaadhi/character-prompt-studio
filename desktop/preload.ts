@@ -7,6 +7,7 @@ const api: DesktopApi = {
   getInfo: () => ipcRenderer.invoke(IPC.info),
   openLogFolder: () => ipcRenderer.invoke(IPC.openLogFolder),
   getFfmpegLicense: () => ipcRenderer.invoke(IPC.ffmpegLicense),
+  getMcpLocation: () => ipcRenderer.invoke(IPC.mcpLocation),
   onNavigate(listener) {
     const handler = (_event: unknown, path: unknown) => {
       if (typeof path === "string" && path.startsWith("/")) listener(path);

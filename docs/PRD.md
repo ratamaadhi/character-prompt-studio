@@ -161,6 +161,7 @@ Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md).
 
 Codex, Claude Code, Antigravity, dan OpenCode (D26) memakai backend lokal yang sama dengan desktop, termasuk saat jendela desktop ditutup. Lihat [panduan setup](MCP-SETUP.md) dan [rincian pengujian](MCP-PLAN.md#pengujian-mcp).
 
+- **Pemasangan.** Pengaturan → MCP (desktop) menyediakan prompt pasang dan perintah per agent dengan lokasi instalasi yang sudah terisi.
 - **Cakupan.** Agent bisa mengunggah atau memakai ulang media dari Galeri, mengimpor media dari URL, menjalankan Karakter, Composer, Motion, dan Reverse, memeriksa status, membatalkan job, serta membaca dan menyunting hasil. Cakupan juga meliputi Karakter Tersimpan, Riwayat, Arsip, Sampah, pengaturan, dan operasi desktop yang tersedia di platform tersebut.
 - **Data bersama.** Job, media, prompt, hasil edit, dan gambar hasil Generate dari agent dan desktop tersimpan di data lokal yang sama. User bisa memulai dari satu antarmuka dan melanjutkan dari yang lain.
 - **Generate gambar.** Agent hanya menjalankan Generate atau uji Generate yang memakai kuota saat user memintanya secara eksplisit. Hasilnya masuk ke Galeri dan Riwayat job yang sama.

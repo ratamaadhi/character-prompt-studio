@@ -22,6 +22,7 @@ import { BackendClient } from "./backend-client.ts";
 import { backendAddress, recordInstalledVersion, recoverInterruptedUpdate } from "./backend-address.ts";
 import { staticFile } from "./app-file.ts";
 import { mcpServices } from "./backend-helpers.ts";
+import { mcpLocation } from "./mcp-location.ts";
 import { desktopRequestFlag, respondToDesktopOperation } from "./desktop-bridge.ts";
 import { createDesktopBridgeHandler, DESKTOP_BRIDGE_OPERATIONS, type DesktopBridgeOperation } from "./mcp-desktop-tools.ts";
 
@@ -202,6 +203,15 @@ async function logStartup(pathSource: string) {
   );
 }
 
+function isWritable(dir: string): boolean {
+  try {
+    accessSync(dir, fsConstants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function desktopInfo(): DesktopInfo {
   return {
     electron: process.versions.electron ?? "",
@@ -245,14 +255,7 @@ const updater = new UpdaterController({
   fetch: (url) =>
     net.fetch(url, url.startsWith("https://api.github.com/") ? { headers: { Accept: "application/vnd.github+json" } } : undefined),
   run: async (cmd, args) => ({ stdout: (await execFileAsync(cmd, args)).stdout }),
-  isWritable: (dir) => {
-    try {
-      accessSync(dir, fsConstants.W_OK);
-      return true;
-    } catch {
-      return false;
-    }
-  },
+  isWritable,
   log,
   native: () => createNativeUpdater(log),
   async beforeInstall() {
@@ -307,6 +310,9 @@ function registerIpc() {
     }
   };
   ipcMain.handle(IPC.info, (event) => (trusted(event) ? desktopInfo() : null));
+  ipcMain.handle(IPC.mcpLocation, (event) =>
+    trusted(event) ? mcpLocation({ platform: process.platform, execPath: process.execPath, appPath: app.getAppPath(), env: process.env, isWritable }) : null,
+  );
   ipcMain.handle(IPC.openLogFolder, (event) => (trusted(event) ? openLogFolder() : false));
   ipcMain.handle(IPC.updateState, (event) => (trusted(event) ? updater.state() : null));
   ipcMain.handle(IPC.updateCheck, (event) => (trusted(event) ? updater.check() : null));
