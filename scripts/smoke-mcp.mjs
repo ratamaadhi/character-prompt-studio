@@ -72,7 +72,9 @@ async function stop(child, exited) {
 async function openCodex(root, codexHome, workerEnv, mockUrl, profile) {
   const env = Object.entries(workerEnv).map(([key, value]) => `${key}=${JSON.stringify(value)}`).join(',');
   const args = profile ? [entry, `--user-data-dir=${profile}`] : [entry];
-  const config = `mcp_servers.${serverName}={command=${JSON.stringify(command)},args=${JSON.stringify(args)},env={${env}},required=true,startup_timeout_sec=25,tool_timeout_sec=360}`;
+  // Codex drops the display variables; on Linux the dialogs and media picker need them (docs/MCP-SETUP.md).
+  const display = JSON.stringify(['DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR']);
+  const config = `mcp_servers.${serverName}={command=${JSON.stringify(command)},args=${JSON.stringify(args)},env={${env}},env_vars=${display},required=true,startup_timeout_sec=25,tool_timeout_sec=360}`;
   const provider = `model_providers.local_smoke={name="Local smoke",base_url=${JSON.stringify(mockUrl)},wire_api="responses",requires_openai_auth=false,supports_websockets=false}`;
   const child = spawn(values.codex || 'codex', ['-c', config, '-c', 'model_provider="local_smoke"', '-c', provider, '-c', 'features.plugins=false', 'app-server'], {
     cwd: root, env: { ...process.env, CODEX_HOME: codexHome }, stdio: ['pipe', 'pipe', 'inherit'],

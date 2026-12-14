@@ -40,6 +40,18 @@ Installer versi ini belum ditandatangani secara digital. Karena itu sistem opera
 - **AppImage:** jadikan file bisa dijalankan dengan `chmod +x Character-Prompt-Studio-{{VERSION}}-linux-x64.AppImage`, lalu jalankan. Beberapa distro memerlukan paket `libfuse2`.
 - **.deb:** pasang dengan `sudo apt install ./Character-Prompt-Studio-{{VERSION}}-linux-x64.deb`, lalu buka dari menu aplikasi.
 
+## Pakai lewat agent (MCP)
+
+Mulai versi 0.5.0, Codex, Claude Code, Antigravity, dan OpenCode bisa menjalankan aplikasi ini lewat MCP. Tempel pesan ini ke agent Anda setelah aplikasi terpasang:
+
+```text
+Pasang MCP Character Prompt Studio di agent ini. Ikuti panduan di
+https://raw.githubusercontent.com/ratamaadhi/character-prompt-studio/main/docs/MCP-SETUP.md
+untuk sistem operasi saya, lalu beri tahu cara mengeceknya.
+```
+
+Langkah manual dan daftar tool ada di [panduan MCP](https://github.com/ratamaadhi/character-prompt-studio/blob/v{{VERSION}}/docs/MCP-SETUP.md). Langkah untuk Windows dan Linux belum diuji.
+
 ## Pembaruan otomatis
 
 Mulai versi 0.2.0, aplikasi memeriksa versi baru saat dibuka lalu sehari sekali, mengunduhnya di latar belakang, dan menawarkan **Mulai ulang & perbarui**. Hanya rilis yang tanda tangannya cocok yang dipasang. Pengaturannya ada di **Pengaturan › Pembaruan**.
