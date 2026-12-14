@@ -1,7 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
@@ -20,29 +18,34 @@ import { Service } from "./service.server.ts";
 import { Store } from "./store.server.ts";
 import { UrlImport } from "./url-import.server.ts";
 
-// Minimal valid MP4 ftyp header for stubbed tests (when ffmpeg is not needed or when stubbing selectMedia).
-const MINIMAL_MP4 = Buffer.from([0, 0, 0, 16, 102, 116, 121, 112, 105, 115, 111, 109, 0, 0, 0, 0]);
+// WebCodecs and real ffprobe are covered by the packaged smoke tests. Here the MP4 header
+// represents the output of the selection stub, and the 18-second input is the smoke fixture.
+const shortMp4 = Buffer.from([0, 0, 0, 16, 102, 116, 121, 112, 105, 115, 111, 109, 0, 0, 0, 0]);
+const longMp4 = Buffer.from(readFileSync(new URL("../../scripts/mcp-smoke/selection.mp4.base64", import.meta.url), "utf8"), "base64");
+
+vi.mock(import("../core/media/frames.ts"), async (original) => {
+  const frames = await original();
+  return {
+    ...frames,
+    // The fake yt-dlp accepts --ffmpeg-location without launching an encoder.
+    async resolveBinary(...args: Parameters<typeof frames.resolveBinary>) {
+      return args[0] === "ffmpeg" ? join(binDir, "ffmpeg") : frames.resolveBinary(...args);
+    },
+    async probeVideo(path: string) {
+      const bytes = await readFile(path);
+      if (bytes.equals(longMp4)) return { duration: 18, width: 160, height: 120 };
+      if (bytes.equals(shortMp4)) return { duration: 2, width: 160, height: 120 };
+      throw new Error("Fixture video tidak dikenal.");
+    },
+  };
+});
 
 let dir: string;
 let binDir: string;
 let db: Store;
 let service: Service;
 let jpeg: Buffer;
-let shortMp4: Buffer;
-let longMp4: Buffer;
 let launcher: string;
-
-function makeRealMp4(seconds: number): Buffer {
-  const out = join(dir, `fixture-${seconds}-${randomUUID()}.mp4`);
-  execFileSync(
-    "ffmpeg",
-    ["-y", "-f", "lavfi", "-i", `testsrc=duration=${seconds}:size=32x32:rate=10`, "-c:v", "libx264", "-pix_fmt", "yuv420p", out],
-    { stdio: "ignore" },
-  );
-  const bytes = require("node:fs").readFileSync(out) as Buffer;
-  rmSync(out, { force: true });
-  return bytes;
-}
 
 async function createHarness(options: {
   confirm?: McpImportServices["confirm"];
@@ -96,8 +99,6 @@ beforeEach(async () => {
   db = new Store(dir);
   service = new Service(db);
   jpeg = await sharp({ create: { width: 16, height: 16, channels: 3, background: "red" } }).jpeg().toBuffer();
-  shortMp4 = makeRealMp4(2);
-  longMp4 = makeRealMp4(18);
   writeFileSync(join(binDir, "image"), jpeg);
   writeFileSync(join(binDir, "short.mp4"), shortMp4);
   writeFileSync(join(binDir, "long.mp4"), longMp4);
@@ -358,27 +359,35 @@ describe("MCP import tools & handleImportMcp", () => {
     }
   });
 
-  it("membatalkan sesi yang sedang mengunduh atau memilih media dan membersihkan folder sementara", async () => {
+  it("membatalkan pemilihan media yang sedang berjalan dan membersihkan folder sementara", async () => {
+    const selecting = Promise.withResolvers<void>();
     const { client, close } = await createHarness({
       selectMedia: (input) =>
         new Promise<void>((_resolve, reject) => {
           input.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+          selecting.resolve();
         }),
     });
     try {
-      process.env.FAKE_JSON = JSON.stringify({ id: "vid-long", formats: [{ vcodec: "avc1" }], duration: 18 });
+      process.env.FAKE_JSON = [
+        JSON.stringify({ id: "img-1", playlist_index: 1, thumbnail: "https://example.com/1.jpg" }),
+        JSON.stringify({ id: "vid-long", playlist_index: 2, formats: [{ vcodec: "avc1" }], duration: 18 }),
+      ].join("\n");
       const start = await client.callTool({
         name: "start_url_import",
         arguments: { url: "https://example.com/video" },
       });
       const { sessionId } = start.structuredContent as { sessionId: string };
-      await client.callTool({ name: "download_url_import_item", arguments: { sessionId, index: 1 } });
+      const downloaded = await client.callTool({ name: "download_url_import_item", arguments: { sessionId, index: 2 } });
+      expect(downloaded.isError).toBeFalsy();
 
       const pendingFinish = client.callTool({
         name: "finish_url_import",
-        arguments: { sessionId, index: 1, selection: { kind: "frame", seconds: 1.5 } },
+        arguments: { sessionId, index: 2, selection: { kind: "frame", seconds: 1.5 } },
       });
-      await new Promise((r) => setTimeout(r, 40));
+      await Promise.race([selecting.promise, pendingFinish.then(() => {
+        throw new Error("Pemilihan media selesai sebelum pembatalan.");
+      })]);
       const cancelled = await client.callTool({ name: "cancel_url_import", arguments: { sessionId } });
       expect(cancelled.structuredContent).toEqual({ sessionId, cancelled: true });
 
