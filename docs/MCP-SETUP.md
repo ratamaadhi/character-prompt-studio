@@ -1,180 +1,233 @@
-# Panduan Setup MCP Codex — Character Prompt Studio
+# Pasang MCP Character Prompt Studio di agent Anda
 
-Dokumen ini menjelaskan cara mendaftarkan server MCP `stdio` milik Character Prompt Studio di Codex, baik dari **aplikasi desktop terpasang** maupun dari **build pengembangan (`pnpm desktop:build`)**, serta cara memeriksa kesiapan backend dengan tool baca-saja `get_backend_status`.
+Dengan MCP, agent AI Anda bisa memakai Character Prompt Studio langsung dari percakapan: mengunggah foto, menjalankan menu Karakter, Composer, Motion, dan Reverse, menyunting hasilnya, sampai membuat gambar.
 
-Rujukan arsitektur dan keamanan ada di [Rencana MCP](MCP-PLAN.md) dan [Keputusan](DECISIONS.md) (D10, D14, D18, D22, D24, D25).
+**MCP tersedia mulai versi 0.5.0.** Versi yang lebih lama belum memuat server MCP.
 
-## Ringkasan Cara Kerja
+Agent yang sudah diuji (macOS): **Codex**, **Claude Code**, **Antigravity** (`agy`), dan **OpenCode**. Langkah Windows dan Linux mengikuti struktur paket yang sama, tetapi **belum diuji** dengan keempat agent tersebut.
 
-- Codex menjalankan server MCP lokal (`dist-desktop/mcp.mjs`) melalui transport `stdio`.
-- Server MCP menyambung ke proses worker backend lokal per folder data (`~/.prompt-studio`, atau `PROMPT_STUDIO_DATA_DIR` bila disetel) melalui IPC lokal khusus akun pengguna — sama seperti jendela desktop Electron.
-- Jika backend belum berjalan (termasuk saat jendela desktop ditutup), MCP akan memulainya secara otomatis menggunakan runtime dari instalasi yang sama.
-- Desktop dan MCP **harus berasal dari versi dan instalasi yang sama** agar versi aplikasi dan protokol backend cocok.
+## Cara tercepat: minta agent yang memasang
 
-## Konfigurasi Codex (`config.toml` & `codex mcp add`)
+Pasang dulu aplikasinya ([README](../README.md#unduh-dan-pasang)), lalu tempel pesan ini ke agent Anda:
 
-Codex membaca konfigurasi server MCP `stdio` dari `~/.codex/config.toml` (di Windows: `%USERPROFILE%\.codex\config.toml`) di bawah tabel `[mcp_servers.<nama>]` dengan field `command`, `args`, dan `env` opsional.
-
-Gunakan `tool_timeout_sec = 360` pada tabel server agar Codex dapat menunggu pengisian kredensial, konfirmasi, dan unduhan pembaruan. Jika mendaftarkan server lewat `codex mcp add`, tambahkan pengaturan waktu ini pada tabel yang dihasilkan di `config.toml`.
-
-Setelah paket diganti, mulai sesi Codex baru agar proses MCP memakai versi Prompt Studio yang baru. Prompt Studio mencatat versi yang berhasil dipasang saat versi baru pertama kali dibuka lewat desktop atau MCP. Pada Windows, proses MCP dari paket lama keluar ketika pemasangan dimulai agar installer dapat mengganti executable. Jika pemasangan dibatalkan, tutup installer lalu buka Prompt Studio dari sistem operasi sebelum memulai ulang sesi Codex.
-
-Saat menjalankan `dist-desktop/mcp.mjs` memakai binary Electron milik aplikasi terpasang, **`ELECTRON_RUN_AS_NODE = "1"` wajib disetel** di `env` agar binary Electron berjalan sebagai runtime Node, bukan membuka jendela aplikasi baru. (Proses worker backend dan helper dialog/media internal akan membersihkan `ELECTRON_RUN_AS_NODE` saat memanggil runner CLI atau jendela helper.)
-
-> **Catatan keamanan:** Jangan pernah menaruh API key atau token rahasia (seperti `OPENAI_API_KEY` atau `PROMPT_STUDIO_API_KEY`) ke blok `env` di `config.toml` untuk MCP Prompt Studio. MCP tidak membaca maupun mengembalikan API key mentah; koneksi API dikelola secara lokal di aplikasi (D10).
-
-### 1. macOS (`.app` terpasang)
-
-Asumsi aplikasi terpasang di `/Applications/Character Prompt Studio.app` (sesuaikan bila dipasang di `~/Applications` atau lokasi lain):
-
-- **Executable:** `/Applications/Character Prompt Studio.app/Contents/MacOS/Character Prompt Studio`
-- **Entry point MCP:** `/Applications/Character Prompt Studio.app/Contents/Resources/app.asar/dist-desktop/mcp.mjs`
-- **Env:** `ELECTRON_RUN_AS_NODE = "1"`
-
-Tambahkan ke `~/.codex/config.toml`:
-
-```toml
-[mcp_servers.prompt_studio]
-command = "/Applications/Character Prompt Studio.app/Contents/MacOS/Character Prompt Studio"
-args = ["/Applications/Character Prompt Studio.app/Contents/Resources/app.asar/dist-desktop/mcp.mjs"]
-env = { ELECTRON_RUN_AS_NODE = "1" }
-tool_timeout_sec = 360
+```text
+Pasang MCP Character Prompt Studio di agent ini. Ikuti panduan di
+https://raw.githubusercontent.com/ratamaadhi/character-prompt-studio/main/docs/MCP-SETUP.md
+untuk sistem operasi saya, lalu beri tahu cara mengeceknya.
 ```
 
-Atau lewat perintah CLI Codex:
+Agent akan meminta izin sebelum menjalankan perintah. Setelah selesai, mulai sesi agent baru, lalu lanjut ke [Cek hasil pemasangan](#cek-hasil-pemasangan).
+
+### Aturan untuk agent yang memasang
+
+- Pastikan kedua file di [langkah 1](#1-tentukan-lokasi-aplikasi) ada sebelum mendaftarkan apa pun. Bila tidak ada, berhenti dan tanyakan lokasi aplikasinya.
+- Daftarkan hanya di agent yang sedang dipakai, dengan nama `prompt_studio`. Bila nama itu sudah terdaftar, tunjukkan isinya dan tanyakan dulu sebelum menggantinya.
+- Jangan menaruh API key atau token apa pun di `env`.
+- Jalankan juga [langkah 3](#3-naikkan-batas-waktu-codex-dan-antigravity) bila agent-nya Codex atau Antigravity.
+- Tool MCP baru muncul di sesi baru. Sampaikan itu ke pengguna.
+
+## Pasang manual
+
+### 1. Tentukan lokasi aplikasi
+
+Jalankan blok sesuai sistem operasi. Keduanya mengisi `EXE` (program) dan `ENTRY` (server MCP). Pakai terminal yang sama untuk langkah 2.
+
+**macOS**
 
 ```sh
-codex mcp add prompt_studio \
-  --env ELECTRON_RUN_AS_NODE=1 \
-  -- "/Applications/Character Prompt Studio.app/Contents/MacOS/Character Prompt Studio" \
-     "/Applications/Character Prompt Studio.app/Contents/Resources/app.asar/dist-desktop/mcp.mjs"
+APP="/Applications/Character Prompt Studio.app"   # ganti bila dipasang di lokasi lain
+EXE="$APP/Contents/MacOS/Character Prompt Studio"
+ENTRY="$APP/Contents/Resources/app.asar/dist-desktop/mcp.mjs"
+ls "$EXE" "$APP/Contents/Resources/app.asar"
 ```
 
-### 2. Windows (Installer NSIS `.exe`)
-
-Lokasi instalasi Windows bergantung pada pilihan saat menjalankan installer NSIS (per-user vs per-machine atau folder kustom):
-
-- **Default per-user NSIS:** `%LOCALAPPDATA%\Programs\Character Prompt Studio\Character Prompt Studio.exe`
-- **Per-machine / kustom:** `<folder-instalasi>\Character Prompt Studio.exe` (misalnya `C:\Program Files\Character Prompt Studio\Character Prompt Studio.exe`)
-- **Entry point MCP:** `<folder-instalasi>\resources\app.asar\dist-desktop\mcp.mjs` (di sebelah `.exe`)
-- **Env:** `ELECTRON_RUN_AS_NODE = "1"`
-
-Pastikan path di sistem Anda ada sebelum menulis ke `%USERPROFILE%\.codex\config.toml`. Di TOML, gunakan literal string (`'...'`) atau escape backslash (`\\`):
-
-```toml
-[mcp_servers.prompt_studio]
-command = 'C:\Users\<nama-user>\AppData\Local\Programs\Character Prompt Studio\Character Prompt Studio.exe'
-args = ['C:\Users\<nama-user>\AppData\Local\Programs\Character Prompt Studio\resources\app.asar\dist-desktop\mcp.mjs']
-env = { ELECTRON_RUN_AS_NODE = "1" }
-tool_timeout_sec = 360
-```
-
-Atau lewat CLI Codex (PowerShell):
+**Windows (PowerShell, belum diuji)**
 
 ```powershell
-$appDir = Join-Path $env:LOCALAPPDATA "Programs\Character Prompt Studio"
-codex mcp add prompt_studio `
-  --env ELECTRON_RUN_AS_NODE=1 `
-  -- "$appDir\Character Prompt Studio.exe" "$appDir\resources\app.asar\dist-desktop\mcp.mjs"
+$appDir = Join-Path $env:LOCALAPPDATA "Programs\Character Prompt Studio"   # ganti bila memilih folder lain saat instalasi
+$EXE = "$appDir\Character Prompt Studio.exe"
+$ENTRY = "$appDir\resources\app.asar\dist-desktop\mcp.mjs"
+Test-Path $EXE, "$appDir\resources\app.asar"
 ```
 
-### 3. Linux (`.deb` terpasang)
-
-Pada paket `.deb`, nama executable mengikuti nama paket (`prompt-studio`) dan lokasi instalasi bergantung pada lingkungan/paket sistem:
-
-- **Executable umum:** `/opt/Character Prompt Studio/prompt-studio` (atau periksa target symlink dengan `readlink -f "$(command -v prompt-studio)"`)
-- **Entry point MCP:** `<folder-instalasi>/resources/app.asar/dist-desktop/mcp.mjs` (umumnya `/opt/Character Prompt Studio/resources/app.asar/dist-desktop/mcp.mjs`)
-- **Env:** `ELECTRON_RUN_AS_NODE = "1"`
-
-Verifikasi path aktual di mesin Anda terlebih dahulu:
+**Linux `.deb` (belum diuji)**
 
 ```sh
-EXE="$(readlink -f /usr/bin/prompt-studio 2>/dev/null || echo '/opt/Character Prompt Studio/prompt-studio')"
-echo "EXE=$EXE"
-echo "ENTRY=$(dirname "$EXE")/resources/app.asar/dist-desktop/mcp.mjs"
+EXE="$(readlink -f "$(command -v prompt-studio)")"
+[ -n "$EXE" ] || EXE="/opt/Character Prompt Studio/prompt-studio"
+ENTRY="$(dirname "$EXE")/resources/app.asar/dist-desktop/mcp.mjs"
+ls "$EXE" "$(dirname "$EXE")/resources/app.asar"
 ```
 
-Lalu daftarkan di `~/.codex/config.toml`:
+Memakai AppImage? Baca [catatan AppImage](#linux-appimage) dulu.
+
+### 2. Daftarkan ke agent
+
+`ELECTRON_RUN_AS_NODE=1` wajib ada. Tanpa variabel itu, program akan membuka jendela aplikasi, bukan server MCP. Urutan argumen di bawah berbeda antar agent, jadi salin apa adanya.
+
+**Codex**
+
+```sh
+codex mcp add prompt_studio --env ELECTRON_RUN_AS_NODE=1 -- "$EXE" "$ENTRY"
+```
+
+**Claude Code** (tersedia di semua folder karena `-s user`)
+
+```sh
+claude mcp add -s user prompt_studio -e ELECTRON_RUN_AS_NODE=1 -- "$EXE" "$ENTRY"
+```
+
+**Antigravity**
+
+```sh
+agy mcp add --env ELECTRON_RUN_AS_NODE=1 prompt_studio -- "$EXE" "$ENTRY"
+```
+
+**OpenCode**
+
+```sh
+opencode mcp add --global --env ELECTRON_RUN_AS_NODE=1 prompt_studio -- "$EXE" "$ENTRY"
+```
+
+### 3. Naikkan batas waktu (Codex dan Antigravity)
+
+Sebagian tool menunggu Anda, misalnya dialog konfirmasi atau pengisian API key. Beri waktu 6 menit. Perintah `mcp add` tidak punya opsi untuk ini, jadi sunting file konfigurasinya.
+
+**Codex**, di `~/.codex/config.toml` (Windows: `%USERPROFILE%\.codex\config.toml`), tambahkan satu baris pada tabel yang baru dibuat:
 
 ```toml
 [mcp_servers.prompt_studio]
-command = "/opt/Character Prompt Studio/prompt-studio"
-args = ["/opt/Character Prompt Studio/resources/app.asar/dist-desktop/mcp.mjs"]
-env = { ELECTRON_RUN_AS_NODE = "1" }
+# ...baris command, args, dan env yang sudah ada...
 tool_timeout_sec = 360
 ```
 
-Atau lewat CLI Codex:
+**Antigravity**, di `~/.gemini/config/mcp_config.json`, tambahkan `timeoutSeconds` pada entri yang baru dibuat (bawaannya 180 detik):
 
-```sh
-codex mcp add prompt_studio \
-  --env ELECTRON_RUN_AS_NODE=1 \
-  -- "/opt/Character Prompt Studio/prompt-studio" \
-     "/opt/Character Prompt Studio/resources/app.asar/dist-desktop/mcp.mjs"
+```json
+{
+  "mcpServers": {
+    "prompt_studio": {
+      "command": "...",
+      "args": ["..."],
+      "env": { "ELECTRON_RUN_AS_NODE": "1" },
+      "timeoutSeconds": 360
+    }
+  }
+}
 ```
 
-### 4. Linux AppImage (Catatan Penting Mount Sementara)
+Claude Code dan OpenCode tidak perlu diubah, batas bawaannya sudah panjang.
 
-Ketika berkas `.AppImage` dijalankan, sistem me-mount isinya ke direktori sementara seperti `/tmp/.mount_*` (atau mengekstraknya sementara bila memakai `--appimage-extract-and-run`). Path mount tersebut **hanya ada selama proses AppImage aktif dan berubah setiap kali aplikasi dibuka**.
+### Agent lain (belum diuji)
 
-Karena itu, **jangan arahkan `config.toml` ke path `/tmp/.mount_*`**, sebab Codex tidak akan bisa menyambung saat jendela desktop ditutup atau setelah restart.
+Server ini memakai transport `stdio` standar. Sebagian besar klien MCP menerima konfigurasi berbentuk seperti ini, dengan path lengkap dari langkah 1:
 
-Pilihan di Linux untuk MCP Codex:
-
-1. **Gunakan paket `.deb`** (disarankan) agar lokasi executable dan `resources/app.asar/dist-desktop/mcp.mjs` tetap stabil.
-2. **Ekstrak AppImage secara manual** ke folder tetap bila tidak memakai `.deb`:
-   ```sh
-   ./Character-Prompt-Studio-<versi>-linux-x64.AppImage --appimage-extract
-   ```
-   Lalu arahkan `command` ke `<folder-tetap>/squashfs-root/prompt-studio` dan `args` ke `<folder-tetap>/squashfs-root/resources/app.asar/dist-desktop/mcp.mjs` dengan `ELECTRON_RUN_AS_NODE = "1"`. Ekstrak ulang saat mengganti versi. Setelah versi baru berjalan dari pembaruan, MCP dari hasil ekstrak lama berhenti dengan pesan untuk mengekstrak ulang dan membuka sesi Codex baru. Operasi yang membuka Electron, seperti dialog kredensial dan pemilihan frame, memerlukan sandbox Chromium yang bisa berjalan pada sistem. Gunakan paket `.deb` bila kebijakan sandbox sistem memblokir AppImage ekstrak.
-3. **Jalankan dari build pengembangan repo** (lihat bagian di bawah).
-
-### 5. Lingkungan Pengembangan (`pnpm desktop:build`)
-
-Untuk pengembangan lokal dari source repo (membutuhkan Node.js `>= 24`):
-
-1. Bangun artefak desktop termasuk `dist-desktop/mcp.mjs`, `dist-desktop/backend-worker.mjs`, dan `dist/`:
-   ```sh
-   pnpm desktop:build
-   ```
-2. Daftarkan `node` langsung ke `dist-desktop/mcp.mjs` (dengan Node biasa, `ELECTRON_RUN_AS_NODE` tidak diperlukan; gunakan `PROMPT_STUDIO_DATA_DIR` bila ingin memisahkan folder data pengujian dari `~/.prompt-studio`):
-
-```toml
-[mcp_servers.prompt_studio_dev]
-command = "node"
-args = ["/path/ke/repo/dist-desktop/mcp.mjs"]
-tool_timeout_sec = 360
-# Opsional, untuk mengisolasi data uji dari ~/.prompt-studio:
-# env = { PROMPT_STUDIO_DATA_DIR = "/tmp/prompt-studio-dev-data" }
+```json
+{
+  "mcpServers": {
+    "prompt_studio": {
+      "command": "<isi EXE>",
+      "args": ["<isi ENTRY>"],
+      "env": { "ELECTRON_RUN_AS_NODE": "1" }
+    }
+  }
+}
 ```
 
-Untuk verifikasi otomatis jalur dev maupun paket macOS terpasang, gunakan skrip smoke test repo:
+## Cek hasil pemasangan
+
+1. Mulai sesi agent baru.
+2. Lihat daftar server: `codex mcp list`, `claude mcp list`, atau `agy mcp list`. Pada OpenCode 2.5.1, `opencode mcp list` bisa menampilkan "No MCP servers configured" walau server sudah terpasang dan berjalan, jadi langsung lanjut ke nomor 3.
+3. Minta agent: **"Panggil `get_backend_status` dari prompt_studio."**
+
+Jawaban yang benar berisi `"state": "ready"` beserta versi aplikasi. Jendela desktop tidak perlu terbuka; MCP menyalakan backend sendiri.
+
+## Contoh pemakaian
+
+Sebutkan file dengan path lengkap di komputer Anda.
+
+- "Pakai Prompt Studio: analisis `/path/foto.jpg` di menu Karakter dengan runner Codex, lalu tampilkan prompt Base dan Sheet."
+- "Composer preset Ganti Outfit: identitas dari `/path/model.jpg`, outfit dari `/path/baju.jpg`."
+- "Impor video dari URL ini, potong 15 detik mulai 0:05, lalu buat prompt Motion dengan foto `/path/karakter.jpg`."
+- "Reverse `/path/poster.png`, lalu ganti subjeknya menjadi kucing oranye."
+- "Generate gambar dari panel Base job terakhir dengan rasio 4:5."
+
+Riwayat, Galeri, dan Karakter Tersimpan sama dengan yang ada di aplikasi desktop. Anda bisa mulai dari agent dan melanjutkan di aplikasi, atau sebaliknya.
+
+## Daftar tool
+
+| Kelompok | Tool |
+|---|---|
+| Job inti | `upload_media`, `start_job`, `get_job`, `cancel_job` |
+| Riwayat dan Arsip | `list_jobs`, `rename_job`, `archive_jobs`, `duplicate_job` |
+| Penyuntingan hasil | `get_job_analysis`, `edit_panel_text`, `update_job_analysis`, `regenerate_job_slot`, `preview_composer_analysis`, `regenerate_composer_draft`, `get_reverse_parts`, `set_reverse_parts`, `refine_reverse_part` |
+| Galeri dan Sampah | `list_gallery`, `get_media_item`, `preview_media`, `export_media`, `trash_media`, `delete_trash_items`, `empty_trash` |
+| Karakter Tersimpan | `list_saved_characters`, `get_saved_character`, `save_character`, `rename_saved_character`, `delete_saved_character` |
+| Generate gambar | `get_imagegen_status`, `test_imagegen`, `generate_image`, `get_generation`, `cancel_generation`, `set_imagegen_enabled` |
+| Impor URL dan video | `start_url_import`, `get_url_import_progress`, `get_url_import_thumbnail`, `download_url_import_item`, `finish_url_import`, `cancel_url_import`, `inspect_local_video`, `select_local_video`, `update_ytdlp`, `remove_ytdlp` |
+| Pengaturan | `get_settings`, `list_runners`, `test_runner_vision`, `set_runner_path`, `reset_runner_path`, `create_api_connection`, `update_api_connection`, `delete_api_connection` |
+| Desktop dan pembaruan | `get_backend_status`, `get_desktop_info`, `open_media`, `open_log_folder`, `get_update_status`, `check_for_updates`, `install_update`, `set_update_prerelease` |
+
+### Tindakan yang meminta konfirmasi Anda
+
+Tool berikut menampilkan dialog di komputer Anda dan baru berjalan setelah Anda setujui, juga saat jendela utama tertutup:
+
+- Memakai kuota gambar: `generate_image`, `test_imagegen`.
+- Menghapus permanen: `delete_saved_character`, `delete_trash_items`, `empty_trash`, `delete_api_connection`.
+- Mengubah pengaturan: `set_runner_path`, `reset_runner_path`, `create_api_connection`, `update_api_connection`, `set_imagegen_enabled`, `set_update_prerelease`.
+- Mengubah program terpasang: `update_ytdlp`, `remove_ytdlp`, `install_update`.
+
+Unduhan yt-dlp yang pertama, saat impor URL, juga meminta persetujuan.
+
+API key tidak pernah lewat agent. Key diisi di dialog lokal aplikasi, dan tool hanya menampilkan versi tersamar.
+
+## Bila bermasalah
+
+| Gejala | Penyebab dan tindakan |
+|---|---|
+| Tool tidak muncul | Mulai sesi agent baru setelah mendaftar. |
+| Jendela aplikasi terbuka, MCP gagal tersambung | `ELECTRON_RUN_AS_NODE=1` belum terpasang di `env`. |
+| Server gagal dijalankan | Path `EXE` atau `ENTRY` salah, atau aplikasi dipindahkan. Daftarkan ulang. |
+| Panggilan habis waktu saat menunggu dialog | Jalankan [langkah 3](#3-naikkan-batas-waktu-codex-dan-antigravity). |
+| "Dialog Prompt Studio lain sedang terbuka" | Selesaikan dialog itu, lalu ulangi. |
+| Gagal setelah aplikasi diperbarui | Mulai sesi agent baru. Desktop dan MCP harus dari versi dan instalasi yang sama. Bila pembaruan dibatalkan atau gagal, buka aplikasi desktop sekali lebih dulu. |
+
+Untuk melepas MCP: `codex mcp remove prompt_studio`, `claude mcp remove -s user prompt_studio`, atau `agy mcp remove prompt_studio`. OpenCode: hapus entri `prompt_studio` dari `~/.config/opencode/opencode.json`.
+
+## Linux AppImage
+
+AppImage me-mount isinya ke `/tmp/.mount_*`, dan path itu berubah setiap kali aplikasi dibuka, jadi jangan dipakai untuk mendaftarkan MCP. Pakai paket `.deb`, atau ekstrak AppImage ke folder tetap:
 
 ```sh
+./Character-Prompt-Studio-<versi>-linux-x64.AppImage --appimage-extract
+EXE="$PWD/squashfs-root/prompt-studio"
+ENTRY="$PWD/squashfs-root/resources/app.asar/dist-desktop/mcp.mjs"
+```
+
+Ekstrak ulang setiap ganti versi. Dialog kredensial dan pemilihan frame membutuhkan sandbox Chromium yang bisa berjalan di sistem; bila diblokir, pakai `.deb`.
+
+## Untuk pengembang
+
+Menjalankan MCP dari source repo (Node.js 24 atau lebih baru):
+
+```sh
+pnpm install
 pnpm desktop:build
+```
+
+Daftarkan `node` langsung ke hasil build, dengan nama terpisah dari instalasi biasa. `ELECTRON_RUN_AS_NODE` tidak diperlukan. `PROMPT_STUDIO_DATA_DIR` memisahkan data uji dari `~/.prompt-studio`.
+
+```sh
+codex mcp add prompt_studio_dev --env PROMPT_STUDIO_DATA_DIR=/tmp/prompt-studio-dev -- node "$PWD/dist-desktop/mcp.mjs"
+```
+
+Smoke test untuk build dev dan paket macOS terpasang:
+
+```sh
 node scripts/smoke-mcp.mjs
-# Atau terhadap bundle macOS terpasang:
 node scripts/smoke-mcp.mjs --app "/Applications/Character Prompt Studio.app"
 ```
 
-Tambahkan `--confirm-admin` untuk menguji penolakan dan persetujuan pada dialog admin. Skrip memakai direktori data sementara dan hanya mengubah pengaturan Generate. Pada Windows dan Linux, berikan `--exe` dan `--resources-dir` untuk menguji koneksi MCP dan job Reverse dari paket, serta `--desktop-tools` untuk menguji jembatan desktop dan pemilihan video. Jika executable Codex tidak dikenali lewat `PATH`, berikan path binernya melalui `--codex`.
+`--confirm-admin` menguji penolakan dan persetujuan dialog admin. Skrip memakai folder data sementara dan hanya mengubah pengaturan Generate. Di Windows dan Linux, beri `--exe` dan `--resources-dir`; `--desktop-tools` menguji jembatan desktop dan pemilihan video. Bila binary Codex tidak ada di `PATH`, beri lokasinya lewat `--codex`.
 
-## Verifikasi Setup dan Tool Status (`get_backend_status`)
-
-Setelah mendaftarkan konfigurasi:
-
-1. Periksa entri di Codex:
-   ```sh
-   codex mcp list
-   codex mcp get prompt_studio
-   ```
-2. Di sesi Codex, panggil tool baca-saja **`get_backend_status`** untuk memverifikasi bahwa server MCP `stdio` berhasil terhubung ke backend lokal Prompt Studio.
-   - `get_backend_status` melaporkan kesiapan worker, versi aplikasi, versi protokol, dan apakah ada pekerjaan aktif.
-   - `get_update_status` melaporkan status pembaruan. `get_desktop_info` menampilkan informasi runtime dan apakah jendela desktop terbuka. Keduanya tersedia saat jendela utama ditutup.
-   - `list_runners` dan `get_settings` menampilkan ringkasan runner serta koneksi tersimpan.
-
-## Batasan Keamanan & Administratif
-
-- **Tidak ada API key di MCP:** API key provider tetap disimpan di penyimpanan lokal aplikasi (D10) dan tidak pernah dikirim melalui respons, log, atau dialog konfirmasi MCP. Tool MCP hanya menampilkan status koneksi dan nilai tersamarkan.
-- **Tidak ada mutasi pengaturan atau instalasi diam-diam:** Menjalankan pemeriksaan status (`get_backend_status`) tidak mengubah konfigurasi apa pun. Operasi administratif atau pemasangan pembaruan melalui MCP tidak dapat mengeksekusi mutasi pengaturan atau instalasi tanpa persetujuan lokal pengguna yang terikat pada target dan status terkini (`UpdateState` / versi yang disetujui), dan updater tetap menolak pemasangan selama masih ada job backend yang aktif. Bila pemasangan dibatalkan atau gagal, MCP menolak menyalakan backend sampai aplikasi desktop Prompt Studio dibuka langsung oleh pengguna.
-- **Isolasi runner Codex (D14 & D22):** Saat Prompt Studio menjalankan job analisis atau Generate gambar lewat Codex CLI milik pengguna, proses runner dijalankan dalam mode terkunci (`--ignore-user-config` dan tool dimatikan sesuai mode), sehingga runner tidak memuat ulang konfigurasi `[mcp_servers.*]` milik pengguna dan tidak bisa memanggil MCP Prompt Studio secara rekursif.
+Rancangan dan batas keamanan: [Rencana MCP](MCP-PLAN.md) dan [Keputusan](DECISIONS.md) (D10, D14, D18, D22, D24, D25, D26).
