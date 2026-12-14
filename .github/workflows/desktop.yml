@@ -131,9 +131,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm typecheck
-      # Windows runners have 4 vCPUs, and the default workers plus the processes and sharp threads the
-      # tests start left short tests over the 5 s timeout (PR #36). Two workers leave room for them.
-      - run: pnpm test ${{ runner.os == 'Windows' && '--maxWorkers=2' || '' }}
+      # Match the Windows PR runner's budget for SQLite and media tests (PR #37).
+      - run: pnpm test ${{ runner.os == 'Windows' && '--maxWorkers=2 --testTimeout=20000' || '' }}
 
       # ffmpeg: Windows comes from the cross-compile job; the other platforms build here, cached.
       - name: Download cross-compiled ffmpeg
