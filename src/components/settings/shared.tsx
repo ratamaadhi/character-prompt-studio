@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { useLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
 
 export function SectionHeader({
@@ -11,7 +12,7 @@ export function SectionHeader({
   id: string;
   title: string;
   description: string;
-  action: ReactNode;
+  action?: ReactNode;
 }) {
   return (
     <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -27,11 +28,12 @@ export function SectionHeader({
 }
 
 export function SectionError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const { t } = useLocale();
   return (
     <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-card p-5">
       <p className="text-sm text-destructive">{message}</p>
       <Button variant="secondary" size="sm" onClick={onRetry}>
-        Coba lagi
+        {t("Coba lagi", "Retry")}
       </Button>
     </div>
   );
@@ -78,10 +80,10 @@ export function StatusPill({
   );
 }
 
-export function formatTestedAt(iso: string) {
+export function formatTestedAt(iso: string, intlLocale: "en-US" | "id-ID" = "id-ID") {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString("id-ID", {
+  return date.toLocaleString(intlLocale, {
     day: "2-digit",
     month: "short",
     hour: "2-digit",

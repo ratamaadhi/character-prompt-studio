@@ -4,7 +4,7 @@ import { join } from "node:path";
 import * as openpgp from "openpgp";
 import { findExecutable, pathDirectories } from "../executable.ts";
 import { runProcess } from "../runner/process.ts";
-import { MediaError } from "./errors.ts";
+import { mediaError } from "./errors.ts";
 import { YTDLP_KEY_FINGERPRINT, YTDLP_PUBLIC_KEY } from "./ytdlp-public-key.ts";
 
 const API = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest";
@@ -86,7 +86,7 @@ export async function verifyAsset(sums: Uint8Array, signature: Uint8Array, asset
 }
 async function installRelease(o: BinaryOptions, release: Release): Promise<void> {
   const name = assetName(o.platform, o.arch);
-  if (!name) throw new MediaError("ytdlp-unsupported", "Platform ini belum didukung oleh yt-dlp.");
+  if (!name) throw mediaError("ytdlp-unsupported", { id: "ytdlp-unsupported" });
   const find = (n: string) => { const a = release.assets.find((item) => item.name === n); if (!a) throw new Error(`Missing asset: ${n}`); return a.browser_download_url; };
   await mkdir(o.dir, { recursive: true, mode: 0o700 });
   const temp = join(o.dir, `.yt-dlp-${randomUUID()}.tmp`);
@@ -100,7 +100,7 @@ async function installRelease(o: BinaryOptions, release: Release): Promise<void>
     await writeMetadata(o, release.tag_name);
   } catch (cause) {
     if (o.signal?.aborted) throw o.signal.reason;
-    throw new MediaError("ytdlp-unverified", "yt-dlp gagal diverifikasi atau diunduh.", { cause });
+    throw mediaError("ytdlp-unverified", { id: "ytdlp-unverified" }, { cause });
   } finally { await rm(temp, { force: true }); }
 }
 async function writeMetadata(o: BinaryOptions, version: string) {

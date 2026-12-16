@@ -7,13 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { useLocale } from "@/lib/locale";
 import { CardSkeleton, SectionError, SectionHeader, StatusPill } from "./shared";
-
-const MODE_LABELS: Record<NonNullable<ConnectionView["structuredMode"]>, string> = {
-  json_schema: "JSON Schema",
-  json_object: "JSON Object",
-  prompt: "Instruksi prompt",
-};
 
 export function ConnectionsSection({
   connections,
@@ -28,6 +23,12 @@ export function ConnectionsSection({
   onChanged: () => Promise<void>;
   onRetry: () => Promise<void>;
 }) {
+  const { t } = useLocale();
+  const modeLabels: Record<NonNullable<ConnectionView["structuredMode"]>, string> = {
+    json_schema: "JSON Schema",
+    json_object: "JSON Object",
+    prompt: t("Instruksi prompt", "Prompt instructions"),
+  };
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<ConnectionView | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -58,10 +59,10 @@ export function ConnectionsSection({
       await deleteConnection({ data: { id } });
       setConfirmDeleteId(null);
       await onChanged();
-      toast.success("Koneksi dihapus.");
+      toast.success(t("Koneksi dihapus.", "Connection deleted."));
       addRef.current?.focus();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal menghapus koneksi.");
+      toast.error(e instanceof Error ? e.message : t("Gagal menghapus koneksi.", "Failed to delete connection."));
     } finally {
       setDeletingId(null);
     }
@@ -71,18 +72,26 @@ export function ConnectionsSection({
     <section aria-labelledby="connections-heading" className="flex flex-col gap-3">
       <SectionHeader
         id="connections-heading"
-        title="Koneksi API"
-        description="Endpoint Chat Completions kompatibel OpenAI. API key disimpan lokal (0600) dan tidak pernah dikirim balik ke browser."
+        title={t("Koneksi API", "API connections")}
+        description={t(
+          "Endpoint Chat Completions kompatibel OpenAI. API key disimpan lokal (0600) dan tidak pernah dikirim balik ke browser.",
+          "OpenAI-compatible Chat Completions endpoints. API keys are stored locally (0600) and are never sent back to the browser.",
+        )}
         action={
           <Button ref={addRef} onClick={openCreate}>
-            <PlusIcon /> Tambah koneksi
+            <PlusIcon /> {t("Tambah koneksi", "Add connection")}
           </Button>
         }
       />
 
-      {error && <SectionError message={`Gagal memuat koneksi: ${error}`} onRetry={() => void onRetry()} />}
+      {error && (
+        <SectionError
+          message={t(`Gagal memuat koneksi: ${error}`, `Failed to load connections: ${error}`)}
+          onRetry={() => void onRetry()}
+        />
+      )}
 
-      {loading && !connections && <CardSkeleton label="Memuat daftar koneksi…" />}
+      {loading && !connections && <CardSkeleton label={t("Memuat daftar koneksi…", "Loading connections…")} />}
 
       {!loading && connections && connections.length === 0 && (
         <div className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-6">
@@ -90,13 +99,16 @@ export function ConnectionsSection({
             <KeyRoundIcon className="size-4" />
           </div>
           <div>
-            <p className="font-bold">Belum ada koneksi API tersimpan</p>
+            <p className="font-bold">{t("Belum ada koneksi API tersimpan", "No saved API connections yet")}</p>
             <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-              Tambahkan koneksi ke OpenAI, OpenRouter, atau server lokal kompatibel OpenAI bila ingin memakai API key selain agent CLI.
+              {t(
+                "Tambahkan koneksi ke OpenAI, OpenRouter, atau server lokal kompatibel OpenAI bila ingin memakai API key selain agent CLI.",
+                "Add a connection to OpenAI, OpenRouter, or a local OpenAI-compatible server if you want to use an API key instead of a CLI agent.",
+              )}
             </p>
           </div>
           <Button variant="secondary" onClick={openCreate}>
-            <PlusIcon /> Tambah koneksi pertama
+            <PlusIcon /> {t("Tambah koneksi pertama", "Add first connection")}
           </Button>
         </div>
       )}
@@ -117,7 +129,7 @@ export function ConnectionsSection({
                     </div>
                     {c.structuredMode && (
                       <span className="rounded-full bg-card px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
-                        {MODE_LABELS[c.structuredMode]}
+                        {modeLabels[c.structuredMode]}
                       </span>
                     )}
                   </div>
@@ -128,7 +140,7 @@ export function ConnectionsSection({
 
                 <div className="flex flex-col gap-3 px-2.5 pb-2">
                   <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
-                    <dt className="text-muted-foreground">Model default</dt>
+                    <dt className="text-muted-foreground">{t("Model default", "Default model")}</dt>
                     <dd className="truncate font-semibold" title={c.defaultModel}>{c.defaultModel}</dd>
                     <dt className="text-muted-foreground">API key</dt>
                     <dd className="truncate font-mono text-muted-foreground" title={c.maskedKey}>{c.maskedKey}</dd>
@@ -136,7 +148,9 @@ export function ConnectionsSection({
 
                   {isEnv ? (
                     <p className="text-xs text-muted-foreground">
-                      Dikelola lewat variabel lingkungan; ubah di file <code className="rounded bg-chip px-1.5 py-0.5">.env</code> atau env shell.
+                      {t("Dikelola lewat variabel lingkungan; ubah di file", "Managed via environment variable; edit in")}{" "}
+                      <code className="rounded bg-chip px-1.5 py-0.5">.env</code>{" "}
+                      {t("atau env shell.", "or your shell environment.")}
                     </p>
                   ) : (
                     <div
@@ -147,7 +161,9 @@ export function ConnectionsSection({
                     >
                       {confirming ? (
                         <>
-                          <span className="mr-auto text-xs font-semibold text-destructive">Hapus koneksi ini?</span>
+                          <span className="mr-auto text-xs font-semibold text-destructive">
+                            {t("Hapus koneksi ini?", "Delete this connection?")}
+                          </span>
                           <Button
                             variant="ghost"
                             size="sm"
@@ -155,7 +171,7 @@ export function ConnectionsSection({
                             disabled={deleting}
                             onClick={() => cancelDelete(c.id)}
                           >
-                            Batal
+                            {t("Batal", "Cancel")}
                           </Button>
                           <Button
                             variant="destructive"
@@ -164,22 +180,27 @@ export function ConnectionsSection({
                             onClick={() => void handleDelete(c.id)}
                           >
                             {deleting ? <Loader2Icon className="animate-spin" /> : null}
-                            Ya, hapus
+                            {t("Ya, hapus", "Yes, delete")}
                           </Button>
                         </>
                       ) : (
                         <>
-                          <Button variant="secondary" size="sm" aria-label={`Edit ${c.name}`} onClick={() => openEdit(c)}>
-                            <PencilIcon /> Edit
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            aria-label={t(`Edit ${c.name}`, `Edit ${c.name}`)}
+                            onClick={() => openEdit(c)}
+                          >
+                            <PencilIcon /> {t("Edit", "Edit")}
                           </Button>
                           <Button
                             variant="ghost"
                             size="sm"
-                            aria-label={`Hapus ${c.name}`}
+                            aria-label={t(`Hapus ${c.name}`, `Delete ${c.name}`)}
                             autoFocus={cancelledId === c.id}
                             onClick={() => setConfirmDeleteId(c.id)}
                           >
-                            <Trash2Icon /> Hapus
+                            <Trash2Icon /> {t("Hapus", "Delete")}
                           </Button>
                         </>
                       )}
@@ -206,18 +227,24 @@ export function ConnectionsSection({
   );
 }
 
-function validateBaseUrl(raw: string): string | null {
+function validateBaseUrl(raw: string, t: (id: string, en: string) => string): string | null {
   try {
     const url = new URL(raw.trim());
     if (!["http:", "https:"].includes(url.protocol)) {
-      return "URL harus memakai protokol http:// atau https://.";
+      return t("URL harus memakai protokol http:// atau https://.", "URL must use the http:// or https:// protocol.");
     }
     if (url.username || url.password || url.search || url.hash) {
-      return "URL tidak boleh mengandung kredensial, query string, atau hash.";
+      return t(
+        "URL tidak boleh mengandung kredensial, query string, atau hash.",
+        "URL cannot contain credentials, query strings, or hashes.",
+      );
     }
     return null;
   } catch {
-    return "Format URL tidak valid (contoh: https://api.openai.com/v1).";
+    return t(
+      "Format URL tidak valid (contoh: https://api.openai.com/v1).",
+      "Invalid URL format (e.g. https://api.openai.com/v1).",
+    );
   }
 }
 
@@ -234,6 +261,7 @@ function ConnectionSheet({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const { t } = useLocale();
   const [name, setName] = useState(editing?.name ?? "");
   const [baseUrl, setBaseUrl] = useState(editing?.baseUrl ?? "");
   const [defaultModel, setDefaultModel] = useState(editing?.defaultModel ?? "");
@@ -246,15 +274,15 @@ function ConnectionSheet({
     e.preventDefault();
     setFormError(null);
 
-    const urlError = validateBaseUrl(baseUrl);
+    const urlError = validateBaseUrl(baseUrl, t);
     const invalid: { field: FieldId; message: string } | null = !name.trim()
-      ? { field: "conn-name", message: "Nama koneksi wajib diisi." }
+      ? { field: "conn-name", message: t("Nama koneksi wajib diisi.", "Connection name is required.") }
       : urlError
         ? { field: "conn-url", message: urlError }
         : !defaultModel.trim()
-          ? { field: "conn-model", message: "Model default wajib diisi." }
+          ? { field: "conn-model", message: t("Model default wajib diisi.", "Default model is required.") }
           : !editing && !apiKey.trim()
-            ? { field: "conn-key", message: "API key wajib diisi untuk koneksi baru." }
+            ? { field: "conn-key", message: t("API key wajib diisi untuk koneksi baru.", "API key is required for a new connection.") }
             : null;
     if (invalid) {
       setFormError(invalid);
@@ -273,10 +301,10 @@ function ConnectionSheet({
     setSaving(true);
     try {
       await saveConnection({ data: payload });
-      toast.success(editing ? "Koneksi diperbarui." : "Koneksi ditambahkan.");
+      toast.success(editing ? t("Koneksi diperbarui.", "Connection updated.") : t("Koneksi ditambahkan.", "Connection added."));
       await onSaved();
     } catch (err) {
-      setFormError({ message: err instanceof Error ? err.message : "Gagal menyimpan koneksi." });
+      setFormError({ message: err instanceof Error ? err.message : t("Gagal menyimpan koneksi.", "Failed to save connection.") });
     } finally {
       setSaving(false);
     }
@@ -289,22 +317,25 @@ function ConnectionSheet({
     <Sheet open onOpenChange={(open) => !open && !saving && onClose()}>
       <SheetContent className="w-full gap-0 overflow-y-auto border-0 bg-background sm:max-w-md">
         <SheetHeader className="pb-2">
-          <SheetTitle>{editing ? "Edit koneksi API" : "Tambah koneksi API"}</SheetTitle>
+          <SheetTitle>{editing ? t("Edit koneksi API", "Edit API connection") : t("Tambah koneksi API", "Add API connection")}</SheetTitle>
           <SheetDescription>
-            Endpoint kompatibel OpenAI Chat Completions. API key bersifat write-only dan tidak pernah tampil lagi setelah disimpan.
+            {t(
+              "Endpoint kompatibel OpenAI Chat Completions. API key bersifat write-only dan tidak pernah tampil lagi setelah disimpan.",
+              "OpenAI Chat Completions-compatible endpoint. API keys are write-only and are never shown again once saved.",
+            )}
           </SheetDescription>
         </SheetHeader>
 
         <form noValidate onSubmit={(e) => void handleSubmit(e)} className="flex flex-1 flex-col justify-between gap-4 px-4 pb-4">
           <div className="flex flex-col gap-4 rounded-[18px] bg-card p-4">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="conn-name">Nama koneksi</Label>
+              <Label htmlFor="conn-name">{t("Nama koneksi", "Connection name")}</Label>
               <Input
                 id="conn-name"
                 {...invalidProps("conn-name")}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="mis. OpenAI, OpenRouter, vLLM Lokal"
+                placeholder={t("mis. OpenAI, OpenRouter, vLLM Lokal", "e.g. OpenAI, OpenRouter, Local vLLM")}
                 className={FIELD_CLASS}
                 autoFocus
               />
@@ -321,17 +352,19 @@ function ConnectionSheet({
                 placeholder="https://api.openai.com/v1"
                 className={FIELD_CLASS}
               />
-              <p className="text-xs text-muted-foreground">Tanpa akhiran /chat/completions.</p>
+              <p className="text-xs text-muted-foreground">
+                {t("Tanpa akhiran /chat/completions.", "Without the /chat/completions suffix.")}
+              </p>
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="conn-model">Model default</Label>
+              <Label htmlFor="conn-model">{t("Model default", "Default model")}</Label>
               <Input
                 id="conn-model"
                 {...invalidProps("conn-model")}
                 value={defaultModel}
                 onChange={(e) => setDefaultModel(e.target.value)}
-                placeholder="mis. gpt-4o"
+                placeholder={t("mis. gpt-4o", "e.g. gpt-4o")}
                 className={FIELD_CLASS}
               />
             </div>
@@ -346,12 +379,14 @@ function ConnectionSheet({
                 spellCheck={false}
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
-                placeholder={editing ? "Isi hanya jika ingin mengganti key" : "sk-..."}
+                placeholder={editing ? t("Isi hanya jika ingin mengganti key", "Enter only if replacing the key") : "sk-..."}
                 className={FIELD_CLASS}
               />
               {editing && (
                 <p className="text-xs text-muted-foreground">
-                  Key tersimpan: <span className="font-mono">{editing.maskedKey}</span>. Kosongkan kolom ini untuk mempertahankan key yang ada.
+                  {t("Key tersimpan:", "Stored key:")}{" "}
+                  <span className="font-mono">{editing.maskedKey}</span>.{" "}
+                  {t("Kosongkan kolom ini untuk mempertahankan key yang ada.", "Leave this field blank to keep the existing key.")}
                 </p>
               )}
             </div>
@@ -365,11 +400,11 @@ function ConnectionSheet({
 
           <SheetFooter className="flex-row justify-end p-0 pt-2">
             <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
-              Batal
+              {t("Batal", "Cancel")}
             </Button>
             <Button type="submit" disabled={saving}>
               {saving ? <Loader2Icon className="animate-spin" /> : null}
-              {saving ? "Menyimpan…" : "Simpan"}
+              {saving ? t("Menyimpan…", "Saving…") : t("Simpan", "Save")}
             </Button>
           </SheetFooter>
         </form>

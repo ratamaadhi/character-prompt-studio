@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { DEFAULT_LOCALE, translate, type Locale } from "@/core/locale";
 import { jobNumber } from "@/lib/use-job";
 import { setJobsArchived } from "@/server/api";
 import type { JobSummary } from "@/server/contract";
@@ -15,8 +16,10 @@ export function useArchiveChanged(reload: () => void) {
 }
 
 /** Archive (or restore) right away, then offer to undo. */
-export async function archiveJobs(jobs: JobSummary[], archived: boolean) {
-  const verb = archived ? "diarsipkan" : "dikembalikan";
+export async function archiveJobs(jobs: JobSummary[], archived: boolean, locale: Locale = DEFAULT_LOCALE) {
+  const verb = archived
+    ? translate(locale, "diarsipkan", "archived")
+    : translate(locale, "dikembalikan", "restored");
   const apply = async (ids: string[], value: boolean) => {
     const changed = await setJobsArchived({ data: { ids, archived: value } });
     window.dispatchEvent(new Event(EVENT));
@@ -26,13 +29,17 @@ export async function archiveJobs(jobs: JobSummary[], archived: boolean) {
     const changed = await apply(jobs.map((job) => job.id), archived);
     if (changed.length === 0) return;
     const only = changed.length === 1 ? jobs.find((job) => job.id === changed[0]) : undefined;
-    toast.success(`${only ? `JOB ${jobNumber(only.number)}` : `${changed.length} job`} ${verb}.`, {
+    const subject = only ? `JOB ${jobNumber(only.number)}` : translate(locale, `${changed.length} job`, `${changed.length} jobs`);
+    toast.success(`${subject} ${verb}.`, {
       action: {
-        label: "Urungkan",
-        onClick: () => void apply(changed, !archived).catch(() => toast.error("Gagal mengurungkan.")),
+        label: translate(locale, "Urungkan", "Undo"),
+        onClick: () => void apply(changed, !archived).catch(() => toast.error(translate(locale, "Gagal mengurungkan.", "Could not undo."))),
       },
     });
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : `Job gagal ${verb}.`);
+    const fallback = archived
+      ? translate(locale, "Job gagal diarsipkan.", "Could not archive job.")
+      : translate(locale, "Job gagal dikembalikan.", "Could not restore job.");
+    toast.error(e instanceof Error ? e.message : fallback);
   }
 }

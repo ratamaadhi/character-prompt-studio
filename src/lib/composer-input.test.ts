@@ -15,29 +15,34 @@ describe("sameComposerInput", () => {
   });
 });
 it("summarizes actual preset mapping", () => {
-  expect(presetSummary("background")).toContain("Background, Cahaya & grade dari @image_2");
-  expect(presetSummary("matching", undefined, { identity: "@image_1", outfit: "@image_2", pose: "@image_3", background: "@image_2", light: "@image_2" })).toBe("Disesuaikan dari preset · lihat Pemetaan slot");
+  expect(presetSummary("background", undefined, undefined, "id")).toContain("Background, Cahaya & grade dari @image_2");
+  expect(presetSummary("background")).toContain("Background, Light & grade from @image_2");
+  expect(presetSummary("matching", undefined, { identity: "@image_1", outfit: "@image_2", pose: "@image_3", background: "@image_2", light: "@image_2" }, "id")).toBe("Disesuaikan dari preset · lihat Pemetaan slot");
+  expect(presetSummary("matching", undefined, { identity: "@image_1", outfit: "@image_2", pose: "@image_3", background: "@image_2", light: "@image_2" })).toBe("Customized from preset · see Slot mapping");
   expect(presetSummary("matching", undefined, presetMapping("matching"))).toBe(presetSummary("matching"));
 });
 it("reports the first blocking reason and clears it when ready", () => {
   const state = { draftReady: true, draftUnverified: false, selection: true, present: ["@image_1"], gap: false, missing: [] as { label: string; image: string }[], characterGone: false, characterLoading: false, starting: false, running: false };
   expect(composerRunReason(state)).toBeUndefined();
-  expect(composerRunReason({ ...state, present: [], selection: false })?.text).toBe("Pilih runner di bar atas.");
-  expect(composerRunReason({ ...state, selection: false, runnersLoading: true })?.text).toBe("Memeriksa runner…");
-  expect(composerRunReason({ ...state, present: [] })?.text).toBe("Tambah gambar di @image_1.");
-  expect(composerRunReason({ ...state, gap: true })?.text).toContain("berurutan");
-  expect(composerRunReason({ ...state, characterGone: true })?.text).toContain("dihapus");
-  expect(composerRunReason({ ...state, draftReady: false })?.text).toContain("Memverifikasi");
+  expect(composerRunReason({ ...state, present: [], selection: false })?.text).toBe("Select a runner in the top bar.");
+  expect(composerRunReason({ ...state, present: [], selection: false }, "id")?.text).toBe("Pilih runner di bar atas.");
+  expect(composerRunReason({ ...state, selection: false, runnersLoading: true }, "id")?.text).toBe("Memeriksa runner…");
+  expect(composerRunReason({ ...state, present: [] }, "id")?.text).toBe("Tambah gambar di @image_1.");
+  expect(composerRunReason({ ...state, gap: true }, "id")?.text).toContain("berurutan");
+  expect(composerRunReason({ ...state, characterGone: true }, "id")?.text).toContain("dihapus");
+  expect(composerRunReason({ ...state, draftReady: false }, "id")?.text).toContain("Memverifikasi");
 });
 
 it("uses neutral guidance for missing mapped images and error tone for invalid states", () => {
   const state = { draftReady: true, draftUnverified: false, selection: true, present: ["@image_1"], gap: false, missing: [{ label: "Outfit", image: "@image_2" }, { label: "Pose", image: "@image_2" }], characterGone: false, characterLoading: false, starting: false, running: false };
-  expect(composerRunReason(state)).toEqual({ text: "Tambah gambar di @image_2 (dipakai Outfit, Pose).", tone: "neutral" });
+  expect(composerRunReason(state)).toEqual({ text: "Add an image to @image_2 (used by Outfit, Pose).", tone: "neutral" });
+  expect(composerRunReason(state, "id")).toEqual({ text: "Tambah gambar di @image_2 (dipakai Outfit, Pose).", tone: "neutral" });
   expect(composerRunReason({ ...state, gap: true })?.tone).toBe("error");
   expect(composerRunReason({ ...state, draftUnverified: true })?.tone).toBe("error");
 });
 
 it("formats policy swaps only when present", () => {
   expect(policySwapWarning([])).toBeUndefined();
-  expect(policySwapWarning(["a → b", "c → d"])).toBe("Kata diganti agar lolos filter Flow: a → b; c → d");
+  expect(policySwapWarning(["a → b", "c → d"])).toBe("Words replaced for Flow filter: a → b; c → d");
+  expect(policySwapWarning(["a → b", "c → d"], "id")).toBe("Kata diganti agar lolos filter Flow: a → b; c → d");
 });

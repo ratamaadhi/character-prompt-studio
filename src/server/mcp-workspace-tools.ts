@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
+import { DEFAULT_LOCALE, resolveLocale, type Locale } from "../core/locale.ts";
 import * as composer from "../core/prompt/composer.ts";
 import type { FfmpegStatus } from "../core/media/frames.ts";
 import type { ImagegenState } from "../core/runner/codex-imagegen.ts";
@@ -28,9 +29,14 @@ import {
   projectJob,
   projectUpload,
   runnerSelectionSchema,
+  type McpJobView,
 } from "./mcp-operations.ts";
 
 export type WorkspaceMcpCall = (path: string, data: object, signal?: AbortSignal) => Promise<unknown>;
+
+export interface WorkspaceMcpOptions {
+  getLocale?: () => Promise<Locale> | Locale;
+}
 
 export interface WorkspaceMediaInput {
   uploadId: string;
@@ -818,6 +824,19 @@ function extractBase64Image(raw: Record<string, unknown>): { data: string; mimeT
   return null;
 }
 
+async function projectWorkspaceJob(value: unknown, options?: WorkspaceMcpOptions): Promise<McpJobView> {
+  if (value && typeof value === "object" && "input" in value) {
+    let locale = DEFAULT_LOCALE;
+    try {
+      locale = resolveLocale(await options?.getLocale?.());
+    } catch {
+      // A transient locale lookup failure must not turn an applied edit into a failed tool call.
+    }
+    return projectJob(value as Job, locale);
+  }
+  return mcpJobOutputSchema.parse(value);
+}
+
 /**
  * Mendaftarkan tool MCP tahap 3 untuk penyuntingan, galeri/sampah reversibel,
  * riwayat/arsip, karakter tersimpan, pengaturan baca-saja, uji vision, serta
@@ -827,6 +846,7 @@ export function registerWorkspaceTools(
   server: McpServer,
   call: WorkspaceMcpCall,
   media?: WorkspaceMediaHandler,
+  options?: WorkspaceMcpOptions,
 ): void {
   const read = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
   const edit = { ...read, readOnlyHint: false };
@@ -834,12 +854,12 @@ export function registerWorkspaceTools(
 
   function invoke<T extends Record<string, unknown>>(
     path: string,
-    project: (value: unknown) => T,
+    project: (value: unknown) => T | Promise<T>,
     fallback: string,
   ) {
     return async (args: object, context: { mcpReq: { signal: AbortSignal } }) => {
       try {
-        return toolSuccess(project(await call(path, args, context.mcpReq.signal)));
+        return toolSuccess(await project(await call(path, args, context.mcpReq.signal)));
       } catch (error) {
         return toolError(error, fallback);
       }
@@ -870,7 +890,7 @@ export function registerWorkspaceTools(
       outputSchema: mcpJobOutputSchema,
       annotations: edit,
     },
-    invoke(WORKSPACE_MCP_PATHS.jobPanel, value => projectJob(value as Job), "Teks panel gagal disimpan."),
+    invoke(WORKSPACE_MCP_PATHS.jobPanel, value => projectWorkspaceJob(value, options), "Teks panel gagal disimpan."),
   );
 
   server.registerTool(
@@ -883,7 +903,7 @@ export function registerWorkspaceTools(
       outputSchema: mcpJobOutputSchema,
       annotations: edit,
     },
-    invoke(WORKSPACE_MCP_PATHS.jobUpdateAnalysis, value => projectJob(value as Job), "Analisis job gagal diperbarui."),
+    invoke(WORKSPACE_MCP_PATHS.jobUpdateAnalysis, value => projectWorkspaceJob(value, options), "Analisis job gagal diperbarui."),
   );
 
   server.registerTool(
@@ -896,7 +916,7 @@ export function registerWorkspaceTools(
       outputSchema: mcpJobOutputSchema,
       annotations: run,
     },
-    invoke(WORKSPACE_MCP_PATHS.jobRegenerateSlot, value => projectJob(value as Job), "Slot analisis gagal dibuat ulang."),
+    invoke(WORKSPACE_MCP_PATHS.jobRegenerateSlot, value => projectWorkspaceJob(value, options), "Slot analisis gagal dibuat ulang."),
   );
 
   server.registerTool(
@@ -948,7 +968,7 @@ export function registerWorkspaceTools(
       outputSchema: mcpJobOutputSchema,
       annotations: edit,
     },
-    invoke(WORKSPACE_MCP_PATHS.setReverseParts, value => projectJob(value as Job), "Pengaturan bagian Reverse gagal disimpan."),
+    invoke(WORKSPACE_MCP_PATHS.setReverseParts, value => projectWorkspaceJob(value, options), "Pengaturan bagian Reverse gagal disimpan."),
   );
 
   server.registerTool(

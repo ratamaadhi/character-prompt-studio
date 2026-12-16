@@ -18,6 +18,7 @@ import { notifySavedCharactersChanged } from "@/lib/saved-characters";
 import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { characterPanelMeta } from "@/components/history/job-helpers";
+import { useLocale } from "@/lib/locale";
 import { CharacterBlockEditor } from "@/components/character/block-editor";
 import { CharacterRoster } from "@/components/character/roster";
 import { SaveBar } from "@/components/character/save-bar";
@@ -28,41 +29,37 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/character")({
   validateSearch: z.object({ job: z.string().optional() }),
-  head: () => ({ meta: [{ title: "Karakter · Character Prompt Studio" }] }),
   component: CharacterPage,
 });
 
-const STYLES: { id: Style; label: string; hint: string }[] = [
-  { id: "raw-mobile", label: "Raw mobile", hint: "Foto ponsel, flash langsung, kulit apa adanya." },
-  { id: "studio-clean", label: "Studio bersih", hint: "DSLR 85mm, softbox terang, warna natural." },
-  { id: "cinematic", label: "Sinematik", hint: "Bingkai anamorfik, cahaya praktikal, fokus dangkal." },
-  { id: "editorial", label: "Editorial", hint: "Medium format, beauty dish, detail tajam." },
+const STYLES: { id: Style; idLabel: string; enLabel: string; idHint: string; enHint: string }[] = [
+  { id: "raw-mobile", idLabel: "Raw mobile", enLabel: "Raw mobile", idHint: "Foto ponsel, flash langsung, kulit apa adanya.", enHint: "Phone snapshot, direct flash, natural skin." },
+  { id: "studio-clean", idLabel: "Studio bersih", enLabel: "Clean studio", idHint: "DSLR 85mm, softbox terang, warna natural.", enHint: "DSLR 85mm, bright softbox, natural color." },
+  { id: "cinematic", idLabel: "Sinematik", enLabel: "Cinematic", idHint: "Bingkai anamorfik, cahaya praktikal, fokus dangkal.", enHint: "Anamorphic frame, practical lighting, shallow depth." },
+  { id: "editorial", idLabel: "Editorial", enLabel: "Editorial", idHint: "Medium format, beauty dish, detail tajam.", enHint: "Medium format, beauty dish, crisp detail." },
 ];
 
-const LAYOUTS: { id: SheetVariant; label: string; hint: string }[] = [
-  { id: "4-panel", label: "4 panel (A–D)", hint: "Turnaround 4 sisi, kepala multi-sudut, grid wajah, makro." },
-  { id: "3-panel", label: "3 panel (A–C)", hint: "Depan, samping, belakang seluruh badan; cocok untuk Motion." },
-  { id: "2-panel", label: "2 panel (A–B)", hint: "Depan dan samping seluruh badan." },
-  { id: "photo-style", label: "Gaya foto, tanpa label", hint: "Hanya tampak depan, bukan turnaround; pilih 3 panel (A–C) bila dipakai untuk Motion." },
+const LAYOUTS: { id: SheetVariant; idLabel: string; enLabel: string; idHint: string; enHint: string }[] = [
+  { id: "4-panel", idLabel: "4 panel (A–D)", enLabel: "4 panels (A–D)", idHint: "Turnaround 4 sisi, kepala multi-sudut, grid wajah, makro.", enHint: "4-view turnaround, multi-angle headshots, expression grid, macro." },
+  { id: "3-panel", idLabel: "3 panel (A–C)", enLabel: "3 panels (A–C)", idHint: "Depan, samping, belakang seluruh badan; cocok untuk Motion.", enHint: "Full-body front, side, back; ideal for Motion." },
+  { id: "2-panel", idLabel: "2 panel (A–B)", enLabel: "2 panels (A–B)", idHint: "Depan dan samping seluruh badan.", enHint: "Full-body front and side." },
+  { id: "photo-style", idLabel: "Gaya foto, tanpa label", enLabel: "Photo style, no labels", idHint: "Hanya tampak depan, bukan turnaround; pilih 3 panel (A–C) bila dipakai untuk Motion.", enHint: "Front view only, not a turnaround; pick 3 panels (A–C) if used in Motion." },
 ];
 
 const LEVELS: Intensity[] = [0, 1, 2, 3];
 const DEFAULT_LEVEL: Intensity = 2;
 
-const INTENSITY_DESCRIPTIONS: Record<Intensity, string> = {
-  0: "Postur ramping, proporsi rata-rata, atasan pas. Hanya subjek perempuan.",
-  1: "Postur berlekuk, pinggang tegas, atasan pas rapat. Hanya subjek perempuan.",
-  2: "Jam pasir tegas, pinggang sempit, atasan ketat. Hanya subjek perempuan.",
-  3: "Jam pasir ekstrem, tarikan kain atasan intens. Hanya subjek perempuan.",
+const INTENSITY_DESCRIPTIONS: Record<Intensity, [string, string]> = {
+  0: ["Postur ramping, proporsi rata-rata, atasan pas. Hanya subjek perempuan.", "Slim build, average proportions, fitted top. Female subjects only."],
+  1: ["Postur berlekuk, pinggang tegas, atasan pas rapat. Hanya subjek perempuan.", "Curvy build, defined waist, snug top. Female subjects only."],
+  2: ["Jam pasir tegas, pinggang sempit, atasan ketat. Hanya subjek perempuan.", "Defined hourglass, narrow waist, tight top. Female subjects only."],
+  3: ["Jam pasir ekstrem, tarikan kain atasan intens. Hanya subjek perempuan.", "Extreme hourglass, strong top fabric tension. Female subjects only."],
 };
 
-const CHARACTER_STEPS = [
-  ["Unggah", "Satu foto yang jelas dari orang dewasa atau hewan. Makin utuh badannya, makin akurat sheet-nya."],
-  ["Analisis", "Runner membaca foto, lalu app merakit panel Base (hero shot) dan Sheet (turnaround)."],
-  ["Simpan", "Salin kedua prompt ke Flow, beri nama karakternya, dan pakai lagi di Composer."],
-] as const;
-
 function CharacterPage() {
+  const { locale, t } = useLocale();
+  const tRef = useRef(t);
+  tRef.current = t;
   const { job: jobId } = Route.useSearch();
   const navigate = useNavigate({ from: "/character" });
   const { selection, choices } = useRunner();
@@ -79,7 +76,13 @@ function CharacterPage() {
   const [tailoring, setTailoring] = useState(false);
   const [notes, setNotes] = useState("");
   const [saved, setSaved] = useState<SavedCharacter[] | null>(null);
-  const [savedError, setSavedError] = useState<string | null>(null);
+  const [rawSavedError, setRawSavedError] = useState<{ kind: "raw"; text: string } | { kind: "fallback" } | null>(null);
+  const savedError =
+    rawSavedError?.kind === "raw"
+      ? rawSavedError.text
+      : rawSavedError?.kind === "fallback"
+        ? t("Karakter Tersimpan tidak bisa dimuat.", "Could not load Saved Characters.")
+        : null;
   const [lit, setLit] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -103,11 +106,15 @@ function CharacterPage() {
   const blockerId = useId();
 
   const loadSaved = useCallback(async () => {
-    setSavedError(null);
+    setRawSavedError(null);
     try {
       setSaved(await listSavedCharacters());
     } catch (e) {
-      setSavedError(e instanceof Error ? e.message : "Karakter Tersimpan tidak bisa dimuat.");
+      setRawSavedError(
+        e instanceof Error && e.message
+          ? { kind: "raw", text: e.message }
+          : { kind: "fallback" },
+      );
     }
   }, []);
 
@@ -148,7 +155,7 @@ function CharacterPage() {
         writeCharacterDraft(chosen);
         draftReadyRef.current = true;
         setUpload(chosen);
-      }).catch(() => { if (!cancelled) { draftReadyRef.current = true; if (draftEditRef.current !== undefined) writeCharacterDraft(draftEditRef.current ?? undefined); toast.error("Media draf tidak bisa diverifikasi. Muat ulang halaman."); } });
+      }).catch(() => { if (!cancelled) { draftReadyRef.current = true; if (draftEditRef.current !== undefined) writeCharacterDraft(draftEditRef.current ?? undefined); toast.error(tRef.current("Media draf tidak bisa diverifikasi. Muat ulang halaman.", "Draft media could not be verified. Reload the page.")); } });
       return () => { cancelled = true; };
     }
   }, [jobId]);
@@ -183,11 +190,11 @@ function CharacterPage() {
 
   async function run() {
     if (!selection) {
-      toast.error("Pilih atau siapkan runner di Pengaturan terlebih dulu.");
+      toast.error(t("Pilih atau siapkan runner di Pengaturan terlebih dulu.", "Select or set up a runner in Settings first."));
       return;
     }
     if (!upload) {
-      toast.error("Unggah foto karakter terlebih dulu.");
+      toast.error(t("Unggah foto karakter terlebih dulu.", "Upload a character photo first."));
       return;
     }
     if (starting || loadingJob || job?.status === "running") return;
@@ -212,7 +219,7 @@ function CharacterPage() {
       setSeededFrom(id);
       await navigate({ search: { job: id } });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Analisis tidak bisa dimulai.");
+      toast.error(e instanceof Error && e.message ? e.message : t("Analisis tidak bisa dimulai.", "Could not start analysis."));
     } finally {
       setStarting(false);
     }
@@ -228,7 +235,7 @@ function CharacterPage() {
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      toast.error("Clipboard tidak bisa diakses browser.");
+      toast.error(t("Clipboard tidak bisa diakses browser.", "Browser cannot access the clipboard."));
       return;
     }
     drip(button);
@@ -236,7 +243,7 @@ function CharacterPage() {
       try {
         setJob(await markCopied({ data: { jobId: job.id, index } }));
       } catch {
-        toast.error("Prompt tersalin, tetapi tanda DISALIN gagal disimpan.");
+        toast.error(t("Prompt tersalin, tetapi tanda DISALIN gagal disimpan.", "Prompt copied, but the COPIED mark failed to save."));
       }
     }
   }
@@ -285,21 +292,21 @@ function CharacterPage() {
     (basePanel.text !== savedMatch.basePrompt || sheetPanel.text !== savedMatch.sheetPrompt);
   const blocker: ReactNode =
     loadingJob
-      ? "Memuat job…"
+      ? t("Memuat job…", "Loading job…")
       : job?.status === "running"
-        ? "Analisis sedang berjalan."
+        ? t("Analisis sedang berjalan.", "Analysis is running.")
         : choices !== null && !selection
           ? (
             <>
-              Belum ada runner aktif.{" "}
+              {t("Belum ada runner aktif.", "No active runner.")}{" "}
               <Link to="/settings" className="font-semibold text-foreground underline underline-offset-2">
-                Buka Pengaturan
+                {t("Buka Pengaturan", "Open Settings")}
               </Link>
               .
             </>
           )
           : !upload
-            ? "Unggah foto karakter terlebih dulu."
+            ? t("Unggah foto karakter terlebih dulu.", "Upload a character photo first.")
             : undefined;
   const attachments: PanelAttachment[] = (result?.attachments ?? []).map((a) => {
     const url = job?.uploads[0]?.url;
@@ -314,12 +321,12 @@ function CharacterPage() {
         footer={
           <>
             {photoChanged ? (
-              <RailNote>Foto diganti · Analisis membuat job baru.</RailNote>
+              <RailNote>{t("Foto diganti · Analisis membuat job baru.", "Photo changed · Analyzing creates a new job.")}</RailNote>
             ) : optionsDirty && upload ? (
-              <RailNote>Pengaturan diubah · Analisis ulang membuat job baru dengan pengaturan ini.</RailNote>
+              <RailNote>{t("Pengaturan diubah · Analisis ulang membuat job baru dengan pengaturan ini.", "Settings changed · Re-analyzing creates a new job with these settings.")}</RailNote>
             ) : null}
             <RailRunButton
-              label={starting ? "Memulai…" : job && upload && !photoChanged ? "Analisis ulang" : "Analisis"}
+              label={starting ? t("Memulai…", "Starting…") : job && upload && !photoChanged ? t("Analisis ulang", "Re-analyze") : t("Analisis", "Analyze")}
               onRun={() => void run()}
               disabled={!canRun}
               secondary={hasResult && !reanalyzeDirty}
@@ -329,16 +336,16 @@ function CharacterPage() {
           </>
         }
       >
-        <RailHeader title="Karakter" number={job?.number} name={job?.name} loading={loadingJob} />
+        <RailHeader title={t("Karakter", "Character")} number={job?.number} name={job?.name} loading={loadingJob} />
 
-        <section aria-label="Foto karakter" className="flex gap-3">
+        <section aria-label={t("Foto karakter", "Character photo")} className="flex gap-3">
           <MediaTile
             label="@image_1"
             upload={upload}
             pasteFallback
             lit={lit === "@image_1"}
             className="aspect-[3/4] w-32 shrink-0"
-            emptyText="Tambah foto"
+            emptyText={t("Tambah foto", "Add photo")}
             onHover={(h) => setLit(h && upload ? "@image_1" : null)}
             onUploaded={(next) => {
               if (intensityNotApplicable && next.id !== characterInput?.uploadId) {
@@ -359,13 +366,13 @@ function CharacterPage() {
           />
           <RailHint className="self-end">
             {upload
-              ? "Gunakan satu foto manusia dewasa atau hewan. Klik foto untuk pratinjau, × untuk menghapus."
-              : "Gunakan satu foto manusia dewasa atau hewan. Tempel dengan ⌘V atau Ctrl+V."}
+              ? t("Gunakan satu foto manusia dewasa atau hewan. Klik foto untuk pratinjau, × untuk menghapus.", "Use one clear photo of an adult human or animal. Click the photo to preview, × to remove.")
+              : t("Gunakan satu foto manusia dewasa atau hewan. Tempel dengan ⌘V atau Ctrl+V.", "Use one clear photo of an adult human or animal. Paste with ⌘V or Ctrl+V.")}
           </RailHint>
         </section>
 
-        <section aria-label="Pengaturan prompt" className="flex flex-col gap-3">
-          <RailRow label="Gaya Base" htmlFor={styleId}>
+        <section aria-label={t("Pengaturan prompt", "Prompt settings")} className="flex flex-col gap-3">
+          <RailRow label={t("Gaya Base", "Base Style")} htmlFor={styleId}>
             <Select value={style} onValueChange={(v) => setStyle(v as Style)}>
               <ChipSelectTrigger id={styleId} aria-describedby={styleHelpId} className="w-full">
                 <SelectValue />
@@ -373,16 +380,21 @@ function CharacterPage() {
               <SelectContent>
                 {STYLES.map((s) => (
                   <SelectItem key={s.id} value={s.id}>
-                    {s.label}
+                    {t(s.idLabel, s.enLabel)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </RailRow>
-          <RailHint id={styleHelpId} className="-mt-1">{STYLES.find((s) => s.id === style)?.hint}</RailHint>
-          <RailRow label="Layout Sheet" htmlFor={isAnimal ? undefined : layoutId}>
+          <RailHint id={styleHelpId} className="-mt-1">
+            {(() => {
+              const s = STYLES.find((x) => x.id === style);
+              return s ? t(s.idHint, s.enHint) : undefined;
+            })()}
+          </RailHint>
+          <RailRow label={t("Layout Sheet", "Sheet Layout")} htmlFor={isAnimal ? undefined : layoutId}>
             {isAnimal ? (
-              <RailHint>Selalu 4 panel (A–D) untuk hewan</RailHint>
+              <RailHint>{t("Selalu 4 panel (A–D) untuk hewan", "Always 4 panels (A–D) for animals")}</RailHint>
             ) : (
               <Select value={sheetVariant} onValueChange={(v) => setSheetVariant(v as SheetVariant)}>
                 <ChipSelectTrigger id={layoutId} aria-describedby={layoutHelpId} className="w-full">
@@ -391,7 +403,7 @@ function CharacterPage() {
                 <SelectContent>
                   {LAYOUTS.map((l) => (
                     <SelectItem key={l.id} value={l.id}>
-                      {l.label}
+                      {t(l.idLabel, l.enLabel)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -399,14 +411,19 @@ function CharacterPage() {
             )}
           </RailRow>
           {!isAnimal && (
-            <RailHint id={layoutHelpId} className="-mt-1">{LAYOUTS.find((l) => l.id === sheetVariant)?.hint}</RailHint>
+            <RailHint id={layoutHelpId} className="-mt-1">
+              {(() => {
+                const l = LAYOUTS.find((x) => x.id === sheetVariant);
+                return l ? t(l.idHint, l.enHint) : undefined;
+              })()}
+            </RailHint>
           )}
-          <RailRow label="Intensitas">
+          <RailRow label={t("Intensitas", "Intensity")}>
             {intensityNotApplicable ? (
-              <RailHint>Hanya berlaku untuk subjek perempuan</RailHint>
+              <RailHint>{t("Hanya berlaku untuk subjek perempuan", "Applies only to female subjects")}</RailHint>
             ) : (
               <GooSegments
-                label="Intensitas"
+                label={t("Intensitas", "Intensity")}
                 value={intensity}
                 className="grid w-full grid-cols-4 gap-1 rounded-full bg-chip p-1"
               >
@@ -434,11 +451,14 @@ function CharacterPage() {
           </RailRow>
           {!intensityNotApplicable && (
             <>
-              <RailHint id={intensityHelpId} className="-mt-1">{INTENSITY_DESCRIPTIONS[intensity]}</RailHint>
+              <RailHint id={intensityHelpId} className="-mt-1">{t(...INTENSITY_DESCRIPTIONS[intensity])}</RailHint>
               {intensity === 3 && (
                 <RailToggle
-                  label="Pakai istilah jahit untuk level 3"
-                  description="Hanya mengubah frasa bentuk tubuh dan pas atasan di level 3 ke istilah jahit (garis pinggang, jahitan torso, tarikan kain)."
+                  label={t("Pakai istilah jahit untuk level 3", "Use tailoring phrasing for level 3")}
+                  description={t(
+                    "Hanya mengubah frasa bentuk tubuh dan pas atasan di level 3 ke istilah jahit (garis pinggang, jahitan torso, tarikan kain).",
+                    "Only changes level 3 body shape and top fit phrases to tailoring terms (waistline, torso seams, fabric pull).",
+                  )}
                   checked={tailoring}
                   onChange={setTailoring}
                 />
@@ -448,35 +468,41 @@ function CharacterPage() {
         </section>
 
         <RailField
-          label="Catatan"
+          label={t("Catatan", "Notes")}
           htmlFor={notesId}
           hintId={notesHelpId}
-          hint="Memandu analisis; berlaku saat Analisis atau Analisis ulang dijalankan."
+          hint={t("Memandu analisis; berlaku saat Analisis atau Analisis ulang dijalankan.", "Guides the analysis; applied when Analyze or Re-analyze is run.")}
         >
           <ChipTextarea
             id={notesId}
             aria-describedby={notesHelpId}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="mis. pertahankan kacamata dan jam tangan"
+            placeholder={t("mis. pertahankan kacamata dan jam tangan", "e.g. keep glasses and wristwatch")}
           />
         </RailField>
 
         <RailDisclosure
-          label="Opsi lanjutan"
-          status={advancedCount > 0 ? `${advancedCount} aktif` : undefined}
+          label={t("Opsi lanjutan", "Advanced options")}
+          status={advancedCount > 0 ? t(`${advancedCount} aktif`, `${advancedCount} active`) : undefined}
           open={advancedOpen}
           onOpenChange={setAdvancedOpen}
         >
           <RailToggle
-            label="Sheet sebagai anchor identitas (outfit netral)"
-            description="Base tetap memakai outfit foto; Sheet memakai tank top & celana pendek abu-abu polos tanpa aksesori."
+            label={t("Sheet sebagai anchor identitas (outfit netral)", "Use Sheet as identity anchor (neutral outfit)")}
+            description={t(
+              "Base tetap memakai outfit foto; Sheet memakai tank top & celana pendek abu-abu polos tanpa aksesori.",
+              "Base keeps the photo outfit; Sheet uses a plain gray tank top & shorts with no accessories.",
+            )}
             checked={anchor}
             onChange={setAnchor}
           />
           <RailToggle
-            label="Ganti kata yang rawan ditolak filter Flow"
-            description="Mengganti kata pemicu seperti 'amateur', 'full bust', 'voluptuous' di seluruh prompt."
+            label={t("Ganti kata yang rawan ditolak filter Flow", "Replace words prone to Flow filter rejection")}
+            description={t(
+              "Mengganti kata pemicu seperti 'amateur', 'full bust', 'voluptuous' di seluruh prompt.",
+              "Replaces trigger words like 'amateur', 'full bust', 'voluptuous' across the prompt.",
+            )}
             checked={filterSwaps}
             onChange={setFilterSwaps}
           />
@@ -486,7 +512,13 @@ function CharacterPage() {
       <main className="@container flex min-w-0 flex-col gap-4">
         {!jobId ? (
           <GettingStarted menu="character" hasSaved={(saved?.length ?? 0) > 0}>
-            <GettingStartedSteps steps={CHARACTER_STEPS} />
+            <GettingStartedSteps
+              steps={[
+                [t("Unggah", "Upload"), t("Satu foto yang jelas dari orang dewasa atau hewan. Makin utuh badannya, makin akurat sheet-nya.", "One clear photo of an adult human or animal. The fuller the body view, the more accurate the sheet.")],
+                [t("Analisis", "Analyze"), t("Runner membaca foto, lalu app merakit panel Base (hero shot) dan Sheet (turnaround).", "The runner reads the photo, then the app assembles the Base (hero shot) and Sheet (turnaround) panels.")],
+                [t("Simpan", "Save"), t("Salin kedua prompt ke Flow, beri nama karakternya, dan pakai lagi di Composer.", "Copy both prompts to Flow, name the character, and reuse it in Composer.")],
+              ]}
+            />
           </GettingStarted>
         ) : !job ? (
           <JobUnavailable jobId={jobId} other={loaded} failed={loadFailed} onRetry={reload} />
@@ -502,11 +534,11 @@ function CharacterPage() {
             {job.status === "running" && <RunningPanel variants={2} />}
             {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && (
               <>
-                <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint={typeof blocker === "string" ? blocker : "Periksa runner dan foto karakter."} />
+                <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint={typeof blocker === "string" ? blocker : t("Periksa runner dan foto karakter.", "Check the runner and character photo.")} />
                 {analysis && result?.refusal && (
                   <div className="flex flex-wrap items-center gap-2">
                     <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
-                      Edit blok
+                      {t("Edit blok", "Edit blocks")}
                     </Button>
                   </div>
                 )}
@@ -519,9 +551,10 @@ function CharacterPage() {
                     <PromptPanel
                       imagegen={{ job, onChange: watch }} draftKey={job.id}
                       warnings={result?.warnings}
+                      trimmedBlocks={result?.trimmedBlocks}
                       key={`${job.id}-${p.index}`}
                       index={p.index}
-                      {...characterPanelMeta(job, p.index)}
+                      {...characterPanelMeta(job, p.index, locale)}
                       text={p.text}
                       edited={p.edited}
                       {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})} {...(p.copiedHash ? { copiedHash: p.copiedHash } : {})}
@@ -535,7 +568,7 @@ function CharacterPage() {
                   ))}
                 </div>
                 <FlowStrip attachments={attachments} {...(result.attachmentGuide ? { guide: result.attachmentGuide } : {})} pulse={pulse} />
-                <Warnings items={[...warnings, ...(extraPolicySwaps.length ? [`Kata diganti agar lolos filter Flow: ${extraPolicySwaps.join("; ")}`] : [])]} />
+                <Warnings items={[...warnings, ...(extraPolicySwaps.length ? [t(`Kata diganti agar lolos filter Flow: ${extraPolicySwaps.join("; ")}`, `Words replaced to pass Flow filters: ${extraPolicySwaps.join("; ")}`)] : [])]} />
                 <SaveBar key={job.id} jobId={job.id} existing={savedMatch} existingDiffers={existingDiffers} loading={saved === null && !savedError} onSaved={(c) => { setSaved((list) => [c, ...(list ?? [])]); notifySavedCharactersChanged(); }} />
               </>
             )}

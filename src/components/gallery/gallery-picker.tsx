@@ -3,6 +3,7 @@ import { XIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { MediaBrowser } from "@/components/gallery/media-browser";
 import { Button } from "@/components/ui/button";
+import { useLocale } from "@/lib/locale";
 import { listGallery } from "@/server/api";
 import type { GalleryItem, Upload } from "@/server/contract";
 
@@ -19,17 +20,19 @@ export function GalleryPicker({
   onSelect: (upload: Upload) => void;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
+  const { t } = useLocale();
   const [items, setItems] = useState<GalleryItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setRawError] = useState<{ message?: string } | null>(null);
 
   const load = useCallback(async () => {
-    setError(null);
+    setRawError(null);
     try {
       setItems(await listGallery({ data: { trashed: false } }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Galeri gagal dimuat.");
+      setRawError(e instanceof Error && e.message ? { message: e.message } : {});
     }
   }, []);
+  const error = rawError ? (rawError.message ?? t("Galeri gagal dimuat.", "Failed to load gallery.")) : null;
 
   useEffect(() => {
     if (!open) return;
@@ -53,10 +56,10 @@ export function GalleryPicker({
         >
           <div className="flex items-center justify-between gap-3 px-4 pt-3.5 pb-1">
             <Dialog.Title className="text-sm font-bold">
-              {kind === "video" ? "Pilih video dari galeri" : "Pilih gambar dari galeri"}
+              {kind === "video" ? t("Pilih video dari galeri", "Choose video from gallery") : t("Pilih gambar dari galeri", "Choose image from gallery")}
             </Dialog.Title>
             <Dialog.Close asChild>
-              <Button type="button" variant="ghost" size="icon" aria-label="Tutup galeri">
+              <Button type="button" variant="ghost" size="icon" aria-label={t("Tutup galeri", "Close gallery")}>
                 <XIcon />
               </Button>
             </Dialog.Close>
@@ -72,7 +75,7 @@ export function GalleryPicker({
             onActivate={choose}
             renderActions={(item) => (
               <Button type="button" onClick={() => choose(item)}>
-                Pakai di slot ini
+                {t("Pakai di slot ini", "Use in this slot")}
               </Button>
             )}
           />

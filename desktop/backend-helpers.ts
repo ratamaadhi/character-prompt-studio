@@ -5,8 +5,13 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveLocale, type Locale } from '../src/core/locale.ts';
 import { confirmationBusyMessage, type McpConfirmation, type McpServices } from '../src/server/mcp-services.ts';
 import { backendAddress, dataDirectory, tryLock } from './backend-address.ts';
+
+export interface McpServiceOptions {
+  getLocale?: (signal: AbortSignal) => Promise<Locale> | Locale;
+}
 
 const require = createRequire(import.meta.url);
 const appRoot = normalize(fileURLToPath(new URL('../', import.meta.url))).replace(/[\\/]$/, '');
@@ -51,7 +56,13 @@ async function invoke(kind: 'confirmation' | 'credential' | 'media', path: strin
   return Buffer.concat(output).toString('utf8');
 }
 
-async function localAnswer(kind: 'confirmation' | 'credential', options: McpConfirmation, request: AbortSignal, deadline?: AbortSignal) {
+async function localAnswer(
+  kind: 'confirmation' | 'credential',
+  options: McpConfirmation,
+  request: AbortSignal,
+  deadline?: AbortSignal,
+  getLocale?: McpServiceOptions['getLocale'],
+) {
   if (request.aborted || deadline?.aborted) return null;
   const address = await backendAddress(dataDirectory());
   const lock = tryLock(address.confirmationLock);
@@ -60,9 +71,12 @@ async function localAnswer(kind: 'confirmation' | 'credential', options: McpConf
   try {
     directory = await mkdtemp(join(tmpdir(), 'prompt-studio-confirm-'));
     const path = join(directory, 'request.json');
-    await writeFile(path, JSON.stringify(options), { mode: 0o600 });
     const expires = AbortSignal.timeout(kind === 'credential' ? 90_000 : 35_000);
     const signal = AbortSignal.any([request, expires, ...(deadline ? [deadline] : [])]);
+    const localeSignal = AbortSignal.any([signal, AbortSignal.timeout(2_000)]);
+    const locale = resolveLocale(await Promise.resolve(getLocale?.(localeSignal)).catch(() => undefined));
+    if (signal.aborted) return null;
+    await writeFile(path, JSON.stringify({ ...options, locale }), { mode: 0o600 });
     const output = await invoke(kind, path, signal);
     if (signal.aborted) return null;
     if (kind === 'confirmation') return await readFile(join(directory, 'answer'), 'utf8');
@@ -77,13 +91,14 @@ async function localAnswer(kind: 'confirmation' | 'credential', options: McpConf
   }
 }
 
-export function mcpServices(request: AbortSignal): McpServices {
+export function mcpServices(request: AbortSignal, options?: McpServiceOptions): McpServices {
   return {
     signal: request,
-    async confirm(options, deadline) {
-      return await localAnswer('confirmation', options, request, deadline) === 'approved';
+    async confirm(promptOptions, deadline) {
+      return await localAnswer('confirmation', promptOptions, request, deadline, options?.getLocale) === 'approved';
     },
-    requestCredential: (options, deadline) => localAnswer('credential', options, request, deadline),
+    requestCredential: (promptOptions, deadline) =>
+      localAnswer('credential', promptOptions, request, deadline, options?.getLocale),
     async selectMedia(input) {
       const directory = await mkdtemp(join(tmpdir(), 'prompt-studio-media-'));
       try {

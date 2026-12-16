@@ -166,9 +166,40 @@ describe("UpdaterController", () => {
     const gh = fakeGitHub({ signWith: otherKey.privateKey });
     const s = setup({ fetch: gh.fetch });
     const state = await s.controller.check();
-    expect(state.status).toMatchObject({ state: "error", message: "Tanda tangan pembaruan tidak sah." });
+    expect(state.status).toMatchObject({ state: "error", message: "Invalid update signature." });
     expect(gh.requested.some((u) => u.endsWith(".zip"))).toBe(false);
     expect(await s.controller.install()).toBe(false);
+
+    // Switching locale re-translates active error copy and emits onChange.
+    const updates: string[] = [];
+    s.controller.onChange((st) => { if (st.status.state === "error") updates.push(st.status.message); });
+    s.controller.setLocale("id");
+    expect(updates).toEqual(["Tanda tangan pembaruan tidak sah."]);
+  });
+
+  it("re-translates unsupported and manual states when setLocale is called", async () => {
+    const dev = setup({ packaged: false });
+    expect(dev.controller.state().status).toEqual({
+      state: "unsupported",
+      reason: "Automatic updates are only available in the installed app.",
+    });
+    dev.controller.setLocale("id");
+    expect(dev.controller.state().status).toEqual({
+      state: "unsupported",
+      reason: "Pembaruan otomatis hanya tersedia di app yang terpasang.",
+    });
+
+    const deb = setup({ platform: "linux", arch: "x64", exePath: "/usr/lib/prompt-studio/prompt-studio" });
+    await deb.controller.check();
+    expect(deb.controller.state().status).toMatchObject({
+      state: "manual",
+      reason: "The .deb package cannot update itself. Download the new version from the releases page.",
+    });
+    deb.controller.setLocale("id");
+    expect(deb.controller.state().status).toMatchObject({
+      state: "manual",
+      reason: "Paket .deb tidak bisa memperbarui dirinya sendiri. Unduh versi baru dari halaman rilis.",
+    });
   });
 
   it.runIf(posix)("macOS: falls back to manual when the app folder is not writable", async () => {
@@ -225,7 +256,7 @@ describe("UpdaterController", () => {
       writeFileSync(join(dir, "setup.exe"), Buffer.from("swapped after download"));
       expect(await s.controller.install()).toBe(false);
       expect(native.install).not.toHaveBeenCalled();
-      expect(s.controller.state().status).toMatchObject({ state: "error", message: expect.stringContaining("berubah") });
+      expect(s.controller.state().status).toMatchObject({ state: "error", message: expect.stringContaining("changed") });
       expect(loadSettings(s.dataDir).pending).toBeNull();
     });
 
@@ -248,7 +279,7 @@ describe("UpdaterController", () => {
       dirs.push(dir);
       const native = nativeServing(Buffer.from("tampered!"), dir);
       const s = setup({ platform: "win32", arch: "x64", exePath: "C:\\\\x\\\\app.exe", native: async () => native });
-      expect((await s.controller.check()).status).toMatchObject({ state: "error", message: expect.stringContaining("tidak cocok") });
+      expect((await s.controller.check()).status).toMatchObject({ state: "error", message: expect.stringContaining("does not match") });
       expect(await s.controller.install()).toBe(false);
     });
   });
@@ -493,7 +524,7 @@ describe("UpdaterController", () => {
       expect(resume).toHaveBeenCalledTimes(1);
       expect(native.install).not.toHaveBeenCalled();
       expect(loadSettings(s.dataDir).pending).toBeNull();
-      expect(s.controller.state().status).toMatchObject({ state: "error", message: expect.stringContaining("berubah") });
+      expect(s.controller.state().status).toMatchObject({ state: "error", message: expect.stringContaining("changed") });
     });
 
     it("revalidates AppImage folder writability immediately before handing over", async () => {
@@ -546,7 +577,7 @@ describe("UpdaterController", () => {
       expect(s.launch).not.toHaveBeenCalled();
       expect(s.quit).not.toHaveBeenCalled();
       expect(loadSettings(s.dataDir).pending).toBeNull();
-      expect(s.controller.state().status).toMatchObject({ state: "error", message: expect.stringContaining("Tanda tangan") });
+      expect(s.controller.state().status).toMatchObject({ state: "error", message: expect.stringContaining("code signature") });
     });
 
     it.runIf(posix)("resumes the backend if the MCP request is cancelled during the drain", async () => {

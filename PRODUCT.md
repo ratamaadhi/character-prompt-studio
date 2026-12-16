@@ -36,7 +36,7 @@ Local-first and bring-your-own-agent: analysis runs on the agent subscription or
 
 - Full spec: docs/PRD.md. Final decisions: docs/DECISIONS.md. Do not re-decide them.
 - Stack: TanStack Start (React + Vite), shadcn/ui, pnpm; core logic in `src/core` (framework-free TypeScript).
-- UI text in Indonesian, including warnings and refusal reasons. Generated prompts in English.
+- The desktop and local web interface support English (default) and Bahasa Indonesia. New model warnings and refusal reasons follow the language selected at the start of each operation. Generated prompts are in English.
 - Edit modes: per-block (edit, live preview, regenerate a slot) and raw text (slot sync released).
 - Safety rules are fixed and cannot be turned off from the UI; runner refusals are shown with their reason.
 - API keys never reach the browser; the UI shows only a masked form.

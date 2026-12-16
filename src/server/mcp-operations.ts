@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { DEFAULT_LOCALE, type Locale } from "../core/locale.ts";
 import { sheetVariants } from "../core/prompt/character.ts";
 import { defaultMappings, type Preset as ComposerPreset } from "../core/prompt/composer.ts";
 import { attachmentGuideFor, motionSpeedOptions, styleOptions as motionStyleOptions } from "../core/prompt/motion.ts";
@@ -22,6 +23,7 @@ export interface McpJobBackend {
   start(request: StartJobRequest, requestId?: string): Promise<{ jobId: string }>;
   get(jobId: string): Promise<Job>;
   cancel(jobId: string): Promise<Job>;
+  getLocale?(): Promise<Locale> | Locale;
 }
 
 const runnerIds = [
@@ -460,21 +462,27 @@ function projectAttachments(job: Job): McpAttachmentView[] {
   });
 }
 
-function projectAttachmentGuide(job: Job): string[] {
-  if (job.result?.attachmentGuide?.length) {
-    return [...job.result.attachmentGuide];
-  }
-  if (job.status === "done" && job.result?.refusal === null && job.input.menu === "motion") {
+function projectAttachmentGuide(job: Job, locale: Locale = DEFAULT_LOCALE): string[] {
+  if (
+    job.input.menu === "motion" &&
+    job.result &&
+    ((job.status === "done" && job.result.refusal == null) || Boolean(job.result.attachmentGuide?.length))
+  ) {
     const { photoUploadId, videoUploadId } = job.input;
     const photo = job.uploads.find((upload) => upload.id === photoUploadId);
     const video = job.uploads.find((upload) => upload.id === videoUploadId);
-    return attachmentGuideFor({ photoName: photo?.name }, video?.name);
+    const photoName = photo?.name ?? job.result.attachments.find((attachment) => attachment.label === "@image_1")?.name;
+    const videoName = video?.name ?? job.result.attachments.find((attachment) => attachment.label === "@video_1")?.name;
+    return attachmentGuideFor(photoUploadId ? { photoName } : null, videoName, locale);
+  }
+  if (job.result?.attachmentGuide?.length) {
+    return [...job.result.attachmentGuide];
   }
   return [];
 }
 
 /** The output schema strips internal fields, including fields nested in older stored jobs. */
-export function projectJob(job: Job): McpJobView {
+export function projectJob(job: Job, locale: Locale = DEFAULT_LOCALE): McpJobView {
   const panels = job.panels ?? [];
   return mcpJobOutputSchema.parse({
     ...job,
@@ -482,7 +490,7 @@ export function projectJob(job: Job): McpJobView {
     prompts: panels.length ? panels.map(panel => panel.text) : job.result?.prompts ?? [],
     panels,
     attachments: projectAttachments(job),
-    attachmentGuide: projectAttachmentGuide(job),
+    attachmentGuide: projectAttachmentGuide(job, locale),
     warnings: job.result?.warnings ?? [],
     policySwaps: job.result?.policySwaps ?? [],
     refusal: job.result?.refusal ?? null,

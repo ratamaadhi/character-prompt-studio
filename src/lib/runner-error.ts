@@ -1,4 +1,4 @@
-const DEFAULT_RECOVERY = "Coba lagi; jika berulang, periksa runner di Pengaturan.";
+import { DEFAULT_LOCALE, translate, type Locale } from "@/core/locale";
 
 export interface BlockEditorError {
   message: string;
@@ -19,25 +19,42 @@ function withRecovery(fallback: string, recovery: string): string {
 
 /**
  * Map server/runner errors from regenerate, preview, or save into actionable
- * Indonesian copy, keeping any unrecognized raw detail optional for secondary display.
+ * localized copy, keeping any unrecognized raw detail optional for secondary display.
  */
 export function formatBlockEditorError(
   error: unknown,
   fallback: string,
-  recovery = DEFAULT_RECOVERY,
+  recovery?: string,
+  locale: Locale = DEFAULT_LOCALE,
 ): BlockEditorError {
+  const resolvedRecovery =
+    recovery ??
+    translate(
+      locale,
+      "Coba lagi; jika berulang, periksa runner di Pengaturan.",
+      "Try again; if it keeps happening, check the runner in Settings.",
+    );
   const raw = (error instanceof Error ? error.message : typeof error === "string" ? error : "").trim();
-  if (!raw) return { message: withRecovery(fallback, recovery) };
+  if (!raw) return { message: withRecovery(fallback, resolvedRecovery) };
 
-  const mentionMatch = /^(?:Lampiran tidak dikenal|Unknown image mention|Missing mapped image):\s*(.+)$/i.exec(raw);
+  const mentionMatch = /^(?:Lampiran tidak dikenal|Unknown image mention|Unknown attachment|Missing mapped image):\s*(.+)$/i.exec(raw);
   if (mentionMatch?.[1]) {
+    const label = mentionMatch[1].trim();
     return {
-      message: `Lampiran ${mentionMatch[1].trim()} tidak ditemukan pada job ini. Hapus atau ganti dengan lampiran yang tersedia.`,
+      message: translate(
+        locale,
+        `Lampiran ${label} tidak ditemukan pada job ini. Hapus atau ganti dengan lampiran yang tersedia.`,
+        `Attachment ${label} was not found on this job. Remove it or replace it with an available attachment.`,
+      ),
     };
   }
-  if (/lampiran tidak dikenal|unknown image mention/i.test(raw)) {
+  if (/lampiran tidak dikenal|unknown image mention|unknown attachment/i.test(raw)) {
     return {
-      message: "Lampiran tidak dikenal. Periksa kembali penyebutan @image_k pada teks blok.",
+      message: translate(
+        locale,
+        "Lampiran tidak dikenal. Periksa kembali penyebutan @image_k pada teks blok.",
+        "Unknown attachment. Check @image_k references in the block text.",
+      ),
     };
   }
 
@@ -45,7 +62,11 @@ export function formatBlockEditorError(
     /runner tidak (?:tersedia|ditemukan)|(?:cli|binary) not found|\bENOENT\b|endpoint unavailable|tidak tersedia/i.test(raw)
   ) {
     return {
-      message: "Runner tidak tersedia. Periksa instalasi CLI, path manual, atau koneksi API di Pengaturan.",
+      message: translate(
+        locale,
+        "Runner tidak tersedia. Periksa instalasi CLI, path manual, atau koneksi API di Pengaturan.",
+        "Runner is unavailable. Check the CLI installation, manual path, or API connection in Settings.",
+      ),
     };
   }
 
@@ -53,13 +74,21 @@ export function formatBlockEditorError(
     /autentikasi runner gagal|not logged in|authentication failed|unauthorized|invalid api key|\bhttp\s*(?:401|403)\b/i.test(raw)
   ) {
     return {
-      message: "Autentikasi runner gagal. Login ulang CLI atau periksa API key di Pengaturan.",
+      message: translate(
+        locale,
+        "Autentikasi runner gagal. Login ulang CLI atau periksa API key di Pengaturan.",
+        "Runner authentication failed. Sign in again to the CLI or check the API key in Settings.",
+      ),
     };
   }
 
   if (/waktu (?:analisis|permintaan) habis|timed?\s*out|\btimeout\b|\bETIMEDOUT\b/i.test(raw)) {
     return {
-      message: "Waktu permintaan ke runner habis. Coba ulangi beberapa saat lagi atau pilih runner lain.",
+      message: translate(
+        locale,
+        "Waktu permintaan ke runner habis. Coba ulangi beberapa saat lagi atau pilih runner lain.",
+        "The request to the runner timed out. Try again shortly or pick another runner.",
+      ),
     };
   }
 
@@ -67,26 +96,38 @@ export function formatBlockEditorError(
     /hasil runner tidak valid|failed validation|did not contain a JSON|invalid json|did not contain message content|contained no choices|structured output modes were exhausted|zoderror/i.test(raw)
   ) {
     return {
-      message: "Hasil dari runner tidak valid atau gagal divalidasi. Coba jalankan Ulang lagi.",
+      message: translate(
+        locale,
+        "Hasil dari runner tidak valid atau gagal divalidasi. Coba jalankan Ulang lagi.",
+        "The runner output was invalid or failed validation. Try regenerating again.",
+      ),
     };
   }
 
-  const refusedPrefix = /^(?:Permintaan ditolak|Runner menolak permintaan|Ditolak):\s*(.+)$/i.exec(raw);
+  const refusedPrefix = /^(?:Permintaan ditolak|Runner menolak permintaan|Ditolak|Request refused|Refused):\s*(.+)$/i.exec(raw);
   if (refusedPrefix?.[1]) {
     const reason = compactDetail(refusedPrefix[1]);
     const punctuation = /[.!?]$/.test(reason) ? "" : ".";
     return {
-      message: `Permintaan ditolak: ${reason}${punctuation} Ubah isi blok atau catatan lalu coba lagi.`,
+      message: translate(
+        locale,
+        `Permintaan ditolak: ${reason}${punctuation} Ubah isi blok atau catatan lalu coba lagi.`,
+        `Request refused: ${reason}${punctuation} Adjust the block text or notes and try again.`,
+      ),
     };
   }
   if (/runner menolak|model refused|declined|content_filter|usage policy|\bditolak\b/i.test(raw)) {
     return {
-      message: "Permintaan ditolak oleh runner atau filter keamanan. Ubah isi blok atau catatan lalu coba lagi.",
+      message: translate(
+        locale,
+        "Permintaan ditolak oleh runner atau filter keamanan. Ubah isi blok atau catatan lalu coba lagi.",
+        "The request was refused by the runner or safety filter. Adjust the block text or notes and try again.",
+      ),
     };
   }
 
   const detail = compactDetail(raw);
-  const message = withRecovery(fallback, recovery);
+  const message = withRecovery(fallback, resolvedRecovery);
   if (detail === fallback.trim() || detail === message) return { message };
   return { message, detail };
 }

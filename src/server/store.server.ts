@@ -1,3 +1,4 @@
+import { LOCALE_SETTING, resolveLocale, translate, type Locale } from '../core/locale.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, existsSync, readFileSync, writeFileSync, chmodSync, copyFileSync, statSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -84,14 +85,14 @@ export class Store {
   }
   runnerPaths(): RunnerOverrides { return Object.fromEntries(this.db.prepare('SELECT id, path FROM runner_paths').all().map(row => [row.id, row.path])) as RunnerOverrides; }
   setRunnerPath(id: CliRunnerId, path: string) {
-    if (!['claude-code','codex','opencode','antigravity'].includes(id) || typeof path !== 'string') throw new Error('Runner atau path tidak valid.');
+    if (!['claude-code','codex','opencode','antigravity'].includes(id) || typeof path !== 'string') throw new Error(this.uiText('Runner atau path tidak valid.', 'The runner or path is invalid.'));
     const value = path.trim();
-    if (value && !isAbsolute(value)) throw new Error('Masukkan path absolut.');
+    if (value && !isAbsolute(value)) throw new Error(this.uiText('Masukkan path absolut.', 'Enter an absolute path.'));
     if (value) this.db.prepare('INSERT OR REPLACE INTO runner_paths VALUES (?,?)').run(id,value);
     else this.db.prepare('DELETE FROM runner_paths WHERE id=?').run(id);
   }
   putUpload(v: StoredUpload) { this.db.prepare('INSERT INTO uploads VALUES (?,?)').run(v.view.id, JSON.stringify(v)); }
-  upload(id: string): StoredUpload { const row = this.db.prepare('SELECT data FROM uploads WHERE id=?').get(id); if (!row) throw new Error('Media tidak ditemukan.'); return JSON.parse(row.data as string); }
+  upload(id: string): StoredUpload { const row = this.db.prepare('SELECT data FROM uploads WHERE id=?').get(id); if (!row) throw new Error(this.uiText('Media tidak ditemukan.', 'Media not found.')); return JSON.parse(row.data as string); }
   startRequest(requestId: string): { jobId: string; payloadHash: string } | null {
     const row = this.db.prepare('SELECT job_id, payload_hash FROM start_requests WHERE request_id=?').get(requestId);
     return row ? { jobId: row.job_id as string, payloadHash: row.payload_hash as string } : null;
@@ -111,7 +112,7 @@ export class Store {
         if (existing) {
           this.db.exec('ROLLBACK');
           inTx = false;
-          if (existing.payloadHash !== request.payloadHash) throw new Error('ID permintaan sudah digunakan dengan payload berbeda.');
+          if (existing.payloadHash !== request.payloadHash) throw new Error(this.uiText('ID permintaan sudah digunakan dengan payload berbeda.', 'This request ID was already used with a different payload.'));
           return { job: this.job(existing.jobId), created: false };
         }
       }
@@ -134,7 +135,7 @@ export class Store {
   }
   private redact(value: unknown): unknown { const secrets=this.connections().map(c=>c.apiKey).filter(Boolean); const visit=(v:unknown):unknown=> typeof v==='string' ? secrets.reduce((s,key)=>s.replaceAll(key,'[REDACTED]'),v) : Array.isArray(v) ? v.map(visit) : v && typeof v==='object' ? Object.fromEntries(Object.entries(v).map(([k,x])=>[k,visit(x)])) : v; return visit(value); }
   saveJob(job: Job, raw?: unknown) { const {name:_, generations:__, ...record}=job; job=this.redact(record) as Job; raw=this.redact(raw); this.db.prepare('UPDATE jobs SET data=?, raw=COALESCE(?,raw) WHERE id=?').run(JSON.stringify(job), raw === undefined ? null : JSON.stringify(raw), job.id); const del = this.db.prepare('DELETE FROM panels WHERE job_id=?'); del.run(job.id); const ins = this.db.prepare('INSERT INTO panels VALUES (?,?,?)'); for (const p of job.panels) ins.run(job.id,p.index,JSON.stringify(p)); }
-  job(id: string): Job { const row = this.db.prepare('SELECT j.data, n.name FROM jobs j LEFT JOIN job_names n ON n.job_id=j.id WHERE j.id=?').get(id); if (!row) throw new Error('Job tidak ditemukan.'); return this.withName(row); }
+  job(id: string): Job { const row = this.db.prepare('SELECT j.data, n.name FROM jobs j LEFT JOIN job_names n ON n.job_id=j.id WHERE j.id=?').get(id); if (!row) throw new Error(this.uiText('Job tidak ditemukan.', 'Job not found.')); return this.withName(row); }
   jobs(): Job[] { return this.db.prepare('SELECT j.data, n.name FROM jobs j LEFT JOIN job_names n ON n.job_id=j.id ORDER BY j.number DESC').all().map(r => this.withName(r)); }
   private withName(row: Record<string, unknown>): Job { const job=JSON.parse(row.data as string) as Job; const generations=this.generations(job.id); return {...job,...(typeof row.name==='string' ? {name:row.name} : {}),...(generations.length ? {generations} : {})}; }
   // Kept apart from the job record, so a save already in flight (panel edit, regenerate) cannot drop a generation.
@@ -143,7 +144,7 @@ export class Store {
     if (!g.uploadId) return g;
     try { return { ...g, image: this.upload(g.uploadId).view }; } catch { return g; }
   }
-  generation(id: string): Generation { const row=this.db.prepare('SELECT data FROM generations WHERE id=?').get(id); if (!row) throw new Error('Hasil generate tidak ditemukan.'); return this.withGenerationImage(JSON.parse(row.data as string) as Generation); }
+  generation(id: string): Generation { const row=this.db.prepare('SELECT data FROM generations WHERE id=?').get(id); if (!row) throw new Error(this.uiText('Hasil generate tidak ditemukan.', 'Generation not found.')); return this.withGenerationImage(JSON.parse(row.data as string) as Generation); }
   /** Oldest first, each with its image when the image still exists. */
   generations(jobId?: string): Generation[] {
     const rows=jobId ? this.db.prepare('SELECT data FROM generations WHERE job_id=? ORDER BY rowid').all(jobId) : this.db.prepare('SELECT data FROM generations ORDER BY rowid').all();
@@ -166,7 +167,7 @@ export class Store {
         if (existing) {
           this.db.exec('ROLLBACK');
           inTx = false;
-          if (existing.payloadHash !== request.payloadHash) throw new Error('ID permintaan sudah digunakan dengan payload berbeda.');
+          if (existing.payloadHash !== request.payloadHash) throw new Error(this.uiText('ID permintaan sudah digunakan dengan payload berbeda.', 'This request ID was already used with a different payload.'));
           return { generation: this.generation(existing.generationId), created: false };
         }
       }
@@ -188,6 +189,9 @@ export class Store {
   }
   setting<T>(key: string): T | undefined { const row=this.db.prepare('SELECT data FROM settings WHERE key=?').get(key); return row ? JSON.parse(row.data as string) as T : undefined; }
   setSetting(key: string, value: unknown) { this.db.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').run(key,JSON.stringify(value)); }
+  appLocale(): Locale { return resolveLocale(this.setting(LOCALE_SETTING)); }
+  uiText(indonesian: string, english: string): string { return translate(this.appLocale(), indonesian, english); }
+  setAppLocale(locale: Locale): void { this.setSetting(LOCALE_SETTING, locale); }
   // Kept apart from the job record, like archive state, so a save already in flight cannot undo a rename.
   setJobName(id: string, name: string) { if (name) this.db.prepare('INSERT INTO job_names VALUES (?,?) ON CONFLICT(job_id) DO UPDATE SET name=excluded.name').run(id,name); else this.db.prepare('DELETE FROM job_names WHERE job_id=?').run(id); }
   // Kept apart from the job record, so a save already in flight (panel edit, regenerate) cannot undo an archive.
@@ -196,7 +200,7 @@ export class Store {
   vision(key: string): VisionStatus | null { const row = this.db.prepare('SELECT data FROM vision WHERE selection=?').get(key); return row ? JSON.parse(row.data as string) : null; }
   setVision(key: string, status: VisionStatus) { this.db.prepare('INSERT OR REPLACE INTO vision VALUES (?,?)').run(key,JSON.stringify(status)); }
   characters(): SavedCharacter[] { return this.db.prepare('SELECT data FROM characters ORDER BY rowid DESC').all().map(r => JSON.parse(r.data as string)); }
-  character(id: string): SavedCharacter { const row = this.db.prepare('SELECT data FROM characters WHERE id=?').get(id); if (!row) throw new Error('Karakter tidak ditemukan.'); return JSON.parse(row.data as string); }
+  character(id: string): SavedCharacter { const row = this.db.prepare('SELECT data FROM characters WHERE id=?').get(id); if (!row) throw new Error(this.uiText('Karakter tidak ditemukan.', 'Character not found.')); return JSON.parse(row.data as string); }
   saveCharacter(v: SavedCharacter) { this.db.prepare('INSERT OR REPLACE INTO characters VALUES (?,?)').run(v.id,JSON.stringify(v)); }
   deleteCharacter(id: string) { this.db.prepare('DELETE FROM characters WHERE id=?').run(id); }
   private configPath() { return join(this.dir, 'connections.json'); }
@@ -204,10 +208,10 @@ export class Store {
   private writeConnections(connections: Connection[]) { const path=this.configPath(); writeFileSync(path,JSON.stringify(connections,null,2), {mode:0o600}); chmodSync(path,0o600); }
   connections(): Connection[] { const all = this.readConnections(); if (process.env.PROMPT_STUDIO_API_BASE_URL && process.env.PROMPT_STUDIO_API_MODEL && process.env.PROMPT_STUDIO_API_KEY) all.unshift({id:'env', name:'Koneksi dari env', baseUrl:process.env.PROMPT_STUDIO_API_BASE_URL, defaultModel:process.env.PROMPT_STUDIO_API_MODEL, apiKey:process.env.PROMPT_STUDIO_API_KEY, env:true, structuredMode: this.envMode()}); return all; }
   private envMode(): StructuredMode | undefined { const row=this.db.prepare('SELECT data FROM connections WHERE id=?').get('env'); return row ? JSON.parse(row.data as string).structuredMode : undefined; }
-  connection(id: string): Connection { const c=this.connections().find(x=>x.id===id); if (!c) throw new Error('Koneksi tidak ditemukan.'); return c; }
+  connection(id: string): Connection { const c=this.connections().find(x=>x.id===id); if (!c) throw new Error(this.uiText('Koneksi tidak ditemukan.', 'Connection not found.')); return c; }
   views(): ConnectionView[] { return this.redact(this.connections().map(({id,name,baseUrl,defaultModel,apiKey,structuredMode,env})=>({id,name,baseUrl,defaultModel,maskedKey: env ? 'dari env PROMPT_STUDIO_API_KEY' : maskKey(apiKey), ...(structuredMode ? {structuredMode} : {})}))) as ConnectionView[]; }
-  saveConnection(input: ConnectionInput): ConnectionView { if (input.id === 'env') throw new Error('Koneksi env tidak dapat diubah di sini.'); const all=this.readConnections(); const old=all.find(c=>c.id===input.id); if (input.id && !old) throw new Error('Koneksi tidak ditemukan.'); const url=new URL(input.baseUrl); if (!['http:','https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('URL koneksi tidak valid.'); const apiKey=input.apiKey || old?.apiKey; if (!apiKey || !input.name.trim() || !input.defaultModel.trim()) throw new Error('Nama, model, dan API key wajib diisi.'); const id=old?.id || randomUUID(); const c={id,name:input.name.trim(),baseUrl:input.baseUrl.replace(/\/+$/, ''),defaultModel:input.defaultModel.trim(),apiKey, ...(old?.structuredMode ? {structuredMode:old.structuredMode} : {})}; this.writeConnections([...all.filter(x=>x.id!==id),c]); this.db.prepare('INSERT OR REPLACE INTO connections VALUES (?,?)').run(id,JSON.stringify({name:c.name,baseUrl:c.baseUrl,defaultModel:c.defaultModel,structuredMode:c.structuredMode})); return this.views().find(x=>x.id===id)!; }
-  deleteConnection(id: string) { if(id==='env') throw new Error('Koneksi env tidak dapat dihapus di sini.'); this.writeConnections(this.readConnections().filter(c=>c.id!==id)); this.db.prepare('DELETE FROM connections WHERE id=?').run(id); }
+  saveConnection(input: ConnectionInput): ConnectionView { if (input.id === 'env') throw new Error(this.uiText('Koneksi env tidak dapat diubah di sini.', 'The environment connection cannot be edited here.')); const all=this.readConnections(); const old=all.find(c=>c.id===input.id); if (input.id && !old) throw new Error(this.uiText('Koneksi tidak ditemukan.', 'Connection not found.')); const url=new URL(input.baseUrl); if (!['http:','https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error(this.uiText('URL koneksi tidak valid.', 'The connection URL is invalid.')); const apiKey=input.apiKey || old?.apiKey; if (!apiKey || !input.name.trim() || !input.defaultModel.trim()) throw new Error(this.uiText('Nama, model, dan API key wajib diisi.', 'Name, model, and API key are required.')); const id=old?.id || randomUUID(); const c={id,name:input.name.trim(),baseUrl:input.baseUrl.replace(/\/+$/, ''),defaultModel:input.defaultModel.trim(),apiKey, ...(old?.structuredMode ? {structuredMode:old.structuredMode} : {})}; this.writeConnections([...all.filter(x=>x.id!==id),c]); this.db.prepare('INSERT OR REPLACE INTO connections VALUES (?,?)').run(id,JSON.stringify({name:c.name,baseUrl:c.baseUrl,defaultModel:c.defaultModel,structuredMode:c.structuredMode})); return this.views().find(x=>x.id===id)!; }
+  deleteConnection(id: string) { if(id==='env') throw new Error(this.uiText('Koneksi env tidak dapat dihapus di sini.', 'The environment connection cannot be deleted here.')); this.writeConnections(this.readConnections().filter(c=>c.id!==id)); this.db.prepare('DELETE FROM connections WHERE id=?').run(id); }
   setMode(id: string, mode: StructuredMode) { if (id==='env') { this.db.prepare('INSERT OR REPLACE INTO connections VALUES (?,?)').run(id,JSON.stringify({structuredMode:mode})); return; } const all=this.readConnections(); const c=all.find(x=>x.id===id); if(c){ c.structuredMode=mode; this.writeConnections(all); this.db.prepare('INSERT OR REPLACE INTO connections VALUES (?,?)').run(id,JSON.stringify({name:c.name,baseUrl:c.baseUrl,defaultModel:c.defaultModel,structuredMode:mode})); } }
 }
 let singleton: Store | undefined;

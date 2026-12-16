@@ -1,3 +1,5 @@
+import { translate, type Locale } from "../core/locale.ts";
+import { panelName } from "../lib/imagegen-names.ts";
 import { createHash } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
@@ -32,21 +34,6 @@ const imagegenStates = [
 ] as const satisfies readonly ImagegenState[];
 
 const supportedMenus = ["character", "composer", "reverse"] as const;
-
-const MENU_LABELS: Record<(typeof supportedMenus)[number], string> = {
-  character: "Karakter",
-  composer: "Composer",
-  reverse: "Reverse",
-};
-
-const RATIO_LABELS: Record<ImageRatio, string> = {
-  auto: "Otomatis",
-  "1:1": "1:1",
-  "2:3": "2:3",
-  "3:2": "3:2",
-  "9:16": "9:16",
-  "16:9": "16:9",
-};
 
 export type ImagegenConfirmOptions = McpConfirmation;
 
@@ -309,38 +296,46 @@ function projectGeneration(
 
 function buildGenerateConfirmOptions(
   snapshot: GenerationSnapshot,
+  locale: Locale,
   secrets: string[],
   storeDir?: string,
 ): ImagegenConfirmOptions {
+  const t = (id: string, en: string) => translate(locale, id, en);
   const jobCode = `JOB ${String(snapshot.jobNumber).padStart(3, "0")}`;
   const jobLabel = snapshot.jobName ? `${jobCode} (${confirmationLabel(redactSensitiveText(snapshot.jobName, secrets, storeDir))})` : jobCode;
   const attachmentsText = snapshot.attachments.length
     ? snapshot.attachments.map(a => `${a.order}. ${a.label} — ${confirmationLabel(redactSensitiveText(a.name, secrets, storeDir))}`).join("\n")
-    : "Tidak ada";
-  const ratio = RATIO_LABELS[snapshot.ratio];
+    : t("Tidak ada", "None");
+  const ratio = snapshot.ratio === "auto" ? t("Otomatis", "Automatic") : snapshot.ratio;
+  const menu = { character: t("Karakter", "Character"), composer: "Composer", reverse: "Reverse" }[snapshot.menu];
+  const count = snapshot.attachments.length;
   return {
-    title: "Konfirmasi Generate Gambar",
-    message: `Buat 1 gambar dengan kuota Codex ChatGPT berbayar? Rasio ${ratio}. ${snapshot.attachments.length} lampiran.`,
+    title: t("Konfirmasi Generate Gambar", "Confirm image generation"),
+    message: t(
+      `Buat 1 gambar dengan kuota Codex ChatGPT berbayar? Rasio ${ratio}. ${count} lampiran.`,
+      `Generate one image using your paid ChatGPT Codex quota? Aspect ratio ${ratio}. ${count} ${count === 1 ? "attachment" : "attachments"}.`,
+    ),
     detail: [
-      `Menu: ${MENU_LABELS[snapshot.menu]}`,
+      `Menu: ${menu}`,
       `Job: ${jobLabel}`,
-      `Panel: ${snapshot.panelName} (#${snapshot.panelIndex})`,
-      `Lampiran (${snapshot.attachments.length}):\n${attachmentsText}`,
+      `Panel: ${panelName(snapshot.menu, snapshot.panelIndex, locale)} (#${snapshot.panelIndex})`,
+      `${t("Lampiran", "Attachments")} (${count}):\n${attachmentsText}`,
     ].join("\n\n"),
     prompt: redactSensitiveText(snapshot.sentPrompt, secrets, storeDir),
   };
 }
 
-function buildTestConfirmOptions(status: ImagegenStatus): ImagegenConfirmOptions {
+function buildTestConfirmOptions(status: ImagegenStatus, locale: Locale): ImagegenConfirmOptions {
+  const t = (id: string, en: string) => translate(locale, id, en);
   return {
-    title: "Konfirmasi Uji Generate Gambar",
-    message: "Jalankan 1 uji generate berbayar lewat Codex (gpt-image-2)?",
+    title: t("Konfirmasi Uji Generate Gambar", "Confirm image generation test"),
+    message: t("Jalankan 1 uji generate berbayar lewat Codex (gpt-image-2)?", "Run one image generation test with Codex (gpt-image-2)?"),
     detail: [
-      `Versi Codex: ${status.version ?? "-"}`,
-      "Rasio: 1:1",
-      "Lampiran: Tidak ada",
-      `Prompt uji:\n${IMAGEGEN_TEST_PROMPT}`,
-      "Uji ini memakai kuota Codex ChatGPT berbayar; gambar hasil uji tidak disimpan.",
+      `${t("Versi Codex", "Codex version")}: ${status.version ?? "-"}`,
+      t("Rasio: 1:1", "Aspect ratio: 1:1"),
+      t("Lampiran: Tidak ada", "Attachments: None"),
+      `${t("Prompt uji", "Test prompt")}:\n${IMAGEGEN_TEST_PROMPT}`,
+      t("Uji ini memakai kuota Codex ChatGPT berbayar; gambar hasil uji tidak disimpan.", "This test uses your paid ChatGPT Codex quota. The test image is discarded."),
     ].join("\n\n"),
   };
 }
@@ -481,7 +476,7 @@ async function handleGenerate(
       "Pemeriksaan kesiapan generate gambar melewati batas waktu.",
     );
 
-    const confirmOptions = buildGenerateConfirmOptions(initialSnapshot, secrets, storeDir);
+    const confirmOptions = buildGenerateConfirmOptions(initialSnapshot, studio.db.appLocale(), secrets, storeDir);
     await requestNativeConfirmation(
       services,
       confirmOptions,
@@ -535,7 +530,7 @@ async function handleTest(
 
   await requestNativeConfirmation(
     services,
-    buildTestConfirmOptions(initialStatus),
+    buildTestConfirmOptions(initialStatus, studio.db.appLocale()),
     budget(confirmTimeoutMs, "Konfirmasi pengguna melewati batas waktu."),
     "Uji generate dibatalkan karena tidak disetujui pengguna.",
   );

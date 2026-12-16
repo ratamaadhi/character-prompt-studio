@@ -101,3 +101,11 @@ Impor dan pemilihan video tetap memakai aturan D23. Saat Codex memilih frame ata
 ## D26 — MCP untuk Codex, Claude Code, Antigravity, dan OpenCode (memperluas D24 dan D25)
 
 Disetujui pemilik 2026-12-14. Server MCP `stdio` didokumentasikan dan didukung untuk empat agent tersebut, bukan hanya Codex. Ketentuan D24 (satu backend lokal) dan D25 (konfirmasi lokal) berlaku sama untuk semua klien. Koneksi dan `get_backend_status` diuji di macOS pada keempatnya (Claude Code 2.1.346, Codex 0.177.4, `agy` 1.5.30, OpenCode 2.5.1); Windows dan Linux belum diuji dengan agent. Klien MCP lain diberi contoh konfigurasi tanpa janji dukungan. Panduan: [MCP-SETUP.md](MCP-SETUP.md).
+
+## D27 — Bahasa aplikasi English dan Bahasa Indonesia (mengubah bagian bahasa peringatan di D16)
+
+Disetujui pemilik pada 2026-12-16. English adalah default saat belum ada pilihan, termasuk untuk pengguna lama. Pilihan English atau Bahasa Indonesia tersedia di bagian atas Pengaturan. Preferensi disimpan di SQLite dan dipakai bersama oleh desktop, web lokal, dan backend yang memakai folder data yang sama. Antarmuka berganti tanpa restart dan draf tetap tersedia.
+
+Teks dalam kendali Prompt Studio, termasuk menu dan dialog desktop, pesan operasi media buatan app (baik lewat web maupun MCP), panduan lampiran, serta format tanggal dan angka, mengikuti pengaturan ini. Kontrol bawaan OS mengikuti bahasa OS. Prompt hasil tetap berbahasa Inggris. Teks sumber, detail diagnostik mentah dari proses/alat eksternal, dan teks buatan pengguna dipertahankan sesuai aslinya.
+
+Peringatan dan alasan penolakan memakai bahasa pilihan saat operasi model dimulai, termasuk operasi dari MCP. Riwayat menampilkan pesan yang tersimpan dalam bahasa aslinya. Nama tool, parameter, dan struktur respons MCP tetap sama. Ketentuan D16 tentang batas 80 kata tetap berlaku.

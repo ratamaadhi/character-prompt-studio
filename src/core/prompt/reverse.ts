@@ -1,5 +1,7 @@
+import { diagnosticLanguage, translate, type Locale } from "../locale.ts";
 import * as z from "zod";
-import { capitalize, inline, notesInstruction, refusalField, safety, type LabeledImage, type PromptResult } from "./shared.ts";
+import { capitalize, inline, notesInstruction, refusalField, safetyFor, type LabeledImage, type PromptResult } from "./shared.ts";
+import { warningTemplate, warningText, type WarningCatalog } from "./warning-text.ts";
 
 /**
  * Reverse: one reference image → a faithful Replika prompt and a reusable Template gaya.
@@ -112,7 +114,7 @@ export interface Part { regions?: Region[]; id: PartId; group: "subject" | "pose
 export type Analysis = z.infer<typeof analysisSchema>;
 export type Slot = Exclude<keyof Analysis, "refusal" | "kind">;
 
-const system = `${safety}
+const systemFor = (locale: Locale) => `${safetyFor(locale)}
 You reverse-engineer one reference image into the visual recipe an image model needs to regenerate it.
 First classify the image kind, then fill every field from visible evidence. Leave fields that do not apply empty.
 Keep style and content apart. anchors and every style field describe how the image looks: composition, viewpoint,
@@ -131,11 +133,11 @@ In pose and expression, say "the subject" and "their"; never use gendered pronou
 written as the unwanted result, such as "a covered face" or "cropped shoes".
 Check before answering: left and right, facing direction, counts of people and objects, which hand does what,
 every accessory, and the exact text.
-Report uncertainty in warnings, written in Indonesian (Bahasa Indonesia) because they are shown to the user.`;
+Report uncertainty in warnings, written in ${diagnosticLanguage(locale)} because they are shown to the user.`;
 
 const boxGuidance = 'For each appearance and text item give a box, and for outfit and elements give one box per location in the same order. Use [x0,y0,x1,y1] normalized to 0–1000, origin top-left, bottom-right (1000,1000); make each box tight around the visible element. Use null for an individual box that cannot be determined, including an entry in boxes for each such location.';
 
-export function buildAnalysisRequest(input: Input, includeBoxes = false) {
+export function buildAnalysisRequest(input: Input, includeBoxes = false, locale: Locale = "id") {
   validateInput(input);
   const notes = input.notes?.trim() ?? "";
   const prompt = [
@@ -144,11 +146,12 @@ export function buildAnalysisRequest(input: Input, includeBoxes = false) {
     notesInstruction(notes),
     input.agentNotes?.trim() ? `Instructions for the analyst only (guide the analysis; never copy them into direction or any other field): ${input.agentNotes.trim()}` : "",
   ].filter(Boolean).join("\n");
+  const system = systemFor(locale);
   return { system: includeBoxes ? `${system}\n${boxGuidance}` : system, prompt, images: [input.image.image], schema: z.strictObject(includeBoxes ? overlayRequestFields : requestFields), schemaName: "reverse_analysis" };
 }
 
-export function buildSlotRequest(slot: Slot, input: Input, currentAnalysis: Analysis, includeBoxes = false) {
-  const request = buildAnalysisRequest(input, includeBoxes);
+export function buildSlotRequest(slot: Slot, input: Input, currentAnalysis: Analysis, includeBoxes = false, locale: Locale = "id") {
+  const request = buildAnalysisRequest(input, includeBoxes, locale);
   return {
     ...request,
     prompt: `${request.prompt}\nRegenerate only ${slot}; retain other fields as context: ${JSON.stringify(withoutGeometry(currentAnalysis))}.`,
@@ -162,9 +165,9 @@ function validateInput(input: Input): void {
   for (const item of input.replace ?? []) if (!replaceableOptions.includes(item)) throw new Error(`Unknown replaceable content: ${item}`);
 }
 
-const unsupported: Partial<Record<Kind, string>> = {
-  storyboard: "Gambar ini storyboard. Reverse belum mendukung storyboard; fitur itu menyusul.",
-  "character-sheet": "Gambar ini character sheet. Gunakan menu Karakter untuk membuat Base dan Sheet dari satu foto.",
+const unsupported: Partial<Record<Kind, [string, string]>> = {
+  storyboard: ["Gambar ini storyboard. Reverse belum mendukung storyboard; fitur itu menyusul.", "Reverse does not support storyboards yet."],
+  "character-sheet": ["Gambar ini character sheet. Gunakan menu Karakter untuk membuat Base dan Sheet dari satu foto.", "This image is a character sheet. Use Character to create a Base and Sheet from one photo."],
 };
 
 /** Model fragments often start like sentences ("Standing…"); they sit mid-sentence here. */
@@ -288,16 +291,19 @@ export function parts(analysis: Analysis, input: Input): Part[] {
   original:input.notes?.trim() ? analysis.direction : "",locations:[],modes:["keep","custom","remove"],defaultMode:"keep"});
   return result;
 }
-export function validateParts(analysis: Analysis, input: Input, settings: Partial<Record<PartId, PartSetting>> = input.parts ?? {}): void {
+/** Part labels are Indonesian, so English errors name the part by its id. */
+export function validateParts(analysis: Analysis, input: Input, settings: Partial<Record<PartId, PartSetting>> = input.parts ?? {}, locale: Locale = "id"): void {
   const known = new Map(parts(analysis,input).map(p=>[p.id,p]));
   for(const [id, setting] of Object.entries(settings)) {
     const part=known.get(id as PartId);
-    if(!part) throw new Error(`Bagian tidak dikenal: ${id}.`);
-    if(!setting || !part.modes.includes(setting.mode)) throw new Error(`Mode tidak diizinkan untuk ${part.label}.`);
-    if(setting.mode==="custom" && (typeof setting.text!=="string" || !setting.text.trim())) throw new Error(`Teks untuk ${part.label} wajib diisi.`);
+    if(!part) throw new Error(translate(locale, `Bagian tidak dikenal: ${id}.`, `Unknown part: ${id}.`));
+    if(!setting || !part.modes.includes(setting.mode)) throw new Error(translate(locale, `Mode tidak diizinkan untuk ${part.label}.`, `This mode is not allowed for part ${id}.`));
+    if(setting.mode==="custom" && (typeof setting.text!=="string" || !setting.text.trim())) throw new Error(translate(locale, `Teks untuk ${part.label} wajib diisi.`, `Enter text for part ${id}.`));
   }
 }
 export const stalePartsWarning = "Beberapa pengaturan bagian tidak cocok lagi dengan analisis dan diabaikan.";
+export const stalePartsWarningFor = (locale: Locale) =>
+  translate(locale, stalePartsWarning, "Some part settings no longer match the analysis and were skipped.");
 export function pruneParts(analysis: Analysis, input: Input): { settings: Partial<Record<PartId, PartSetting>>; removed: boolean } {
   const known = new Map(parts(analysis, input).map(p => [p.id, p]));
   const settings: Partial<Record<PartId, PartSetting>> = {};
@@ -351,30 +357,52 @@ function withoutGeometry<T>(value: T): T {
   return JSON.parse(JSON.stringify(value, (key, item) => key === "box" || key === "boxes" || key === "regions" ? undefined : item)) as T;
 }
 export const refineSchema = z.strictObject({text:z.string(),warnings:z.array(z.string())});
-export function buildRefineRequest(part: Part, userText: string, analysis: Analysis, agentNotes?: string) {
+export function buildRefineRequest(part: Part, userText: string, analysis: Analysis, agentNotes?: string, locale: Locale = "id") {
   const wordBudget: Record<Part["group"],number> = {subject:25,pose:30,outfit:12,element:15,text:35,scene:40,direction:35};
-  return {system:`${safety}\nRewrite the user's wording as a concise English phrase in at most ${wordBudget[part.group]} words, matching the analysis style without changing its meaning. Write warnings in Indonesian (Bahasa Indonesia).`,prompt:`Part: ${JSON.stringify(withoutGeometry(part))}\nAnalysis: ${JSON.stringify(withoutGeometry(analysis))}\nUser text: ${userText}\n${agentNotes?.trim()?`Analyst instructions: ${agentNotes.trim()}`:""}`,images:[],schema:refineSchema,schemaName:"reverse_refine"};
+  return {system:`${safetyFor(locale)}\nRewrite the user's wording as a concise English phrase in at most ${wordBudget[part.group]} words, matching the analysis style without changing its meaning. Write warnings in ${diagnosticLanguage(locale)}.`,prompt:`Part: ${JSON.stringify(withoutGeometry(part))}\nAnalysis: ${JSON.stringify(withoutGeometry(analysis))}\nUser text: ${userText}\n${agentNotes?.trim()?`Analyst instructions: ${agentNotes.trim()}`:""}`,images:[],schema:refineSchema,schemaName:"reverse_refine"};
 }
-export function assemble(raw: Analysis, input: Input): PromptResult {
+/** Every app-authored Reverse assembly warning except part-setting lifecycle notices; the single source for assembly and legacy recognition. */
+export const REVERSE_WARNINGS = {
+  elementsCapped: { id: "Elemen dibatasi 40; sisanya diabaikan.", en: "Only the first 40 elements were used." },
+  outfitCapped: { id: "Outfit dibatasi 12; sisanya diabaikan.", en: "Only the first 12 outfit items were used." },
+  descriptionsTrimmed: {
+    id: "Beberapa deskripsi melebihi anggaran kata dan dipangkas; detail sekunder dibuang.",
+    en: "Some descriptions exceeded their word limits and were trimmed to remove secondary details.",
+  },
+  watermarksDropped: {
+    id: (items: string) => `Watermark dan handle dibuang dari prompt: ${items}.`,
+    en: (items: string) => `Watermarks and handles removed from the prompt: ${items}.`,
+  },
+  brandsReplaced: {
+    id: (brands: string) => `Merek diganti [BRAND]: ${brands}. Aktifkan "Merek milik saya" bila aset ini milikmu.`,
+    en: (brands: string) => `Brand names replaced with [BRAND]: ${brands}. Enable "I own the brand in this image" if the asset is yours.`,
+  },
+  partsSummarized: {
+    id: "Beberapa bagian diringkas agar prompt tidak terlalu panjang.",
+    en: "Some parts were summarized to keep the prompt concise.",
+  },
+} as const satisfies WarningCatalog;
+
+export function assemble(raw: Analysis, input: Input, locale: Locale = "id"): PromptResult {
   validateInput(input);
   let trimmed=false;
   const legacyOrigin = input.legacyOrigin || upgradedAnalyses.has(raw);
   input={...input,legacyOrigin};
   const analysis=fitted(raw,()=>{trimmed=true;}, legacyOrigin);
   if(analysis.refusal!==null) return {prompts:[],attachments:[],refusal:analysis.refusal};
-  const blocked=unsupported[analysis.kind]; if(blocked) return {prompts:[],attachments:[],refusal:blocked};
+  const blocked=unsupported[analysis.kind]; if(blocked) return {prompts:[],attachments:[],refusal:translate(locale, ...blocked)};
   const pruned=pruneParts(analysis,input);
   input={...input,parts:pruned.settings};
   const ps=parts(analysis,input), byId=new Map(ps.map(p=>[p.id,p]));
   const warnings=[...analysis.warnings];
-  if (!legacyOrigin && raw.elements.length > limits.elements) warnings.push("Elemen dibatasi 40; sisanya diabaikan.");
-  if (!legacyOrigin && raw.outfit.length > limits.outfit) warnings.push("Outfit dibatasi 12; sisanya diabaikan.");
-  if(pruned.removed) warnings.push(stalePartsWarning);
-  if(trimmed) warnings.push("Beberapa deskripsi melebihi anggaran kata dan dipangkas; detail sekunder dibuang.");
+  if (!legacyOrigin && raw.elements.length > limits.elements) warnings.push(warningText(locale, REVERSE_WARNINGS.elementsCapped));
+  if (!legacyOrigin && raw.outfit.length > limits.outfit) warnings.push(warningText(locale, REVERSE_WARNINGS.outfitCapped));
+  if(pruned.removed) warnings.push(stalePartsWarningFor(locale));
+  if(trimmed) warnings.push(warningText(locale, REVERSE_WARNINGS.descriptionsTrimmed));
   const dropped=analysis.text.filter(t=>t.role==="watermark").map(t=>exact(t.content)).filter(Boolean);
-  if(dropped.length) warnings.push(`Watermark dan handle dibuang dari prompt: ${dropped.join(", ")}.`);
+  if(dropped.length) warnings.push(warningTemplate(locale, REVERSE_WARNINGS.watermarksDropped, dropped.join(", ")));
   const brands=analysis.text.filter(t=>t.role==="brand").map(t=>exact(t.content));
-  if(brands.length&&!input.ownBrand) warnings.push(`Merek diganti [BRAND]: ${brands.join(", ")}. Aktifkan "Merek milik saya" bila aset ini milikmu.`);
+  if(brands.length&&!input.ownBrand) warnings.push(warningTemplate(locale, REVERSE_WARNINGS.brandsReplaced, brands.join(", ")));
   type Chunk={text:string; part?:PartId; spans?: Array<{part: PartId; start: number; end: number}>; removed?: boolean; summarize?:boolean};
   const value=(p:Part, replica:boolean) => {if(replica) return p.original; const s=effective(p,input); return s.mode==="remove"?"":s.mode==="custom"?s.text!.trim():s.mode==="placeholder"?placeholderFor(p,analysis,input):p.original;};
   const render=(replica:boolean, summarize=false):Chunk[]=>{
@@ -412,9 +440,19 @@ export function assemble(raw: Analysis, input: Input): PromptResult {
     return chunks;
   };
   const replica=render(true).map(c=>c.text).join(" "); let templateChunks=render(false);
-  if(templateChunks.map(c=>c.text).join(" ").split(/\s+/).length>320 && ps.some(p=>["panel","prop","scenery"].includes(p.kind??"")&&!changed(p,input))) {templateChunks=render(false,true); warnings.push("Beberapa bagian diringkas agar prompt tidak terlalu panjang.");}
+  if(templateChunks.map(c=>c.text).join(" ").split(/\s+/).length>320 && ps.some(p=>["panel","prop","scenery"].includes(p.kind??"")&&!changed(p,input))) {templateChunks=render(false,true); warnings.push(warningText(locale, REVERSE_WARNINGS.partsSummarized));}
   let template=""; const changes:NonNullable<PromptResult["changes"]>=[]; for(const c of templateChunks) {if(c.removed && c.part) {changes.push({panel:1,start:template.length,end:template.length,part:c.part,removed:true}); continue;} if(template) template+=" "; const start=template.length; template+=c.text; if(c.part) changes.push({panel:1,start,end:template.length,part:c.part}); for(const span of c.spans ?? []) changes.push({panel:1,start:start+span.start,end:start+span.end,part:span.part});}
   // Instruksi edit appears only once the user changes a part (owner decision); its lines are still measured against the original image.
   const instruction=ps.some(p=>changed(p,input)) ? editInstruction(analysis,input) : ""; const prompts=[replica,template,...(instruction?[instruction]:[])];
-  return {prompts,attachments:[],refusal:null,warnings,changes,attachmentGuide:["Setiap prompt berdiri sendiri; tidak perlu melampirkan gambar di Flow.",...(/\[[A-Z][A-Z0-9 ]*\]/.test(prompts.slice(1).join(" "))?["Isi setiap [PLACEHOLDER] di Template gaya sebelum menyalin ke Flow."]:[])]};
+  return { prompts, attachments: [], refusal: null, warnings, changes, attachmentGuide: attachmentGuideFor(prompts, locale) };
+}
+
+export function attachmentGuideFor(prompts: readonly string[], locale: Locale = "id"): string[] {
+  const guide = [
+    translate(locale, "Setiap prompt berdiri sendiri; tidak perlu melampirkan gambar di Flow.", "Each prompt stands on its own. No image attachment is needed in Flow."),
+  ];
+  if (/\[[A-Z][A-Z0-9 ]*\]/.test(prompts.slice(1).join(" "))) {
+    guide.push(translate(locale, "Isi setiap [PLACEHOLDER] di Template gaya sebelum menyalin ke Flow.", "Fill in each [PLACEHOLDER] in the Style template before copying it to Flow."));
+  }
+  return guide;
 }

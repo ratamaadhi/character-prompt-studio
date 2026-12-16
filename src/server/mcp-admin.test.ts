@@ -385,8 +385,8 @@ describe("mcp-admin", () => {
       expect(delTrash.structuredContent).toEqual({
         deleted: [freeTrash.id],
         rejected: expect.arrayContaining([
-          { id: activeUpload.id, name: "aktif.png", reason: "Media belum berada di Sampah." },
-          { id: jobTrash.id, name: "dipakai-job.png", reason: "Dipakai di JOB 001" },
+          { id: activeUpload.id, name: "aktif.png", reason: "Move this media to Trash before deleting it." },
+          { id: jobTrash.id, name: "dipakai-job.png", reason: "Used in JOB 001" },
         ]),
       });
       expect(existsSync(join(dir, "media", freeTrash.id))).toBe(false);
@@ -398,8 +398,8 @@ describe("mcp-admin", () => {
       expect(emptyProtected.structuredContent).toEqual({
         deleted: [],
         rejected: expect.arrayContaining([
-          { id: jobTrash.id, name: "dipakai-job.png", reason: "Dipakai di JOB 001" },
-          { id: charTrash.id, name: "dipakai-karakter.png", reason: "Dipakai oleh Karakter Tersimpan Nala" },
+          { id: jobTrash.id, name: "dipakai-job.png", reason: "Used in JOB 001" },
+          { id: charTrash.id, name: "dipakai-karakter.png", reason: "Used by saved character Nala" },
         ]),
       });
 
@@ -413,7 +413,7 @@ describe("mcp-admin", () => {
       expect(emptyAfter.isError).toBeFalsy();
       expect(emptyAfter.structuredContent).toEqual({
         deleted: [charTrash.id],
-        rejected: [{ id: jobTrash.id, name: "dipakai-job.png", reason: "Dipakai di JOB 001" }],
+        rejected: [{ id: jobTrash.id, name: "dipakai-job.png", reason: "Used in JOB 001" }],
       });
       expect(existsSync(join(dir, "media", charTrash.id))).toBe(false);
       expect(existsSync(join(dir, "media", jobTrash.id))).toBe(true);

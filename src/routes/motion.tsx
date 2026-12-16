@@ -1,3 +1,4 @@
+import { useLocale } from "@/lib/locale";
 import { useJobTransition } from "@/lib/use-job-transition";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -24,13 +25,22 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/motion")({
   validateSearch: z.object({ job: z.string().optional() }),
-  head: () => ({ meta: [{ title: "Motion · Character Prompt Studio" }] }),
   component: MotionPage,
 });
 
-const MOTION_STEPS = [["Unggah", "Masukkan foto karakter dan video referensi hingga 15 detik."], ["Atur", "Pilih gaya dan kecepatan gerak. Identitas dan outfit tetap mengikuti foto."], ["Analisis", "Runner membaca sembilan frame video dan menulis prompt untuk disalin ke Flow."]] as const;
-
 function MotionPage() {
+  const { locale, intlLocale, t } = useLocale();
+  const tRef = useRef(t);
+  tRef.current = t;
+  const variantLabel = (number: number) => {
+    const count = number.toLocaleString(intlLocale);
+    return t(`${count} varian`, `${count} ${number === 1 ? "variant" : "variants"}`);
+  };
+  const steps = [
+    [t("Unggah", "Upload"), t("Masukkan foto karakter dan video referensi hingga 15 detik.", "Add a character photo and a reference video of up to 15 seconds.")],
+    [t("Atur", "Set options"), t("Pilih gaya dan kecepatan gerak. Identitas dan outfit tetap mengikuti foto.", "Choose a style and motion speed. The photo defines the character's identity and outfit.")],
+    [t("Analisis", "Analyze"), t("Runner membaca sembilan frame video dan menulis prompt untuk disalin ke Flow.", "The runner analyzes nine video frames and writes a prompt you can copy to Flow.")],
+  ] as const;
   const { job: jobId } = Route.useSearch();
   const navigate = useNavigate({ from: "/motion" });
   const { selection, choice } = useRunner();
@@ -98,7 +108,7 @@ function MotionPage() {
         writeMotionDraft({ photo, video });
         draftReadyRef.current = true;
         setPhoto(photo); setVideo(video);
-      }).catch(() => { if (!cancelled) { draftReadyRef.current = true; if (draftEditsRef.current.photo !== undefined || draftEditsRef.current.video !== undefined) writeMotionDraft({ photo: draftEditsRef.current.photo ?? undefined, video: draftEditsRef.current.video ?? undefined }); toast.error("Media draf tidak bisa diverifikasi. Muat ulang halaman."); } });
+      }).catch(() => { if (!cancelled) { draftReadyRef.current = true; if (draftEditsRef.current.photo !== undefined || draftEditsRef.current.video !== undefined) writeMotionDraft({ photo: draftEditsRef.current.photo ?? undefined, video: draftEditsRef.current.video ?? undefined }); toast.error(tRef.current("Media draf tidak bisa diverifikasi. Muat ulang halaman.", "Could not verify draft media. Reload the page.")); } });
       return () => { cancelled = true; };
     }
   }, [jobId]);
@@ -123,15 +133,15 @@ function MotionPage() {
   }, [job, seededFrom]);
 
   const missingScene = sceneMode === "new-scene" && !sceneDescription.trim();
-  // Why "Analisis" is disabled; undefined when it can run (or while it is starting).
-  const blocker = job?.status === "running" ? "Analisis sedang berjalan."
-    : availability === "checking" ? "Memeriksa ffmpeg…"
-    : availability !== "available" ? "ffmpeg harus tersedia untuk menganalisis video."
-    : !selection ? (choice === undefined ? "Pilih runner di bar atas dulu." : undefined)
-    : !photo && !video ? "Tambah foto karakter dan video referensi."
-    : !photo ? "Tambah foto karakter."
-    : !video ? "Tambah video referensi."
-    : missingScene ? "Isi deskripsi latar baru."
+  // Why t("Analisis", "Analyze") is disabled; undefined when it can run (or while it is starting).
+  const blocker = job?.status === "running" ? t("Analisis sedang berjalan.", "Analysis is running.")
+    : availability === "checking" ? t("Memeriksa ffmpeg…", "Checking ffmpeg…")
+    : availability !== "available" ? t("ffmpeg harus tersedia untuk menganalisis video.", "Video analysis requires ffmpeg.")
+    : !selection ? (choice === undefined ? t("Pilih runner di bar atas dulu.", "Select a runner in the top bar.") : undefined)
+    : !photo && !video ? t("Tambah foto karakter dan video referensi.", "Add a character photo and a reference video.")
+    : !photo ? t("Tambah foto karakter.", "Add a character photo.")
+    : !video ? t("Tambah video referensi.", "Add a reference video.")
+    : missingScene ? t("Isi deskripsi latar baru.", "Describe the new background.")
     : undefined;
   const canRun = !blocker && !!selection && !starting;
   async function run() {
@@ -151,20 +161,20 @@ function MotionPage() {
       setSeededFrom(id);
       await navigate({ search: { job: id } });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Analisis tidak bisa dimulai.");
+      toast.error(e instanceof Error ? e.message : t("Analisis tidak bisa dimulai.", "Could not start analysis."));
     } finally { setStarting(false); }
   }
 
   const onLand = useCallback(() => { setPulse(true); setTimeout(() => setPulse(false), 450); }, []);
   const { drip, overlay } = useCopyDrip(onLand);
   async function copy(index: number, text: string, button: HTMLElement) {
-    try { await navigator.clipboard.writeText(text); } catch { toast.error("Clipboard tidak bisa diakses browser."); return; }
+    try { await navigator.clipboard.writeText(text); } catch { toast.error(t("Clipboard tidak bisa diakses browser.", "The browser could not access the clipboard.")); return; }
     drip(button);
     if (!job) return;
     try {
       const updated = await markCopied({ data: { jobId: job.id, index } });
       setJob((shown) => (shown?.id === updated.id ? updated : shown));
-    } catch { toast.error("Prompt tersalin, tetapi tanda DISALIN gagal disimpan."); }
+    } catch { toast.error(t("Prompt tersalin, tetapi tanda DISALIN gagal disimpan.", "The prompt was copied, but the copied status could not be saved.")); }
   }
   const result = job?.status === "done" ? job.result : undefined;
   const analysis = job?.analysis as Analysis | undefined;
@@ -181,32 +191,32 @@ function MotionPage() {
       {overlay}
       <aside className="flex min-w-0 flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky-panel lg:scroll-pb-28 lg:[@media(max-height:880px)]:gap-3.5">
         <RailHeader title="Motion" number={job?.number} name={job?.name} />
-        {availability === "missing" && <div role="alert" className="rounded-[12px] bg-chip p-3 text-sm"><p className="font-bold">ffmpeg belum tersedia</p><p className="mt-1 text-muted-foreground">Instal ffmpeg dan ffprobe agar Motion dapat membaca video. Di macOS dengan Homebrew: <code>brew install ffmpeg</code>. Pastikan keduanya ada di PATH, lalu periksa lagi.</p><Button size="sm" variant="secondary" onClick={checkAvailability} className="mt-2 bg-card">Periksa lagi</Button></div>}
-        {availability === "error" && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] bg-chip p-3 text-sm">Pemeriksaan ffmpeg gagal. <Button size="sm" variant="secondary" onClick={checkAvailability} className="bg-card">Coba lagi</Button></div>}
-        <section aria-label="Referensi Motion">
+        {availability === "missing" && <div role="alert" className="rounded-[12px] bg-chip p-3 text-sm"><p className="font-bold">{t("ffmpeg belum tersedia", "ffmpeg is unavailable")}</p><p className="mt-1 text-muted-foreground">{t("Instal ffmpeg dan ffprobe agar Motion dapat membaca video. Di macOS dengan Homebrew, jalankan", "Install ffmpeg and ffprobe so Motion can read video. On macOS with Homebrew, run")} <code>brew install ffmpeg</code>. {t("Pastikan keduanya ada di PATH, lalu periksa lagi.", "Make sure both are on your PATH, then check again.")}</p><Button size="sm" variant="secondary" onClick={checkAvailability} className="mt-2 bg-card">{t("Periksa lagi", "Check again")}</Button></div>}
+        {availability === "error" && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] bg-chip p-3 text-sm">{t("Pemeriksaan ffmpeg gagal.", "Could not check ffmpeg.")} <Button size="sm" variant="secondary" onClick={checkAvailability} className="bg-card">{t("Coba lagi", "Retry")}</Button></div>}
+        <section aria-label={t("Referensi Motion", "Motion references")}>
           <div className="grid grid-cols-2 gap-3">
-            <div><p className="mb-2 text-xs font-bold text-muted-foreground">Foto karakter</p><MediaTile label="@image_1" upload={photo} pasteFallback lit={lit === "@image_1"} className="aspect-[3/4] lg:[@media(max-height:880px)]:aspect-[4/5]" emptyText="Tambah foto" onHover={(h) => setLit(h && photo ? "@image_1" : null)} onUploaded={photoUploaded} onError={photoRejected} onRemove={() => { draftEditsRef.current.photo = null; setPhoto(undefined); }} /></div>
-            <div><p className="mb-2 text-xs font-bold text-muted-foreground">Video referensi</p><MediaTile kind="video" label="@video_1" upload={video} lit={lit === "@video_1"} className="aspect-[3/4] lg:[@media(max-height:880px)]:aspect-[4/5]" emptyText="Tambah video" onHover={(h) => setLit(h && video ? "@video_1" : null)} onUploaded={videoUploaded} onError={videoRejected} onRemove={() => { draftEditsRef.current.video = null; setVideo(undefined); }} /></div>
+            <div><p className="mb-2 text-xs font-bold text-muted-foreground">{t("Foto karakter", "Character photo")}</p><MediaTile label="@image_1" upload={photo} pasteFallback lit={lit === "@image_1"} className="aspect-[3/4] lg:[@media(max-height:880px)]:aspect-[4/5]" emptyText={t("Tambah foto", "Add photo")} onHover={(h) => setLit(h && photo ? "@image_1" : null)} onUploaded={photoUploaded} onError={photoRejected} onRemove={() => { draftEditsRef.current.photo = null; setPhoto(undefined); }} /></div>
+            <div><p className="mb-2 text-xs font-bold text-muted-foreground">{t("Video referensi", "Reference video")}</p><MediaTile kind="video" label="@video_1" upload={video} lit={lit === "@video_1"} className="aspect-[3/4] lg:[@media(max-height:880px)]:aspect-[4/5]" emptyText={t("Tambah video", "Add video")} onHover={(h) => setLit(h && video ? "@video_1" : null)} onUploaded={videoUploaded} onError={videoRejected} onRemove={() => { draftEditsRef.current.video = null; setVideo(undefined); }} /></div>
           </div>
-          {(uploadErrors.photo || uploadErrors.video) && <div role="alert" className="mt-2 text-xs font-semibold text-destructive">{uploadErrors.photo && <p>Foto: {uploadErrors.photo}</p>}{uploadErrors.video && <p>Video: {uploadErrors.video}</p>}</div>}
-          <p className="mt-2 text-xs text-pretty text-muted-foreground">Tempel foto dengan ⌘V atau Ctrl+V. Pilih potongan 15 detik untuk video MP4 atau MOV yang lebih panjang.</p>
+          {(uploadErrors.photo || uploadErrors.video) && <div role="alert" className="mt-2 text-xs font-semibold text-destructive">{uploadErrors.photo && <p>{t("Foto", "Photo")}: {uploadErrors.photo}</p>}{uploadErrors.video && <p>Video: {uploadErrors.video}</p>}</div>}
+          <p className="mt-2 text-xs text-pretty text-muted-foreground">{t("Tempel foto dengan ⌘V atau Ctrl+V. Pilih potongan 15 detik untuk video MP4 atau MOV yang lebih panjang.", "Paste a photo with ⌘V or Ctrl+V. For longer MP4 or MOV videos, select a 15-second clip.")}</p>
         </section>
-        <div className="rounded-[12px] bg-chip p-3 text-sm text-muted-foreground lg:[@media(max-height:880px)]:py-2 lg:[@media(max-height:880px)]:text-xs"><p><strong className="text-foreground">Foto</strong> mengunci identitas, outfit, latar, dan cahaya.</p><p className="mt-1"><strong className="text-foreground">Video</strong> memberi gerak, ekspresi, dan gerak kamera.</p></div>
-        <section><label htmlFor="motion-notes" className="mb-1 block text-xs font-bold text-muted-foreground">Catatan</label><Textarea id="motion-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="mis. gerakan tangan lebih halus" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none lg:[@media(max-height:880px)]:min-h-16" /></section>
+        <div className="rounded-[12px] bg-chip p-3 text-sm text-muted-foreground lg:[@media(max-height:880px)]:py-2 lg:[@media(max-height:880px)]:text-xs"><p><strong className="text-foreground">{t("Foto", "Photo")}</strong> {t("mengunci identitas, outfit, latar, dan cahaya.", "locks identity, outfit, background, and lighting.")}</p><p className="mt-1"><strong className="text-foreground">Video</strong> {t("memberi gerak, ekspresi, dan gerak kamera.", "provides body movement, expression, and camera movement.")}</p></div>
+        <section><label htmlFor="motion-notes" className="mb-1 block text-xs font-bold text-muted-foreground">{t("Catatan", "Notes")}</label><Textarea id="motion-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("mis. gerakan tangan lebih halus", "e.g. smoother hand movements")} className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none lg:[@media(max-height:880px)]:min-h-16" /></section>
         <div className="grid grid-cols-2 gap-2">
-          <Select value={String(variants)} onValueChange={(v) => setVariants(Number(v) as VariantCount)}><SelectTrigger aria-label="Jumlah varian" className="h-11 w-full min-w-0 rounded-full border-0 bg-chip shadow-none"><SelectValue>{variants} varian</SelectValue></SelectTrigger><SelectContent>{[1, 2, 3, 4].map((n) => <SelectItem key={n} value={String(n)}>{n} varian</SelectItem>)}</SelectContent></Select>
-          <Select value={style} onValueChange={(v) => setStyle(v as MotionStyle)}><SelectTrigger aria-label="Gaya" className="h-11 w-full min-w-0 rounded-full border-0 bg-chip shadow-none"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="raw-mobile">Raw mobile</SelectItem><SelectItem value="cinematic">Sinematik</SelectItem><SelectItem value="studio-clean">Studio bersih</SelectItem></SelectContent></Select>
-          <Select value={speed} onValueChange={(v) => setSpeed(v as MotionSpeed)}><SelectTrigger aria-label="Kecepatan gerak" className="h-11 w-full min-w-0 rounded-full border-0 bg-chip shadow-none"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="normal">Gerak normal</SelectItem><SelectItem value="slow-motion">Gerak lambat</SelectItem><SelectItem value="fast-paced">Gerak cepat</SelectItem></SelectContent></Select>
-          <Select value={sceneMode} onValueChange={(v) => setSceneMode(v as SceneOverride["mode"])}><SelectTrigger aria-label="Latar" className="h-11 w-full min-w-0 rounded-full border-0 bg-chip shadow-none"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="same-as-image">Latar dari foto</SelectItem><SelectItem value="new-scene">Latar baru</SelectItem></SelectContent></Select>
+          <Select value={String(variants)} onValueChange={(v) => setVariants(Number(v) as VariantCount)}><SelectTrigger aria-label={t("Jumlah varian", "Number of variants")} className="h-11 w-full min-w-0 rounded-full border-0 bg-chip shadow-none"><SelectValue>{variantLabel(variants)}</SelectValue></SelectTrigger><SelectContent>{[1, 2, 3, 4].map((n) => <SelectItem key={n} value={String(n)}>{variantLabel(n)}</SelectItem>)}</SelectContent></Select>
+          <Select value={style} onValueChange={(v) => setStyle(v as MotionStyle)}><SelectTrigger aria-label={t("Gaya", "Style")} className="h-11 w-full min-w-0 rounded-full border-0 bg-chip shadow-none"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="raw-mobile">Raw mobile</SelectItem><SelectItem value="cinematic">{t("Sinematik", "Cinematic")}</SelectItem><SelectItem value="studio-clean">{t("Studio bersih", "Clean studio")}</SelectItem></SelectContent></Select>
+          <Select value={speed} onValueChange={(v) => setSpeed(v as MotionSpeed)}><SelectTrigger aria-label={t("Kecepatan gerak", "Motion speed")} className="h-11 w-full min-w-0 rounded-full border-0 bg-chip shadow-none"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="normal">{t("Gerak normal", "Normal speed")}</SelectItem><SelectItem value="slow-motion">{t("Gerak lambat", "Slow motion")}</SelectItem><SelectItem value="fast-paced">{t("Gerak cepat", "Fast motion")}</SelectItem></SelectContent></Select>
+          <Select value={sceneMode} onValueChange={(v) => setSceneMode(v as SceneOverride["mode"])}><SelectTrigger aria-label={t("Latar", "Background")} className="h-11 w-full min-w-0 rounded-full border-0 bg-chip shadow-none"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="same-as-image">{t("Latar dari foto", "Background from photo")}</SelectItem><SelectItem value="new-scene">{t("Latar baru", "New background")}</SelectItem></SelectContent></Select>
         </div>
-        {sceneMode === "new-scene" && <section><label htmlFor="motion-scene" className="mb-1 block text-xs font-bold text-muted-foreground">Deskripsi latar baru</label><Textarea id="motion-scene" required aria-invalid={missingScene || undefined} aria-describedby={missingScene ? "motion-scene-error" : undefined} value={sceneDescription} onChange={(e) => setSceneDescription(e.target.value)} placeholder="Deskripsikan latar yang diinginkan" className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none lg:[@media(max-height:880px)]:min-h-16" />{missingScene && <p id="motion-scene-error" className="mt-1 text-xs font-semibold text-destructive">Deskripsi latar baru wajib diisi.</p>}</section>}
+        {sceneMode === "new-scene" && <section><label htmlFor="motion-scene" className="mb-1 block text-xs font-bold text-muted-foreground">{t("Deskripsi latar baru", "New background description")}</label><Textarea id="motion-scene" required aria-invalid={missingScene || undefined} aria-describedby={missingScene ? "motion-scene-error" : undefined} value={sceneDescription} onChange={(e) => setSceneDescription(e.target.value)} placeholder={t("Deskripsikan latar yang diinginkan", "Describe the background you want")} className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none lg:[@media(max-height:880px)]:min-h-16" />{missingScene && <p id="motion-scene-error" className="mt-1 text-xs font-semibold text-destructive">{t("Deskripsi latar baru wajib diisi.", "Enter a description for the new background.")}</p>}</section>}
         <div className="flex flex-col gap-2 bg-card lg:sticky lg:-bottom-5 lg:-mx-5 lg:-mt-2 lg:-mb-5 lg:px-5 lg:pt-2 lg:pb-5">
-          <Button size="lg" disabled={!canRun} onClick={run}>{starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}</Button>
+          <Button size="lg" disabled={!canRun} onClick={run}>{starting ? t("Memulai…", "Starting…") : job ? t("Analisis ulang", "Reanalyze") : t("Analisis", "Analyze")}</Button>
           {blocker && <p className="text-center text-xs text-muted-foreground">{blocker}</p>}
         </div>
       </aside>
       <main className="@container flex min-w-0 flex-col gap-4">
-        {!jobId ? <GettingStarted menu="motion"><GettingStartedSteps steps={MOTION_STEPS} /></GettingStarted>
+        {!jobId ? <GettingStarted menu="motion"><GettingStartedSteps steps={steps} /></GettingStarted>
         : !job ? (
           <JobUnavailable jobId={jobId} other={loaded} failed={loadFailed} onRetry={reload} />
         ) : <>
@@ -214,8 +224,18 @@ function MotionPage() {
           {job.status === "running" && <RunningPanel variants={motionInput?.options.variants ?? 1} />}
           {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint={blocker} />}
           {result && !result.refusal && <>
-            <div className={cn("grid gap-4", job.panels.length > 1 && "@3xl:grid-cols-2")}>{job.panels.map((p) => <PromptPanel draftKey={job.id} warnings={result.warnings} key={`${job.id}-${p.index}`} index={p.index} wide={job.panels.length === 1} title={`MOTION ${p.index + 1}`} text={p.text} edited={p.edited} {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})} {...(p.copiedHash ? { copiedHash: p.copiedHash } : {})} attachments={attachments} {...(analysis?.camera ? { camera: analysis.camera } : {})} blocks={[{ name: "Identitas", text: analysis?.identity }, { name: "Gerak", text: analysis?.motion }, { name: "Outfit", text: analysis?.outfit }]} litLabel={lit} onHoverLabel={setLit} onCopy={(button) => void copy(p.index, p.text, button)} onSaveText={async (text) => setJob(await setPanelText({ data: { jobId: job.id, index: p.index, text } }))} />)}</div>
-            <FlowStrip attachments={attachments} guide={attachmentGuideFor({ photoName: jobPhoto?.name }, jobVideo?.name)} pulse={pulse} />
+            <div className={cn("grid gap-4", job.panels.length > 1 && "@3xl:grid-cols-2")}>{job.panels.map((p) => <PromptPanel draftKey={job.id} warnings={result.warnings} trimmedBlocks={result.trimmedBlocks} key={`${job.id}-${p.index}`} index={p.index} wide={job.panels.length === 1} title={`MOTION ${p.index + 1}`} text={p.text} edited={p.edited} {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})} {...(p.copiedHash ? { copiedHash: p.copiedHash } : {})} attachments={attachments} {...(analysis?.camera ? { camera: analysis.camera } : {})} blocks={[{ name: t("Identitas", "Identity"), text: analysis?.identity }, { name: t("Gerak", "Motion"), text: analysis?.motion }, { name: "Outfit", text: analysis?.outfit }]} litLabel={lit} onHoverLabel={setLit} onCopy={(button) => void copy(p.index, p.text, button)} onSaveText={async (text) => setJob(await setPanelText({ data: { jobId: job.id, index: p.index, text } }))} />)}</div>
+            <FlowStrip
+              attachments={attachments}
+              guide={attachmentGuideFor(
+                motionInput?.photoUploadId
+                  ? { photoName: jobPhoto?.name ?? result.attachments.find((a) => a.label === "@image_1")?.name }
+                  : null,
+                jobVideo?.name ?? result.attachments.find((a) => a.label === "@video_1")?.name,
+                locale,
+              )}
+              pulse={pulse}
+            />
             <Warnings items={result.warnings} />
           </>}
         </>}

@@ -1,3 +1,5 @@
+import { diagnosticLanguage, translate, type Locale } from "../locale.ts";
+import { warningTemplate, type WarningTemplate } from "./warning-text.ts";
 import * as z from "zod";
 import type { ImageInput } from "../runner/types.ts";
 
@@ -5,9 +7,10 @@ export type ImageLabel = `@image_${number}`;
 export interface LabeledImage { label: ImageLabel; image: ImageInput; name?: string }
 export interface Attachment { order: number; label: string; image: ImageInput; name?: string }
 /** Change offsets address the template; removed marks an insertion point with start === end and no prompt text. */
-export type PromptResult = ({ prompts: string[]; attachments: Attachment[]; refusal: null } | { prompts: []; attachments: Attachment[]; refusal: string }) & { warnings?: string[]; policySwaps?: string[]; attachmentGuide?: string[]; changes?: Array<{panel: number; start: number; end: number; part: import("./reverse.ts").PartId; removed?: boolean}> };
+export type PromptResult = ({ prompts: string[]; attachments: Attachment[]; refusal: null } | { prompts: []; attachments: Attachment[]; refusal: string }) & { warnings?: string[]; trimmedBlocks?: string[]; policySwaps?: string[]; attachmentGuide?: string[]; changes?: Array<{panel: number; start: number; end: number; part: import("./reverse.ts").PartId; removed?: boolean}> };
 export type VariantCount = 1 | 2 | 3 | 4;
-export const safety = "Only adult human subjects; never name or guess the identity of a real person. Human subjects must be fully clothed. Animals must be safe and non-distressed. If these rules cannot be met, provide a refusal reason written in Indonesian (Bahasa Indonesia), because it is shown to the user; otherwise set refusal to null. Describe visible evidence only, avoid invented details, and write in English.";
+export const safetyFor = (locale: Locale) => `Only adult human subjects; never name or guess the identity of a real person. Human subjects must be fully clothed. Animals must be safe and non-distressed. If these rules cannot be met, provide a refusal reason written in ${diagnosticLanguage(locale)}, because it is shown to the user; otherwise set refusal to null. Describe visible evidence only, avoid invented details, and write descriptions in English.`;
+export const safety = safetyFor("id");
 export const refusalField = z.string().nullable();
 export const styles = ["raw-mobile", "studio-clean", "cinematic", "editorial"] as const;
 export type Style = typeof styles[number];
@@ -53,8 +56,14 @@ export function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Shared by every menu that trims a block to the 80-word limit; the value is the block name in the active language. */
+export const TRIMMED_BLOCK_WARNING = {
+  id: (block: string) => `Blok ${block} dipotong ke maksimal 80 kata; detail sekunder dibuang.`,
+  en: (block: string) => `Block ${block} was trimmed to 80 words; secondary details were removed.`,
+} as const satisfies WarningTemplate;
+
 /** Limit the same analysis fragments counted by the prompt panel, retaining source marks. */
-export function limitFragments(fragments: string[], block: string, warnings: string[]): string[] {
+export function limitFragments(fragments: string[], block: string, warnings: string[], locale: Locale = "id", trimmedBlocks?: string[]): string[] {
   const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
   if (fragments.reduce((n, s) => n + words(s), 0) <= 80) return fragments;
   const chunks = fragments.map((fragment) => fragment.split(/(?<=[,;.!?])\s+/).filter(Boolean));
@@ -81,9 +90,11 @@ export function limitFragments(fragments: string[], block: string, warnings: str
         }
       }
     }
-    if (!removed) throw new Error(`Blok ${block} memiliki terlalu banyak referensi untuk batas 80 kata.`);
+    if (!removed) throw new Error(translate(locale, `Blok ${block} memiliki terlalu banyak referensi untuk batas 80 kata.`, `Block ${block} has too many references for the 80-word limit.`));
   }
-  warnings.push(`Blok ${block} dipotong ke maksimal 80 kata; detail sekunder dibuang.`);
+  const blockName = locale === "id" ? { Identity: "Identitas", Motion: "Gerak" }[block] ?? block : block;
+  warnings.push(warningTemplate(locale, TRIMMED_BLOCK_WARNING, blockName));
+  trimmedBlocks?.push(block);
   return chunks.map((parts) => parts.join(" ").replace(/[\s,;]+$/, ""));
 }
 

@@ -9,25 +9,18 @@ import { cancelJob, duplicateJob, getJob, listJobs, markCopied } from "@/server/
 import { useCopyDrip } from "@/components/goo";
 import { Button } from "@/components/ui/button";
 import { JobDetail } from "@/components/history/job-detail";
-import { MENU_LABELS } from "@/components/history/job-helpers";
+import { menuLabel } from "@/components/history/job-helpers";
 import { JobListItem } from "@/components/history/job-list-item";
 import { RenameJobDialog } from "@/components/history/rename-job-dialog";
 import { canPickJob, JobSelectionTray } from "@/components/history/job-selection-tray";
 import { archiveJobs, useArchiveChanged } from "@/lib/job-archive";
 import { jobIsBusy } from "@/lib/imagegen";
 import { useJobRenamed, withJobName } from "@/lib/job-rename";
+import { useLocale } from "@/lib/locale";
 import { useSelection } from "@/lib/use-selection";
 import { cn } from "@/lib/utils";
 
 type MenuFilter = "all" | Menu;
-
-const FILTERS: { id: MenuFilter; label: string }[] = [
-  { id: "all", label: "Semua" },
-  { id: "character", label: "Karakter" },
-  { id: "composer", label: "Composer" },
-  { id: "motion", label: "Motion" },
-  { id: "reverse", label: "Reverse" },
-];
 
 const FILTER_ROUTES: Record<Menu, "/character" | "/composer" | "/motion" | "/reverse"> = {
   character: "/character",
@@ -45,25 +38,35 @@ function matches(job: JobSummary, query: string, detail: Job | undefined) {
 
 export type LibrarySearch = { job?: string | undefined; q?: string | undefined };
 
-/** Riwayat and Arsip: the same list and detail over the two halves of the job history. */
+/** History and Archive: the same list and detail over the two halves of the job history. */
 export function JobLibrary({ archived, search, setSearch }: {
   archived: boolean;
   search: LibrarySearch;
   setSearch: (patch: LibrarySearch) => Promise<void>;
 }) {
+  const { locale, t } = useLocale();
+  const tRef = useRef(t);
+  tRef.current = t;
+  const filters: { id: MenuFilter; label: string }[] = [
+    { id: "all", label: t("Semua", "All") },
+    { id: "character", label: t("Karakter", "Character") },
+    { id: "composer", label: "Composer" },
+    { id: "motion", label: "Motion" },
+    { id: "reverse", label: "Reverse" },
+  ];
   const { job: searchJobId, q } = search;
   const query = q?.trim().toLowerCase() ?? "";
-  const place = archived ? "arsip" : "riwayat";
+  const place = archived ? t("arsip", "archive") : t("riwayat", "history");
 
   const [summaries, setSummaries] = useState<JobSummary[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [rawLoadError, setRawLoadError] = useState<{ message?: string } | null>(null);
   const [retryingList, setRetryingList] = useState(false);
   const [details, setDetails] = useState<Record<string, Job>>({});
   const [filter, setFilter] = useState<MenuFilter>("all");
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<JobSummary | null>(null);
-  const [detailError, setDetailError] = useState<string | null>(null);
+  const [rawDetailError, setRawDetailError] = useState<{ message?: string } | null>(null);
   const [retryingDetail, setRetryingDetail] = useState(false);
   const [pulse, setPulse] = useState(false);
 
@@ -78,11 +81,10 @@ export function JobLibrary({ archived, search, setSearch }: {
     try {
       const rows = await listJobs();
       setSummaries(rows);
-      setLoadError(null);
+      setRawLoadError(null);
       return rows;
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Riwayat job gagal dimuat.";
-      setLoadError(message);
+      setRawLoadError(e instanceof Error && e.message ? { message: e.message } : {});
       return null;
     }
   }, []);
@@ -109,16 +111,19 @@ export function JobLibrary({ archived, search, setSearch }: {
   }, []);
 
   const retryLoadDetail = useCallback(async (id: string) => {
-    setDetailError(null);
+    setRawDetailError(null);
     setRetryingDetail(true);
     try {
       await fetchJobDetail(id, true);
     } catch (e) {
-      setDetailError(e instanceof Error ? e.message : "Detail job gagal dimuat.");
+      setRawDetailError(e instanceof Error && e.message ? { message: e.message } : {});
     } finally {
       setRetryingDetail(false);
     }
   }, [fetchJobDetail]);
+
+  const loadError = rawLoadError ? (rawLoadError.message ?? t("Riwayat job gagal dimuat.", "Could not load job history.")) : null;
+  const detailError = rawDetailError ? (rawDetailError.message ?? t("Detail job gagal dimuat.", "Could not load job details.")) : null;
 
   useEffect(() => {
     void refreshList();
@@ -154,7 +159,7 @@ export function JobLibrary({ archived, search, setSearch }: {
     selection.clear();
     // The open job is leaving this list; drop it from the URL so it isn't reported missing.
     if (jobs.some((j) => j.id === searchJobId)) void setSearch({ job: undefined });
-    void archiveJobs(jobs, !archived);
+    void archiveJobs(jobs, !archived, locale);
   }
 
   const missingRequestedJob = useMemo(
@@ -176,17 +181,17 @@ export function JobLibrary({ archived, search, setSearch }: {
   // Load the opened job's full record immediately when selected.
   useEffect(() => {
     if (!displayedId) {
-      setDetailError(null);
+      setRawDetailError(null);
       return;
     }
     if (hasDisplayedDetail) {
-      setDetailError(null);
+      setRawDetailError(null);
       return;
     }
-    setDetailError(null);
+    setRawDetailError(null);
     let alive = true;
     fetchJobDetail(displayedId, true).catch((e) => {
-      if (alive) setDetailError(e instanceof Error ? e.message : "Detail job gagal dimuat.");
+      if (alive) setRawDetailError(e instanceof Error && e.message ? { message: e.message } : {});
     });
     return () => {
       alive = false;
@@ -288,9 +293,9 @@ export function JobLibrary({ archived, search, setSearch }: {
       const updated = await cancelJob({ data: { id } });
       setDetails((prev) => ({ ...prev, [id]: updated }));
       await refreshList();
-      toast.success("Analisis dibatalkan.");
+      toast.success(t("Analisis dibatalkan.", "Analysis cancelled."));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Job gagal dibatalkan.");
+      toast.error(e instanceof Error ? e.message : t("Job gagal dibatalkan.", "Could not cancel job."));
     } finally {
       setCancellingId(null);
     }
@@ -303,11 +308,11 @@ export function JobLibrary({ archived, search, setSearch }: {
       const { jobId } = await duplicateJob({ data: { id } });
       await refreshList();
       await fetchJobDetail(jobId, true).catch(() => null);
-            // A duplicate is a new, active job, so from Arsip there is nothing to open here.
+      // A duplicate is a new, active job, so from Archive there is nothing to open here.
       if (!archived) await setSearch({ job: jobId });
-      toast.success(archived ? "Job diduplikasi. Hasilnya ada di Riwayat." : "Job diduplikasi dan mulai dianalisis.");
+      toast.success(archived ? t("Job diduplikasi. Hasilnya ada di Riwayat.", "Job duplicated. Find the result in History.") : t("Job diduplikasi dan mulai dianalisis.", "Job duplicated and analysis started."));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Job gagal diduplikasi.");
+      toast.error(e instanceof Error ? e.message : t("Job gagal diduplikasi.", "Could not duplicate job."));
     } finally {
       setDuplicatingId(null);
     }
@@ -317,7 +322,7 @@ export function JobLibrary({ archived, search, setSearch }: {
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      toast.error("Clipboard tidak bisa diakses browser.");
+      toast.error(t("Clipboard tidak bisa diakses browser.", "Browser cannot access clipboard."));
       return;
     }
     drip(button);
@@ -382,11 +387,11 @@ export function JobLibrary({ archived, search, setSearch }: {
     return (
       <main className="px-4 pb-6 lg:px-6">
         <div role="alert" className="mx-auto mt-6 flex max-w-md flex-col items-start gap-3 rounded-[18px] bg-card p-6">
-          <p className="font-bold">Riwayat tidak bisa dimuat</p>
+          <p className="font-bold">{t("Riwayat tidak bisa dimuat", "Could not load history")}</p>
           <p className="text-sm text-muted-foreground">{loadError}</p>
           <Button variant="secondary" disabled={retryingList} onClick={() => void retryLoadList()}>
             {retryingList ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
-            {retryingList ? "Memuat ulang…" : "Coba lagi"}
+            {retryingList ? t("Memuat ulang…", "Reloading…") : t("Coba lagi", "Try again")}
           </Button>
         </div>
       </main>
@@ -405,18 +410,18 @@ export function JobLibrary({ archived, search, setSearch }: {
     <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:pt-4 lg:pr-6 lg:pl-0">
       {overlay}
       <section
-        aria-label={`Daftar ${place} job`}
+        aria-label={t(`Daftar ${place} job`, `Job ${place} list`)}
         className={cn("min-w-0 flex-col gap-4 lg:flex", mobileShowingDetail ? "hidden" : "flex")}
       >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <h1 className="text-sm font-bold">{archived ? "Arsip" : "Riwayat"}</h1>
-          <FilterTabs label="Filter menu" value={filter} filters={FILTERS} counts={counts} onChange={changeFilter} panelId="history-filtered-list" history />
+          <h1 className="text-sm font-bold">{archived ? t("Arsip", "Archive") : t("Riwayat", "History")}</h1>
+          <FilterTabs label={t("Filter menu", "Filter by menu")} value={filter} filters={filters} counts={counts} onChange={changeFilter} panelId="history-filtered-list" history />
           {q && (
             <span className="inline-flex items-center gap-1 rounded-full bg-card py-1 pr-1 pl-3 text-xs font-semibold">
-              Cari: “{q}”
+              {t("Cari:", "Search:")} “{q}”
               <button
                 type="button"
-                aria-label="Hapus pencarian"
+                aria-label={t("Hapus pencarian", "Clear search")}
                 onClick={() => void setSearch({ q: undefined })}
                 className="grid size-6 place-items-center rounded-full text-muted-foreground outline-none hover:bg-chip hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
@@ -425,7 +430,10 @@ export function JobLibrary({ archived, search, setSearch }: {
             </span>
           )}
           <span className="ml-auto text-xs font-semibold text-muted-foreground tabular-nums">
-            {filtered.length} {filter === "all" ? "job" : `job ${MENU_LABELS[filter]}`}
+            {filtered.length}{" "}
+            {filter === "all"
+              ? t("job", filtered.length === 1 ? "job" : "jobs")
+              : t(`job ${menuLabel(filter, locale)}`, `${menuLabel(filter, locale)} ${filtered.length === 1 ? "job" : "jobs"}`)}
           </span>
         </div>
 
@@ -433,23 +441,23 @@ export function JobLibrary({ archived, search, setSearch }: {
           {filtered.length === 0 ? (
             query ? (
               <div className="col-span-full flex flex-col items-start gap-3 rounded-[18px] bg-card p-5">
-                <p className="text-sm font-semibold">Tidak ada job yang cocok dengan “{q}”.</p>
-                <p className="text-xs text-muted-foreground">Pencarian membaca nomor job, runner, dan teks prompt.</p>
+                <p className="text-sm font-semibold">{t(`Tidak ada job yang cocok dengan “${q}”.`, `No jobs match “${q}”.`)}</p>
+                <p className="text-xs text-muted-foreground">{t("Pencarian membaca nomor job, runner, dan teks prompt.", "Search checks job number, runner, and prompt text.")}</p>
                 {archivedMatches > 0 && (
                   <Link to="/archive" search={{ q }} className="text-sm font-semibold underline underline-offset-4">
-                    Ada {archivedMatches} hasil di Arsip
+                    {t(`Ada ${archivedMatches} hasil di Arsip`, `${archivedMatches} ${archivedMatches === 1 ? "result" : "results"} in Archive`)}
                   </Link>
                 )}
                 <Button variant="secondary" size="sm" onClick={() => void setSearch({ q: undefined })}>
-                  Hapus pencarian
+                  {t("Hapus pencarian", "Clear search")}
                 </Button>
               </div>
             ) : (
               <div className="col-span-full flex flex-col items-start gap-3 rounded-[18px] bg-card p-5">
-                <p className="text-sm font-semibold">Belum ada {place} untuk menu {MENU_LABELS[filter as Menu]}.</p>
-                <p className="text-xs text-muted-foreground">Coba pilih filter lain.</p>
+                <p className="text-sm font-semibold">{t(`Belum ada ${place} untuk menu ${menuLabel(filter as Menu, locale)}.`, `No ${place} entries for ${menuLabel(filter as Menu, locale)} yet.`)}</p>
+                <p className="text-xs text-muted-foreground">{t("Coba pilih filter lain.", "Try another filter.")}</p>
                 <Button variant="secondary" size="sm" onClick={() => changeFilter("all")}>
-                  Tampilkan semua
+                  {t("Tampilkan semua", "Show all")}
                 </Button>
               </div>
             )
@@ -479,7 +487,7 @@ export function JobLibrary({ archived, search, setSearch }: {
 
       <main
         ref={detailRef}
-        aria-label="Detail job"
+        aria-label={t("Detail job", "Job details")}
         className={cn(
           "@container min-w-0 flex-col gap-4 self-start lg:sticky-panel lg:rounded-[18px]",
           mobileShowingDetail ? "flex" : "hidden lg:flex",
@@ -488,43 +496,43 @@ export function JobLibrary({ archived, search, setSearch }: {
         {mobileShowingDetail && (
           <div className="lg:hidden">
             <Button ref={backButtonRef} variant="secondary" size="sm" onClick={() => void setSearch({ job: undefined })}>
-              <ArrowLeftIcon /> Semua {place}
+              <ArrowLeftIcon /> {archived ? t("Semua arsip", "All archive") : t("Semua riwayat", "All history")}
             </Button>
           </div>
         )}
 
         {missingRequestedJob ? (
           <div className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-6">
-            <p className="font-bold">Job tidak ditemukan</p>
+            <p className="font-bold">{t("Job tidak ditemukan", "Job not found")}</p>
             <p className="text-sm text-muted-foreground">
-              {archived ? "Job ini tidak ada di Arsip." : "Job ini tidak tersedia, sudah dihapus, atau diarsipkan."}
+              {archived ? t("Job ini tidak ada di Arsip.", "This job is not in Archive.") : t("Job ini tidak tersedia, sudah dihapus, atau diarsipkan.", "This job is unavailable, deleted, or archived.")}
             </p>
             {filtered[0] && (
               <Button variant="secondary" size="sm" onClick={() => void setSearch({ job: filtered[0]!.id })}>
-                Buka job terbaru
+                {t("Buka job terbaru", "Open latest job")}
               </Button>
             )}
           </div>
         ) : !displayedId ? (
           filtered.length === 0 && filter !== "all" ? (
             <div className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-6">
-              <p className="font-bold">Belum ada {place} untuk menu {MENU_LABELS[filter]}</p>
+              <p className="font-bold">{t(`Belum ada ${place} untuk menu ${menuLabel(filter, locale)}`, `No ${place} entries for ${menuLabel(filter, locale)} yet`)}</p>
               <p className="text-sm text-muted-foreground">
-                Pilih filter Semua untuk melihat seluruh {place}.
+                {t(`Pilih filter Semua untuk melihat seluruh ${place}.`, `Select the All filter to view all ${place} items.`)}
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button asChild size="sm">
-                  <Link to={FILTER_ROUTES[filter]}>Buka {MENU_LABELS[filter]}</Link>
+                  <Link to={FILTER_ROUTES[filter]}>{t(`Buka ${menuLabel(filter, locale)}`, `Open ${menuLabel(filter, locale)}`)}</Link>
                 </Button>
                 <Button variant="secondary" size="sm" onClick={() => changeFilter("all")}>
-                  Tampilkan semua
+                  {t("Tampilkan semua", "Show all")}
                 </Button>
               </div>
             </div>
           ) : (
             <div className="flex flex-col items-start gap-2 rounded-[18px] bg-card p-6">
-              <p className="font-bold">Tidak ada job terpilih</p>
-              <p className="text-sm text-muted-foreground">Pilih salah satu job dari daftar untuk melihat panel prompt-nya.</p>
+              <p className="font-bold">{t("Tidak ada job terpilih", "No job selected")}</p>
+              <p className="text-sm text-muted-foreground">{t("Pilih salah satu job dari daftar untuk melihat panel prompt-nya.", "Select a job from the list to view its prompt panels.")}</p>
             </div>
           )
         ) : displayedDetail ? (
@@ -541,7 +549,7 @@ export function JobLibrary({ archived, search, setSearch }: {
           />
         ) : detailError ? (
           <div role="alert" className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-6">
-            <p className="font-bold">Detail job gagal dimuat</p>
+            <p className="font-bold">{t("Detail job gagal dimuat", "Could not load job details")}</p>
             <p className="text-sm text-muted-foreground">{detailError}</p>
             <Button
               variant="secondary"
@@ -550,7 +558,7 @@ export function JobLibrary({ archived, search, setSearch }: {
               onClick={() => void retryLoadDetail(displayedId)}
             >
               {retryingDetail ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
-              {retryingDetail ? "Memuat ulang…" : "Coba lagi"}
+              {retryingDetail ? t("Memuat ulang…", "Reloading…") : t("Coba lagi", "Try again")}
             </Button>
           </div>
         ) : (
@@ -562,25 +570,27 @@ export function JobLibrary({ archived, search, setSearch }: {
 }
 
 function EmptyArchive() {
+  const { t } = useLocale();
   return (
     <div className="mx-auto mt-2 flex max-w-3xl flex-col items-start gap-3 rounded-[18px] bg-card p-6">
       <div className="flex items-center gap-2.5">
         <span className="grid size-9 place-items-center rounded-full bg-chip text-foreground">
           <ArchiveIcon className="size-4" />
         </span>
-        <h1 className="text-base font-bold">Arsip masih kosong</h1>
+        <h1 className="text-base font-bold">{t("Arsip masih kosong", "Archive is empty")}</h1>
       </div>
       <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-        Job yang kamu arsipkan disembunyikan dari Riwayat dan disimpan di sini sampai dikembalikan.
+        {t("Job yang kamu arsipkan disembunyikan dari Riwayat dan disimpan di sini sampai dikembalikan.", "Archived jobs are hidden from History and kept here until restored.")}
       </p>
       <Button asChild variant="secondary">
-        <Link to="/history">Buka Riwayat</Link>
+        <Link to="/history">{t("Buka Riwayat", "Open History")}</Link>
       </Button>
     </div>
   );
 }
 
 function EmptyHistory({ allArchived }: { allArchived: boolean }) {
+  const { t } = useLocale();
   return (
     <div className="mx-auto mt-2 flex max-w-3xl flex-col gap-4">
       <div className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-6">
@@ -588,35 +598,37 @@ function EmptyHistory({ allArchived }: { allArchived: boolean }) {
           <span className="grid size-9 place-items-center rounded-full bg-chip text-foreground">
             <HistoryIcon className="size-4" />
           </span>
-          <h1 className="text-base font-bold">{allArchived ? "Semua job sudah diarsipkan" : "Belum ada riwayat analisis"}</h1>
+          <h1 className="text-base font-bold">{allArchived ? t("Semua job sudah diarsipkan", "All jobs are archived") : t("Belum ada riwayat analisis", "No analysis history yet")}</h1>
         </div>
         <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-          Semua job yang kamu jalankan di Karakter, Composer, Motion, atau Reverse akan tersimpan di sini—lengkap dengan
-          panel prompt, status salin, runner, dan opsi duplikat.
+          {t(
+            "Semua job yang kamu jalankan di Karakter, Composer, Motion, atau Reverse akan tersimpan di sini—lengkap dengan panel prompt, status salin, runner, dan opsi duplikat.",
+            "Every job you run in Character, Composer, Motion, or Reverse is saved here—with prompt panels, copy status, runner info, and duplicate actions.",
+          )}
         </p>
         <div className="flex flex-wrap gap-2 pt-1">
           {allArchived && (
             <Button asChild variant="secondary">
-              <Link to="/archive">Buka Arsip</Link>
+              <Link to="/archive">{t("Buka Arsip", "Open Archive")}</Link>
             </Button>
           )}
           <Button asChild>
-            <Link to="/composer">Mulai di Composer</Link>
+            <Link to="/composer">{t("Mulai di Composer", "Start in Composer")}</Link>
           </Button>
           <Button asChild variant="secondary">
-            <Link to="/character">Buka Karakter</Link>
+            <Link to="/character">{t("Buka Karakter", "Open Character")}</Link>
           </Button>
           <Button asChild variant="secondary">
-            <Link to="/motion">Buka Motion</Link>
+            <Link to="/motion">{t("Buka Motion", "Open Motion")}</Link>
           </Button>
         </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         {[
-          ["Buka lagi", "Periksa input, pemetaan slot, dan semua panel prompt dalam mode baca saja."],
-          ["Tanda disalin", "Setiap panel yang sudah disalin menyimpan cap waktu DISALIN agar tidak tertukar."],
-          ["Duplikat cepat", "Jalankan ulang job lama dengan satu klik untuk membuat analisis baru."],
+          [t("Buka lagi", "Reopen"), t("Periksa input, pemetaan slot, dan semua panel prompt dalam mode baca saja.", "Inspect inputs, slot mapping, and all prompt panels in read-only mode.")],
+          [t("Tanda disalin", "Copy stamp"), t("Setiap panel yang sudah disalin menyimpan cap waktu DISALIN agar tidak tertukar.", "Each copied panel records a COPIED timestamp so you never lose track.")],
+          [t("Duplikat cepat", "Quick duplicate"), t("Jalankan ulang job lama dengan satu klik untuk membuat analisis baru.", "Re-run an older job in one click to create a fresh analysis.")],
         ].map(([title, desc], i) => (
           <div key={title} className="flex min-h-56 flex-col rounded-[18px] bg-card p-2">
             <div className="flex h-24 items-start justify-end rounded-[14px] bg-frame p-3">
@@ -636,9 +648,10 @@ function EmptyHistory({ allArchived }: { allArchived: boolean }) {
 }
 
 function HistorySkeleton() {
+  const { t } = useLocale();
   return (
     <div role="status" className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:pt-4 lg:pr-6 lg:pl-0">
-      <span className="sr-only">Memuat riwayat…</span>
+      <span className="sr-only">{t("Memuat riwayat…", "Loading history…")}</span>
       <div aria-hidden className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] content-start gap-3">
         <div className="flex animate-pulse flex-col gap-3 rounded-[18px] bg-card p-4">
           <div className="flex items-center justify-between">
@@ -675,9 +688,10 @@ function HistorySkeleton() {
 }
 
 function DetailSkeleton() {
+  const { t } = useLocale();
   return (
     <div role="status" className="flex flex-col gap-4">
-      <span className="sr-only">Memuat detail job…</span>
+      <span className="sr-only">{t("Memuat detail job…", "Loading job details…")}</span>
       <div aria-hidden className="flex flex-col gap-4">
         <DetailSkeletonBody />
       </div>

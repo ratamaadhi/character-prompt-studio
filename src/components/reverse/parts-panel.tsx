@@ -10,6 +10,7 @@ import {
 } from "@/components/reverse/use-reverse-parts";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useLocale } from "@/lib/locale";
 import { looksEnglish } from "@/lib/looks-english";
 import { cn } from "@/lib/utils";
 import { refineReversePart, setReverseParts } from "@/server/api";
@@ -19,30 +20,7 @@ type PartMode = ReversePartSetting["mode"];
 type ElementKind = NonNullable<ReversePart["kind"]>;
 type GroupId = "subject-pose" | "outfit" | "element" | "text" | "scene" | "direction";
 
-const MODE_LABELS: Record<PartMode, string> = {
-  keep: "Pertahankan",
-  placeholder: "Placeholder",
-  custom: "Tulis sendiri",
-  remove: "Hapus",
-};
-
-const GROUPS: Array<{ id: GroupId; label: string }> = [
-  { id: "subject-pose", label: "Subjek & pose" },
-  { id: "outfit", label: "Outfit" },
-  { id: "scene", label: "Latar" },
-  { id: "element", label: "Elemen" },
-  { id: "text", label: "Teks" },
-  { id: "direction", label: "Arahan template" },
-];
-
 const ELEMENT_KIND_ORDER: ElementKind[] = ["panel", "prop", "figure", "scenery", "graphic"];
-const ELEMENT_KIND_LABELS: Record<ElementKind, string> = {
-  panel: "Panel",
-  prop: "Properti",
-  figure: "Figur",
-  scenery: "Elemen latar",
-  graphic: "Grafis",
-};
 
 const COLLAPSE_THRESHOLD = 4;
 
@@ -93,6 +71,30 @@ export function PartsPanel({
   focusPart?: { id: ReversePartId; seq: number; keyboard?: boolean } | null;
   className?: string;
 }) {
+  const { locale, t } = useLocale();
+  const tRef = useRef(t);
+  tRef.current = t;
+  const modeLabels: Record<PartMode, string> = useMemo(() => ({
+    keep: t("Pertahankan", "Keep"),
+    placeholder: "Placeholder",
+    custom: t("Tulis sendiri", "Custom"),
+    remove: t("Hapus", "Remove"),
+  }), [locale]);
+  const groups = useMemo<Array<{ id: GroupId; label: string }>>(() => [
+    { id: "subject-pose", label: t("Subjek & pose", "Subject & pose") },
+    { id: "outfit", label: "Outfit" },
+    { id: "scene", label: t("Latar", "Scene") },
+    { id: "element", label: t("Elemen", "Elements") },
+    { id: "text", label: t("Teks", "Text") },
+    { id: "direction", label: t("Arahan template", "Template direction") },
+  ], [locale]);
+  const elementKindLabels: Record<ElementKind, string> = {
+    panel: "Panel",
+    prop: t("Properti", "Prop"),
+    figure: t("Figur", "Figure"),
+    scenery: t("Elemen latar", "Scenery element"),
+    graphic: t("Grafis", "Graphic"),
+  };
   const [openGroups, setOpenGroups] = useState<Partial<Record<GroupId, boolean>>>({});
   const [editingPartId, setEditingPartId] = useState<ReversePartId | null>(null);
   const [draftText, setDraftText] = useState("");
@@ -170,7 +172,7 @@ export function PartsPanel({
       counts.set(g, (counts.get(g) ?? 0) + 1);
     }
     const initialOpen: Partial<Record<GroupId, boolean>> = {};
-    for (const g of GROUPS) {
+    for (const g of groups) {
       const count = counts.get(g.id) ?? 0;
       if (count > 0) initialOpen[g.id] = count <= COLLAPSE_THRESHOLD;
     }
@@ -197,8 +199,8 @@ export function PartsPanel({
       list.push(p);
       byGroup.set(g, list);
     }
-    return GROUPS.map((g) => ({ ...g, items: byGroup.get(g.id) ?? [] })).filter((g) => g.items.length > 0);
-  }, [effectiveParts]);
+    return groups.map((g) => ({ ...g, items: byGroup.get(g.id) ?? [] })).filter((g) => g.items.length > 0);
+  }, [effectiveParts, groups]);
 
   const revealPart = useCallback(
     (partId: ReversePartId, keyboard = false) => {
@@ -283,21 +285,26 @@ export function PartsPanel({
           onDone?.();
           const changedCount = Object.keys(nextParts).length;
           const hasEditPanel = updated.panels.length > 2;
-          const partsPhrase = changedCount > 0 ? `${changedCount} bagian diubah` : "semua bagian dikembalikan";
+          const partsPhrase = changedCount > 0
+            ? tRef.current(`${changedCount} bagian diubah`, `${changedCount} ${changedCount === 1 ? "part" : "parts"} modified`)
+            : tRef.current("semua bagian dikembalikan", "all parts reset");
           const panelPhrase =
             !hadEditPanel && hasEditPanel
-              ? ". Panel 03 Instruksi edit ditampilkan"
+              ? tRef.current(". Panel 03 Instruksi edit ditampilkan", ". Panel 03 Edit instructions shown")
               : hadEditPanel && !hasEditPanel
-                ? ". Panel 03 Instruksi edit disembunyikan"
+                ? tRef.current(". Panel 03 Instruksi edit disembunyikan", ". Panel 03 Edit instructions hidden")
                 : "";
-          const msg = `Template gaya dan Instruksi edit diperbarui · ${partsPhrase}${panelPhrase}.`;
+          const msg = tRef.current(
+            `Template gaya dan Instruksi edit diperbarui · ${partsPhrase}${panelPhrase}.`,
+            `Style template and Edit instructions updated · ${partsPhrase}${panelPhrase}.`,
+          );
           setAnnouncement((prev) => (prev === msg ? `${msg}\u00A0` : msg));
         } catch (e) {
           pendingFocusRef.current = null;
           const openerEl = dialogOpenerRef.current;
           dialogOpenerRef.current = null;
           if (openerEl?.isConnected) openerEl.focus({ preventScroll: true });
-          toast.error(e instanceof Error ? e.message : "Pengaturan bagian tidak bisa disimpan.", { position: "bottom-center" });
+          toast.error(e instanceof Error ? e.message : tRef.current("Pengaturan bagian tidak bisa disimpan.", "Could not save part settings."), { position: "bottom-center" });
         } finally {
           setSaving(false);
         }
@@ -331,11 +338,17 @@ export function PartsPanel({
     if (!count) return undefined;
     const previous = { ...currentSettingsMap };
     return () => {
-      if (removing) toast.success(`Latar diganti; ${count} elemen latar ikut dihapus`, {
-        position: "bottom-center", duration: 10000,
-        action: { label: "Urungkan", onClick: () => void commitSettings(previous) },
-      });
-      else toast.success(`${count} elemen latar dikembalikan`, { position: "bottom-center" });
+      if (removing) toast.success(
+        tRef.current(`Latar diganti; ${count} elemen latar ikut dihapus`, `Scene replaced; ${count} scenery ${count === 1 ? "element" : "elements"} also removed`),
+        {
+          position: "bottom-center", duration: 10000,
+          action: { label: tRef.current("Urungkan", "Undo"), onClick: () => void commitSettings(previous) },
+        },
+      );
+      else toast.success(
+        tRef.current(`${count} elemen latar dikembalikan`, `${count} scenery ${count === 1 ? "element" : "elements"} restored`),
+        { position: "bottom-center" },
+      );
     };
   }
 
@@ -388,7 +401,7 @@ export function PartsPanel({
         warnings: res.warnings,
       });
     } catch (e) {
-      setRefineError(e instanceof Error ? e.message : "Teks gagal dirapikan runner.");
+      setRefineError(e instanceof Error ? e.message : tRef.current("Teks gagal dirapikan runner.", "Runner could not refine the text."));
     } finally {
       setRefining(false);
     }
@@ -408,19 +421,19 @@ export function PartsPanel({
     await commitSettings({}, () => {
       closeEditor();
       setUndoReset(previous);
-      toast.success("Semua bagian dikembalikan", {
+      toast.success(tRef.current("Semua bagian dikembalikan", "All parts reset"), {
         position: "bottom-center", duration: 10000,
-        action: { label: "Urungkan", onClick: () => void commitSettings(previous, undefined, { type: "heading" }) },
+        action: { label: tRef.current("Urungkan", "Undo"), onClick: () => void commitSettings(previous, undefined, { type: "heading" }) },
       });
     }, { type: "heading" }, opener);
   }
 
   if (loading) {
     return (
-      <section aria-label="Bagian" className={cn("rounded-[18px] bg-card p-5", className)}>
+      <section aria-label={t("Bagian", "Parts")} className={cn("rounded-[18px] bg-card p-5", className)}>
         <div role="status" className="flex items-center gap-2.5 text-sm text-muted-foreground">
           <Loader2Icon className="size-4 animate-spin" aria-hidden />
-          <span>Memuat daftar bagian…</span>
+          <span>{t("Memuat daftar bagian…", "Loading parts list…")}</span>
         </div>
       </section>
     );
@@ -428,14 +441,14 @@ export function PartsPanel({
 
   if (loadError) {
     return (
-      <section aria-label="Bagian" className={cn("rounded-[18px] bg-card p-5", className)}>
+      <section aria-label={t("Bagian", "Parts")} className={cn("rounded-[18px] bg-card p-5", className)}>
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-bold">Daftar bagian tidak bisa dimuat</p>
+            <p className="text-sm font-bold">{t("Daftar bagian tidak bisa dimuat", "Could not load parts list")}</p>
             <p className="mt-0.5 text-xs text-muted-foreground">{loadError}</p>
           </div>
           <Button variant="secondary" size="sm" onClick={onReload}>
-            Coba lagi
+            {t("Coba lagi", "Try again")}
           </Button>
         </div>
       </section>
@@ -483,9 +496,9 @@ export function PartsPanel({
           const notice = cascadeNotice(part.id, next);
           void commitSettings(next, () => {
             closeEditor();
-            if (part.setting.mode === "custom") toast.success(`${part.label} dikembalikan`, {
+            if (part.setting.mode === "custom") toast.success(tRef.current(`${part.label} dikembalikan`, `${part.label} reset`), {
               position: "bottom-center", duration: 10000,
-              action: { label: "Urungkan", onClick: () => void commitSettings(previous) },
+              action: { label: tRef.current("Urungkan", "Undo"), onClick: () => void commitSettings(previous) },
             });
             notice?.();
           }, { type: "row", partId: part.id }, opener);
@@ -518,10 +531,10 @@ export function PartsPanel({
           tabIndex={-1}
           className="rounded-[4px] text-sm font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          Bagian
+          {t("Bagian", "Parts")}
         </h2>
         <div className="flex flex-wrap justify-end gap-2">
-        {undoReset && <Button variant="secondary" size="sm" disabled={saving || refining} onClick={() => void commitSettings(undoReset, undefined, { type: "heading" })}>Urungkan</Button>}
+        {undoReset && <Button variant="secondary" size="sm" disabled={saving || refining} onClick={() => void commitSettings(undoReset, undefined, { type: "heading" })}>{t("Urungkan", "Undo")}</Button>}
         <Button
           variant="secondary"
           size="sm"
@@ -529,21 +542,21 @@ export function PartsPanel({
           disabled={!anyChanged || saving || refining}
           onClick={(e) => void handleResetAll(e.currentTarget)}
         >
-          <RotateCcwIcon /> Kembalikan semua
+          <RotateCcwIcon /> {t("Kembalikan semua", "Reset all")}
         </Button>
         </div>
       </div>
       <p className="-mt-2 text-xs text-pretty text-muted-foreground">
-        Ubah tiap bagian untuk merakit ulang Template gaya dan Instruksi edit.{" "}
+        {t("Ubah tiap bagian untuk merakit ulang Template gaya dan Instruksi edit.", "Adjust each part to reassemble the Style template and Edit instructions.")}{" "}
         <span className="inline-flex items-center gap-1 whitespace-nowrap">
           <span aria-hidden className="size-1.5 rounded-full bg-foreground/50" />
-          <span>= bawaan.</span>
+          <span>{t("= bawaan.", "= default.")}</span>
         </span>
       </p>
 
       {partsData.upgraded && (
         <p className="rounded-[12px] bg-background/60 px-3.5 py-2.5 text-xs text-muted-foreground">
-          Analisis ulang untuk memecah panel dan props.
+          {t("Analisis ulang untuk memecah panel dan props.", "Re-analyze to split panels and props.")}
         </p>
       )}
 
@@ -569,7 +582,7 @@ export function PartsPanel({
                   )}
                   {changedCount > 0 && (group.items.length > 1 || !isOpen) && (
                     <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground tabular-nums">
-                      {group.items.length > 1 ? `${changedCount} diubah` : "diubah"}
+                      {group.items.length > 1 ? t(`${changedCount} diubah`, `${changedCount} modified`) : t("diubah", "modified")}
                     </span>
                   )}
                 </span>
@@ -588,7 +601,7 @@ export function PartsPanel({
                         return (
                           <div key={kind} className="flex flex-col gap-2 not-first:mt-2">
                             <h3 className="text-xs font-bold text-muted-foreground">
-                              {ELEMENT_KIND_LABELS[kind]}
+                              {elementKindLabels[kind]}
                             </h3>
                             {kindItems.map((p) => renderPartRow(p))}
                           </div>
@@ -625,9 +638,9 @@ export function PartsPanel({
             }}
             className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,400px)] -translate-x-1/2 -translate-y-1/2 rounded-[18px] bg-card p-5 shadow-xl outline-none"
           >
-            <Dialog.Title className="text-base font-bold">Ganti edit manual?</Dialog.Title>
+            <Dialog.Title className="text-base font-bold">{t("Ganti edit manual?", "Replace manual edits?")}</Dialog.Title>
             <Dialog.Description className="mt-1.5 text-sm text-pretty text-muted-foreground">
-              Edit manual akan diganti hasil rakitan.
+              {t("Edit manual akan diganti hasil rakitan.", "Manual edits will be replaced by assembled output.")}
             </Dialog.Description>
             <div className="mt-4 flex justify-end gap-2">
               <Button
@@ -638,7 +651,7 @@ export function PartsPanel({
                   setPendingConfirm(null);
                 }}
               >
-                Batal
+                {t("Batal", "Cancel")}
               </Button>
               <Button
                 disabled={saving}
@@ -649,7 +662,7 @@ export function PartsPanel({
                   if (action) void action();
                 }}
               >
-                {saving ? "Menyimpan…" : "Lanjutkan"}
+                {saving ? t("Menyimpan…", "Saving…") : t("Lanjutkan", "Continue")}
               </Button>
             </div>
           </Dialog.Content>
@@ -711,6 +724,13 @@ function PartRow({
   onSaveDraft: (opener: HTMLElement) => void;
   onConfirmCustom: (text: string, opener: HTMLElement) => void;
 }) {
+  const { t } = useLocale();
+  const modeLabels: Record<PartMode, string> = {
+    keep: t("Pertahankan", "Keep"),
+    placeholder: "Placeholder",
+    custom: t("Tulis sendiri", "Custom"),
+    remove: t("Hapus", "Remove"),
+  };
   const changed = isPartChanged(part, part.setting);
   const activeMode: PartMode = part.setting.mode;
   const multiLocation = part.locations.length > 1;
@@ -733,8 +753,8 @@ function PartRow({
     >
       {!selected ? (
         <button type="button" aria-expanded={false} onClick={(event) => { event.stopPropagation(); onExpand(event.detail === 0); }} className="flex w-full items-center justify-between gap-2 rounded-full text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <span className="min-w-0 truncate font-semibold">{part.group === "direction" ? "Arahan template" : part.label}</span>
-          <span className="shrink-0 text-xs text-muted-foreground">{MODE_LABELS[part.setting.mode]}{changed ? " · diubah" : ""}</span>
+          <span className="min-w-0 truncate font-semibold">{part.group === "direction" ? t("Arahan template", "Template direction") : part.label}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{modeLabels[part.setting.mode]}{changed ? t(" · diubah", " · modified") : ""}</span>
         </button>
       ) : <>
       <div className="flex flex-col gap-2.5">
@@ -746,7 +766,7 @@ function PartRow({
                 {!labelInHeader && poseLocation && <span className="text-xs text-muted-foreground">· “{poseLocation}”</span>}
                 {changed && (
                   <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-bold tracking-wide text-foreground">
-                    {part.defaultMode === "custom" && part.setting.mode === "custom" ? "diubah" : `diubah dari ${MODE_LABELS[part.defaultMode]}`}
+                    {part.defaultMode === "custom" && part.setting.mode === "custom" ? t("diubah", "modified") : t(`diubah dari ${modeLabels[part.defaultMode]}`, `changed from ${modeLabels[part.defaultMode]}`)}
                   </span>
                 )}
               </div>
@@ -757,8 +777,8 @@ function PartRow({
                   size="icon-sm"
                   className="-my-1 shrink-0 text-muted-foreground hover:text-foreground"
                   disabled={saving || refining}
-                  aria-label={`Kembalikan ${part.label}`}
-                  title={`Kembalikan ${part.label}`}
+                  aria-label={t(`Kembalikan ${part.label}`, `Reset ${part.label}`)}
+                  title={t(`Kembalikan ${part.label}`, `Reset ${part.label}`)}
                   onClick={(event) => {
                     event.stopPropagation();
                     onReset(event.currentTarget);
@@ -775,13 +795,13 @@ function PartRow({
             </p>
           ) : !(emptyDirection && (isEditing || part.setting.mode === "custom")) && (
             <p className="text-sm text-pretty text-muted-foreground">
-              {part.group === "direction" ? "Belum ada arahan." : "Kosong"}
+              {part.group === "direction" ? t("Belum ada arahan.", "No direction yet.") : t("Kosong", "Empty")}
             </p>
           )}
 
           {multiLocation && (
             <p className="mt-1 text-xs text-pretty text-muted-foreground">
-              <span className="font-semibold text-foreground/80">Lokasi:</span>{" "}
+              <span className="font-semibold text-foreground/80">{t("Lokasi:", "Locations:")}</span>{" "}
               {part.locations.map((loc, idx) => (
                 <Fragment key={`${loc}-${idx}`}>
                   {idx > 0 && " · "}
@@ -794,11 +814,11 @@ function PartRow({
           {part.setting.mode === "custom" && !isEditing && part.setting.text && (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded-[10px] bg-card px-2.5 py-1.5 text-xs">
               <span className="min-w-0 flex-1 break-words">
-                <span className="font-semibold text-muted-foreground">Teks sendiri: </span>
+                <span className="font-semibold text-muted-foreground">{t("Teks sendiri: ", "Custom text: ")}</span>
                 <span className="font-semibold text-foreground">{part.setting.text}</span>
               </span>
               <Button type="button" variant="secondary" size="xs" disabled={saving || refining} onClick={onOpenEdit}>
-                <PencilIcon /> Ubah
+                <PencilIcon /> {t("Ubah", "Edit")}
               </Button>
             </div>
           )}
@@ -817,12 +837,12 @@ function PartRow({
                 onOpenEdit();
               }}
             >
-              <PencilIcon /> Tambah arahan
+              <PencilIcon /> {t("Tambah arahan", "Add direction")}
             </Button>
           )
         ) : (
           <GooSegments
-            label={`Mode untuk ${part.label}`}
+            label={t(`Mode untuk ${part.label}`, `Mode for ${part.label}`)}
             value={activeMode}
             activation="manual"
             className="inline-flex max-w-full shrink-0 flex-wrap gap-0.5 self-start rounded-[16px] bg-chip p-1"
@@ -835,21 +855,21 @@ function PartRow({
                 aria-checked={activeMode === m}
                 aria-disabled={saving || refining || undefined}
                 tabIndex={activeMode === m ? 0 : -1}
-                title={m === part.defaultMode ? "Mode bawaan" : undefined}
+                title={m === part.defaultMode ? t("Mode bawaan", "Default mode") : undefined}
                 onClick={(e) => onModeClick(m, e.currentTarget)}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold whitespace-nowrap transition-[color] outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:pointer-events-none aria-disabled:opacity-50",
                   activeMode === m ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                {MODE_LABELS[m]}
+                {modeLabels[m]}
                 {m === part.defaultMode && (
                   <>
                     <span
                       aria-hidden="true"
                       className={cn("size-1.5 shrink-0 rounded-full", activeMode === m ? "bg-foreground/70" : "bg-foreground/50")}
                     />
-                    <span className="sr-only"> (bawaan)</span>
+                    <span className="sr-only"> {t("(bawaan)", "(default)")}</span>
                   </>
                 )}
               </button>
@@ -858,13 +878,19 @@ function PartRow({
         )}
       </div>
 
-      {part.placeholder && part.modes.includes("placeholder") && <p className="text-xs text-muted-foreground">{part.placeholder.startsWith("[") ? `Menyisipkan ${part.placeholder} untuk diisi di Flow.` : `Menyisipkan teks merek: ${part.placeholder}.`}</p>}
+      {part.placeholder && part.modes.includes("placeholder") && <p className="text-xs text-muted-foreground">{part.placeholder.startsWith("[") ? t(`Menyisipkan ${part.placeholder} untuk diisi di Flow.`, `Inserts ${part.placeholder} to fill in Flow.`) : t(`Menyisipkan teks merek: ${part.placeholder}.`, `Inserts brand text: ${part.placeholder}.`)}</p>}
       {part.id === "scene" && linkedScenery.length > 0 && <p className="text-xs text-muted-foreground">{part.setting.mode === "placeholder" || part.setting.mode === "custom"
-        ? `Memilih Pertahankan akan memulihkan elemen latar yang dihapus: ${linkedScenery.filter((p) => p.setting.mode === "remove").map((p) => p.label).join(", ") || "tidak ada"}.`
-        : `Memilih Placeholder atau menyimpan Tulis sendiri akan menghapus elemen latar: ${linkedScenery.filter((p) => p.setting.mode !== "remove").map((p) => p.label).join(", ") || "tidak ada"}.`}</p>}
+        ? t(
+            `Memilih Pertahankan akan memulihkan elemen latar yang dihapus: ${linkedScenery.filter((p) => p.setting.mode === "remove").map((p) => p.label).join(", ") || "tidak ada"}.`,
+            `Choosing Keep will restore removed scenery elements: ${linkedScenery.filter((p) => p.setting.mode === "remove").map((p) => p.label).join(", ") || "none"}.`,
+          )
+        : t(
+            `Memilih Placeholder atau menyimpan Tulis sendiri akan menghapus elemen latar: ${linkedScenery.filter((p) => p.setting.mode !== "remove").map((p) => p.label).join(", ") || "tidak ada"}.`,
+            `Choosing Placeholder or saving Custom will remove scenery elements: ${linkedScenery.filter((p) => p.setting.mode !== "remove").map((p) => p.label).join(", ") || "none"}.`,
+          )}</p>}
       {isEditing && (
         <div className="flex flex-col gap-2">
-          <p className="text-xs font-semibold text-muted-foreground">Draf belum disimpan · mode yang berlaku: {MODE_LABELS[part.setting.mode]}.</p>
+          <p className="text-xs font-semibold text-muted-foreground">{t("Draf belum disimpan · mode yang berlaku:", "Unsaved draft · active mode:")} {modeLabels[part.setting.mode]}.</p>
           <Textarea
             autoFocus
             rows={2}
@@ -887,31 +913,31 @@ function PartRow({
               }
             }}
             disabled={saving || refining}
-            aria-label={`Teks pengganti untuk ${part.label}`}
+            aria-label={t(`Teks pengganti untuk ${part.label}`, `Replacement text for ${part.label}`)}
             placeholder={
               part.group === "text"
-                ? "Tulis teks pengganti persis seperti yang diinginkan"
-                : "Tulis deskripsi pengganti. Bahasa Indonesia diterjemahkan saat dirapikan."
+                ? t("Tulis teks pengganti persis seperti yang diinginkan", "Type replacement text verbatim")
+                : t("Tulis deskripsi pengganti. Bahasa Indonesia diterjemahkan saat dirapikan.", "Write a replacement description. Non-English text is translated when refined.")
             }
             className="min-h-14 rounded-[12px] border-0 bg-card text-sm shadow-none"
           />
           {showNonEnglishWarning && (
             <p role="status" className="flex items-start gap-1.5 text-xs font-medium text-foreground">
               <TriangleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-              <span>Teks masuk ke prompt persis begini. Prompt sebaiknya berbahasa Inggris; pakai Rapikan untuk menerjemahkan.</span>
+              <span>{t("Teks masuk ke prompt persis begini. Prompt sebaiknya berbahasa Inggris; pakai Rapikan untuk menerjemahkan.", "Text enters the prompt verbatim. Prompts should be in English; use Refine to translate.")}</span>
             </p>
           )}
           <p className="text-[11px] text-muted-foreground">
             {part.group === "text"
-              ? "⌘+Enter atau Ctrl+Enter untuk menyimpan."
+              ? t("⌘+Enter atau Ctrl+Enter untuk menyimpan.", "⌘+Enter or Ctrl+Enter to save.")
               : refinePreview
-                ? "⌘+Enter atau Ctrl+Enter untuk memakai hasil rapian."
-                : "⌘+Enter atau Ctrl+Enter untuk merapikan."}
+                ? t("⌘+Enter atau Ctrl+Enter untuk memakai hasil rapian.", "⌘+Enter or Ctrl+Enter to use the refined result.")
+                : t("⌘+Enter atau Ctrl+Enter untuk merapikan.", "⌘+Enter or Ctrl+Enter to refine.")}
           </p>
           {!refinePreview && (
             <div className="flex flex-wrap items-center justify-end gap-2">
               <Button type="button" variant="secondary" size="sm" disabled={saving || refining} onClick={onCancelEdit}>
-                Batal
+                {t("Batal", "Cancel")}
               </Button>
               {part.group !== "text" && (
                 <Button
@@ -921,7 +947,7 @@ function PartRow({
                   disabled={!draftText.trim() || saving || refining}
                   onClick={(e) => onConfirmCustom(draftText, e.currentTarget)}
                 >
-                  Pakai apa adanya
+                  {t("Pakai apa adanya", "Use as-is")}
                 </Button>
               )}
               <Button
@@ -932,14 +958,14 @@ function PartRow({
               >
                 {refining ? (
                   <>
-                    <Loader2Icon className="animate-spin" /> Merapikan…
+                    <Loader2Icon className="animate-spin" /> {t("Merapikan…", "Refining…")}
                   </>
                 ) : saving && part.group === "text" ? (
-                  "Menyimpan…"
+                  t("Menyimpan…", "Saving…")
                 ) : part.group === "text" ? (
-                  "Simpan"
+                  t("Simpan", "Save")
                 ) : (
-                  "Rapikan"
+                  t("Rapikan", "Refine")
                 )}
               </Button>
             </div>
@@ -954,7 +980,7 @@ function PartRow({
           {refinePreview && (
             <div className="flex flex-col gap-2 rounded-[10px] bg-card p-3">
               <p className="text-sm text-pretty break-words">
-                <span className="text-muted-foreground">Hasil rapian: </span>
+                <span className="text-muted-foreground">{t("Hasil rapian: ", "Refined result: ")}</span>
                 <strong className="font-semibold text-foreground">{refinePreview.refined}</strong>
               </p>
               {refinePreview.warnings.length > 0 && (
@@ -973,7 +999,7 @@ function PartRow({
                   disabled={saving}
                   onClick={onCancelEdit}
                 >
-                  Batal
+                  {t("Batal", "Cancel")}
                 </Button>
                 <Button
                   type="button"
@@ -982,7 +1008,7 @@ function PartRow({
                   disabled={saving}
                   onClick={(e) => onConfirmCustom(draftText, e.currentTarget)}
                 >
-                  Pakai teks saya
+                  {t("Pakai teks saya", "Use my text")}
                 </Button>
                 <Button
                   type="button"
@@ -990,7 +1016,7 @@ function PartRow({
                   disabled={saving}
                   onClick={(e) => onConfirmCustom(refinePreview.refined, e.currentTarget)}
                 >
-                  {saving ? "Menyimpan…" : "Pakai hasil ini"}
+                  {saving ? t("Menyimpan…", "Saving…") : t("Pakai hasil ini", "Use this result")}
                 </Button>
               </div>
             </div>

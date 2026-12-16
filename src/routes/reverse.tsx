@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import type { Analysis } from "@/core/prompt/reverse";
+import { attachmentGuideFor as reverseAttachmentGuideFor, type Analysis } from "@/core/prompt/reverse";
 import type { ReverseJobInput, ReversePartId, Upload } from "@/server/contract";
 import { availableUploads, cancelJob, markCopied, setPanelText, startJob } from "@/server/api";
 import { Button } from "@/components/ui/button";
@@ -14,27 +14,24 @@ import { GettingStarted, GettingStartedSteps } from "@/components/workspace/gett
 import { ChipTextarea, ControlRail, RailDisclosure, RailField, RailHeader, RailHint, RailNote, RailRunButton, RailToggle } from "@/components/workspace/control-rail";
 import { PromptPanel, ReverseGuide } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
-import { REVERSE_KIND_LABELS, reverseGuideItems, reversePanelMeta } from "@/components/history/job-helpers";
+import { reverseGuideItems, reverseKindLabel, reversePanelMeta } from "@/components/history/job-helpers";
 import { ReverseImageOverlay } from "@/components/reverse/image-parts-overlay";
 import { PartsPanel } from "@/components/reverse/parts-panel";
 import { isPartChanged, useReverseParts } from "@/components/reverse/use-reverse-parts";
 import { useRunner } from "@/lib/runner-context";
 import { readReverseDraft, writeReverseDraft } from "@/lib/menu-draft";
 import { useJob } from "@/lib/use-job";
+import { useLocale } from "@/lib/locale";
 
 export const Route = createFileRoute("/reverse")({
   validateSearch: z.object({ job: z.string().optional() }),
-  head: () => ({ meta: [{ title: "Reverse · Character Prompt Studio" }] }),
   component: ReversePage,
 });
 
-const REVERSE_STEPS = [
-  ["Unggah", "Satu foto, poster, atau kolase yang gayanya ingin kamu tiru."],
-  ["Analisis", "Runner memisahkan gaya dari isi, lalu app menulis prompt Replika dan Template gaya."],
-  ["Ubah bagian", "Atur tiap subjek, outfit, elemen, teks, atau latar setelah prompt jadi untuk merakit ulang template dan instruksi edit."],
-] as const;
-
 function ReversePage() {
+  const { locale, t } = useLocale();
+  const tRef = useRef(t);
+  tRef.current = t;
   const { job: jobId } = Route.useSearch();
   const navigate = useNavigate({ from: "/reverse" });
   const { selection, choice } = useRunner();
@@ -84,7 +81,7 @@ function ReversePage() {
         writeReverseDraft(chosen);
         draftReadyRef.current = true;
         setImage(chosen);
-      }).catch(() => { if (!cancelled) { draftReadyRef.current = true; if (draftEditRef.current !== undefined) writeReverseDraft(draftEditRef.current ?? undefined); toast.error("Media draf tidak bisa diverifikasi. Muat ulang halaman."); } });
+      }).catch(() => { if (!cancelled) { draftReadyRef.current = true; if (draftEditRef.current !== undefined) writeReverseDraft(draftEditRef.current ?? undefined); toast.error(tRef.current("Media draf tidak bisa diverifikasi. Muat ulang halaman.", "Draft media could not be verified. Reload the page.")); } });
       return () => { cancelled = true; };
     }
     setSelectedPartId(null);
@@ -121,9 +118,9 @@ function ReversePage() {
     setSeededFrom(job.id);
   }, [job, seededFrom]);
 
-  const blocker = job?.status === "running" ? "Analisis sedang berjalan."
-    : !selection ? (choice === undefined ? "Pilih runner di bar atas dulu." : undefined)
-    : !image ? "Tambah gambar referensi."
+  const blocker = job?.status === "running" ? t("Analisis sedang berjalan.", "Analysis is running.")
+    : !selection ? (choice === undefined ? t("Pilih runner di bar atas dulu.", "Select a runner in the top bar first.") : undefined)
+    : !image ? t("Tambah gambar referensi.", "Add a reference image.")
     : undefined;
   const canRun = !blocker && !!selection && !starting;
 
@@ -145,25 +142,25 @@ function ReversePage() {
       setSeededFrom(id);
       await navigate({ search: { job: id } });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Analisis tidak bisa dimulai.", { position: "bottom-center" });
+      toast.error(e instanceof Error && e.message ? e.message : t("Analisis tidak bisa dimulai.", "Could not start analysis."), { position: "bottom-center" });
     } finally { setStarting(false); }
   }
 
   const { drip, overlay } = useCopyDrip(() => {});
   async function copy(index: number, text: string, button: HTMLElement) {
-    try { await navigator.clipboard.writeText(text); } catch { toast.error("Clipboard tidak bisa diakses browser.", { position: "bottom-center" }); return; }
+    try { await navigator.clipboard.writeText(text); } catch { toast.error(t("Clipboard tidak bisa diakses browser.", "Browser cannot access the clipboard."), { position: "bottom-center" }); return; }
     const tokens = Array.from(new Set(text.match(/\[[A-Z][A-Z0-9 ]*\]/g) ?? []));
     if (tokens.length > 0) {
       const shown = tokens.slice(0, 3).join(", ");
-      const extra = tokens.length > 3 ? ` (+${tokens.length - 3} lainnya)` : "";
-      toast(`Tersalin. Isi dulu ${shown}${extra} sebelum menempel di Flow.`, { position: "bottom-center" });
+      const extra = tokens.length > 3 ? t(` (+${tokens.length - 3} lainnya)`, ` (+${tokens.length - 3} more)`) : "";
+      toast(t(`Tersalin. Isi dulu ${shown}${extra} sebelum menempel di Flow.`, `Copied. Fill in ${shown}${extra} before pasting in Flow.`), { position: "bottom-center" });
     }
     drip(button);
     if (!job) return;
     try {
       const updated = await markCopied({ data: { jobId: job.id, index } });
       setJob((shown) => (shown?.id === updated.id ? updated : shown));
-    } catch { toast.error("Prompt tersalin, tetapi tanda salin gagal disimpan.", { position: "bottom-center" }); }
+    } catch { toast.error(t("Prompt tersalin, tetapi tanda salin gagal disimpan.", "Prompt copied, but the copied mark failed to save."), { position: "bottom-center" }); }
   }
   const result = job?.status === "done" ? job.result : undefined;
   const kind = (job?.analysis as Analysis | undefined)?.kind;
@@ -266,8 +263,18 @@ function ReversePage() {
     (!hasResult && notes.trim() !== (job.input.options.notes ?? "").trim())
   );
   const guideItems = useMemo(
-    () => reverseGuideItems(result?.attachmentGuide, orderedPanels),
-    [orderedPanels, result?.attachmentGuide],
+    () =>
+      job?.panels.length
+        ? reverseGuideItems(
+            reverseAttachmentGuideFor(
+              [...job.panels].sort((a, b) => a.index - b.index).map((p) => p.text),
+              locale,
+            ),
+            orderedPanels,
+            locale,
+          )
+        : undefined,
+    [job?.panels, orderedPanels, locale],
   );
   const partLabels = useMemo(
     () => Object.fromEntries(effectiveParts.map((p) => [p.id, p.label])),
@@ -281,10 +288,10 @@ function ReversePage() {
         footer={
           <>
             {reanalyzeDirty && (
-              <RailNote>Pengaturan diubah · Analisis ulang membuat job baru dengan pengaturan ini.</RailNote>
+              <RailNote>{t("Pengaturan diubah · Analisis ulang membuat job baru dengan pengaturan ini.", "Settings changed · Re-analyzing creates a new job with these settings.")}</RailNote>
             )}
             <RailRunButton
-              label={starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}
+              label={starting ? t("Memulai…", "Starting…") : job ? t("Analisis ulang", "Re-analyze") : t("Analisis", "Analyze")}
               onRun={() => void run()}
               disabled={!canRun}
               secondary={hasResult && !reanalyzeDirty}
@@ -295,13 +302,13 @@ function ReversePage() {
         }
       >
         <RailHeader title="Reverse" number={job?.number} name={job?.name} loading={loadingJob} />
-        <section aria-label="Gambar referensi" className="flex flex-col gap-2">
+        <section aria-label={t("Gambar referensi", "Reference image")} className="flex flex-col gap-2">
           <MediaTile
             label="@image_1"
             upload={image}
             pasteFallback
             className={overlayActive ? "mx-auto w-full max-w-[340px] lg:max-w-none" : "mx-auto aspect-[4/5] w-full max-w-[340px] lg:max-w-none"}
-            emptyText="Tambah gambar"
+            emptyText={t("Tambah gambar", "Add image")}
             onUploaded={imageUploaded}
             onError={setUploadError}
             onRemove={job ? undefined : () => { draftEditRef.current = null; setImage(undefined); }}
@@ -322,78 +329,90 @@ function ReversePage() {
           {uploadError && <p role="alert" className="text-xs font-semibold text-destructive">{uploadError}</p>}
           {overlayActive ? (
             <>
-              <RailHint>Klik atau Tab ke bagian untuk memilih di daftar. Buka pratinjau untuk mengganti gambar.</RailHint>
+              <RailHint>{t("Klik atau Tab ke bagian untuk memilih di daftar. Buka pratinjau untuk mengganti gambar.", "Click or Tab a part to select it in the list. Open preview to replace the image.")}</RailHint>
               {anyOverlayChanged && (
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <span className="h-2.5 w-4 shrink-0 rounded-[3px] border-[1.5px] border-dashed border-foreground/70" aria-hidden />
-                  <span>Garis putus-putus menandai bagian yang diubah.</span>
+                  <span>{t("Garis putus-putus menandai bagian yang diubah.", "Dashed outlines mark modified parts.")}</span>
                 </p>
               )}
             </>
           ) : (
-            <RailHint>Foto, poster, atau kolase. Tempel dengan ⌘V atau Ctrl+V.</RailHint>
+            <RailHint>{t("Foto, poster, atau kolase. Tempel dengan ⌘V atau Ctrl+V.", "Photo, poster, or collage. Paste with ⌘V or Ctrl+V.")}</RailHint>
           )}
         </section>
         <RailToggle
-          label="Merek di gambar milik saya"
-          description="Aktifkan untuk mempertahankan teks merek pada Replika dan mengizinkannya di Template gaya."
+          label={t("Merek di gambar milik saya", "Brands in image belong to me")}
+          description={t(
+            "Aktifkan untuk mempertahankan teks merek pada Replika dan mengizinkannya di Template gaya.",
+            "Enable to keep brand text in the Replica and allow it in the Style Template.",
+          )}
           checked={ownBrand}
           onChange={setOwnBrand}
         />
         <RailDisclosure
-          label="Arahan tambahan"
-          status={arahanDirty ? "diubah" : arahanCount > 0 ? `${arahanCount} terisi` : undefined}
+          label={t("Arahan tambahan", "Additional directions")}
+          status={arahanDirty ? t("diubah", "modified") : arahanCount > 0 ? t(`${arahanCount} terisi`, `${arahanCount} filled`) : undefined}
           emphasis={arahanDirty}
           open={arahanOpen}
           onOpenChange={setArahanOpen}
         >
           <RailField
-            label="Arahan untuk agent"
+            label={t("Arahan untuk agent", "Directions for agent")}
             htmlFor="reverse-agent-notes"
             hintId={agentNotesHelpId}
-            hint="Memandu analisis; setelah hasil ada, perubahan berlaku saat Analisis ulang."
+            hint={t("Memandu analisis; setelah hasil ada, perubahan berlaku saat Analisis ulang.", "Guides the analysis; once results exist, changes apply when Re-analyzing.")}
           >
             <ChipTextarea
               id="reverse-agent-notes"
               aria-describedby={agentNotesHelpId}
               value={agentNotes}
               onChange={(e) => setAgentNotes(e.target.value)}
-              placeholder="mis. fokus ke outfit, abaikan teks kecil di koran"
+              placeholder={t("mis. fokus ke outfit, abaikan teks kecil di koran", "e.g. focus on the outfit, ignore small text on the newspaper")}
             />
           </RailField>
           {hasResult ? (
             <div className="flex flex-col items-start gap-2 rounded-[12px] bg-background/60 px-3 py-2.5">
-              <RailHint>Arahan template diatur di Bagian → Arahan template</RailHint>
+              <RailHint>{t("Arahan template diatur di Bagian → Arahan template", "Template directions are managed in Parts → Template directions")}</RailHint>
               <Button type="button" variant="secondary" size="xs" onClick={() => selectAndRevealPart("direction", true)}>
-                Buka Arahan template
+                {t("Buka Arahan template", "Open Template directions")}
               </Button>
             </div>
           ) : (
-            <RailField label="Arahan template" htmlFor="reverse-notes">
+            <RailField label={t("Arahan template", "Template directions")} htmlFor="reverse-notes">
               <ChipTextarea
                 id="reverse-notes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="mis. subjek wanita berhijab merah, suasana senja"
+                placeholder={t("mis. subjek wanita berhijab merah, suasana senja", "e.g. woman in a red hijab, dusk atmosphere")}
               />
             </RailField>
           )}
         </RailDisclosure>
       </ControlRail>
       <main className="@container flex min-w-0 flex-col gap-4">
-        {!jobId ? <GettingStarted menu="reverse"><GettingStartedSteps steps={REVERSE_STEPS} /></GettingStarted>
-        : !job ? (
+        {!jobId ? (
+          <GettingStarted menu="reverse">
+            <GettingStartedSteps
+              steps={[
+                [t("Unggah", "Upload"), t("Satu foto, poster, atau kolase yang gayanya ingin kamu tiru.", "One photo, poster, or collage whose style you want to replicate.")],
+                [t("Analisis", "Analyze"), t("Runner memisahkan gaya dari isi, lalu app menulis prompt Replika dan Template gaya.", "The runner separates style from content, then the app writes Replica and Style Template prompts.")],
+                [t("Ubah bagian", "Edit parts"), t("Atur tiap subjek, outfit, elemen, teks, atau latar setelah prompt jadi untuk merakit ulang template dan instruksi edit.", "Adjust each subject, outfit, element, text, or background once ready to rebuild the template and edit instructions.")],
+              ]}
+            />
+          </GettingStarted>
+        ) : !job ? (
           <JobUnavailable jobId={jobId} other={loaded} failed={loadFailed} onRetry={reload} />
         ) : <>
           <JobStatusLine job={job} onCancel={async () => { await cancelJob({ data: { id: job.id } }); await reload(); }} />
           {job.status === "running" && <RunningPanel variants={2} />}
           {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint={blocker} />}
           {result && !result.refusal && <>
-            {kind && <p className="text-sm text-muted-foreground">Terbaca sebagai <strong className="text-foreground">{REVERSE_KIND_LABELS[kind]}</strong></p>}
+            {kind && <p className="text-sm text-muted-foreground">{t("Terbaca sebagai", "Detected as")} <strong className="text-foreground">{reverseKindLabel(kind, locale)}</strong></p>}
             <div className="grid items-start gap-4 @3xl:grid-cols-[minmax(0,1.06fr)_minmax(24.75rem,0.94fr)]">
               <div className="flex min-w-0 flex-col gap-4 [overflow-anchor:none]">
                 {orderedPanels.map((p) => {
-                  const meta = reversePanelMeta(p.index);
+                  const meta = reversePanelMeta(p.index, locale);
                   const panelChanges = !p.edited ? result.changes?.filter((c) => c.panel === p.index) : undefined;
                   return (
                     <div
@@ -405,6 +424,7 @@ function ReversePage() {
                         imagegen={{ job, onChange: watch }} draftKey={job.id}
                         reverseManualHint
                         warnings={result.warnings}
+                        trimmedBlocks={result.trimmedBlocks}
                         index={p.index}
                         title={meta.title}
                         {...(meta.subtitle ? { subtitle: meta.subtitle } : {})}

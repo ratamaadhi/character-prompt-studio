@@ -14,7 +14,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ImagePreview } from "@/components/workspace/image-preview";
-import { isActiveGeneration, RATIO_OPTIONS, readiness, readRatio, useImagegenStatus, writeRatio } from "@/lib/imagegen";
+import { isActiveGeneration, RATIO_OPTIONS, ratioLabel as formatRatioLabel, readiness, readRatio, useImagegenStatus, writeRatio } from "@/lib/imagegen";
+import { useLocale } from "@/lib/locale";
 import { trashGalleryItems, useGalleryChanged } from "@/lib/media-trash";
 import { cancelGeneration, generateImage } from "@/server/api";
 import type { Generation, ImageRatio, Job } from "@/server/contract";
@@ -28,8 +29,9 @@ export interface PanelImagegenProps {
 
 /** "Generate gambar" with its ratio menu, beside "Salin prompt". Hidden when switched off or for Motion. */
 export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps) {
+  const { locale, t } = useLocale();
   const status = useImagegenStatus();
-  const state = readiness(status, job.menu);
+  const state = readiness(status, job.menu, locale);
   const [ratio, setRatio] = useState<ImageRatio>("auto");
   const [busy, setBusy] = useState(false);
   useEffect(() => setRatio(readRatio(job.menu)), [job.menu]);
@@ -41,13 +43,13 @@ export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps
       await generateImage({ data: { jobId: job.id, panelIndex, ratio } });
       onChange();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Generate gambar gagal dimulai.");
+      toast.error(e instanceof Error ? e.message : t("Generate gambar gagal dimulai.", "Could not start image generation."));
     } finally {
       setBusy(false);
     }
   }
 
-  const ratioLabel = RATIO_OPTIONS.find((r) => r.id === ratio)?.label ?? "Otomatis";
+  const ratioLabel = formatRatioLabel(ratio, locale);
   return (
     <div className="flex flex-1 items-center gap-0.5 sm:flex-none">
       <Button
@@ -59,17 +61,17 @@ export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps
         onClick={() => void generate()}
       >
         {busy ? <Loader2Icon className="animate-spin" /> : <ImagePlusIcon />}
-        Generate gambar
+        {t("Generate gambar", "Generate image")}
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="secondary" className="rounded-l-md px-3 tabular-nums" disabled={!state.ready} aria-label={`Rasio gambar: ${ratioLabel}`}>
+          <Button type="button" variant="secondary" className="rounded-l-md px-3 tabular-nums" disabled={!state.ready} aria-label={t(`Rasio gambar: ${ratioLabel}`, `Image aspect ratio: ${ratioLabel}`)}>
             {ratio === "auto" ? null : <span className="text-xs font-semibold">{ratioLabel}</span>}
             <ChevronDownIcon />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-40">
-          <DropdownMenuLabel className="text-xs text-muted-foreground">Rasio gambar</DropdownMenuLabel>
+          <DropdownMenuLabel className="text-xs text-muted-foreground">{t("Rasio gambar", "Image aspect ratio")}</DropdownMenuLabel>
           <DropdownMenuRadioGroup
             value={ratio}
             onValueChange={(value) => {
@@ -80,7 +82,7 @@ export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps
           >
             {RATIO_OPTIONS.map((r) => (
               <DropdownMenuRadioItem key={r.id} value={r.id} className="tabular-nums">
-                {r.label}
+                {formatRatioLabel(r.id, locale)}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
@@ -92,8 +94,9 @@ export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps
 
 /** Images made from this panel, newest last, plus what is queued or running and the latest failure. */
 export function GenerationStrip({ job, panelIndex, onChange }: PanelImagegenProps) {
+  const { locale, t } = useLocale();
   const status = useImagegenStatus();
-  const state = readiness(status, job.menu);
+  const state = readiness(status, job.menu, locale);
   useGalleryChanged(onChange);
   const generations = useMemo(() => (job.generations ?? []).filter((g) => g.panelIndex === panelIndex), [job.generations, panelIndex]);
   const lastDone = generations.findLastIndex((g) => g.status === "done");
@@ -105,11 +108,11 @@ export function GenerationStrip({ job, panelIndex, onChange }: PanelImagegenProp
   if (!tiles.length && !failure && state.ready) return null;
 
   return (
-    <section aria-label="Hasil generate gambar" className="flex flex-col gap-3 px-5 pb-5">
+    <section aria-label={t("Hasil generate gambar", "Generated images")} className="flex flex-col gap-3 px-5 pb-5">
       {!state.ready && (
         <p className="text-xs text-muted-foreground">
-          Generate gambar belum tersedia: {state.reason}{" "}
-          <Link to="/settings" className="font-semibold text-foreground underline underline-offset-4">Buka Pengaturan</Link>
+          {t("Generate gambar belum tersedia:", "Image generation unavailable:")} {state.reason}{" "}
+          <Link to="/settings" className="font-semibold text-foreground underline underline-offset-4">{t("Buka Pengaturan", "Open Settings")}</Link>
         </p>
       )}
       {tiles.length > 0 && (
@@ -123,8 +126,8 @@ export function GenerationStrip({ job, panelIndex, onChange }: PanelImagegenProp
       )}
       {failure && (
         <p role="alert" className="text-xs text-pretty">
-          <span className="font-semibold text-destructive">Generate gagal.</span>{" "}
-          <span className="text-muted-foreground">{failure.error ?? "Codex tidak menghasilkan gambar."} Cek kuota Codex atau coba lagi nanti.</span>
+          <span className="font-semibold text-destructive">{t("Generate gagal.", "Generation failed.")}</span>{" "}
+          <span className="text-muted-foreground">{failure.error ?? t("Codex tidak menghasilkan gambar.", "Codex did not produce an image.")} {t("Cek kuota Codex atau coba lagi nanti.", "Check your Codex quota or try again later.")}</span>
         </p>
       )}
     </section>
@@ -132,9 +135,10 @@ export function GenerationStrip({ job, panelIndex, onChange }: PanelImagegenProp
 }
 
 function ResultTile({ generation: g, onChange }: { generation: Generation; onChange: () => void }) {
+  const { locale, t } = useLocale();
   const image = g.image;
   if (!image || image.trashedAt) {
-    return <span className="grid size-full place-items-center px-2 text-center text-[11px] font-semibold text-muted-foreground">{image ? "Di Sampah" : "Hasil dihapus"}</span>;
+    return <span className="grid size-full place-items-center px-2 text-center text-[11px] font-semibold text-muted-foreground">{image ? t("Di Sampah", "In Trash") : t("Hasil dihapus", "Result deleted")}</span>;
   }
   return (
     <ImagePreview
@@ -146,16 +150,16 @@ function ResultTile({ generation: g, onChange }: { generation: Generation; onCha
           <UseInMenu item={image} />
           <Button asChild variant="secondary" size="sm">
             <a href={`${image.url}?download=1`} download={image.name}>
-              <DownloadIcon /> Unduh
+              <DownloadIcon /> {t("Unduh", "Download")}
             </a>
           </Button>
           <Button
             type="button"
             variant="secondary"
             size="sm"
-            onClick={() => void trashGalleryItems([image], true).then(onChange)}
+            onClick={() => void trashGalleryItems([image], true, locale).then(onChange)}
           >
-            <Trash2Icon /> Buang
+            <Trash2Icon /> {t("Buang", "Trash")}
           </Button>
         </>
       }
@@ -164,6 +168,7 @@ function ResultTile({ generation: g, onChange }: { generation: Generation; onCha
 }
 
 function PendingTile({ generation: g, now, onChange }: { generation: Generation; now: number; onChange: () => void }) {
+  const { t } = useLocale();
   const [cancelling, setCancelling] = useState(false);
   const seconds = g.startedAt ? Math.max(0, Math.round((now - Date.parse(g.startedAt)) / 1000)) : 0;
   async function cancel() {
@@ -172,7 +177,7 @@ function PendingTile({ generation: g, now, onChange }: { generation: Generation;
       await cancelGeneration({ data: { id: g.id } });
       onChange();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal membatalkan.");
+      toast.error(e instanceof Error ? e.message : t("Gagal membatalkan.", "Could not cancel."));
     } finally {
       setCancelling(false);
     }
@@ -180,14 +185,14 @@ function PendingTile({ generation: g, now, onChange }: { generation: Generation;
   return (
     <div role="status" className="flex size-full flex-col items-center justify-center gap-1.5 text-[11px] font-semibold text-muted-foreground tabular-nums">
       {g.status === "running" ? <Loader2Icon className="size-4 animate-spin text-foreground" /> : null}
-      <span>{g.status === "running" ? `${seconds} dtk` : "Antre"}</span>
+      <span>{g.status === "running" ? t(`${seconds} dtk`, `${seconds}s`) : t("Antre", "Queued")}</span>
       <button
         type="button"
         disabled={cancelling}
         onClick={() => void cancel()}
         className="inline-flex items-center gap-1 rounded-full bg-chip px-2 py-0.5 text-foreground outline-none hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_8%)] focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
       >
-        <XIcon className="size-3" /> Batal
+        <XIcon className="size-3" /> {t("Batal", "Cancel")}
       </button>
     </div>
   );

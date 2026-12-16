@@ -1,4 +1,5 @@
 // What Pengaturan › MCP offers to copy. Mirrors docs/MCP-SETUP.md (D26).
+import { translate, type Locale } from "../core/locale.ts";
 import type { McpLocation } from "../../desktop/ipc.ts";
 
 export const MCP_GUIDE_URL = "https://github.com/ratamaadhi/character-prompt-studio/blob/main/docs/MCP-SETUP.md";
@@ -23,18 +24,18 @@ export interface McpAgentSetup {
 
 type Location = Extract<McpLocation, { ok: true }>;
 
-export function mcpInstallPrompt({ command, entry }: Location): string {
+export function mcpInstallPrompt({ command, entry }: Location, locale: Locale = "id"): string {
   return [
-    "Pasang MCP Character Prompt Studio di agent ini. Ikuti panduan di",
+    translate(locale, "Pasang MCP Character Prompt Studio di agent ini. Ikuti panduan di", "Install the Character Prompt Studio MCP server for this agent. Follow the guide at"),
     MCP_GUIDE_RAW_URL,
-    "untuk sistem operasi saya, lalu beri tahu cara mengeceknya.",
+    translate(locale, "untuk sistem operasi saya, lalu beri tahu cara mengeceknya.", "for my operating system, then tell me how to verify the setup."),
     "",
     `Program: ${command}`,
-    `Server MCP: ${entry}`,
+    translate(locale, `Server MCP: ${entry}`, `MCP server: ${entry}`),
   ].join("\n");
 }
 
-export function mcpAgentSetup(agent: McpAgentId, { platform, command, entry }: Location): McpAgentSetup {
+export function mcpAgentSetup(agent: McpAgentId, { platform, command, entry }: Location, locale: Locale = "id"): McpAgentSetup {
   const windows = platform === "win32";
   // PowerShell doubles a single quote inside single quotes; POSIX shells have to close and reopen them.
   const quote = (value: string) => `'${value.replaceAll("'", windows ? "''" : "'\\''")}'`;
@@ -51,7 +52,7 @@ export function mcpAgentSetup(agent: McpAgentId, { platform, command, entry }: L
       return {
         shell,
         command: `codex mcp add prompt_studio --env ${env} ${target}`,
-        extra: { instruction: `Lalu tambahkan di bawah [mcp_servers.prompt_studio] pada ${home(".codex/config.toml")}:`, snippet: lines.join("\n") },
+        extra: { instruction: translate(locale, `Lalu tambahkan di bawah [mcp_servers.prompt_studio] pada ${home(".codex/config.toml")}:`, `Add this under [mcp_servers.prompt_studio] in ${home(".codex/config.toml")}:`), snippet: lines.join("\n") },
       };
     }
     case "claude":
@@ -61,7 +62,7 @@ export function mcpAgentSetup(agent: McpAgentId, { platform, command, entry }: L
         shell,
         command: `agy mcp add --env ${env} prompt_studio ${target}`,
         extra: {
-          instruction: `Lalu ganti entri "prompt_studio" di ${home(".gemini/config/mcp_config.json")} dengan ini:`,
+          instruction: translate(locale, `Lalu ganti entri "prompt_studio" di ${home(".gemini/config/mcp_config.json")} dengan ini:`, `Replace the "prompt_studio" entry in ${home(".gemini/config/mcp_config.json")} with this:`),
           snippet: `"prompt_studio": ${JSON.stringify({ command, args: [entry], disabled: false, env: { ELECTRON_RUN_AS_NODE: "1" }, timeoutSeconds: 360 }, null, 2)}`,
         },
       };

@@ -5,6 +5,7 @@
 // Secrets rule (D10): no type in this file may carry an API key back to the browser.
 // Connections come back masked (`sk-…abcd`).
 
+import type { Locale } from "../core/locale.ts";
 import type { RunnerErrorKind, RunnerId, Usage } from "../core/runner/types.ts";
 import type { PromptResult, Style, VariantCount, ImageLabel } from "../core/prompt/shared.ts";
 import type * as composer from "../core/prompt/composer.ts";
@@ -195,8 +196,17 @@ export interface PromptPanel {
   copiedHash?: string;
 }
 
+export interface JobWarningProvenance {
+  computed: string[];
+  analysis?: string[];
+}
+
 export interface Job {
   id: string;
+  /** Locale at the start of analysis. Older jobs used Indonesian. */
+  locale?: Locale;
+  /** Locale of the latest prompt/warning assembly (e.g. after slot regeneration). */
+  assemblyLocale?: Locale;
   /** Sequential, human-facing: JOB 014. */
   number: number;
   /** Optional user-given name, shown beside the number. */
@@ -212,6 +222,8 @@ export interface Job {
   /** Latest analysis JSON (after slot regenerations / block edits). */
   analysis?: unknown;
   result?: PromptResult;
+  /** Internal provenance of stored warnings so edits replace computed warnings accurately. */
+  warningProvenance?: JobWarningProvenance;
   panels: PromptPanel[];
   /** Raw-edit mode: whole-prompt text edits detach block sync (PRD). */
   rawEdited: boolean;
@@ -229,6 +241,7 @@ export type GenerationStatus = "queued" | "running" | "done" | "failed" | "cance
 
 export interface Generation {
   id: string;
+  locale?: Locale;
   jobId: string;
   panelIndex: number;
   status: GenerationStatus;

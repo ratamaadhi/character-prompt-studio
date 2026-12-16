@@ -3,6 +3,7 @@ import { Dialog } from "radix-ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useLocale } from "@/lib/locale";
 import { importItemThumbnail } from "@/server/api";
 import { cn } from "@/lib/utils";
 import type { ImportItem } from "@/core/media/url-import";
@@ -23,9 +24,10 @@ function Modal({ title, children, onClose, wide }: { title: string; children: Re
 }
 
 export function InstallDialog({ busy, onInstall, onClose }: { busy: boolean; onInstall: () => void; onClose: () => void }) {
-  return <Modal title="Pasang yt-dlp" onClose={onClose}>
-    <p>Impor dari URL butuh yt-dlp (~40 MB) dari GitHub resmi. Unduh sekarang?</p>
-    <div className="flex flex-wrap justify-end gap-3"><Button variant="outline" onClick={onClose}>Batal</Button><Button disabled={busy} onClick={onInstall}>{busy ? "Mengunduh yt-dlp…" : "Unduh sekarang"}</Button></div>
+  const { t } = useLocale();
+  return <Modal title={t("Pasang yt-dlp", "Install yt-dlp")} onClose={onClose}>
+    <p>{t("Impor dari URL butuh yt-dlp (~40 MB) dari GitHub resmi. Unduh sekarang?", "URL import needs yt-dlp (~40 MB) from the official GitHub release. Download now?")}</p>
+    <div className="flex flex-wrap justify-end gap-3"><Button variant="outline" onClick={onClose}>{t("Batal", "Cancel")}</Button><Button disabled={busy} onClick={onInstall}>{busy ? t("Mengunduh yt-dlp…", "Downloading yt-dlp…") : t("Unduh sekarang", "Download now")}</Button></div>
   </Modal>;
 }
 
@@ -36,16 +38,17 @@ function ImportThumbnail({ sessionId, item }: { sessionId: string; item: ImportI
 }
 
 export function ItemDialog({ sessionId, items, kind, onChoose, onClose }: { sessionId: string; items: ImportItem[]; kind: "image" | "video"; onChoose: (item: ImportItem) => void; onClose: () => void }) {
+  const { t } = useLocale();
   // The first usable item starts selected, so the focused tile and the confirm button agree.
   const [selected, setSelected] = useState<ImportItem | undefined>(() => items.find((item) => kind !== "video" || item.kind === "video"));
-  return <Modal title="Pilih media dari postingan" onClose={onClose}>
+  return <Modal title={t("Pilih media dari postingan", "Choose media from post")} onClose={onClose}>
     <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-4">{items.map((item) => {
       const disabled = kind === "video" && item.kind !== "video";
       return <button key={item.index} type="button" disabled={disabled} aria-pressed={selected?.index === item.index} onClick={() => setSelected(item)} onDoubleClick={() => onChoose(item)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onChoose(item); } }} className="rounded-xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring aria-pressed:ring-3 aria-pressed:ring-primary disabled:opacity-50">
-        <ImportThumbnail sessionId={sessionId} item={item} />{disabled && <span className="mt-1 block text-xs">bukan video</span>}
+        <ImportThumbnail sessionId={sessionId} item={item} />{disabled && <span className="mt-1 block text-xs">{t("bukan video", "not a video")}</span>}
       </button>;
     })}</div>
-    <div className="flex justify-end gap-3"><Button variant="outline" onClick={onClose}>Batal</Button><Button disabled={!selected} onClick={() => selected && onChoose(selected)}>Pakai di slot ini</Button></div>
+    <div className="flex justify-end gap-3"><Button variant="outline" onClick={onClose}>{t("Batal", "Cancel")}</Button><Button disabled={!selected} onClick={() => selected && onChoose(selected)}>{t("Pakai di slot ini", "Use in this slot")}</Button></div>
   </Modal>;
 }
 
@@ -53,6 +56,7 @@ const CLIP_SECONDS = 15;
 
 /** Preview, transport and a filmstrip timeline for picking one frame or a 15-second clip start. */
 export function VideoSelectionDialog({ source, mode, duration, frames, onChoose, onClose }: { source: Blob; mode: "clip" | "frame"; duration: number; frames: number[]; onChoose: (seconds: number) => void; onClose: () => void }) {
+  const { t } = useLocale();
   const clip = mode === "clip";
   // Frame mode picks any frame; clip mode picks a start that leaves a whole window.
   const stops = timelineFrames(frames, duration, clip);
@@ -112,7 +116,7 @@ export function VideoSelectionDialog({ source, mode, duration, frames, onChoose,
     selectAt(seconds);
   }
 
-  return <Modal title={clip ? "Pilih potongan video" : "Pilih frame"} onClose={onClose} wide>
+  return <Modal title={clip ? t("Pilih potongan video", "Choose video clip") : t("Pilih frame", "Choose frame")} onClose={onClose} wide>
     <div
       className="flex flex-col gap-5 outline-none"
       onKeyDown={(event) => {
@@ -139,7 +143,7 @@ export function VideoSelectionDialog({ source, mode, duration, frames, onChoose,
         muted={muted}
         onMute={() => setMuted((value) => !value)}
         onStep={(delta) => { if (playing) { video.current?.pause(); setPlaying(false); } select(selected + delta); }}
-        stepLabel={clip ? "titik mulai" : "frame"}
+        stepLabel={clip ? t("titik mulai", "start point") : "frame"}
       />
       <Timeline
         source={source}
@@ -154,32 +158,35 @@ export function VideoSelectionDialog({ source, mode, duration, frames, onChoose,
     </div>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-4">
       <p className="basis-full text-sm text-muted-foreground tabular-nums sm:basis-auto">
-        {clip ? `${timecode(start)} – ${timecode(start + windowSeconds)}${muted ? "" : " · disimpan tanpa suara"}` : `Frame di ${timecode(start)}`}
+        {clip
+          ? `${timecode(start)} – ${timecode(start + windowSeconds)}${muted ? "" : t(" · disimpan tanpa suara", " · saved without audio")}`
+          : t(`Frame di ${timecode(start)}`, `Frame at ${timecode(start)}`)}
       </p>
       <div className="ml-auto flex gap-3">
-        <Button variant="outline" onClick={onClose}>Batal</Button>
-        <Button onClick={() => onChoose(start)}>{clip ? "Pakai potongan" : "Pakai frame ini"}</Button>
+        <Button variant="outline" onClick={onClose}>{t("Batal", "Cancel")}</Button>
+        <Button onClick={() => onChoose(start)}>{clip ? t("Pakai potongan", "Use clip") : t("Pakai frame ini", "Use this frame")}</Button>
       </div>
     </div>
   </Modal>;
 }
 
 function Transport({ current, end, playing, onToggle, muted, onMute, onStep, stepLabel }: { current: number; end: number; playing: boolean; onToggle: () => void; muted: boolean; onMute: () => void; onStep: (delta: number) => void; stepLabel: string }) {
+  const { t } = useLocale();
   const icon = "grid size-9 place-items-center rounded-full text-foreground outline-none transition-colors hover:bg-chip focus-visible:ring-3 focus-visible:ring-ring/50";
   // Narrow screens put the buttons on their own row so neither timecode gets cut off.
   return <div className="grid grid-cols-2 items-center gap-x-4 gap-y-3 [grid-template-areas:'controls_controls'_'now_end'] sm:grid-cols-[1fr_auto_1fr] sm:[grid-template-areas:'now_controls_end']">
     <div className="flex items-center gap-3 [grid-area:now] sm:justify-self-end">
-      <button type="button" aria-label={muted ? "Nyalakan suara" : "Matikan suara"} aria-pressed={!muted} onClick={onMute} className={icon}>
+      <button type="button" aria-label={muted ? t("Nyalakan suara", "Unmute") : t("Matikan suara", "Mute")} aria-pressed={!muted} onClick={onMute} className={icon}>
         {muted ? <VolumeXIcon className="size-4" /> : <Volume2Icon className="size-4" />}
       </button>
       <span className="text-sm font-semibold tabular-nums">{timecode(current)}</span>
     </div>
     <div className="flex items-center justify-center gap-2 [grid-area:controls]">
-      <button type="button" aria-label={`${stepLabel} sebelumnya`} onClick={() => onStep(-1)} className={icon}><SkipBackIcon className="size-4" /></button>
-      <button type="button" data-autofocus aria-label={playing ? "Jeda" : "Putar"} onClick={onToggle} className="grid size-11 place-items-center rounded-full bg-foreground text-background outline-none transition-transform active:scale-95 focus-visible:ring-3 focus-visible:ring-ring/60">
+      <button type="button" aria-label={t(`${stepLabel} sebelumnya`, `Previous ${stepLabel}`)} onClick={() => onStep(-1)} className={icon}><SkipBackIcon className="size-4" /></button>
+      <button type="button" data-autofocus aria-label={playing ? t("Jeda", "Pause") : t("Putar", "Play")} onClick={onToggle} className="grid size-11 place-items-center rounded-full bg-foreground text-background outline-none transition-transform active:scale-95 focus-visible:ring-3 focus-visible:ring-ring/60">
         {playing ? <PauseIcon className="size-5 fill-current" /> : <PlayIcon className="ml-0.5 size-5 fill-current" />}
       </button>
-      <button type="button" aria-label={`${stepLabel} berikutnya`} onClick={() => onStep(1)} className={icon}><SkipForwardIcon className="size-4" /></button>
+      <button type="button" aria-label={t(`${stepLabel} berikutnya`, `Next ${stepLabel}`)} onClick={() => onStep(1)} className={icon}><SkipForwardIcon className="size-4" /></button>
     </div>
     <span className="justify-self-end text-sm text-muted-foreground tabular-nums [grid-area:end] sm:justify-self-start">{timecode(end)}</span>
   </div>;
@@ -193,6 +200,7 @@ function Timeline({ source, duration, playhead, start, windowSeconds, onSeek, on
   source: Blob; duration: number; playhead: number; start: number; windowSeconds: number;
   onSeek: (seconds: number) => void; onStep: (delta: number) => void; onJump: (edge: "start" | "end") => void;
 }) {
+  const { t } = useLocale();
   const track = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const clip = windowSeconds > 0;
@@ -256,17 +264,17 @@ function Timeline({ source, duration, playhead, start, windowSeconds, onSeek, on
     {zoomable && (
       <div className="flex items-center justify-end gap-1">
         {zoomedIn && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => setView({ start: 0, span: duration })}>Seluruh video</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setView({ start: 0, span: duration })}>{t("Seluruh video", "Full video")}</Button>
         )}
-        <ZoomButton label="Perkecil timeline" disabled={!zoomedIn} onClick={() => zoom(1 / ZOOM_STEP)}><ZoomOutIcon className="size-4" /></ZoomButton>
-        <ZoomButton label="Perbesar timeline" disabled={!canZoomIn} onClick={() => zoom(ZOOM_STEP)}><ZoomInIcon className="size-4" /></ZoomButton>
+        <ZoomButton label={t("Perkecil timeline", "Zoom out timeline")} disabled={!zoomedIn} onClick={() => zoom(1 / ZOOM_STEP)}><ZoomOutIcon className="size-4" /></ZoomButton>
+        <ZoomButton label={t("Perbesar timeline", "Zoom in timeline")} disabled={!canZoomIn} onClick={() => zoom(ZOOM_STEP)}><ZoomInIcon className="size-4" /></ZoomButton>
       </div>
     )}
     <div
       ref={track}
       role="slider"
       tabIndex={0}
-      aria-label={clip ? "Titik mulai potongan" : "Posisi frame"}
+      aria-label={clip ? t("Titik mulai potongan", "Clip start position") : t("Posisi frame", "Frame position")}
       aria-valuemin={0}
       aria-valuemax={Number(duration.toFixed(3))}
       aria-valuenow={Number(start.toFixed(3))}
@@ -321,13 +329,14 @@ function Timeline({ source, duration, playhead, start, windowSeconds, onSeek, on
 }
 
 function ZoomButton({ label, disabled, onClick, children }: { label: string; disabled: boolean; onClick: () => void; children: ReactNode }) {
+  const { t } = useLocale();
   return <Tooltip>
     <TooltipTrigger asChild>
       <button type="button" aria-label={label} disabled={disabled} onClick={onClick} className="grid size-8 place-items-center rounded-full text-foreground outline-none transition-colors hover:bg-chip focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-40 disabled:hover:bg-transparent">
         {children}
       </button>
     </TooltipTrigger>
-    <TooltipContent side="top">{label} (⌘/Ctrl + gulir)</TooltipContent>
+    <TooltipContent side="top">{label} (⌘/Ctrl + {t("gulir", "scroll")})</TooltipContent>
   </Tooltip>;
 }
 

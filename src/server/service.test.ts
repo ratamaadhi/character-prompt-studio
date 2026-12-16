@@ -10,6 +10,44 @@ import { checkFfmpeg } from '../core/media/frames.ts';
 import { execFileSync } from 'node:child_process';
 
 const sample = {identity:{descriptor:'The subject',pronoun:'they',identityString:'an adult',traitString:'dark hair',referenceType:'photo'},variants:[{poseLead:'standing',poseDetail:'arms relaxed',camera:''}],outfit:['a shirt'],scene:{verb:'features',objects:['a wall']},light:{description:'daylight',grade:'natural'},direction:'',warnings:[],refusal:null};
+
+it('snapshots diagnostic language when each job starts and keeps existing diagnostic text', async () => {
+ const dir = mkdtempSync(join(tmpdir(), 'studio-language-'));
+ const db = new Store(dir);
+ try {
+  expect(db.appLocale()).toBe('en');
+  db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}});
+  const systems: string[] = [];
+  const studio = new Service(db, () => ({ id: 'codex', invoke: async (request) => {
+   const system = request.system ?? '';
+   systems.push(system);
+   const warning = system.includes('Indonesian (Bahasa Indonesia)') ? 'Cahaya kurang jelas.' : 'The lighting is unclear.';
+   return { output: { ...sample, warnings: [warning] } };
+  } }));
+  const request = { runner: { runnerId: 'codex' }, input: {
+   menu: 'composer', images: [{ label: '@image_1', uploadId: 'image' }], preset: 'matching', mapping: { identity: '@image_1' },
+  } } as const;
+  const english = studio.start({ ...request, input: { ...request.input, images: [...request.input.images] } });
+  db.setAppLocale('id');
+  const indonesian = studio.start({ ...request, input: { ...request.input, images: [...request.input.images] } });
+  await viWait(() => db.jobs().every((job) => job.status === 'done'));
+  expect(systems).toEqual(expect.arrayContaining([
+   expect.stringContaining('warnings, written in English'),
+   expect.stringContaining('warnings, written in Indonesian'),
+  ]));
+  const englishJob = await studio.job(english.jobId);
+  const indonesianJob = await studio.job(indonesian.jobId);
+  expect(englishJob.result?.warnings).toContain('The lighting is unclear.');
+  expect(indonesianJob.result?.warnings).toContain('Cahaya kurang jelas.');
+  expect(englishJob.panels).toEqual(indonesianJob.panels);
+  const reopened = new Store(dir);
+  try {
+   expect(reopened.appLocale()).toBe('id');
+   expect(reopened.job(english.jobId).result?.warnings).toContain('The lighting is unclear.');
+  } finally { reopened.db.close(); }
+ } finally { db.db.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
 describe('server persistence and jobs',()=>{
  it('masks and stores keys separately from returned data and SQLite',()=>{const dir=mkdtempSync(join(tmpdir(),'studio-test-')); try {const db=new Store(dir); const key='sk-super-secret-1234'; const view=db.saveConnection({name:'Test',baseUrl:'https://example.test/v1',defaultModel:'model',apiKey:key}); expect(maskKey(key)).toBe('sk-…1234'); expect(maskKey('1234')).toBe('…'); expect(JSON.stringify([view,db.views()])).not.toContain(key); if(process.platform!=='win32') expect(statSync(join(dir,'connections.json')).mode & 0o777).toBe(0o600); // Windows does not implement POSIX mode bits.
  expect(readFileSync(join(dir,'studio.sqlite')).includes(Buffer.from(key))).toBe(false); db.db.close(); } finally {rmSync(dir,{recursive:true,force:true});}});
@@ -86,7 +124,7 @@ describe('reverse parts service',()=>{
    const listed = await s.reverseParts('old'); expect(listed.upgraded).toBe(true);
    expect(listed.parts.find(p=>p.id==='scene')?.placeholder).toBe('[SCENE]');
    expect(listed.parts.find(p=>p.id==='outfit:0')?.placeholder).toBe('[OUTFIT 1]');
-   await expect(s.setReverseParts('old',{'element:7':{mode:'keep'}})).rejects.toThrow(/dikenal/);
+   await expect(s.setReverseParts('old',{'element:7':{mode:'keep'}})).rejects.toThrow(/Unknown part: element:7\./);
    const saved=await s.setReverseParts('old',{'outfit:0':{mode:'custom',text:'red shirt'}}); expect(saved.panels[1]?.text).toContain('red shirt'); expect(saved.panels[0]?.copiedAt).toBe('then'); expect(saved.rawEdited).toBe(false); expect(saved.panels[2]?.text).toContain('subject\'s outfit'); expect((await s.reverseParts('old')).upgraded).toBe(true);
    expect(await s.refineReversePart('old','outfit:0','baju merah')).toEqual({text:'red shirt',warnings:[]}); expect(images).toEqual([]);
   } finally {db.db.close();rmSync(dir,{recursive:true,force:true});}
@@ -98,7 +136,7 @@ describe('reverse parts service',()=>{
    const analysis={kind:'photo',format:'vertical',medium:'photo',anchors:[],style:{composition:'',camera:'',lighting:'',color:'',texture:'',mood:''},subject:null,outfit:[],scene:'street',text:[],elements:[{kind:'prop',description:'chair',locations:[]}],layout:'',avoid:[],direction:'',warnings:[],refusal:null};
    db.createJob({id:'job',menu:'reverse',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'reverse',uploadId:'image',options:{parts:{'element:0':{mode:'remove'}}}},uploads:[],analysis,panels:[],rawEdited:false});
    const adapter:RunnerAdapter={id:'codex',invoke:async()=>({output:{elements:[...analysis.elements,{kind:'prop',description:'table',locations:[]}].map(e=>({...e,boxes:[]})),refusal:null}})}; const s=new Service(db,()=>adapter);
-   const job=await s.regenerate('job','elements'); expect(job.input.menu==='reverse'&&job.input.options.parts).toEqual({}); expect(job.result?.warnings).toContain('Pengaturan bagian yang jumlahnya berubah telah dihapus.');
+   const job=await s.regenerate('job','elements'); expect(job.input.menu==='reverse'&&job.input.options.parts).toEqual({}); expect(job.result?.warnings).toContain('Settings were cleared for parts whose count changed.');
   } finally {db.db.close();rmSync(dir,{recursive:true,force:true});}
  });
 });
@@ -117,18 +155,18 @@ describe('reverse stale settings regressions',()=>{
   ['elements', {'element:0':{mode:'placeholder'}}, {elements:[{kind:'graphic',description:'tape',locations:[]}],refusal:null}],
   ['text', {'text:0':{mode:'custom',text:'bye'}}, {text:[{content:'@me',role:'watermark',placement:'',typography:''}],refusal:null}],
  ])('prunes invalid settings after regenerating %s',async(slot,settings,out)=>{
-  const t=setup(settings,out); try {const job=await t.s.regenerate('job',slot); expect(job.status).toBe('done'); expect(job.input.menu==='reverse'&&job.input.options.parts).toEqual({}); expect(job.result?.warnings).toContain('Beberapa pengaturan bagian tidak cocok lagi dengan analisis dan diabaikan.'); expect((job.analysis as typeof base).warnings).toEqual([]); expect((await t.s.setReverseParts('job',{})).result?.warnings).not.toContain('Beberapa pengaturan bagian tidak cocok lagi dengan analisis dan diabaikan.');} finally {t.close();}
+  const t=setup(settings,out); try {const job=await t.s.regenerate('job',slot); expect(job.status).toBe('done'); expect(job.input.menu==='reverse'&&job.input.options.parts).toEqual({}); expect(job.result?.warnings).toContain('Some part settings no longer match the analysis and were skipped.'); expect((job.analysis as typeof base).warnings).toEqual([]); expect((await t.s.setReverseParts('job',{})).result?.warnings).not.toContain('Some part settings no longer match the analysis and were skipped.');} finally {t.close();}
  });
  it('keeps valid settings on unchanged counts and prunes them after a block edit',async()=>{
-  const t=setup({'element:0':{mode:'remove'}},{elements:[{kind:'prop',description:'table',locations:[]}],refusal:null}); try {const job=await t.s.regenerate('job','elements'); expect(job.input.menu==='reverse'&&job.input.options.parts).toEqual({'element:0':{mode:'remove'}}); const edited=await t.s.update('job',{...base,elements:[]}); expect(edited.input.menu==='reverse'&&edited.input.options.parts).toEqual({}); expect(edited.result?.warnings).toContain('Beberapa pengaturan bagian tidak cocok lagi dengan analisis dan diabaikan.');} finally {t.close();}
+  const t=setup({'element:0':{mode:'remove'}},{elements:[{kind:'prop',description:'table',locations:[]}],refusal:null}); try {const job=await t.s.regenerate('job','elements'); expect(job.input.menu==='reverse'&&job.input.options.parts).toEqual({'element:0':{mode:'remove'}}); const edited=await t.s.update('job',{...base,elements:[]}); expect(edited.input.menu==='reverse'&&edited.input.options.parts).toEqual({}); expect(edited.result?.warnings).toContain('Some part settings no longer match the analysis and were skipped.');} finally {t.close();}
  });
  it('prunes stale settings on duplicate execution and retains the new analysis',async()=>{
-  const t=setup({'element:0':{mode:'remove'}},{...base,elements:[]}); try {const old=t.db.job('job'); const {jobId}=t.s.start({runner:old.runner,input:old.input}); await viWait(()=>t.db.job(jobId).status!=='running'); const job=t.db.job(jobId); expect(job.status).toBe('done'); expect((job.analysis as typeof base).elements).toEqual([]); expect(job.input.menu==='reverse'&&job.input.options.parts).toEqual({}); expect(job.result?.warnings).toContain('Beberapa pengaturan bagian tidak cocok lagi dengan analisis dan diabaikan.');} finally {t.close();}
+  const t=setup({'element:0':{mode:'remove'}},{...base,elements:[]}); try {const old=t.db.job('job'); const {jobId}=t.s.start({runner:old.runner,input:old.input}); await viWait(()=>t.db.job(jobId).status!=='running'); const job=t.db.job(jobId); expect(job.status).toBe('done'); expect((job.analysis as typeof base).elements).toEqual([]); expect(job.input.menu==='reverse'&&job.input.options.parts).toEqual({}); expect(job.result?.warnings).toContain('Some part settings no longer match the analysis and were skipped.');} finally {t.close();}
  });
  it('does not send regenerate warnings to the model and preserves legacy origin and saved identity',async()=>{
   const {elements:_,...rest}=base; const legacy={...rest,subject:{description:'adult',pose:'standing',expression:''},outfit:['shirt'],graphics:['shape']};
   const t=setup({'element:0':{mode:'remove'}},{elements:[{kind:'graphic',description:'one',locations:[]},{kind:'graphic',description:'two',locations:[]}],refusal:null},legacy,'Dr. Nala');
-  try {const before=await t.s.reverseParts('job'); expect(before.parts.find(p=>p.id==='subject')?.setting).toEqual({mode:'custom',text:'Dr. Nala'}); const job=await t.s.regenerate('job','elements'); expect(job.result?.warnings).toContain('Pengaturan bagian yang jumlahnya berubah telah dihapus.'); expect((job.analysis as typeof base).warnings).toEqual([]); expect((await t.s.reverseParts('job')).upgraded).toBe(true); expect(job.panels[1]?.text).toContain('Dr. Nala'); await t.s.regenerate('job','elements'); expect(t.prompt()).not.toContain('Pengaturan bagian yang jumlahnya berubah telah dihapus.');} finally {t.close();}
+  try {const before=await t.s.reverseParts('job'); expect(before.parts.find(p=>p.id==='subject')?.setting).toEqual({mode:'custom',text:'Dr. Nala'}); const job=await t.s.regenerate('job','elements'); expect(job.result?.warnings).toContain('Settings were cleared for parts whose count changed.'); expect((job.analysis as typeof base).warnings).toEqual([]); expect((await t.s.reverseParts('job')).upgraded).toBe(true); expect(job.panels[1]?.text).toContain('Dr. Nala'); await t.s.regenerate('job','elements'); expect(t.prompt()).not.toContain('Settings were cleared for parts whose count changed.');} finally {t.close();}
  });
 });
 
@@ -279,11 +317,11 @@ it('previews Composer draft assembly without saving the job or invoking the runn
   const preview=await s.composerPreview('job',{...sample,outfit:[longOutfit],direction:'Add hat'});
   expect(preview.prompts).toHaveLength(1);
   expect(preview.prompts[0]).toContain('Add hat');
-  expect(preview.warnings.some((w)=>w.includes('Blok Outfit dipotong'))).toBe(true);
+  expect(preview.warnings.some((w)=>w.includes('Block Outfit was trimmed'))).toBe(true);
   expect(db.job('job')).toEqual(before);
 
-  await expect(s.composerPreview('job',{...sample,direction:'Use @image_9'})).rejects.toThrow(/Lampiran tidak dikenal: @image_9/);
-  await expect(s.update('job',{...sample,direction:'Use @image_9'})).rejects.toThrow(/Lampiran tidak dikenal: @image_9/);
+  await expect(s.composerPreview('job',{...sample,direction:'Use @image_9'})).rejects.toThrow(/Unknown attachment: @image_9/);
+  await expect(s.update('job',{...sample,direction:'Use @image_9'})).rejects.toThrow(/Unknown attachment: @image_9/);
   expect(db.job('job')).toEqual(before);
   db.db.close();
  } finally { rmSync(dir,{recursive:true,force:true}); }
@@ -297,11 +335,11 @@ it('maps RunnerError failures cleanly on Composer draft regeneration', async () 
   db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}});
   db.createJob({id:'job',menu:'composer',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'composer',images:[{label:'@image_1',uploadId:'image'}],preset:'matching',mapping:{identity:'@image_1'}},uploads:[],analysis:sample,panels:[{index:0,text:'p',edited:false}],rawEdited:false});
   const s=new Service(db,()=>({id:'codex',invoke:async()=>{throw new RunnerError('codex','auth','Codex is not logged in.');}}));
-  await expect(s.composerDraftRegenerate('job','outfit',sample)).rejects.toThrow('Autentikasi runner gagal.');
+  await expect(s.composerDraftRegenerate('job','outfit',sample)).rejects.toThrow('Runner authentication failed.');
   db.db.close();
  } finally { rmSync(dir,{recursive:true,force:true}); }
 });
-it('names running and finished jobs, keeps the name through later saves, and clears it when empty',()=>{const dir=mkdtempSync(join(tmpdir(),'studio-test-')); try {const db=new Store(dir); db.createJob({id:'busy',menu:'composer',status:'running',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'composer',images:[],preset:'matching',mapping:{identity:'@image_1'}},uploads:[],panels:[{index:0,text:'p',edited:false}],rawEdited:false}); const s=new Service(db); expect(s.renameJob('busy','  Iklan   sepatu  ')).toBe('Iklan sepatu'); s.panel('busy',0,'edited after renaming'); expect(db.job('busy').name).toBe('Iklan sepatu'); expect(s.list()[0]?.name).toBe('Iklan sepatu'); expect(JSON.parse(db.db.prepare('SELECT data FROM jobs WHERE id=?').get('busy')!.data as string).name).toBeUndefined(); expect(()=>s.renameJob('busy','x'.repeat(61))).toThrow('maksimal 60'); expect(()=>s.renameJob('missing','Nama')).toThrow('Job tidak ditemukan.'); expect(s.renameJob('busy','   ')).toBeNull(); expect(db.job('busy').name).toBeUndefined(); expect(s.list()[0]).not.toHaveProperty('name'); db.db.close(); } finally {rmSync(dir,{recursive:true,force:true});}});
+it('names running and finished jobs, keeps the name through later saves, and clears it when empty',()=>{const dir=mkdtempSync(join(tmpdir(),'studio-test-')); try {const db=new Store(dir); db.createJob({id:'busy',menu:'composer',status:'running',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'composer',images:[],preset:'matching',mapping:{identity:'@image_1'}},uploads:[],panels:[{index:0,text:'p',edited:false}],rawEdited:false}); const s=new Service(db); expect(s.renameJob('busy','  Iklan   sepatu  ')).toBe('Iklan sepatu'); s.panel('busy',0,'edited after renaming'); expect(db.job('busy').name).toBe('Iklan sepatu'); expect(s.list()[0]?.name).toBe('Iklan sepatu'); expect(JSON.parse(db.db.prepare('SELECT data FROM jobs WHERE id=?').get('busy')!.data as string).name).toBeUndefined(); expect(()=>s.renameJob('busy','x'.repeat(61))).toThrow('up to 60'); expect(()=>s.renameJob('missing','Nama')).toThrow('Job not found.'); expect(s.renameJob('busy','   ')).toBeNull(); expect(db.job('busy').name).toBeUndefined(); expect(s.list()[0]).not.toHaveProperty('name'); db.db.close(); } finally {rmSync(dir,{recursive:true,force:true});}});
 
 describe('worker lifecycle and start idempotency', () => {
  it('reconciles orphaned running jobs only when explicitly invoked, leaving live and finished jobs intact', async () => {
@@ -409,11 +447,11 @@ describe('worker lifecycle and start idempotency', () => {
     input: { menu: 'composer' as const, images: [{ label: '@image_1' as const, uploadId: 'image' }], preset: 'matching' as const, mapping: { identity: '@image_1' as const }, savedCharacterId: 'nala' },
    };
 
-   expect(() => s.start(req, '')).toThrow('ID permintaan tidak valid.');
-   expect(() => s.start(req, '   ')).toThrow('ID permintaan tidak valid.');
+   expect(() => s.start(req, '')).toThrow('The request ID is invalid.');
+   expect(() => s.start(req, '   ')).toThrow('The request ID is invalid.');
 
    // Failed validation before creation must not consume the requestId.
-   expect(() => s.start({ ...req, input: { ...req.input, images: [{ label: '@image_1', uploadId: 'missing' }] } }, 'req-retry-after-fix')).toThrow('Media tidak ditemukan.');
+   expect(() => s.start({ ...req, input: { ...req.input, images: [{ label: '@image_1', uploadId: 'missing' }] } }, 'req-retry-after-fix')).toThrow('Media not found.');
    const fixed = s.start(req, 'req-retry-after-fix');
    expect(db.jobs()).toHaveLength(1);
 
@@ -429,7 +467,7 @@ describe('worker lifecycle and start idempotency', () => {
    expect(db.jobs()).toHaveLength(2);
 
    // Changed payload with same requestId is rejected.
-   expect(() => s.start({ ...req, input: { ...req.input, notes: 'different' } }, 'req-1')).toThrow('payload berbeda');
+   expect(() => s.start({ ...req, input: { ...req.input, notes: 'different' } }, 'req-1')).toThrow('different payload');
    expect(db.jobs()).toHaveLength(2);
 
    // Without requestId, identical payload starts a distinct job as usual.
@@ -463,7 +501,7 @@ describe('worker lifecycle and start idempotency', () => {
    expect(s2.start(req, 'req-restart')).toEqual({ jobId: 'interrupted-id' });
    expect(s2.start(req, 'req-1')).toEqual(c1);
    expect(db2.job('interrupted-id').status).toBe('failed');
-   expect(() => s2.start({ ...req, runner: { runnerId: 'codex', model: 'other' } }, 'req-restart')).toThrow('payload berbeda');
+   expect(() => s2.start({ ...req, runner: { runnerId: 'codex', model: 'other' } }, 'req-restart')).toThrow('different payload');
    expect(restartedInvokes).toBe(0);
    db2.db.close();
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -477,10 +515,319 @@ describe('worker lifecycle and start idempotency', () => {
     { id: 'rolled-back', menu: 'composer', status: 'running', createdAt: new Date().toISOString(), runner: { runnerId: 'codex', label: 'Codex' }, input: { menu: 'composer', images: [], preset: 'matching', mapping: { identity: '@image_1' } }, uploads: [], panels: [], rawEdited: false },
     { requestId: 'req-atomic', payloadHash: 'hash' },
     ['missing-upload'],
-   )).toThrow('Media tidak ditemukan.');
+   )).toThrow('Media not found.');
    expect(db.jobs()).toEqual([]);
    expect(db.startRequest('req-atomic')).toBeNull();
    db.db.close();
   } finally { rmSync(dir, { recursive: true, force: true }); }
+ });
+});
+
+describe('manual analysis update locale and warning preservation', () => {
+ it('assembles job-owned warnings in the job captured language (or id for preexisting jobs) across language switches', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'studio-update-locale-'));
+  const db = new Store(dir);
+  try {
+   db.putUpload({ view: { id: 'image', kind: 'image', name: 'image.jpg', url: '/api/media/image' }, original: '/tmp/image.jpg', mime: 'image/jpeg', prepared: { path: '/tmp/image.jpg', mimeType: 'image/jpeg' } });
+   const charAnalysis = { species: 'human', human: { age: 'mid-20s', ethnicityLook: null, descriptor: 'woman', pronoun: 'she', skinTone: 'warm tan', skinTexture: null, hair: 'dark hair', face: 'oval face', makeup: null, build: 'average build' }, animal: null, pose: 'standing', heldItem: null, clothing: 'sheer blouse', wornItems: null, environment: 'studio', refusal: null };
+   // Preexisting job (no locale stored) and explicit Indonesian job
+   db.createJob({ id: 'legacy-char', menu: 'character', status: 'done', createdAt: new Date().toISOString(), runner: { runnerId: 'codex', label: 'Codex' }, input: { menu: 'character', uploadId: 'image', options: { sheetAsIdentityAnchor: true } }, uploads: [], analysis: charAnalysis, result: { prompts: ['b', 's'], attachments: [], refusal: null, warnings: ['Sheet memakai outfit netral sebagai anchor identitas. Pasangan Base–Sheet ini tidak lagi membuktikan konsistensi outfit; pakai Sheet hanya sebagai sumber identitas.', 'Kata bernuansa transparan atau kulit terbuka dihapus dari prompt.', 'Catatan diagnostik tersimpan.'] }, panels: [{ index: 0, text: 'b', edited: false }, { index: 1, text: 's', edited: false }], rawEdited: false });
+   // English job
+   db.createJob({ id: 'en-comp', locale: 'en', menu: 'composer', status: 'done', createdAt: new Date().toISOString(), runner: { runnerId: 'codex', label: 'Codex' }, input: { menu: 'composer', images: [{ label: '@image_1', uploadId: 'image' }], preset: 'matching', mapping: { identity: '@image_1' } }, uploads: [], analysis: { ...sample, warnings: ['Model note in English.'] }, result: { prompts: ['p'], attachments: [], refusal: null, warnings: ['Model note in English.', 'Identity may be less consistent without a labeled turnaround sheet.', 'Extra historical diagnostic.'] }, panels: [{ index: 0, text: 'p', edited: false }], rawEdited: false });
+
+   const s = new Service(db);
+   // App language is English ('en'), yet manual update on preexisting job uses 'id'
+   expect(db.appLocale()).toBe('en');
+   const updatedLegacy = await s.update('legacy-char', { ...charAnalysis, clothing: 'cotton blouse' });
+   expect(updatedLegacy.result?.warnings).toContain('Sheet memakai outfit netral sebagai anchor identitas. Pasangan Base–Sheet ini tidak lagi membuktikan konsistensi outfit; pakai Sheet hanya sebagai sumber identitas.');
+   // System warning that ceased to apply ('revealingRemoved') is dropped
+   expect(updatedLegacy.result?.warnings).not.toContain('Kata bernuansa transparan atau kulit terbuka dihapus dari prompt.');
+   // Unrelated stored diagnostic warning is preserved
+   expect(updatedLegacy.result?.warnings).toContain('Catatan diagnostik tersimpan.');
+   expect(updatedLegacy.result?.warnings?.some((w) => w.includes('Sheet uses a neutral outfit'))).toBe(false);
+
+   // Switch app language to Indonesian ('id'), yet manual update on 'en' job keeps 'en'
+   db.setAppLocale('id');
+   const updatedEn = await s.update('en-comp', { ...sample, direction: 'add rim light', warnings: ['Model note in English.'] });
+   expect(updatedEn.result?.warnings).toContain('Model note in English.');
+   expect(updatedEn.result?.warnings).toContain('Identity may be less consistent without a labeled turnaround sheet.');
+   expect(updatedEn.result?.warnings).toContain('Extra historical diagnostic.');
+   expect(updatedEn.result?.warnings?.some((w) => w.includes('Penguncian identitas'))).toBe(false);
+  } finally { db.db.close(); rmSync(dir, { recursive: true, force: true }); }
+ });
+
+ it('preserves Reverse stale-settings and count-changed notices on unrelated hand edits while dropping ceased system warnings', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'studio-reverse-preserve-'));
+  const db = new Store(dir);
+  try {
+   db.putUpload({ view: { id: 'image', kind: 'image', name: 'image.jpg', url: '/api/media/image' }, original: '/tmp/image.jpg', mime: 'image/jpeg', prepared: { path: '/tmp/image.jpg', mimeType: 'image/jpeg' } });
+   const revAnalysis = { kind: 'photo', format: 'vertical', medium: 'photo', anchors: [], style: { composition: '', camera: '', lighting: '', color: '', texture: '', mood: '' }, subject: null, outfit: [], scene: 'street', text: [{ content: '@handle_wm', role: 'watermark', placement: '', typography: '' }], elements: [{ kind: 'prop', description: 'chair', locations: [] }], layout: '', avoid: [], direction: '', warnings: ['Pesan model.'], refusal: null };
+   db.createJob({
+    id: 'rev-id',
+    locale: 'id',
+    menu: 'reverse',
+    status: 'done',
+    createdAt: new Date().toISOString(),
+    runner: { runnerId: 'codex', label: 'Codex' },
+    input: { menu: 'reverse', uploadId: 'image', options: { parts: {} } },
+    uploads: [],
+    analysis: revAnalysis,
+    result: {
+     prompts: ['replica', 'template'],
+     attachments: [],
+     refusal: null,
+     warnings: [
+      'Pesan model.',
+      'Watermark dan handle dibuang dari prompt: @handle_wm.',
+      'Beberapa pengaturan bagian tidak cocok lagi dengan analisis dan diabaikan.',
+      'Pengaturan bagian yang jumlahnya berubah telah dihapus.',
+     ],
+    },
+    panels: [{ index: 0, text: 'replica', edited: false }, { index: 1, text: 'template', edited: false }],
+    rawEdited: false,
+   });
+
+   const s = new Service(db);
+   expect(db.appLocale()).toBe('en');
+   // Hand edit removes the watermark and edits scene; parts were already pruned earlier
+   const edited = await s.update('rev-id', { ...revAnalysis, scene: 'quiet cafe', text: [] });
+   expect(edited.result?.warnings).toContain('Pesan model.');
+   expect(edited.result?.warnings).not.toContain('Watermark dan handle dibuang dari prompt: @handle_wm.');
+   expect(edited.result?.warnings).toContain('Beberapa pengaturan bagian tidak cocok lagi dengan analisis dan diabaikan.');
+   expect(edited.result?.warnings).toContain('Pengaturan bagian yang jumlahnya berubah telah dihapus.');
+  } finally { db.db.close(); rmSync(dir, { recursive: true, force: true }); }
+ });
+
+ it('explicitly passes captured locale on new model regenerations and drops ceased system warnings from the old locale', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'studio-regen-locale-'));
+  const db = new Store(dir);
+  try {
+   db.putUpload({ view: { id: 'image', kind: 'image', name: 'image.jpg', url: '/api/media/image' }, original: '/tmp/image.jpg', mime: 'image/jpeg', prepared: { path: '/tmp/image.jpg', mimeType: 'image/jpeg' } });
+   const charAnalysis = { species: 'human', human: { age: 'mid-20s', ethnicityLook: null, descriptor: 'woman', pronoun: 'she', skinTone: 'warm tan', skinTexture: null, hair: 'dark hair', face: 'oval face', makeup: null, build: 'average build' }, animal: null, pose: 'standing', heldItem: null, clothing: 'sheer blouse', wornItems: null, environment: 'studio', refusal: null };
+   db.createJob({ id: 'char-id', locale: 'id', menu: 'character', status: 'done', createdAt: new Date().toISOString(), runner: { runnerId: 'codex', label: 'Codex' }, input: { menu: 'character', uploadId: 'image', options: { sheetAsIdentityAnchor: true } }, uploads: [], analysis: charAnalysis, result: { prompts: ['b', 's'], attachments: [], refusal: null, warnings: ['Sheet memakai outfit netral sebagai anchor identitas. Pasangan Base–Sheet ini tidak lagi membuktikan konsistensi outfit; pakai Sheet hanya sebagai sumber identitas.', 'Kata bernuansa transparan atau kulit terbuka dihapus dari prompt.'] }, panels: [{ index: 0, text: 'b', edited: false }, { index: 1, text: 's', edited: false }], rawEdited: false });
+
+   const s = new Service(db, () => ({ id: 'codex', invoke: async () => ({ output: { clothing: 'cotton blouse', refusal: null } }) }));
+   // App locale is 'en': regeneration starts in 'en' and emits 'en' warnings while dropping ceased 'id' warning
+   const regenerated = await s.regenerate('char-id', 'clothing');
+   expect(regenerated.result?.warnings).toContain('Sheet uses a neutral outfit as an identity anchor. Use it as an identity reference only.');
+   expect(regenerated.result?.warnings).not.toContain('Kata bernuansa transparan atau kulit terbuka dihapus dari prompt.');
+   expect(regenerated.result?.warnings?.some((w) => w.includes('Sheet memakai outfit netral'))).toBe(false);
+  } finally { db.db.close(); rmSync(dir, { recursive: true, force: true }); }
+ });
+
+ it('keeps EN assembly locale on manual updates after an ID job regenerates in EN while keeping original start locale', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'studio-regen-then-manual-'));
+  const db = new Store(dir);
+  try {
+   db.putUpload({ view: { id: 'image', kind: 'image', name: 'image.jpg', url: '/api/media/image' }, original: '/tmp/image.jpg', mime: 'image/jpeg', prepared: { path: '/tmp/image.jpg', mimeType: 'image/jpeg' } });
+   db.setAppLocale('id');
+   let invokeCount = 0;
+   const s = new Service(db, () => ({
+    id: 'codex',
+    invoke: async () => {
+     invokeCount++;
+     if (invokeCount === 1) {
+      return { output: { ...sample, warnings: ['Catatan model awal.'] } };
+     }
+     return { output: { direction: 'brighter rim light', refusal: null } };
+    },
+   }));
+
+   // Start job in ID
+   const { jobId } = s.start({
+    runner: { runnerId: 'codex' },
+    input: { menu: 'composer', images: [{ label: '@image_1', uploadId: 'image' }], preset: 'matching', mapping: { identity: '@image_1' } },
+   });
+   await viWait(() => db.job(jobId).status === 'done');
+   expect(db.job(jobId).locale).toBe('id');
+   expect(db.job(jobId).result?.warnings).toContain('Penguncian identitas bisa lebih lemah tanpa sheet turnaround berlabel.');
+
+   // Switch app to EN and regenerate a slot -> assemblyLocale becomes 'en', job.locale stays 'id'
+   db.setAppLocale('en');
+   const regenerated = await s.regenerate(jobId, 'direction');
+   expect(regenerated.locale).toBe('id');
+   expect(regenerated.assemblyLocale).toBe('en');
+   expect(regenerated.result?.warnings).toContain('Catatan model awal.');
+   expect(regenerated.result?.warnings).toContain('Identity may be less consistent without a labeled turnaround sheet.');
+   expect(regenerated.result?.warnings?.some((w) => w.includes('Penguncian identitas'))).toBe(false);
+
+   // Switch app back to ID, then run manual update_job_analysis -> newly assembled warnings stay EN
+   db.setAppLocale('id');
+   const longOutfit = Array.from({ length: 90 }, (_, i) => `item${i}`).join(' ');
+   const updated = await s.update(jobId, {
+    ...(regenerated.analysis as typeof sample),
+    outfit: [longOutfit],
+    warnings: ['Catatan model awal.'],
+   });
+   expect(updated.locale).toBe('id');
+   expect(updated.assemblyLocale).toBe('en');
+   expect(updated.result?.warnings).toContain('Catatan model awal.');
+   expect(updated.result?.warnings).toContain('Identity may be less consistent without a labeled turnaround sheet.');
+   expect(updated.result?.warnings).toContain('Block Outfit was trimmed to 80 words; secondary details were removed.');
+   expect(updated.result?.warnings?.some((w) => w.includes('dipotong') || w.includes('Penguncian identitas'))).toBe(false);
+
+   // Original job lifecycle keeps original start locale ('id')
+   db.createJob({
+    id: 'orphan-id',
+    locale: 'id',
+    assemblyLocale: 'en',
+    menu: 'composer',
+    status: 'running',
+    createdAt: new Date().toISOString(),
+    runner: { runnerId: 'codex', label: 'Codex' },
+    input: { menu: 'composer', images: [{ label: '@image_1', uploadId: 'image' }], preset: 'matching', mapping: { identity: '@image_1' } },
+    uploads: [],
+    panels: [],
+    rawEdited: false,
+   });
+   expect(s.cancel('orphan-id').error?.message).toBe('Job dibatalkan.');
+  } finally { db.db.close(); rmSync(dir, { recursive: true, force: true }); }
+ });
+
+ it('keeps assembly locale on manual Reverse parts editing and clears stale-setting notices on reset while preserving diagnostics', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'studio-reverse-parts-locale-'));
+  const db = new Store(dir);
+  try {
+   db.putUpload({ view: { id: 'image', kind: 'image', name: 'image.jpg', url: '/api/media/image' }, original: '/tmp/image.jpg', mime: 'image/jpeg', prepared: { path: '/tmp/image.jpg', mimeType: 'image/jpeg' } });
+   const revAnalysis = { kind: 'photo', format: 'vertical', medium: 'photo', anchors: [], style: { composition: '', camera: '', lighting: '', color: '', texture: '', mood: '' }, subject: null, outfit: [{ description: 'shirt', locations: [] }], scene: 'street', text: [{ content: '@brand_wm', role: 'watermark', placement: '', typography: '' }], elements: [{ kind: 'prop', description: 'chair', locations: [] }], layout: '', avoid: [], direction: '', warnings: ['Catatan model Reverse.'], refusal: null };
+
+   // Job created in ID: editing Reverse parts while app is EN must keep ID output (no relocalization)
+   db.createJob({
+    id: 'rev-id-stay',
+    locale: 'id',
+    menu: 'reverse',
+    status: 'done',
+    createdAt: new Date().toISOString(),
+    runner: { runnerId: 'codex', label: 'Codex' },
+    input: { menu: 'reverse', uploadId: 'image', options: { parts: {} } },
+    uploads: [],
+    analysis: revAnalysis,
+    result: {
+     prompts: ['replica', 'template'],
+     attachments: [],
+     refusal: null,
+     warnings: ['Catatan model Reverse.', 'Watermark dan handle dibuang dari prompt: @brand_wm.', 'Diagnostik historis independen.'],
+    },
+    warningProvenance: { computed: ['Watermark dan handle dibuang dari prompt: @brand_wm.'], analysis: ['Catatan model Reverse.'] },
+    panels: [{ index: 0, text: 'replica', edited: false }, { index: 1, text: 'template', edited: false }],
+    rawEdited: false,
+   });
+
+   expect(db.appLocale()).toBe('en');
+   const s = new Service(db, () => ({
+    id: 'codex',
+    invoke: async () => ({ output: { elements: [{ kind: 'prop', description: 'chair', locations: [], boxes: [] }, { kind: 'prop', description: 'lamp', locations: [], boxes: [] }], refusal: null } }),
+   }));
+
+   const idPartsEdit = await s.setReverseParts('rev-id-stay', { 'outfit:0': { mode: 'custom', text: 'blue shirt' } });
+   expect(idPartsEdit.result?.warnings).toContain('Catatan model Reverse.');
+   expect(idPartsEdit.result?.warnings).toContain('Watermark dan handle dibuang dari prompt: @brand_wm.');
+   expect(idPartsEdit.result?.warnings).toContain('Diagnostik historis independen.');
+   expect(idPartsEdit.result?.warnings?.some((w) => w.includes('Watermarks and handles'))).toBe(false);
+   expect(idPartsEdit.result?.attachmentGuide?.[0]).toContain('Setiap prompt berdiri sendiri');
+
+   // Now add a part setting that becomes stale on regeneration in EN, then switch back to ID and reset parts
+   await s.setReverseParts('rev-id-stay', { 'element:0': { mode: 'remove' } });
+   const regeneratedEn = await s.regenerate('rev-id-stay', 'elements');
+   expect(regeneratedEn.assemblyLocale).toBe('en');
+   expect(regeneratedEn.result?.warnings).toContain('Settings were cleared for parts whose count changed.');
+   expect(regeneratedEn.result?.warnings).toContain('Watermarks and handles removed from the prompt: @brand_wm.');
+   expect(regeneratedEn.result?.warnings).toContain('Diagnostik historis independen.');
+
+   db.setAppLocale('id');
+   const resetParts = await s.setReverseParts('rev-id-stay', {});
+   expect(resetParts.result?.warnings).toContain('Catatan model Reverse.');
+   expect(resetParts.result?.warnings).toContain('Watermarks and handles removed from the prompt: @brand_wm.');
+   expect(resetParts.result?.warnings).toContain('Diagnostik historis independen.');
+   expect(resetParts.result?.warnings).not.toContain('Settings were cleared for parts whose count changed.');
+   expect(resetParts.result?.warnings?.some((w) => w.includes('Watermark dan handle'))).toBe(false);
+   expect(resetParts.result?.attachmentGuide?.[0]).toContain('Each prompt stands on its own');
+  } finally { db.db.close(); rmSync(dir, { recursive: true, force: true }); }
+ });
+
+ it('replaces outdated computed warnings using provenance and safe legacy fallback even when prior analysis cannot reassemble or identity changed', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'studio-provenance-fallback-'));
+  const db = new Store(dir);
+  try {
+   db.putUpload({ view: { id: 'image', kind: 'image', name: 'image.jpg', url: '/api/media/image' }, original: '/tmp/image.jpg', mime: 'image/jpeg', prepared: { path: '/tmp/image.jpg', mimeType: 'image/jpeg' } });
+   db.saveCharacter({ id: 'nala', name: 'Nala', identity: 'voluptuous figure', sourceUpload: db.upload('image').view, basePrompt: 'b', sheetPrompt: 's', createdAt: new Date().toISOString() });
+
+   // 1. New job with warningProvenance whose stored analysis cannot reassemble (@image_9) and saved identity changed
+   db.createJob({
+    id: 'prov-broken',
+    locale: 'en',
+    menu: 'composer',
+    status: 'done',
+    createdAt: new Date().toISOString(),
+    runner: { runnerId: 'codex', label: 'Codex' },
+    input: { menu: 'composer', images: [{ label: '@image_1', uploadId: 'image' }], preset: 'matching', mapping: { identity: '@image_1' }, savedCharacterId: 'nala' },
+    uploads: [],
+    analysis: { ...sample, direction: 'Use @image_9', warnings: ['Old model note.'] },
+    result: {
+     prompts: ['p'],
+     attachments: [],
+     refusal: null,
+     warnings: [
+      'Old model note.',
+      'The saved identity includes terms that may trigger the Flow filter and was used as written.',
+      'Identity may be less consistent without a labeled turnaround sheet.',
+      'Independent diagnostic kept.',
+     ],
+    },
+    warningProvenance: {
+     computed: [
+      'The saved identity includes terms that may trigger the Flow filter and was used as written.',
+      'Identity may be less consistent without a labeled turnaround sheet.',
+     ],
+     analysis: ['Old model note.'],
+    },
+    panels: [{ index: 0, text: 'p', edited: false }],
+    rawEdited: false,
+   });
+
+   // 2. Legacy job WITHOUT warningProvenance whose analysis cannot reassemble (@image_9) and whose character changed
+   db.createJob({
+    id: 'legacy-broken',
+    locale: 'en',
+    menu: 'composer',
+    status: 'done',
+    createdAt: new Date().toISOString(),
+    runner: { runnerId: 'codex', label: 'Codex' },
+    input: { menu: 'composer', images: [{ label: '@image_1', uploadId: 'image' }], preset: 'matching', mapping: { identity: '@image_1' }, savedCharacterId: 'nala' },
+    uploads: [],
+    analysis: { ...sample, direction: 'Use @image_9', warnings: ['Old legacy model note.'] },
+    result: {
+     prompts: ['p'],
+     attachments: [],
+     refusal: null,
+     warnings: [
+      'Old legacy model note.',
+      'The saved identity includes terms that may trigger the Flow filter and was used as written.',
+      'Identity may be less consistent without a labeled turnaround sheet.',
+      'Historical model diagnostic kept.',
+     ],
+    },
+    panels: [{ index: 0, text: 'p', edited: false }],
+    rawEdited: false,
+   });
+
+   // Identity dependency changed before manual edit
+   db.saveCharacter({ id: 'nala', name: 'Nala', identity: 'average build', sourceUpload: db.upload('image').view, basePrompt: 'b', sheetPrompt: 's', createdAt: new Date().toISOString() });
+
+   const s = new Service(db);
+   const turnaroundSample = {
+    ...sample,
+    identity: { ...sample.identity, referenceType: 'turnaround' as const },
+    warnings: ['Current model note.'],
+   };
+
+   const updatedProv = await s.update('prov-broken', turnaroundSample);
+   expect(updatedProv.result?.warnings).toEqual(['Current model note.', 'Independent diagnostic kept.']);
+   expect(updatedProv.warningProvenance).toEqual({ computed: [], analysis: ['Current model note.'] });
+
+   const updatedLegacy = await s.update('legacy-broken', turnaroundSample);
+   expect(updatedLegacy.result?.warnings).toEqual(['Current model note.', 'Historical model diagnostic kept.']);
+   expect(updatedLegacy.warningProvenance).toEqual({ computed: [], analysis: ['Current model note.'] });
+  } finally { db.db.close(); rmSync(dir, { recursive: true, force: true }); }
  });
 });

@@ -1,3 +1,4 @@
+import { translate, type Locale } from "../locale.ts";
 import * as z from "zod";
 import {
   attachments,
@@ -7,7 +8,7 @@ import {
   refused,
   inline,
   limitFragments,
-  safety,
+  safetyFor,
   validateImages,
   validateNotes,
   type LabeledImage,
@@ -15,6 +16,7 @@ import {
   type VariantCount,
 } from "./shared.ts";
 import { avoid, realism } from "./realism.ts";
+import { warningTemplate, warningText, type WarningCatalog } from "./warning-text.ts";
 
 export const id = "motion";
 export const version = "2.1.0";
@@ -107,8 +109,8 @@ const SLOT_GUIDANCE: Record<Slot, string> = {
   direction: "Translate user notes into English preserving @image_k mentions; '' when none.",
 };
 
-const system = [
-  safety,
+const systemFor = (locale: Locale) => [
+  safetyFor(locale),
   "Keep each displayed block under 80 words; follow the field budgets. Use concise clauses or phrases, not full sentences, and do not repeat source references in clause fields.",
   "You analyze inputs for a Motion Control video prompt following the Skenario B Lock Rule:",
   "1. LOCKED FROM @image_1 (when attached): face structure, eyes, skin tone, identity, body build",
@@ -208,10 +210,10 @@ function buildAnalysisPrompt(input: Input): string {
 }
 
 /** Build the structured analysis request for all slots from a photo and 3x3 video frame grid. */
-export function buildAnalysisRequest(input: Input) {
+export function buildAnalysisRequest(input: Input, locale: Locale = "id") {
   const { images } = setup(input);
   return {
-    system,
+    system: systemFor(locale),
     prompt: buildAnalysisPrompt(input),
     images: images.map((item) => item.image),
     schema: analysisSchema,
@@ -220,8 +222,8 @@ export function buildAnalysisRequest(input: Input) {
 }
 
 /** Build a structured request to regenerate a single analysis slot while keeping others fixed. */
-export function buildSlotRequest(slot: Slot, input: Input, currentAnalysis: Analysis) {
-  const base = buildAnalysisRequest(input);
+export function buildSlotRequest(slot: Slot, input: Input, currentAnalysis: Analysis, locale: Locale = "id") {
+  const base = buildAnalysisRequest(input, locale);
   return {
     ...base,
     prompt: [
@@ -341,66 +343,83 @@ function formatRealismTail(style: MotionStyle, pronoun: Pronoun): string {
   return `${SLOT_6_PREFIX}, ${realism(surface, { video: style })}. Avoid ${avoid(surface, "video").join(", ")}.`;
 }
 
-// Shown in the UI, so written in Indonesian (AGENTS.md); the prompt itself stays English.
-function buildAttachmentGuide(input: Input): string[] {
-  return attachmentGuideFor(input.photo ? { photoName: input.photo.name } : null, input.videoName);
-}
-
-/**
- * Flow attachment guide from file names alone, so the UI can show it for any job
- * (older jobs stored an English guide). `photo` is null in anchor-missing mode.
- */
-export function attachmentGuideFor(photo: { photoName?: string | undefined } | null, videoName?: string): string[] {
-  const input = { photo: photo && { name: photo.photoName }, videoName };
-  const videoLabel = input.videoName?.trim()
-    ? `video referensi asli (${input.videoName.trim()})`
-    : "video referensi asli";
-  if (!input.photo) {
-    return [
-      "@image_1: Lampirkan foto anchor karakter pertama di Google Flow " +
-        "(sheet turnaround mengunci identitas lebih baik daripada satu foto).",
-      `@video_1: Lampirkan ${videoLabel} kedua di Google Flow sebagai referensi gerak ` +
-        "(jangan lampirkan grid frame 3x3 hasil analisis).",
-    ];
-  }
-  const photoName = input.photo.name?.trim() ? ` (${input.photo.name.trim()})` : "";
+/** Flow attachment instructions for display, using the original filenames. */
+export function attachmentGuideFor(
+  photo: { photoName?: string | undefined } | null,
+  videoName?: string,
+  locale: Locale = "id",
+): string[] {
+  const photoSuffix = photo?.photoName?.trim() ? ` (${photo.photoName.trim()})` : "";
+  const videoSuffix = videoName?.trim() ? ` (${videoName.trim()})` : "";
+  const anchor = photo
+    ? translate(locale,
+      `@image_1: Lampirkan foto karakter${photoSuffix} pertama di Google Flow sebagai anchor yang dikunci.`,
+      `@image_1: Attach the character photo${photoSuffix} first in Google Flow to lock the character's identity.`)
+    : translate(locale,
+      "@image_1: Lampirkan foto anchor karakter pertama di Google Flow (sheet turnaround mengunci identitas lebih baik daripada satu foto).",
+      "@image_1: Attach the character reference first in Google Flow. A turnaround sheet preserves identity better than a single photo.");
   return [
-    `@image_1: Lampirkan foto karakter${photoName} pertama di Google Flow sebagai anchor yang dikunci.`,
-    `@video_1: Lampirkan ${videoLabel} kedua di Google Flow sebagai referensi gerak ` +
-      "(jangan lampirkan grid frame 3x3 hasil analisis).",
+    anchor,
+    translate(locale,
+      `@video_1: Lampirkan video referensi asli${videoSuffix} kedua di Google Flow sebagai referensi gerak (jangan lampirkan grid frame 3x3 hasil analisis).`,
+      `@video_1: Attach the original reference video${videoSuffix} second in Google Flow for motion. Use the video itself instead of the 3×3 analysis grid.`),
   ];
 }
 
+/** Every app-authored Motion audit warning; the single source for assembly and legacy recognition. */
+export const MOTION_WARNINGS = {
+  noAnchor: {
+    id:
+      "Tidak ada foto anchor; outfit dan latar akan mengikuti foto apa pun yang kamu lampirkan " +
+      "sebagai @image_1 di Flow. Sheet turnaround mengunci identitas lebih baik daripada satu foto.",
+    en: "No identity reference was provided. In Flow, clothing and background will follow the image you attach as @image_1. A turnaround sheet preserves identity better than a single photo.",
+  },
+  objectBound: {
+    id:
+      "Gerakan di video referensi bergantung pada objek; objeknya dibuang dan hanya gerak tubuh " +
+      "yang dipakai. Minta varian dengan properti itu hanya bila foto anchor punya adegan yang sama.",
+    en: "The reference motion depends on an object. Only body movement is transferred. Request a variation with the prop only if the character reference shares that setting.",
+  },
+  staticCamera: {
+    id: "Deskripsi kamera statis sebaiknya menyebut larangan secara eksplisit (mis. 'no zoom, no pan').",
+    en: "For a static camera, state movement restrictions explicitly, for example, 'no zoom, no pan'.",
+  },
+  unmatchedFabric: {
+    id: (word: string) => `Gerak kain menyebut '${word}', tetapi outfit tidak mendeskripsikannya.`,
+    en: (word: string) => `Fabric motion mentions "${word}", but the outfit description omits it.`,
+  },
+  strippedItemPresent: {
+    id: (item: string) => `Objek referensi yang seharusnya dibuang, "${item}", masih muncul di prompt.`,
+    en: (item: string) => `The prompt still contains "${item}", a reference object marked for removal.`,
+  },
+  placeholders: {
+    id: "Masih ada placeholder template yang belum terisi di prompt.",
+    en: "The prompt contains unfilled template placeholders.",
+  },
+} as const satisfies WarningCatalog;
+
 /** Run mechanical QA checks derived from the skill checklist on an assembled prompt. */
-export function auditPrompt(prompt: string, analysis: Analysis, input: Input): string[] {
+export function auditPrompt(prompt: string, analysis: Analysis, input: Input, locale: Locale = "id"): string[] {
   const warnings: string[] = [];
 
   if (!input.photo) {
-    warnings.push(
-      "Tidak ada foto anchor; outfit dan latar akan mengikuti foto apa pun yang kamu lampirkan " +
-        "sebagai @image_1 di Flow. Sheet turnaround mengunci identitas lebih baik daripada satu foto.",
-    );
+    warnings.push(warningText(locale, MOTION_WARNINGS.noAnchor));
   }
 
   if (analysis.objectBoundMotion) {
-    warnings.push(
-      "Gerakan di video referensi bergantung pada objek; objeknya dibuang dan hanya gerak tubuh " +
-        "yang dipakai. Minta varian dengan properti itu hanya bila foto anchor punya adegan yang sama.",
-    );
+    warnings.push(warningText(locale, MOTION_WARNINGS.objectBound));
   }
 
   const staticCam = /\b(static|tripod|locked-off|stationary|fixed)\b/i.test(analysis.camera);
   const hasNegatives = /\bno\s+(zoom|pan|tilt|drift|camera movement)\b/i.test(analysis.camera);
   if (staticCam && !hasNegatives) {
-    warnings.push(
-      "Deskripsi kamera statis sebaiknya menyebut larangan secara eksplisit (mis. 'no zoom, no pan').",
-    );
+    warnings.push(warningText(locale, MOTION_WARNINGS.staticCamera));
   }
 
   const headwear = /\b(hijab|headscarf|scarf|veil|turban|hood|hat|cap|beanie|bandana)s?\b/gi;
   for (const [word] of analysis.clothDynamics.matchAll(headwear)) {
     if (!new RegExp(`\\b${word}`, "i").test(analysis.outfit)) {
-      warnings.push(`Gerak kain menyebut '${word}', tetapi outfit tidak mendeskripsikannya.`);
+      warnings.push(warningTemplate(locale, MOTION_WARNINGS.unmatchedFabric, word));
       break;
     }
   }
@@ -410,23 +429,23 @@ export function auditPrompt(prompt: string, analysis: Analysis, input: Input): s
     if (cleanItem.length >= 3) {
       const escaped = cleanItem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       if (new RegExp(`\\b${escaped}\\b`, "i").test(prompt)) {
-        warnings.push(`Objek referensi yang seharusnya dibuang, "${cleanItem}", masih muncul di prompt.`);
+        warnings.push(warningTemplate(locale, MOTION_WARNINGS.strippedItemPresent, cleanItem));
       }
     }
   }
 
   if (/<[A-Z][A-Z0-9_ ]*>/.test(prompt)) {
-    warnings.push("Masih ada placeholder template yang belum terisi di prompt.");
+    warnings.push(warningText(locale, MOTION_WARNINGS.placeholders));
   }
 
   return warnings;
 }
 
 /** Assemble the validated per-slot analysis into final single-paragraph Motion prompts. */
-export function assemble(analysis: Analysis, input: Input): PromptResult {
+export function assemble(analysis: Analysis, input: Input, locale: Locale = "id"): PromptResult {
   const { hasPhoto, n, style, scene, motionSpeed } = setup(input);
   const flowImages = input.photo ? [input.photo] : [];
-  const attachmentGuide = buildAttachmentGuide(input);
+  const attachmentGuide = attachmentGuideFor(input.photo ? { photoName: input.photo.name } : null, input.videoName, locale);
 
   const refusalResult = refused(analysis.refusal, flowImages);
   if (refusalResult) {
@@ -445,10 +464,11 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
   }
 
   const trimWarnings: string[] = [];
+  const trimmedBlocks: string[] = [];
   const limited = { ...analysis,
-    identity: limitFragments([analysis.identity], "Identitas", trimWarnings)[0]!,
-    motion: limitFragments([analysis.motion], "Gerak", trimWarnings)[0]!,
-    outfit: limitFragments([analysis.outfit], "Outfit", trimWarnings)[0]!,
+    identity: limitFragments([analysis.identity], "Identity", trimWarnings, locale, trimmedBlocks)[0]!,
+    motion: limitFragments([analysis.motion], "Motion", trimWarnings, locale, trimmedBlocks)[0]!,
+    outfit: limitFragments([analysis.outfit], "Outfit", trimWarnings, locale, trimmedBlocks)[0]!,
   };
   const direction = normalizeClause(analysis.direction);
   const baseSentences = [
@@ -471,13 +491,14 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
     return normalizeTokens(parts.join(" ").replace(/\s+/g, " ").trim());
   });
 
-  const warnings = [...trimWarnings, ...auditPrompt(prompts[0] ?? "", analysis, input)];
+  const warnings = [...trimWarnings, ...auditPrompt(prompts[0] ?? "", analysis, input, locale)];
 
   return {
     prompts,
     attachments: attachments(flowImages),
     refusal: null,
     attachmentGuide,
+    ...(trimmedBlocks.length ? { trimmedBlocks } : {}),
     ...(warnings.length ? { warnings } : {}),
   };
 }

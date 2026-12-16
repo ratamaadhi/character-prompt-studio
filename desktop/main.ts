@@ -1,6 +1,7 @@
 // The window loads app:// assets here and sends dynamic requests to the local backend.
 // In dev, ELECTRON_DEV_URL points the window at `vite dev`.
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, screen, shell } from "electron";
+import { DEFAULT_LOCALE, resolveLocale, translate, type Locale } from "../src/core/locale.ts";
 import { buildContextMenuTemplate } from "./context-menu.ts";
 import { isSameApp, mediaFileName, mediaIdFromUrl } from "./open-media.ts";
 import { accessSync, constants as fsConstants, existsSync, readFileSync } from "node:fs";
@@ -42,6 +43,7 @@ let installRepliesPending = 0;
 let quitAfterReply = false;
 let idleDesktop: ReturnType<typeof setTimeout> | undefined;
 let backend: BackendClient | undefined;
+let currentLocale: Locale = DEFAULT_LOCALE;
 
 app.setName("Character Prompt Studio");
 
@@ -55,7 +57,14 @@ const log: RotatingLog = createRotatingLog({ dir: logDir, home: homedir() });
 process.on("uncaughtException", (err) => {
   log.error(`uncaughtException: ${describeError(err)}`);
   if (app.isReady()) {
-    dialog.showErrorBox("Terjadi kesalahan tak terduga", "Detailnya dicatat di log. Buka Bantuan → Buka Folder Log untuk melampirkannya pada laporan bug.");
+    dialog.showErrorBox(
+      translate(currentLocale, "Terjadi kesalahan tak terduga", "Unexpected error"),
+      translate(
+        currentLocale,
+        "Detailnya dicatat di log. Buka Bantuan → Buka Folder Log untuk melampirkannya pada laporan bug.",
+        "Details were written to the log. Open Help → Open Log Folder to attach them to a bug report.",
+      ),
+    );
   }
 });
 process.on("unhandledRejection", (reason) => log.error(`unhandledRejection: ${describeError(reason)}`));
@@ -102,18 +111,10 @@ async function start() {
   configureBundledFfmpeg();
   await logStartup(pathSource);
   registerIpc();
-  Menu.setApplicationMenu(
-    Menu.buildFromTemplate(
-      buildMenuTemplate({
-        platform: process.platform,
-        appName: app.getName(),
-        packaged: app.isPackaged,
-        actions: { openAbout, openLogFolder: () => void openLogFolder() },
-      }),
-    ),
-  );
+  applyApplicationMenu();
   if (desktopRequest) {
     void app.dock?.hide();
+    await syncLocaleFromWorker(false);
     await updater.start(false).catch(reportDesktopError);
     void serveDesktopRequest(desktopRequest).catch(reportDesktopError);
   } else {
@@ -125,13 +126,52 @@ async function start() {
   });
 }
 
+function applyApplicationMenu(locale: Locale = currentLocale) {
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate(
+      buildMenuTemplate({
+        platform: process.platform,
+        appName: app.getName(),
+        packaged: app.isPackaged,
+        locale,
+        actions: { openAbout, openLogFolder: () => void openLogFolder() },
+      }),
+    ),
+  );
+}
+
+function applyLocale(next: Locale) {
+  const resolved = resolveLocale(next);
+  if (resolved !== currentLocale) {
+    currentLocale = resolved;
+    applyApplicationMenu(resolved);
+  }
+  updater.setLocale(resolved);
+}
+
+async function syncLocaleFromWorker(connect = true): Promise<Locale> {
+  try {
+    const server = backend ??= new BackendClient(dataDir);
+    const next = connect ? await server.locale() : await server.tryLocale();
+    if (next) applyLocale(next);
+  } catch {
+    // Keep the last known locale if the worker is unavailable.
+  }
+  return currentLocale;
+}
+
 function reportDesktopError(error: unknown) { log.error(`desktop: ${describeError(error)}`); }
 
 async function showDesktop() {
   const wasHeadless = headless;
   headless = false;
   clearTimeout(idleDesktop);
-  if (!devUrl) await (startupProtocol ??= registerAppProtocol());
+  if (!devUrl) {
+    await (startupProtocol ??= registerAppProtocol());
+    await syncLocaleFromWorker(true);
+  } else {
+    void syncLocaleFromWorker(false);
+  }
   const win = BrowserWindow.getAllWindows()[0];
   if (wasHeadless) await app.dock?.show();
   if (win) {
@@ -150,9 +190,10 @@ async function serveDesktopRequest(path: string) {
   activeDesktopRequests++;
   let install = false;
   try {
-    await respondToDesktopOperation(path, dataDir, (request, signal) => {
+    await respondToDesktopOperation(path, dataDir, async (request, signal) => {
       const operation = request.operation as DesktopBridgeOperation;
       if (!DESKTOP_BRIDGE_OPERATIONS.includes(operation)) throw new Error('Operasi desktop tidak dikenal.');
+      await syncLocaleFromWorker(true);
       install = operation === 'install_update';
       if (install) installRepliesPending++;
       return desktopBridge(operation, request.data, signal);
@@ -257,11 +298,17 @@ const updater = new UpdaterController({
   run: async (cmd, args) => ({ stdout: (await execFileAsync(cmd, args)).stdout }),
   isWritable,
   log,
-  native: () => createNativeUpdater(log),
+  native: () => createNativeUpdater(log, () => currentLocale),
+  getLocale: () => currentLocale,
   async beforeInstall() {
-    try { return await (backend ??= new BackendClient(dataDir)).pauseForUpdate(true); }
+    try { return await (backend ??= new BackendClient(dataDir)).pauseForUpdate(true, currentLocale); }
     catch (error) {
-      throw new InstallFailed(error instanceof Error ? error.message : "Backend Prompt Studio belum siap diperbarui.");
+      if (error instanceof InstallFailed) throw error;
+      const text = { id: "Backend Prompt Studio belum siap diperbarui.", en: "Prompt Studio backend is not ready to update." };
+      throw new InstallFailed(
+        error instanceof Error ? error.message : translate(currentLocale, text.id, text.en),
+        error instanceof Error ? undefined : text,
+      );
     }
   },
   // Older copies that were not replaced (an extracted AppImage) stop with instructions to re-extract.
@@ -275,6 +322,7 @@ updater.onChange((state) => {
 const desktopBridge = createDesktopBridgeHandler({
   getInfo: () => ({ ...desktopInfo(), version: app.getVersion(), windowOpen: BrowserWindow.getAllWindows().some(win => win.isVisible()) }),
   updater,
+  getLocale: () => currentLocale,
   async openMedia(uploadId, signal) {
     const server = backend ??= new BackendClient(dataDir);
     const result = await server.fetch(new Request('http://app.local/desktop/media-path', {
@@ -296,7 +344,7 @@ const desktopBridge = createDesktopBridgeHandler({
     signal?.throwIfAborted();
     return openLogFolder();
   },
-  authorize: (request, signal) => mcpServices(signal ?? AbortSignal.timeout(35_000)).confirm(request),
+  authorize: (request, signal) => mcpServices(signal ?? AbortSignal.timeout(35_000), { getLocale: () => syncLocaleFromWorker(true) }).confirm(request),
 });
 
 function registerIpc() {
@@ -310,9 +358,22 @@ function registerIpc() {
     }
   };
   ipcMain.handle(IPC.info, (event) => (trusted(event) ? desktopInfo() : null));
-  ipcMain.handle(IPC.mcpLocation, (event) =>
-    trusted(event) ? mcpLocation({ platform: process.platform, execPath: process.execPath, appPath: app.getAppPath(), env: process.env, isWritable }) : null,
+  ipcMain.handle(IPC.mcpLocation, (event, localeArg: unknown) =>
+    trusted(event)
+      ? mcpLocation({
+          platform: process.platform,
+          execPath: process.execPath,
+          appPath: app.getAppPath(),
+          env: process.env,
+          isWritable,
+          locale: localeArg === "en" || localeArg === "id" ? localeArg : currentLocale,
+        })
+      : null,
   );
+  ipcMain.handle(IPC.setLocale, (event, value: unknown) => {
+    if (!trusted(event)) return;
+    if (value === "en" || value === "id") applyLocale(value);
+  });
   ipcMain.handle(IPC.openLogFolder, (event) => (trusted(event) ? openLogFolder() : false));
   ipcMain.handle(IPC.updateState, (event) => (trusted(event) ? updater.state() : null));
   ipcMain.handle(IPC.updateCheck, (event) => (trusted(event) ? updater.check() : null));
@@ -443,6 +504,7 @@ function createWindow(): BrowserWindow {
     openExternal(url);
   });
   attachContextMenu(win);
+  win.on("focus", () => { void syncLocaleFromWorker(false); });
   void win.loadURL(home);
   return win;
 }
@@ -453,6 +515,7 @@ function attachContextMenu(win: BrowserWindow) {
     const template = buildContextMenuTemplate({
       params,
       packaged: app.isPackaged,
+      locale: currentLocale,
       actions: {
         replaceMisspelling: (word) => contents.replaceMisspelling(word),
         addToDictionary: (word) => contents.session.addWordToSpellCheckerDictionary(word),
@@ -501,8 +564,12 @@ async function openMediaInDefaultApp(win: BrowserWindow, url: string, id: string
     if (!win.isDestroyed()) {
       void dialog.showMessageBox(win, {
         type: "error",
-        message: "File tidak bisa dibuka",
-        detail: "Tidak ada aplikasi di komputer ini yang bisa membuka file tersebut, atau file-nya tidak ditemukan.",
+        message: translate(currentLocale, "File tidak bisa dibuka", "Unable to open file"),
+        detail: translate(
+          currentLocale,
+          "Tidak ada aplikasi di komputer ini yang bisa membuka file tersebut, atau file-nya tidak ditemukan.",
+          "No application on this computer can open this file, or the file could not be found.",
+        ),
       });
     }
   }

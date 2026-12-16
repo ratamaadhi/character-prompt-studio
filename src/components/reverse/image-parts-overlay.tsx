@@ -2,6 +2,7 @@ import { ZoomInIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ImagePreviewContent } from "@/components/workspace/image-preview";
+import { useLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
 import type { ReversePartId, Upload } from "@/server/contract";
 import {
@@ -36,6 +37,7 @@ export function ReverseImageOverlay({
   replaceable?: boolean;
   busy?: boolean;
 }) {
+  const { t } = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLDivElement>(null);
   const [pillSize, setPillSize] = useState({ width: 0, height: 0 });
@@ -122,7 +124,7 @@ export function ReverseImageOverlay({
   return (
     <div
       role="region"
-      aria-label="Gambar referensi interaktif"
+      aria-label={t("Gambar referensi interaktif", "Interactive reference image")}
       onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) onClearSelection?.(); }}
       className="relative w-full rounded-[inherit]"
     >
@@ -140,7 +142,7 @@ export function ReverseImageOverlay({
       >
         {imgError ? (
           <p role="status" className="px-4 text-center text-xs text-muted-foreground">
-            Gambar referensi tidak bisa ditampilkan.
+            {t("Gambar referensi tidak bisa ditampilkan.", "Reference image could not be displayed.")}
           </p>
         ) : (
           <>
@@ -179,7 +181,7 @@ export function ReverseImageOverlay({
                     const isSecondarySelected = selectedPartId === region.partId && !isPrimaryActive;
                     const isSelected = selectedPartId === region.partId;
                     const insetClass = region.nearFullFrame || (region.widthPct >= 95 && region.heightPct >= 95) ? "inset-[6px]" : "inset-0";
-                    const ariaLabel = `Pilih ${region.label}${region.description ? `: ${region.description}` : ""}${region.location ? ` (${region.location})` : ""}${region.changed ? " — diubah" : ""}`;
+                    const ariaLabel = `${t("Pilih", "Select")} ${region.label}${region.description ? `: ${region.description}` : ""}${region.location ? ` (${region.location})` : ""}${region.changed ? t(" — diubah", " — modified") : ""}`;
 
                     return (
                       <button
@@ -277,7 +279,7 @@ export function ReverseImageOverlay({
                       className="pointer-events-none absolute z-20 flex max-w-[min(calc(100%-12px),260px)] items-center gap-1.5 rounded-full bg-[#121212]/90 px-2.5 py-1 text-[11px] leading-none font-semibold whitespace-nowrap text-white shadow-[0_4px_12px_rgb(0_0_0/0.35)] backdrop-blur-[2px]"
                     >
                       {activePillRegion.changed && (
-                        <span className="shrink-0 font-normal text-white/70">diubah ·</span>
+                        <span className="shrink-0 font-normal text-white/70">{t("diubah ·", "modified ·")}</span>
                       )}
                       <span className="truncate">{activePillRegion.description?.trim() || activePillRegion.label}</span>
                     </div>
@@ -294,7 +296,7 @@ export function ReverseImageOverlay({
           <Dialog.Trigger asChild>
             <button
               type="button"
-              aria-label={`Pratinjau ${label}`}
+              aria-label={t(`Pratinjau ${label}`, `Preview ${label}`)}
               onClick={(e) => e.stopPropagation()}
               className="absolute right-1.5 bottom-1.5 z-30 grid size-7 place-items-center rounded-full bg-card/90 text-foreground opacity-80 shadow-[0_2px_8px_rgb(0_0_0/0.28)] outline-none transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 [@media(hover:none)]:opacity-100"
             >

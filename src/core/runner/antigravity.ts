@@ -280,6 +280,7 @@ export function createAntigravityAdapter(opts?: AntigravityAdapterOptions): Runn
           if (stopReason && REFUSAL_STOP_REASON_RE.test(stopReason)) {
             throw new RunnerError("antigravity", "refused", `Model refused request (${stopReason}).`, {
               detail: sanitizeDetail(responseText || stderr),
+              indonesianMessage: `Model menolak permintaan (${stopReason}).`,
             });
           }
           if (stopReason === "cancelled") {

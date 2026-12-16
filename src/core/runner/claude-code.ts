@@ -112,7 +112,7 @@ function interpret(events: Event[], proc: ProcessResult): InvokeResult {
   const failed = proc.exitCode !== 0 || !result || result.is_error !== false;
 
   if (result?.stop_reason === "refusal" || assistant.some((e) => e.message?.stop_reason === "refusal")) {
-    throw new RunnerError(ID, "refused", text ? shorten(text) : "Claude declined the request.");
+    throw new RunnerError(ID, "refused", text ? shorten(text) : "Claude declined the request.", text ? undefined : { indonesianMessage: "Claude menolak permintaan." });
   }
 
   if (failed) {

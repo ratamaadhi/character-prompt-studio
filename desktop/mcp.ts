@@ -1,10 +1,7 @@
-import { openAsBlob } from 'node:fs';
-import { open, rm, stat } from 'node:fs/promises';
-import { basename, isAbsolute } from 'node:path';
-import { pipeline } from 'node:stream/promises';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import * as z from 'zod';
+import { resolveLocale, translate } from '../src/core/locale.ts';
 import type { Job, StartJobRequest, Upload } from '../src/server/contract.ts';
 import { registerJobTools } from '../src/server/mcp-tools.ts';
 import { registerWorkspaceTools } from '../src/server/mcp-workspace-tools.ts';
@@ -13,9 +10,9 @@ import { registerImportTools } from '../src/server/mcp-import.ts';
 import { registerAdminTools } from '../src/server/mcp-admin.ts';
 import { appVersion, backendAddress, BackendUpdateError, dataDirectory, installInProgress, recordRunningUpdate } from './backend-address.ts';
 import { BackendClient } from './backend-client.ts';
-import { nodeBody } from './backend-http.ts';
 import { requestDesktopOperation } from './desktop-bridge.ts';
 import { registerDesktopTools } from './mcp-desktop-tools.ts';
+import { transferLocalMedia, uploadLocalMedia } from './mcp-local-media.ts';
 
 const backend = new BackendClient();
 const address = await backendAddress(dataDirectory());
@@ -39,7 +36,14 @@ async function send(path: string, data: FormData | object, signal?: AbortSignal)
   }
   if (!response.ok) {
     await response.body?.cancel();
-    throw new Error('Backend Prompt Studio tidak dapat menyelesaikan permintaan.');
+    const locale = resolveLocale(await backend.tryLocale().catch(() => undefined));
+    throw new Error(
+      translate(
+        locale,
+        'Backend Prompt Studio tidak dapat menyelesaikan permintaan.',
+        'Prompt Studio backend could not complete the request.',
+      ),
+    );
   }
   return response;
 }
@@ -48,60 +52,32 @@ async function call<T>(path: string, data: FormData | object, signal?: AbortSign
   return await (await send(path, data, signal)).json() as T;
 }
 
-function isLocalPath(path: string): boolean {
-  return isAbsolute(path) && !(process.platform === 'win32' && /^[/\\]{2}/.test(path));
-}
-
 async function transferMedia(_operation: string, input: { uploadId: string; variant?: 'original' | 'preview'; destination?: string }, signal?: AbortSignal) {
-  const { uploadId, variant = 'original', destination } = input;
-  if (destination !== undefined && !isLocalPath(destination)) throw new Error('Gunakan path tujuan absolut di komputer ini.');
-  const response = await send('/workspace/media', { uploadId, variant }, signal);
-  if (!response.body) throw new Error('Isi media tidak tersedia.');
-  const mimeType = response.headers.get('content-type') ?? 'application/octet-stream';
-  const size = Number(response.headers.get('content-length'));
-  const metadata = { uploadId, variant, mimeType, size };
-  if (destination === undefined) {
-    if (!mimeType.startsWith('image/') || size > 10 * 1024 * 1024) {
-      await response.body.cancel();
-      return metadata;
-    }
-    return { ...metadata, data: Buffer.from(await response.arrayBuffer()).toString('base64') };
-  }
-
-  const file = await open(destination, 'wx', 0o600).catch(async (error: NodeJS.ErrnoException) => {
-    await response.body?.cancel();
-    if (error.code === 'EEXIST') throw new Error('File tujuan sudah ada. Pilih nama tujuan lain.');
-    throw new Error('File tujuan tidak dapat dibuat.');
-  });
-  try {
-    await pipeline(nodeBody(response.body), file.createWriteStream(), { signal });
-  } catch (error) {
-    await file.close().catch(() => undefined);
-    await rm(destination, { force: true });
-    throw error;
-  }
-  return { ...metadata, exported: true };
+  return transferLocalMedia(
+    input,
+    {
+      getLocale: () => backend.locale(),
+      fetchMedia: (uploadId, variant, reqSignal) => send('/workspace/media', { uploadId, variant }, reqSignal),
+    },
+    signal,
+  );
 }
 
 const server = new McpServer({ name: 'prompt-studio', version: appVersion });
 registerJobTools(server, {
-  async upload(path: string) {
-    if (!isLocalPath(path)) {
-      throw new Error('Gunakan path absolut ke file di komputer ini.');
-    }
-    const info = await stat(path).catch(() => undefined);
-    if (!info?.isFile()) throw new Error('File media tidak dapat dibaca.');
-    const form = new FormData();
-    form.set('file', await openAsBlob(path), basename(path));
-    return call<Upload>('/upload', form);
-  },
+  upload: (path: string) =>
+    uploadLocalMedia(path, {
+      getLocale: () => backend.locale(),
+      uploadForm: (form) => call<Upload>('/upload', form),
+    }),
   start: (job: StartJobRequest, requestId?: string) => call<{ jobId: string }>('/start', { job, requestId }),
   get: (jobId: string) => call<Job>('/job', { jobId }),
   cancel: (jobId: string) => call<Job>('/cancel', { jobId }),
+  getLocale: () => backend.locale(),
 });
-registerWorkspaceTools(server, call, transferMedia);
+registerWorkspaceTools(server, call, transferMedia, { getLocale: () => backend.locale() });
 registerImagegenTools(server, call);
-registerImportTools(server, call);
+registerImportTools(server, call, { getLocale: () => backend.locale() });
 registerAdminTools(server, call);
 let installRequests = 0;
 registerDesktopTools(server, async (operation, data, signal) => {

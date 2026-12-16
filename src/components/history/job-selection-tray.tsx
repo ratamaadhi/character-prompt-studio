@@ -1,6 +1,7 @@
 import { ArchiveIcon, ArchiveRestoreIcon } from "lucide-react";
 import { SelectionTray } from "@/components/selection-tray";
 import { Button } from "@/components/ui/button";
+import { useLocale } from "@/lib/locale";
 import { thumbnailUrl } from "@/lib/media-url";
 import { jobNumber } from "@/lib/use-job";
 import type { useSelection } from "@/lib/use-selection";
@@ -16,6 +17,7 @@ export function JobSelectionTray({ selection, archived, onArchive }: {
   archived: boolean;
   onArchive: (jobs: JobSummary[]) => void;
 }) {
+  const { t } = useLocale();
   return (
     <SelectionTray
       items={selection.selected.map((job) => {
@@ -28,7 +30,7 @@ export function JobSelectionTray({ selection, archived, onArchive }: {
       actions={
         <Button size="sm" onClick={() => onArchive(selection.selected)}>
           {archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-          {archived ? "Kembalikan" : "Arsipkan"}
+          {archived ? t("Kembalikan", "Restore") : t("Arsipkan", "Archive")}
         </Button>
       }
     />

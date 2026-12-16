@@ -110,7 +110,7 @@ describe('image generation', () => {
     expect(s.imagegen.cancel(c.id).status).toBe('cancelled');
     s.imagegen.cancel(a.id);
     await until(() => db.generation(a.id).status === 'cancelled');
-    expect(db.generation(a.id).error).toBe('Generate dibatalkan.');
+    expect(db.generation(a.id).error).toBe('Image generation was cancelled.');
     calls.find((call) => !call.req.signal.aborted)!.release();
     await until(() => db.generation(b.id).status === 'done');
     expect(calls).toHaveLength(2);
@@ -150,7 +150,7 @@ describe('image generation', () => {
   it('refuses with the image label when a reference file is gone', async () => {
     job();
     rmSync(prepared('photo'));
-    await expect(service().imagegen.generate('job', 0, 'auto')).rejects.toThrow('Gambar referensi @image_1 sudah tidak ada.');
+    await expect(service().imagegen.generate('job', 0, 'auto')).rejects.toThrow('Reference image @image_1 is missing.');
     expect(db.generations('job')).toEqual([]);
   });
 
@@ -160,10 +160,10 @@ describe('image generation', () => {
     job();
     const s = service();
     await expect(s.imagegen.generate('motion', 0, 'auto')).rejects.toThrow(/Motion/);
-    await expect(s.imagegen.generate('busy', 0, 'auto')).rejects.toThrow(/belum selesai/);
-    await expect(s.imagegen.generate('job', 0, 'wide' as never)).rejects.toThrow(/Rasio/);
+    await expect(s.imagegen.generate('busy', 0, 'auto')).rejects.toThrow(/has not finished/);
+    await expect(s.imagegen.generate('job', 0, 'wide' as never)).rejects.toThrow(/aspect ratio/);
     await s.imagegen.setEnabled(false);
-    await expect(s.imagegen.generate('job', 0, 'auto')).rejects.toThrow(/dimatikan/);
+    await expect(s.imagegen.generate('job', 0, 'auto')).rejects.toThrow(/disabled/);
     await s.imagegen.setEnabled(true);
     availability = { state: 'api-key', reason: 'Perlu login ChatGPT berbayar.' };
     await s.imagegen.getStatus(true);

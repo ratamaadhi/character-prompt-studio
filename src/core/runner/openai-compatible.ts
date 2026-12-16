@@ -182,6 +182,7 @@ export function createOpenAICompatibleAdapter(conn: OpenAICompatibleConnection):
             conn.apiKey,
           );
           throw new RunnerError("openai-compatible", "refused", reason, {
+            ...(!refusal && !contentText ? { indonesianMessage: "Respons model diblokir oleh filter konten." } : {}),
             ...(detail ? { detail } : {}),
           });
         }

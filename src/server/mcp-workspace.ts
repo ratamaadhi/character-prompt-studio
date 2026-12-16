@@ -123,17 +123,17 @@ export async function handleWorkspaceMcp(studio: Service, path: string, data: un
 
       case WORKSPACE_MCP_PATHS.jobPanel: {
         const { jobId, index, text } = parseInput(editPanelTextInputSchema, data);
-        return projectJob(studio.panel(jobId, index, text));
+        return projectJob(studio.panel(jobId, index, text), studio.db.appLocale());
       }
 
       case WORKSPACE_MCP_PATHS.jobUpdateAnalysis: {
         const { jobId, analysis } = parseInput(updateJobAnalysisInputSchema, data);
-        return projectJob(await studio.update(jobId, analysis));
+        return projectJob(await studio.update(jobId, analysis), studio.db.appLocale());
       }
 
       case WORKSPACE_MCP_PATHS.jobRegenerateSlot: {
         const { jobId, slot } = parseInput(regenerateJobSlotInputSchema, data);
-        return projectJob(await studio.regenerate(jobId, slot));
+        return projectJob(await studio.regenerate(jobId, slot), studio.db.appLocale());
       }
 
       case WORKSPACE_MCP_PATHS.composerPreview: {
@@ -157,6 +157,7 @@ export async function handleWorkspaceMcp(studio: Service, path: string, data: un
         const { jobId, parts } = parseInput(setReversePartsInputSchema, data);
         return projectJob(
           await studio.setReverseParts(jobId, parts as Partial<Record<ReversePartId, ReversePartSetting>>),
+          studio.db.appLocale(),
         );
       }
 

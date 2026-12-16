@@ -542,4 +542,40 @@ describe("createDesktopBridgeHandler", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("melokalkan prompt konfirmasi lokal sesuai bahasa aktif (default en, atau id)", async () => {
+    let locale: "en" | "id" = "en";
+    const { deps, setState } = createMockBridgeDeps({ getLocale: () => locale });
+    setState(
+      makeUpdateState({
+        status: {
+          state: "ready",
+          version: "0.5.0",
+          notesUrl: "https://github.com/ratamaadhi/character-prompt-studio/releases/tag/v0.5.0",
+        },
+      }),
+    );
+    const handler = createDesktopBridgeHandler(deps);
+
+    await handler("set_update_prerelease", { allowPrerelease: false });
+    expect(deps.authorize).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        title: "Change Pre-release Update Channel",
+        message: "Disable pre-release updates for Character Prompt Studio?",
+        detail: "Current version: 0.4.0. Current status: ready.",
+      }),
+      undefined,
+    );
+
+    locale = "id";
+    await handler("install_update", { version: "0.5.0" });
+    expect(deps.authorize).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        title: "Pasang Pembaruan Aplikasi",
+        message: "Pasang Character Prompt Studio versi 0.5.0 sekarang?",
+        detail: "Versi saat ini: 0.4.0. Aplikasi akan menghentikan backend lokal sementara lalu memulai ulang.",
+      }),
+      undefined,
+    );
+  });
 });

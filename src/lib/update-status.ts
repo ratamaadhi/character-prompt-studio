@@ -1,3 +1,4 @@
+import { intlLocale, translate, type Locale } from "../core/locale.ts";
 import type { UpdateStatus } from "../../desktop/ipc.ts";
 
 export type { UpdateState, UpdateStatus } from "../../desktop/ipc.ts";
@@ -12,41 +13,44 @@ export interface UpdateSummary {
   detail: string;
 }
 
-const checkedFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
-
-export function formatChecked(iso: string | null): string {
-  if (!iso) return "Belum pernah dicek.";
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "Belum pernah dicek." : `Terakhir dicek ${checkedFormat.format(date)}.`;
+export function formatChecked(iso: string | null, locale: Locale = "id"): string {
+  const date = iso ? new Date(iso) : undefined;
+  if (!date || Number.isNaN(date.getTime())) {
+    return translate(locale, "Belum pernah dicek.", "No update check yet.");
+  }
+  const formatted = new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: "medium", timeStyle: "short" }).format(date);
+  return translate(locale, `Terakhir dicek ${formatted}.`, `Last checked ${formatted}.`);
 }
 
-/** Indonesian label and sentence for each updater state (Pengaturan › Pembaruan). */
-export function describeUpdate(status: UpdateStatus): UpdateSummary {
+export function describeUpdate(status: UpdateStatus, locale: Locale = "id"): UpdateSummary {
+  const t = (id: string, en: string) => translate(locale, id, en);
   switch (status.state) {
     case "unsupported":
-      return { label: "Tidak tersedia", tone: "muted", busy: false, detail: status.reason };
+      return { label: t("Tidak tersedia", "Unavailable"), tone: "muted", busy: false, detail: status.reason };
     case "idle":
-      return { label: "Versi terbaru", tone: "neutral", busy: false, detail: formatChecked(status.lastChecked) };
+      return { label: t("Versi terbaru", "Up to date"), tone: "neutral", busy: false, detail: formatChecked(status.lastChecked, locale) };
     case "checking":
-      return { label: "Memeriksa", tone: "muted", busy: true, detail: "Mencari versi baru di GitHub…" };
-    case "downloading":
+      return { label: t("Memeriksa", "Checking"), tone: "muted", busy: true, detail: t("Mencari versi baru di GitHub…", "Checking GitHub for a new version…") };
+    case "downloading": {
+      const percent = new Intl.NumberFormat(intlLocale(locale), { style: "percent" }).format(status.percent / 100);
       return {
-        label: `Mengunduh ${status.percent}%`,
+        label: t(`Mengunduh ${percent}`, `Downloading ${percent}`),
         tone: "muted",
         busy: true,
-        detail: `Versi ${status.version} sedang diunduh dan diverifikasi.`,
+        detail: t(`Versi ${status.version} sedang diunduh dan diverifikasi.`, `Downloading and verifying version ${status.version}.`),
       };
+    }
     case "ready":
       return {
-        label: "Siap dipasang",
+        label: t("Siap dipasang", "Ready to install"),
         tone: "neutral",
         busy: false,
-        detail: `Versi ${status.version} sudah diunduh dan tanda tangannya cocok. App akan dimulai ulang saat dipasang.`,
+        detail: t(`Versi ${status.version} sudah diunduh dan tanda tangannya cocok. App akan dimulai ulang saat dipasang.`, `Version ${status.version} was downloaded and verified. The app will restart to install it.`),
       };
     case "manual":
-      return { label: "Unduh manual", tone: "muted", busy: false, detail: status.reason };
+      return { label: t("Unduh manual", "Manual download"), tone: "muted", busy: false, detail: status.reason };
     case "error":
-      return { label: "Gagal", tone: "error", busy: false, detail: `${status.message} ${formatChecked(status.lastChecked)}` };
+      return { label: t("Gagal", "Failed"), tone: "error", busy: false, detail: `${status.message} ${formatChecked(status.lastChecked, locale)}` };
   }
 }
 

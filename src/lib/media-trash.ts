@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { DEFAULT_LOCALE, translate, type Locale } from "@/core/locale";
 import { evictUploadFromDrafts } from "@/lib/menu-draft";
 import { setUploadsTrashed } from "@/server/api";
 import type { GalleryItem } from "@/server/contract";
@@ -17,9 +18,15 @@ export function useGalleryChanged(reload: () => void) {
   }, [reload]);
 }
 
-/** Move media items to or from Sampah right away, then offer "Urungkan" via toast. */
-export async function trashGalleryItems(items: Pick<GalleryItem, "id" | "name">[], trashed: boolean): Promise<string[]> {
-  const verb = trashed ? "dipindahkan ke Sampah" : "dipulihkan";
+/** Move media items to or from Sampah/Trash right away, then offer Undo via toast. */
+export async function trashGalleryItems(
+  items: Pick<GalleryItem, "id" | "name">[],
+  trashed: boolean,
+  locale: Locale = DEFAULT_LOCALE,
+): Promise<string[]> {
+  const verb = trashed
+    ? translate(locale, "dipindahkan ke Sampah", "moved to Trash")
+    : translate(locale, "dipulihkan", "restored");
   const apply = async (ids: string[], value: boolean) => {
     const changed = await setUploadsTrashed({ data: { ids, trashed: value } });
     if (value && changed.length > 0) evictUploadFromDrafts(changed);
@@ -30,15 +37,19 @@ export async function trashGalleryItems(items: Pick<GalleryItem, "id" | "name">[
     const changed = await apply(items.map((item) => item.id), trashed);
     if (changed.length === 0) return [];
     const only = changed.length === 1 ? items.find((item) => item.id === changed[0]) : undefined;
-    toast.success(`${only ? only.name : `${changed.length} media`} ${verb}.`, {
+    const subject = only ? only.name : translate(locale, `${changed.length} media`, `${changed.length} items`);
+    toast.success(`${subject} ${verb}.`, {
       action: {
-        label: "Urungkan",
-        onClick: () => void apply(changed, !trashed).catch(() => toast.error("Gagal mengurungkan.")),
+        label: translate(locale, "Urungkan", "Undo"),
+        onClick: () => void apply(changed, !trashed).catch(() => toast.error(translate(locale, "Gagal mengurungkan.", "Could not undo."))),
       },
     });
     return changed;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : `Media gagal ${verb}.`);
+    const fallback = trashed
+      ? translate(locale, "Media gagal dipindahkan ke Sampah.", "Could not move media to Trash.")
+      : translate(locale, "Media gagal dipulihkan.", "Could not restore media.");
+    toast.error(e instanceof Error ? e.message : fallback);
     return [];
   }
 }

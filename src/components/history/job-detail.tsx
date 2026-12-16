@@ -2,27 +2,30 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon, CopyIcon, FilmIcon, ImageIcon, Loader2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { attachmentGuideFor } from "@/core/prompt/motion";
+import { attachmentGuideFor as reverseAttachmentGuideFor } from "@/core/prompt/reverse";
 import type { Job } from "@/server/contract";
 import { Button } from "@/components/ui/button";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import { JobProblem, JobStatusLine, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { FlowStrip, PromptPanel, ReverseGuide } from "@/components/workspace/prompt-panel";
+import { policySwapWarning } from "@/lib/composer-input";
+import { useLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
 
-const MENU_ROUTE = {
-  composer: { to: "/composer", label: "Composer" },
-  character: { to: "/character", label: "Karakter" },
-  motion: { to: "/motion", label: "Motion" },
-  reverse: { to: "/reverse", label: "Reverse" },
-} as const satisfies Record<Job["menu"], { to: string; label: string }>;
+const MENU_ROUTE: Record<Job["menu"], "/composer" | "/character" | "/motion" | "/reverse"> = {
+  composer: "/composer",
+  character: "/character",
+  motion: "/motion",
+  reverse: "/reverse",
+};
 import {
-  COMPOSER_SLOT_LABELS,
+  composerSlotLabels,
   formatJobTime,
   jobAttachments,
   jobInputChips,
   jobMenuSubtitle,
   jobPanelMeta,
-  MENU_LABELS,
+  menuLabel,
   reverseGuideItems,
 } from "./job-helpers";
 
@@ -49,15 +52,23 @@ export function JobDetail({
   onCopy,
   onRefresh,
 }: JobDetailProps) {
+  const { locale, intlLocale, t } = useLocale();
   const [lit, setLit] = useState<string | null>(null);
   const attachments = useMemo(() => jobAttachments(job), [job]);
   const motionGuide = useMemo(() => {
     if (job.input.menu !== "motion") return undefined;
     const { photoUploadId, videoUploadId } = job.input;
     const name = (id: string) => job.uploads.find((u) => u.id === id)?.name;
-    return attachmentGuideFor({ photoName: name(photoUploadId) }, name(videoUploadId));
-  }, [job]);
-  const chips = useMemo(() => jobInputChips(job), [job]);
+    const photoName = name(photoUploadId) ?? job.result?.attachments.find((a) => a.label === "@image_1")?.name;
+    const videoName = name(videoUploadId) ?? job.result?.attachments.find((a) => a.label === "@video_1")?.name;
+    return attachmentGuideFor(photoUploadId ? { photoName } : null, videoName, locale);
+  }, [job, locale]);
+  const reverseGuide = useMemo(() => {
+    if (job.input.menu !== "reverse" || !job.panels.length) return undefined;
+    const prompts = [...job.panels].sort((a, b) => a.index - b.index).map((p) => p.text);
+    return reverseGuideItems(reverseAttachmentGuideFor(prompts, locale), job.panels, locale);
+  }, [job.input.menu, job.panels, locale]);
+  const chips = useMemo(() => jobInputChips(job, locale), [job, locale]);
   const notes =
     job.input.menu === "composer"
       ? job.input.notes
@@ -70,22 +81,23 @@ export function JobDetail({
         : (job.input.options.variants ?? 1);
 
   const result = job.status === "done" ? job.result : undefined;
+  const swapWarning = policySwapWarning(result?.policySwaps ?? [], locale);
   const isProblem = job.status === "failed" || job.status === "cancelled" || !!job.result?.refusal;
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <section aria-label="Ringkasan job" className="flex flex-col gap-4 rounded-[18px] bg-card p-5">
+      <section aria-label={t("Ringkasan job", "Job summary")} className="flex flex-col gap-4 rounded-[18px] bg-card p-5">
         <div className="flex flex-col gap-3 @xl:flex-row @xl:items-start @xl:justify-between">
           <div className="min-w-0 flex-1">
             <JobStatusLine job={job} showNumber onCancel={() => void onCancel()} />
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               <span className="rounded-full bg-chip px-2.5 py-0.5 font-semibold whitespace-nowrap text-foreground">
-                {MENU_LABELS[job.menu]} · {jobMenuSubtitle(job)}
+                {menuLabel(job.menu, locale)} · {jobMenuSubtitle(job, locale)}
               </span>
               {job.runner.model && <span>Model: {job.runner.model}</span>}
               {job.runner.model && <span aria-hidden>·</span>}
-              <time dateTime={job.createdAt} title={new Date(job.createdAt).toLocaleString("id-ID")}>
-                {formatJobTime(job.createdAt)}
+              <time dateTime={job.createdAt} title={new Date(job.createdAt).toLocaleString(intlLocale)}>
+                {formatJobTime(job.createdAt, locale)}
               </time>
             </div>
           </div>
@@ -93,12 +105,12 @@ export function JobDetail({
           <div className="flex shrink-0 flex-wrap items-center gap-2 @xl:min-h-10">
             <Button variant="secondary" size="sm" disabled={duplicating} onClick={() => void onDuplicate()}>
               {duplicating ? <Loader2Icon className="animate-spin" /> : <CopyIcon />}
-              {duplicating ? "Menduplikasi…" : "Duplikat"}
+              {duplicating ? t("Menduplikasi…", "Duplicating…") : t("Duplikat", "Duplicate")}
             </Button>
             {!archived && (
               <Button asChild size="sm">
-                <Link to={MENU_ROUTE[job.menu].to} search={{ job: job.id }}>
-                  Buka di {MENU_ROUTE[job.menu].label} <ArrowUpRightIcon />
+                <Link to={MENU_ROUTE[job.menu]} search={{ job: job.id }}>
+                  {t(`Buka di ${menuLabel(job.menu, locale)}`, `Open in ${menuLabel(job.menu, locale)}`)} <ArrowUpRightIcon />
                 </Link>
               </Button>
             )}
@@ -116,10 +128,10 @@ export function JobDetail({
         <>
           <div className="grid gap-4 @3xl:grid-cols-2">
             {job.panels.map((p) => {
-              const meta = jobPanelMeta(job, p.index);
+              const meta = jobPanelMeta(job, p.index, locale);
               const panelChanges = job.menu === "reverse" && !p.edited ? result?.changes?.filter((c) => c.panel === p.index) : undefined;
               return (
-                <PromptPanel imagegen={{ job, onChange: onRefresh }} draftKey={job.id} reverseManualHint={job.menu === "reverse"} warnings={result?.warnings}
+                <PromptPanel imagegen={{ job, onChange: onRefresh }} draftKey={job.id} reverseManualHint={job.menu === "reverse"} warnings={result?.warnings} trimmedBlocks={result?.trimmedBlocks}
                   key={`${job.id}-${p.index}`}
                   index={p.index}
                   {...(meta.title ? { title: meta.title } : {})}
@@ -141,7 +153,7 @@ export function JobDetail({
           </div>
 
           {job.menu === "reverse" ? (
-            <ReverseGuide items={reverseGuideItems(result?.attachmentGuide, job.panels)} />
+            <ReverseGuide items={reverseGuide} />
           ) : (
             <FlowStrip
               attachments={attachments}
@@ -153,9 +165,7 @@ export function JobDetail({
           <Warnings
             items={[
               ...(result?.warnings ?? []),
-              ...(result?.policySwaps?.length
-                ? [`Kata diganti agar lolos filter Flow: ${result.policySwaps.join("; ")}`]
-                : []),
+              ...(swapWarning ? [swapWarning] : []),
             ]}
           />
         </>
@@ -180,6 +190,7 @@ function JobInputSummary({
   lit: string | null;
   onHover: (label: string | null) => void;
 }) {
+  const { locale, t } = useLocale();
   const uploadById = useMemo(() => new Map(job.uploads.map((u) => [u.id, u])), [job.uploads]);
   const mediaItems = useMemo(() => {
     if (job.input.menu === "composer") {
@@ -239,8 +250,8 @@ function JobInputSummary({
           </div>
 
           {job.input.menu === "composer" && (
-            <div className="flex flex-wrap gap-1.5" aria-label="Pemetaan slot">
-              {COMPOSER_SLOT_LABELS.map((slot) => {
+            <div className="flex flex-wrap gap-1.5" aria-label={t("Pemetaan slot", "Slot mapping")}>
+              {composerSlotLabels(locale).map((slot) => {
                 const target = job.input.menu === "composer" ? (job.input.mapping[slot.key] ?? job.input.mapping.identity) : undefined;
                 const locked =
                   slot.key === "identity" ||
@@ -254,11 +265,11 @@ function JobInputSummary({
                   >
                     <span className="text-muted-foreground">{slot.label}:</span>
                     <span className={cn("font-bold", locked ? "text-sodium-text" : "text-foreground")}>
-                      {locked ? "KUNCI" : "SALIN"}
+                      {locked ? t("KUNCI", "LOCK") : t("SALIN", "COPY")}
                     </span>
                     <span className="font-semibold">
                       {slot.key === "identity" && job.input.menu === "composer" && job.input.savedCharacterId
-                        ? "Karakter"
+                        ? t("Karakter", "Character")
                         : target}
                     </span>
                   </span>
@@ -269,7 +280,7 @@ function JobInputSummary({
 
           {notes && (
             <p className="rounded-[10px] bg-card px-3 py-1.5 text-xs break-words text-pretty text-muted-foreground">
-              <span className="font-semibold text-foreground">Catatan:</span> {notes}
+              <span className="font-semibold text-foreground">{t("Catatan:", "Notes:")}</span> {notes}
             </p>
           )}
         </div>

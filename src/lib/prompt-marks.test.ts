@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveChangeSpans } from "./prompt-marks";
+import { blockWords, resolveChangeSpans } from "./prompt-marks";
 
 describe("resolveChangeSpans", () => {
   it("keeps zero-width removed entries alongside adjacent and stacked spans", () => {
@@ -33,5 +33,23 @@ describe("resolveChangeSpans", () => {
     );
 
     expect(spans).toEqual([{ start: 0, end: 15, part: "pose:0" }]);
+  });
+});
+
+describe("blockWords", () => {
+  const longText = Array(90).fill("word").join(" ");
+
+  it("prefers structured trimmedBlocks when provided", () => {
+    expect(blockWords("Identitas", longText, ["unrelated"], false, ["Identity"])).toEqual({ words: 80, trimmed: true });
+    expect(blockWords("Subject", "short text", ["Blok Subject dipotong"], true, ["Subject"])).toEqual({ words: 2, trimmed: true });
+    expect(blockWords("Pose", longText, ["Blok Pose dipotong ke maksimal 80 kata; detail sekunder dibuang."], false, [])).toEqual({ words: 90, trimmed: false });
+  });
+
+  it("supports legacy Indonesian and English trimmed warnings when trimmedBlocks is absent", () => {
+    expect(blockWords("Identitas", longText, ["Blok Identitas dipotong ke maksimal 80 kata; detail sekunder dibuang."])).toEqual({ words: 80, trimmed: true });
+    expect(blockWords("Identity", longText, ["Blok Identitas dipotong ke maksimal 80 kata; detail sekunder dibuang."])).toEqual({ words: 80, trimmed: true });
+    expect(blockWords("Identitas", longText, ["Block Identity was trimmed to 80 words; secondary details were removed."])).toEqual({ words: 80, trimmed: true });
+    expect(blockWords("Subjek", longText, ["Blok Subjek, Pakaian dipotong ke maksimal 80 kata; detail sekunder dibuang."])).toEqual({ words: 80, trimmed: true });
+    expect(blockWords("Clothing", "short", ["Block Subject, Clothing was trimmed to 80 words; secondary details were removed."], true)).toEqual({ words: 1, trimmed: true });
   });
 });

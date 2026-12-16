@@ -1,3 +1,4 @@
+import { translate, type Locale } from "../core/locale.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
@@ -13,6 +14,7 @@ import {
   mcpYtdlpStatusSchema,
   redactSensitiveText,
 } from "./mcp-workspace-tools.ts";
+import { withMediaLocale } from "./media-text.server.ts";
 import type { Service } from "./service.server.ts";
 import type { Connection, Store } from "./store.server.ts";
 import { isHosted } from "./url-import.server.ts";
@@ -606,19 +608,21 @@ function buildTrashDeleteConfirmOptions(
   title: string,
   message: string,
   candidates: TrashCandidate[],
+  locale: Locale,
   secrets: string[],
   storeDir?: string,
 ): AdminPromptOptions {
+  const t = (id: string, en: string) => translate(locale, id, en);
   const deletable = candidates.filter((c) => c.refReason === null);
   const blocked = candidates.filter((c) => c.refReason !== null);
   const previewNames = deletable
     .slice(0, 10)
     .map((c) => `- ${confirmationLabel(sanitizeText(c.name, secrets, storeDir))} (${c.id})`)
     .join("\n");
-  const extraCount = deletable.length > 10 ? `\n… dan ${deletable.length - 10} media lainnya.` : "";
+  const extraCount = deletable.length > 10 ? t(`\n… dan ${deletable.length - 10} media lainnya.`, `\n… and ${deletable.length - 10} more files.`) : "";
   const blockedText =
     blocked.length > 0
-      ? `\n\nDilewati karena perlindungan D21 / belum di Sampah (${blocked.length}):\n` +
+      ? t(`\n\nDilewati karena masih dipakai atau belum di Sampah (${blocked.length}):\n`, `\n\nSkipped because the files are still in use or outside Trash (${blocked.length}):\n`) +
         blocked
           .slice(0, 5)
           .map((c) => `- ${confirmationLabel(sanitizeText(c.name, secrets, storeDir))}: ${confirmationLabel(sanitizeText(c.refReason!, secrets, storeDir))}`)
@@ -627,7 +631,11 @@ function buildTrashDeleteConfirmOptions(
   return {
     title,
     message,
-    detail: `Media yang akan dihapus permanen (${deletable.length}):\n${previewNames}${extraCount}${blockedText}\n\nBerkas akan dihapus permanen dari disk dan tidak dapat dikembalikan.`,
+    detail: [
+      t(`Media yang akan dihapus permanen (${deletable.length}):`, `Files to permanently delete (${deletable.length}):`),
+      previewNames + extraCount + blockedText,
+      t("\nBerkas akan dihapus permanen dari disk dan tidak dapat dikembalikan.", "\nThese files will be permanently removed from disk."),
+    ].join("\n"),
   };
 }
 
@@ -645,12 +653,12 @@ async function handleSetRunnerPath(
     readSnapshot: () => ({ previousPath: studio.db.runnerPaths()[runnerId] ?? null }),
     hashSnapshot: (snap) => sha256Hex({ action: "runner-path-set", runnerId, previousPath: snap.previousPath, nextPath }),
     buildConfirm: (snap) => ({
-      title: "Konfirmasi Atur Path Runner",
-      message: `Atur path manual runner ${CLI_RUNNER_LABELS[runnerId]}?`,
+      title: studio.db.uiText("Konfirmasi Atur Path Runner", "Confirm runner path"),
+      message: studio.db.uiText(`Atur path manual runner ${CLI_RUNNER_LABELS[runnerId]}?`, `Set a manual path for ${CLI_RUNNER_LABELS[runnerId]}?`),
       detail: [
         `Runner: ${CLI_RUNNER_LABELS[runnerId]} (${runnerId})`,
-        `Path sebelumnya: ${snap.previousPath ?? "(otomatis dari PATH)"}`,
-        `Path baru: ${nextPath}`,
+        studio.db.uiText(`Path sebelumnya: ${snap.previousPath ?? "(otomatis dari PATH)"}`, `Previous path: ${snap.previousPath ?? "(automatically detected from PATH)"}`),
+        studio.db.uiText(`Path baru: ${nextPath}`, `New path: ${nextPath}`),
       ].join("\n"),
     }),
     execute: () => {
@@ -671,12 +679,12 @@ async function handleResetRunnerPath(
     readSnapshot: () => ({ previousPath: studio.db.runnerPaths()[runnerId] ?? null }),
     hashSnapshot: (snap) => sha256Hex({ action: "runner-path-reset", runnerId, previousPath: snap.previousPath }),
     buildConfirm: (snap) => ({
-      title: "Konfirmasi Reset Path Runner",
-      message: `Reset path manual runner ${CLI_RUNNER_LABELS[runnerId]} ke deteksi PATH?`,
+      title: studio.db.uiText("Konfirmasi Reset Path Runner", "Confirm runner path reset"),
+      message: studio.db.uiText(`Reset path manual runner ${CLI_RUNNER_LABELS[runnerId]} ke deteksi PATH?`, `Reset the ${CLI_RUNNER_LABELS[runnerId]} path to automatic detection?`),
       detail: [
         `Runner: ${CLI_RUNNER_LABELS[runnerId]} (${runnerId})`,
-        `Path manual saat ini: ${snap.previousPath ?? "(tidak diatur)"}`,
-        "Setelah direset, aplikasi akan mencari CLI lewat PATH sistem.",
+        studio.db.uiText(`Path manual saat ini: ${snap.previousPath ?? "(tidak diatur)"}`, `Current manual path: ${snap.previousPath ?? "(unset)"}`),
+        studio.db.uiText("Setelah direset, aplikasi akan mencari CLI lewat PATH sistem.", "After resetting, the app looks for the CLI on the system PATH."),
       ].join("\n"),
     }),
     execute: () => {
@@ -714,9 +722,9 @@ async function handleCreateConnection(
   const apiKey = await promptCredential(
     services,
     {
-      title: "Masukkan API Key Koneksi Baru",
-      message: `Masukkan API key untuk koneksi "${confirmationLabel(cleanName)}".`,
-      detail: `Endpoint: ${normalizedUrl}\nModel default: ${confirmationLabel(cleanModel)}\nAPI key disimpan lokal (0600) dan tidak pernah dikirim ke model.`,
+      title: studio.db.uiText("Masukkan API Key Koneksi Baru", "Enter the API key for the new connection"),
+      message: studio.db.uiText(`Masukkan API key untuk koneksi "${confirmationLabel(cleanName)}".`, `Enter the API key for "${confirmationLabel(cleanName)}".`),
+      detail: studio.db.uiText(`Endpoint: ${normalizedUrl}\nModel default: ${confirmationLabel(cleanModel)}\nAPI key disimpan lokal (0600) dan tidak pernah dikirim ke model.`, `Endpoint: ${normalizedUrl}\nDefault model: ${confirmationLabel(cleanModel)}\nThe API key is stored locally (0600) and never sent to the model.`),
     },
     budget,
     extraSecrets,
@@ -735,13 +743,13 @@ async function handleCreateConnection(
       readSnapshot,
       hashSnapshot,
       buildConfirm: () => ({
-        title: "Konfirmasi Tambah Koneksi API",
-        message: `Simpan koneksi API "${confirmationLabel(cleanName)}"?`,
+        title: studio.db.uiText("Konfirmasi Tambah Koneksi API", "Confirm new API connection"),
+        message: studio.db.uiText(`Simpan koneksi API "${confirmationLabel(cleanName)}"?`, `Save the API connection "${confirmationLabel(cleanName)}"?`),
         detail: [
-          `Nama: ${confirmationLabel(cleanName)}`,
+          studio.db.uiText(`Nama: ${confirmationLabel(cleanName)}`, `Name: ${confirmationLabel(cleanName)}`),
           `Base URL: ${normalizedUrl}`,
-          `Model default: ${confirmationLabel(cleanModel)}`,
-          "API key: Diisi melalui dialog kredensial lokal (tidak ditampilkan).",
+          studio.db.uiText(`Model default: ${confirmationLabel(cleanModel)}`, `Default model: ${confirmationLabel(cleanModel)}`),
+          studio.db.uiText("API key: Diisi melalui dialog kredensial lokal (tidak ditampilkan).", "API key: Entered in the local credential dialog and hidden here."),
         ].join("\n"),
       }),
       execute: () => {
@@ -811,14 +819,14 @@ async function handleUpdateConnection(
   let newApiKey: string | undefined;
   if (initialSnapshot.needsNewKey) {
     const reasonText = initialSnapshot.originChanged
-      ? `Origin endpoint berubah dari ${initialSnapshot.oldOrigin} ke ${initialSnapshot.newOrigin}. Demi keamanan, masukkan API key baru.`
-      : `Masukkan API key baru untuk koneksi "${confirmationLabel(initialSnapshot.nextName)}".`;
+      ? studio.db.uiText(`Origin endpoint berubah dari ${initialSnapshot.oldOrigin} ke ${initialSnapshot.newOrigin}. Demi keamanan, masukkan API key baru.`, `The endpoint origin changed from ${initialSnapshot.oldOrigin} to ${initialSnapshot.newOrigin}. Enter a new API key.`)
+      : studio.db.uiText(`Masukkan API key baru untuk koneksi "${confirmationLabel(initialSnapshot.nextName)}".`, `Enter a new API key for "${confirmationLabel(initialSnapshot.nextName)}".`);
     newApiKey = await promptCredential(
       services,
       {
-        title: "Masukkan API Key Koneksi",
-        message: `Masukkan API key untuk koneksi "${confirmationLabel(initialSnapshot.nextName)}".`,
-        detail: `${reasonText}\nEndpoint tujuan: ${initialSnapshot.nextBaseUrl}`,
+        title: studio.db.uiText("Masukkan API Key Koneksi", "Enter the API key"),
+        message: studio.db.uiText(`Masukkan API key untuk koneksi "${confirmationLabel(initialSnapshot.nextName)}".`, `Enter the API key for "${confirmationLabel(initialSnapshot.nextName)}".`),
+        detail: studio.db.uiText(`${reasonText}\nEndpoint tujuan: ${initialSnapshot.nextBaseUrl}`, `${reasonText}\nTarget endpoint: ${initialSnapshot.nextBaseUrl}`),
       },
       budget,
       extraSecrets,
@@ -838,16 +846,16 @@ async function handleUpdateConnection(
       hashSnapshot,
       buildConfirm: (snap) => {
         const keyNote = snap.needsNewKey
-          ? "API key: Key baru diisi melalui dialog kredensial lokal (tidak ditampilkan)."
-          : "API key: Pertahankan key tersimpan pada origin yang sama.";
+          ? studio.db.uiText("API key: Key baru diisi melalui dialog kredensial lokal (tidak ditampilkan).", "API key: The new key was entered in the local credential dialog and is hidden here.")
+          : studio.db.uiText("API key: Pertahankan key tersimpan pada origin yang sama.", "API key: Keep the saved key for the same origin.");
         return {
-          title: "Konfirmasi Perbarui Koneksi API",
-          message: `Perbarui koneksi API "${confirmationLabel(snap.existing.name)}"?`,
+          title: studio.db.uiText("Konfirmasi Perbarui Koneksi API", "Confirm API connection update"),
+          message: studio.db.uiText(`Perbarui koneksi API "${confirmationLabel(snap.existing.name)}"?`, `Update the API connection "${confirmationLabel(snap.existing.name)}"?`),
           detail: [
             `ID: ${snap.existing.id}`,
-            `Nama: ${confirmationLabel(snap.existing.name)} → ${confirmationLabel(snap.nextName)}`,
+            studio.db.uiText(`Nama: ${confirmationLabel(snap.existing.name)} → ${confirmationLabel(snap.nextName)}`, `Name: ${confirmationLabel(snap.existing.name)} → ${confirmationLabel(snap.nextName)}`),
             `Base URL: ${snap.existing.baseUrl} → ${snap.nextBaseUrl}`,
-            `Model default: ${confirmationLabel(snap.existing.defaultModel)} → ${confirmationLabel(snap.nextDefaultModel)}`,
+            studio.db.uiText(`Model default: ${confirmationLabel(snap.existing.defaultModel)} → ${confirmationLabel(snap.nextDefaultModel)}`, `Default model: ${confirmationLabel(snap.existing.defaultModel)} → ${confirmationLabel(snap.nextDefaultModel)}`),
             keyNote,
           ].join("\n"),
         };
@@ -883,13 +891,13 @@ async function handleDeleteConnection(
     readSnapshot: () => studio.db.connection(connectionId),
     hashSnapshot: (snap) => sha256Hex({ action: "connection-delete", existing: connectionDigest(snap) }),
     buildConfirm: (snap) => ({
-      title: "Konfirmasi Hapus Koneksi API",
-      message: `Hapus koneksi API "${confirmationLabel(snap.name)}" secara permanen?`,
+      title: studio.db.uiText("Konfirmasi Hapus Koneksi API", "Confirm API connection deletion"),
+      message: studio.db.uiText(`Hapus koneksi API "${confirmationLabel(snap.name)}" secara permanen?`, `Permanently delete the API connection "${confirmationLabel(snap.name)}"?`),
       detail: [
         `ID: ${snap.id}`,
-        `Nama: ${confirmationLabel(snap.name)}`,
+        studio.db.uiText(`Nama: ${confirmationLabel(snap.name)}`, `Name: ${confirmationLabel(snap.name)}`),
         `Base URL: ${snap.baseUrl}`,
-        `Model default: ${confirmationLabel(snap.defaultModel)}`,
+        studio.db.uiText(`Model default: ${confirmationLabel(snap.defaultModel)}`, `Default model: ${confirmationLabel(snap.defaultModel)}`),
       ].join("\n"),
     }),
     execute: (snap) => {
@@ -911,14 +919,14 @@ async function handleSetImagegenEnabled(
     hashSnapshot: (snap) =>
       sha256Hex({ action: "imagegen-set-enabled", currentEnabled: snap.enabled, state: snap.state, targetEnabled: enabled }),
     buildConfirm: (snap) => ({
-      title: "Konfirmasi Pengaturan Generate Gambar",
+      title: studio.db.uiText("Konfirmasi Pengaturan Generate Gambar", "Confirm image generation setting"),
       message: enabled
-        ? "Aktifkan fitur Generate gambar (Codex gpt-image-2)?"
-        : "Nonaktifkan fitur Generate gambar (Codex gpt-image-2)?",
+        ? studio.db.uiText("Aktifkan fitur Generate gambar (Codex gpt-image-2)?", "Enable image generation with Codex (gpt-image-2)?")
+        : studio.db.uiText("Nonaktifkan fitur Generate gambar (Codex gpt-image-2)?", "Disable image generation with Codex (gpt-image-2)?"),
       detail: [
-        `Status saat ini: ${snap.enabled ? "Aktif" : "Nonaktif"}`,
-        `Status target: ${enabled ? "Aktif" : "Nonaktif"}`,
-        `Kesiapan Codex: ${snap.state}${snap.version ? ` (${snap.version})` : ""}`,
+        studio.db.uiText(`Status saat ini: ${snap.enabled ? "Aktif" : "Nonaktif"}`, `Current status: ${snap.enabled ? "Enabled" : "Disabled"}`),
+        studio.db.uiText(`Status target: ${enabled ? "Aktif" : "Nonaktif"}`, `New status: ${enabled ? "Enabled" : "Disabled"}`),
+        studio.db.uiText(`Kesiapan Codex: ${snap.state}${snap.version ? ` (${snap.version})` : ""}`, `Codex readiness: ${snap.state}${snap.version ? ` (${snap.version})` : ""}`),
       ].join("\n"),
     }),
     execute: async () => {
@@ -957,16 +965,16 @@ async function handleUpdateYtdlp(
         checkedAt: snap.checkedAt ?? null,
       }),
     buildConfirm: (snap) => ({
-      title: "Konfirmasi Pembaruan yt-dlp",
-      message: "Periksa dan perbarui yt-dlp dari rilis resmi GitHub?",
+      title: studio.db.uiText("Konfirmasi Pembaruan yt-dlp", "Confirm yt-dlp update"),
+      message: studio.db.uiText("Periksa dan perbarui yt-dlp dari rilis resmi GitHub?", "Check for and install updates from the official yt-dlp GitHub releases?"),
       detail: [
-        `Versi saat ini: ${snap.version ?? "tidak diketahui"}`,
-        `Terakhir dicek: ${snap.checkedAt ?? "belum pernah"}`,
-        "Pembaruan diverifikasi dengan tanda tangan GPG dan SHA-256 resmi.",
+        studio.db.uiText(`Versi saat ini: ${snap.version ?? "tidak diketahui"}`, `Current version: ${snap.version ?? "unknown"}`),
+        studio.db.uiText(`Terakhir dicek: ${snap.checkedAt ?? "belum pernah"}`, `Last checked: ${snap.checkedAt ?? "never"}`),
+        studio.db.uiText("Pembaruan diverifikasi dengan tanda tangan GPG dan SHA-256 resmi.", "Updates are verified with the official GPG signature and SHA-256 checksum."),
       ].join("\n"),
     }),
     execute: async () => {
-      const updated = await studio.urlImport.update();
+      const updated = await withMediaLocale(() => studio.urlImport.update(), studio.db.appLocale());
       const next = await studio.urlImport.status();
       return mcpYtdlpUpdateOutputSchema.parse({ updated, status: projectYtdlpStatus(next) });
     },
@@ -1001,11 +1009,11 @@ async function handleRemoveYtdlp(
         checkedAt: snap.checkedAt ?? null,
       }),
     buildConfirm: (snap) => ({
-      title: "Konfirmasi Hapus yt-dlp",
-      message: "Hapus binary yt-dlp yang dikelola aplikasi?",
+      title: studio.db.uiText("Konfirmasi Hapus yt-dlp", "Confirm yt-dlp removal"),
+      message: studio.db.uiText("Hapus binary yt-dlp yang dikelola aplikasi?", "Remove the yt-dlp binary managed by the app?"),
       detail: [
-        `Versi terpasang: ${snap.version ?? "tidak diketahui"}`,
-        "Jika dihapus, impor URL berikutnya akan meminta persetujuan ulang untuk mengunduh yt-dlp.",
+        studio.db.uiText(`Versi terpasang: ${snap.version ?? "tidak diketahui"}`, `Installed version: ${snap.version ?? "unknown"}`),
+        studio.db.uiText("Jika dihapus, impor URL berikutnya akan meminta persetujuan ulang untuk mengunduh yt-dlp.", "The next URL import will ask for permission to download yt-dlp again."),
       ].join("\n"),
     }),
     execute: async () => {
@@ -1028,12 +1036,12 @@ async function handleDeleteSavedCharacter(
     readSnapshot: () => studio.db.character(characterId),
     hashSnapshot: (snap) => sha256Hex({ action: "character-delete", character: snap }),
     buildConfirm: (snap) => ({
-      title: "Konfirmasi Hapus Karakter Tersimpan",
-      message: `Hapus Karakter Tersimpan "${confirmationLabel(sanitizeText(snap.name, secrets, storeDir))}" secara permanen?`,
+      title: studio.db.uiText("Konfirmasi Hapus Karakter Tersimpan", "Confirm saved character deletion"),
+      message: studio.db.uiText(`Hapus Karakter Tersimpan "${confirmationLabel(sanitizeText(snap.name, secrets, storeDir))}" secara permanen?`, `Permanently delete the saved character "${confirmationLabel(sanitizeText(snap.name, secrets, storeDir))}"?`),
       detail: [
         `ID: ${snap.id}`,
-        `Identitas: ${confirmationLabel(sanitizeText(snap.identity, secrets, storeDir))}`,
-        "Job lama yang sudah memakai karakter ini tetap menyimpan salinan identitasnya.",
+        studio.db.uiText(`Identitas: ${confirmationLabel(sanitizeText(snap.identity, secrets, storeDir))}`, `Identity: ${confirmationLabel(sanitizeText(snap.identity, secrets, storeDir))}`),
+        studio.db.uiText("Job lama yang sudah memakai karakter ini tetap menyimpan salinan identitasnya.", "Existing jobs that used this character keep a copy of the identity."),
       ].join("\n"),
     }),
     execute: (snap) => {
@@ -1057,6 +1065,7 @@ async function handleDeleteTrashItems(
   const { uploadIds } = parseInput(deleteTrashItemsInputSchema, data);
   const uniqueIds = [...new Set(uploadIds)].sort((a, b) => a.localeCompare(b));
   const { secrets, storeDir } = collectSecrets(studio);
+  const locale = studio.db.appLocale();
 
   const readCandidates = (): TrashCandidate[] => {
     const refs = studio.db.uploadReferences();
@@ -1064,8 +1073,8 @@ async function handleDeleteTrashItems(
       const upload = studio.db.upload(id);
       const used = refs.get(id);
       const refReason =
-        (used ? uploadRefReason(used) : null) ??
-        (!upload.view.trashedAt ? "Media belum berada di Sampah." : null);
+        (used ? uploadRefReason(used, locale) : null) ??
+        (!upload.view.trashedAt ? translate(locale, "Media belum berada di Sampah.", "Move this media to Trash before deleting it.") : null);
       return {
         id,
         name: upload.view.name,
@@ -1084,7 +1093,7 @@ async function handleDeleteTrashItems(
       rejected: initial.map((c) => ({
         id: c.id,
         name: sanitizeText(c.name, secrets, storeDir),
-        reason: sanitizeText(c.refReason ?? "Tidak dapat dihapus.", secrets, storeDir),
+        reason: sanitizeText(c.refReason ?? translate(locale, "Tidak dapat dihapus.", "Cannot be deleted."), secrets, storeDir),
       })),
     });
   }
@@ -1098,9 +1107,10 @@ async function handleDeleteTrashItems(
       hashSnapshot: (snap) => sha256Hex({ action: "trash-delete", candidates: snap }),
       buildConfirm: (snap) =>
         buildTrashDeleteConfirmOptions(
-          "Konfirmasi Hapus Permanen Media",
-          `Hapus permanen ${snap.filter((c) => c.refReason === null).length} media terpilih dari Sampah?`,
+          studio.db.uiText("Konfirmasi Hapus Permanen Media", "Confirm permanent media deletion"),
+          studio.db.uiText(`Hapus permanen ${snap.filter((c) => c.refReason === null).length} media terpilih dari Sampah?`, `Permanently delete ${snap.filter((c) => c.refReason === null).length} selected media files from Trash?`),
           snap,
+          locale,
           secrets,
           storeDir,
         ),
@@ -1131,6 +1141,7 @@ async function handleEmptyTrash(
   services.signal?.throwIfAborted();
   parseInput(emptyAdminInputSchema, data ?? {});
   const { secrets, storeDir } = collectSecrets(studio);
+  const locale = studio.db.appLocale();
 
   const readCandidates = (): TrashCandidate[] =>
     studio
@@ -1142,7 +1153,7 @@ async function handleEmptyTrash(
         name: item.name,
         sha256: item.sha256 ?? null,
         trashedAt: item.trashedAt ?? null,
-        refReason: uploadRefReason(item.usedBy),
+        refReason: uploadRefReason(item.usedBy, locale),
       }));
 
   const initial = readCandidates();
@@ -1153,7 +1164,7 @@ async function handleEmptyTrash(
       rejected: initial.map((c) => ({
         id: c.id,
         name: sanitizeText(c.name, secrets, storeDir),
-        reason: sanitizeText(c.refReason ?? "Tidak dapat dihapus.", secrets, storeDir),
+        reason: sanitizeText(c.refReason ?? translate(locale, "Tidak dapat dihapus.", "Cannot be deleted."), secrets, storeDir),
       })),
     });
   }
@@ -1167,9 +1178,10 @@ async function handleEmptyTrash(
       hashSnapshot: (snap) => sha256Hex({ action: "trash-empty", candidates: snap }),
       buildConfirm: (snap) =>
         buildTrashDeleteConfirmOptions(
-          "Konfirmasi Kosongkan Sampah",
-          `Kosongkan Sampah dan hapus permanen ${snap.filter((c) => c.refReason === null).length} media yang tidak dipakai?`,
+          studio.db.uiText("Konfirmasi Kosongkan Sampah", "Confirm emptying Trash"),
+          studio.db.uiText(`Kosongkan Sampah dan hapus permanen ${snap.filter((c) => c.refReason === null).length} media yang tidak dipakai?`, `Empty Trash and permanently delete ${snap.filter((c) => c.refReason === null).length} unused media files?`),
           snap,
+          locale,
           secrets,
           storeDir,
         ),

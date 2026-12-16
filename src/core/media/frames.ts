@@ -1,3 +1,4 @@
+import { translate, type Locale } from "../locale.ts";
 import { randomUUID } from "node:crypto";
 import { chmod, mkdir, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, extname, resolve } from "node:path";
@@ -5,7 +6,7 @@ import sharp, { type Metadata } from "sharp";
 import { findExecutable, pathDirectories } from "../executable.ts";
 import { runProcess } from "../runner/process.ts";
 import type { ImageInput } from "../runner/types.ts";
-import { MediaError } from "./errors.ts";
+import { mediaError } from "./errors.ts";
 
 async function execFileAsync(command: string, args: string[], options: { env: NodeJS.ProcessEnv; timeout: number }) {
   const result = await runProcess({ command, args, cwd: process.cwd(), env: options.env, replaceEnv: true, signal: AbortSignal.timeout(options.timeout) });
@@ -23,6 +24,7 @@ const DEFAULT_TIMEOUT_MS = 5_000;
 const EXTRACT_TIMEOUT_MS = 60_000;
 
 export interface FfmpegOptions {
+  locale?: Locale;
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
 }
@@ -65,7 +67,7 @@ async function createVideoPoster(videoPath: string, outPath: string, options?: F
   if ((await stat(outPath).catch(() => undefined))?.isFile()) return;
   const env = options?.env ?? process.env;
   const ffmpegPath = await resolveBinary("ffmpeg", env);
-  if (!ffmpegPath) throw new MediaError("ffmpeg-missing", "ffmpeg belum terpasang atau tidak ditemukan.");
+  if (!ffmpegPath) throw mediaError("ffmpeg-missing", { id: "ffmpeg-missing" }, { locale: options?.locale });
   const probe = await probeVideo(videoPath, options);
   const temp = `${outPath}.${randomUUID()}.jpg`;
   try {
@@ -78,8 +80,8 @@ async function createVideoPoster(videoPath: string, outPath: string, options?: F
   } catch (err) {
     await rm(temp, { force: true });
     const execErr = err as NodeJS.ErrnoException & { stderr?: string };
-    if (execErr.code === "ENOENT") throw new MediaError("ffmpeg-missing", "ffmpeg belum terpasang atau tidak ditemukan.", { cause: err });
-    throw new MediaError("ffmpeg-failed", "ffmpeg gagal membuat gambar pratinjau video.", { ...(execErr.stderr?.trim() ? { detail: execErr.stderr.trim() } : {}), cause: err });
+    if (execErr.code === "ENOENT") throw mediaError("ffmpeg-missing", { id: "ffmpeg-missing" }, { cause: err, locale: options?.locale });
+    throw mediaError("ffmpeg-failed", { id: "video-poster-failed" }, { ...(execErr.stderr?.trim() ? { detail: execErr.stderr.trim() } : {}), cause: err, locale: options?.locale });
   }
 }
 
@@ -89,8 +91,8 @@ export async function checkFfmpeg(options?: FfmpegOptions): Promise<FfmpegStatus
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   const [ffmpeg, ffprobe] = await Promise.all([
-    probeTool("ffmpeg", env, timeoutMs),
-    probeTool("ffprobe", env, timeoutMs),
+    probeTool("ffmpeg", env, timeoutMs, options?.locale ?? "id"),
+    probeTool("ffprobe", env, timeoutMs, options?.locale ?? "id"),
   ]);
 
   const errors = [ffmpeg.error, ffprobe.error].filter((e): e is string => Boolean(e));
@@ -107,13 +109,13 @@ export async function checkFfmpeg(options?: FfmpegOptions): Promise<FfmpegStatus
 
 /** Probe a video file's duration (seconds) and display dimensions via ffprobe JSON output. */
 export async function probeVideo(videoPath: string, options?: FfmpegOptions): Promise<VideoProbe> {
-  await assertReadableVideoFile(videoPath);
+  await assertReadableVideoFile(videoPath, options?.locale);
 
   const env = options?.env ?? process.env;
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const ffprobePath = await resolveBinary("ffprobe", env);
   if (!ffprobePath) {
-    throw new MediaError("ffmpeg-missing", "ffprobe belum terpasang atau tidak ditemukan.");
+    throw mediaError("ffmpeg-missing", { id: "ffprobe-missing" }, { locale: options?.locale });
   }
 
   let stdout: string;
@@ -127,12 +129,13 @@ export async function probeVideo(videoPath: string, options?: FfmpegOptions): Pr
   } catch (err) {
     const execErr = err as NodeJS.ErrnoException & { stderr?: string };
     if (execErr.code === "ENOENT") {
-      throw new MediaError("ffmpeg-missing", "ffprobe belum terpasang atau tidak ditemukan.", { cause: err });
+      throw mediaError("ffmpeg-missing", { id: "ffprobe-missing" }, { cause: err, locale: options?.locale });
     }
     const detail = execErr.stderr?.trim();
-    throw new MediaError("invalid-video", "Video tidak bisa dibaca. Coba file MP4 atau MOV lain.", {
+    throw mediaError("invalid-video", { id: "video-unreadable" }, {
       ...(detail ? { detail } : {}),
       cause: err,
+      locale: options?.locale,
     });
   }
 
@@ -140,18 +143,18 @@ export async function probeVideo(videoPath: string, options?: FfmpegOptions): Pr
   try {
     parsed = JSON.parse(stdout) as FfprobeOutput;
   } catch (err) {
-    throw new MediaError("invalid-video", "Video tidak bisa dibaca. Coba file MP4 atau MOV lain.", { detail: "ffprobe returned invalid JSON.", cause: err });
+    throw mediaError("invalid-video", { id: "video-unreadable" }, { detail: "ffprobe returned invalid JSON.", cause: err, locale: options?.locale });
   }
 
   const videoStream = parsed.streams?.find((s) => s.codec_type === "video");
   if (!videoStream) {
-    throw new MediaError("invalid-video", "Berkas ini tidak berisi gambar video.");
+    throw mediaError("invalid-video", { id: "video-no-stream" }, { locale: options?.locale });
   }
 
   let width = videoStream.width;
   let height = videoStream.height;
   if (typeof width !== "number" || typeof height !== "number" || width <= 0 || height <= 0) {
-    throw new MediaError("invalid-video", "Video tidak bisa dibaca. Coba file MP4 atau MOV lain.");
+    throw mediaError("invalid-video", { id: "video-unreadable" }, { locale: options?.locale });
   }
 
   const rotation = extractRotation(videoStream.side_data_list);
@@ -161,7 +164,7 @@ export async function probeVideo(videoPath: string, options?: FfmpegOptions): Pr
 
   const duration = parsePositiveNumber(videoStream.duration) ?? parsePositiveNumber(parsed.format?.duration);
   if (duration === undefined) {
-    throw new MediaError("invalid-video", "Durasi video tidak bisa dibaca. Coba file MP4 atau MOV lain.");
+    throw mediaError("invalid-video", { id: "video-duration-unreadable" }, { locale: options?.locale });
   }
 
   return { duration, width, height };
@@ -179,14 +182,15 @@ export async function extractFrameGrid(
   const env = options?.env ?? process.env;
   const ffmpegPath = await resolveBinary("ffmpeg", env);
   if (!ffmpegPath) {
-    throw new MediaError("ffmpeg-missing", "ffmpeg belum terpasang atau tidak ditemukan.");
+    throw mediaError("ffmpeg-missing", { id: "ffmpeg-missing" }, { locale: options?.locale });
   }
 
   const probe = await probeVideo(videoPath, options);
   if (probe.duration > MAX_VIDEO_DURATION_SECONDS) {
-    throw new MediaError(
+    throw mediaError(
       "video-too-long",
-      `Video berdurasi ${probe.duration.toFixed(1).replace(".", ",")} detik, melebihi batas ${MAX_VIDEO_DURATION_SECONDS} detik. Potong video terlebih dahulu.`,
+      { id: "video-too-long", durationSeconds: probe.duration, maxDurationSeconds: MAX_VIDEO_DURATION_SECONDS },
+      { locale: options?.locale },
     );
   }
 
@@ -227,12 +231,13 @@ export async function extractFrameGrid(
   } catch (err) {
     const execErr = err as NodeJS.ErrnoException & { stderr?: string };
     if (execErr.code === "ENOENT") {
-      throw new MediaError("ffmpeg-missing", "ffmpeg belum terpasang atau tidak ditemukan.", { cause: err });
+      throw mediaError("ffmpeg-missing", { id: "ffmpeg-missing" }, { cause: err, locale: options?.locale });
     }
     const detail = execErr.stderr?.trim();
-    throw new MediaError("ffmpeg-failed", "ffmpeg gagal membuat grid frame dari video.", {
+    throw mediaError("ffmpeg-failed", { id: "video-grid-failed" }, {
       ...(detail ? { detail } : {}),
       cause: err,
+      locale: options?.locale,
     });
   }
 
@@ -240,11 +245,11 @@ export async function extractFrameGrid(
   try {
     meta = await sharp(outPath).metadata();
   } catch (err) {
-    throw new MediaError("ffmpeg-failed", "Grid frame hasil ffmpeg tidak bisa dibaca.", { cause: err });
+    throw mediaError("ffmpeg-failed", { id: "video-grid-unreadable" }, { cause: err, locale: options?.locale });
   }
 
   if (!meta.width || !meta.height) {
-    throw new MediaError("ffmpeg-failed", "Grid frame hasil ffmpeg berukuran tidak valid.");
+    throw mediaError("ffmpeg-failed", { id: "video-grid-invalid" }, { locale: options?.locale });
   }
 
   return {
@@ -274,10 +279,11 @@ async function probeTool(
   command: "ffmpeg" | "ffprobe",
   env: NodeJS.ProcessEnv,
   timeoutMs: number,
+  locale: Locale,
 ): Promise<{ path?: string; version?: string; error?: string }> {
   const binPath = await resolveBinary(command, env);
   if (!binPath) {
-    return { error: `${command} tidak ditemukan` };
+    return { error: translate(locale, `${command} tidak ditemukan`, `Could not find ${command}`) };
   }
   try {
     const { stdout, stderr } = await execFileAsync(binPath, ["-version"], { env, timeout: timeoutMs });
@@ -287,7 +293,7 @@ async function probeTool(
     return { path: binPath, ...(version ? { version } : {}) };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    return { path: binPath, error: `${command} -version gagal: ${msg}` };
+    return { path: binPath, error: translate(locale, `${command} -version gagal: ${msg}`, `${command} -version failed: ${msg}`) };
   }
 }
 
@@ -307,19 +313,19 @@ export async function resolveBinary(
   return findExecutable(command, [...(bundledDir ? [bundledDir] : []), ...pathDirectories(env, platform)], env, platform);
 }
 
-async function assertReadableVideoFile(filePath: string): Promise<void> {
+async function assertReadableVideoFile(filePath: string, locale?: Locale): Promise<void> {
   let info;
   try {
     info = await stat(filePath);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException | undefined)?.code;
     if (code === "ENOENT") {
-      throw new MediaError("not-found", "Berkas video tidak ditemukan.", { cause: err });
+      throw mediaError("not-found", { id: "video-not-found" }, { cause: err, locale });
     }
-    throw new MediaError("invalid-video", "Berkas video tidak bisa diakses.", { cause: err });
+    throw mediaError("invalid-video", { id: "video-inaccessible" }, { cause: err, locale });
   }
   if (!info.isFile()) {
-    throw new MediaError("invalid-video", "Berkas video tidak valid.");
+    throw mediaError("invalid-video", { id: "video-invalid" }, { locale });
   }
 }
 

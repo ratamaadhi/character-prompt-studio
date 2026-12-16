@@ -12,6 +12,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useLocale } from "@/lib/locale";
 import {
   menuTargetDescription,
   menuTargetRoute,
@@ -23,23 +24,28 @@ import type { Upload } from "@/server/contract";
 
 const COMPOSER_SLOTS: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
 
-/** "Pakai di…": puts the media in a menu slot (asking first when the slot is taken) and opens that menu. */
+/** "Use in…": puts the media in a menu slot (asking first when the slot is taken) and opens that menu. */
 export function UseInMenu({ item }: { item: Upload }) {
+  const { locale, t } = useLocale();
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
 
   function apply(target: MenuSlotTarget) {
-    writeSlotToDraft(target, item);
+    writeSlotToDraft(target, item, undefined, locale);
     void navigate({ to: menuTargetRoute(target) });
   }
 
   function pick(target: MenuSlotTarget) {
     const occupant = readSlotOccupant(target);
     if (occupant && occupant.id !== item.id) {
+      const targetDesc = menuTargetDescription(target, locale);
       setConfirm({
-        title: "Ganti isi slot?",
-        description: `Slot ${menuTargetDescription(target)} sudah berisi “${occupant.name}”. Ganti dengan “${item.name}”?`,
-        confirmLabel: "Ganti",
+        title: t("Ganti isi slot?", "Replace slot contents?"),
+        description: t(
+          `Slot ${targetDesc} sudah berisi “${occupant.name}”. Ganti dengan “${item.name}”?`,
+          `Slot ${targetDesc} already contains “${occupant.name}”. Replace with “${item.name}”?`,
+        ),
+        confirmLabel: t("Ganti", "Replace"),
         onConfirm: () => apply(target),
       });
       return;
@@ -52,7 +58,7 @@ export function UseInMenu({ item }: { item: Upload }) {
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button type="button">
-            Pakai di…
+            {t("Pakai di…", "Use in…")}
             <ChevronDownIcon />
           </Button>
         </DropdownMenuTrigger>
@@ -60,7 +66,7 @@ export function UseInMenu({ item }: { item: Upload }) {
           {item.kind === "image" && (
             <>
               <DropdownMenuItem onSelect={() => pick({ menu: "character", slot: "upload" })}>
-                <span>Karakter</span>
+                <span>{t("Karakter", "Character")}</span>
                 <span className="ml-auto pl-3 text-xs text-muted-foreground">@image_1</span>
               </DropdownMenuItem>
               <DropdownMenuSub>
@@ -83,7 +89,7 @@ export function UseInMenu({ item }: { item: Upload }) {
               </DropdownMenuSub>
               <DropdownMenuItem onSelect={() => pick({ menu: "motion", slot: "photo" })}>
                 <span>Motion</span>
-                <span className="ml-auto pl-3 text-xs text-muted-foreground">Foto karakter</span>
+                <span className="ml-auto pl-3 text-xs text-muted-foreground">{t("Foto karakter", "Character photo")}</span>
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => pick({ menu: "reverse", slot: "image" })}>
                 <span>Reverse</span>
@@ -94,7 +100,7 @@ export function UseInMenu({ item }: { item: Upload }) {
           {item.kind === "video" && (
             <DropdownMenuItem onSelect={() => pick({ menu: "motion", slot: "video" })}>
               <span>Motion</span>
-              <span className="ml-auto pl-3 text-xs text-muted-foreground">Video referensi</span>
+              <span className="ml-auto pl-3 text-xs text-muted-foreground">{t("Video referensi", "Reference video")}</span>
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>

@@ -838,4 +838,217 @@ describe("MCP Phase 3 workspace tools", () => {
       await close();
     }
   });
+
+  it("memproyeksi fallback attachmentGuide Motion lama sesuai locale aktif dan menjaga hasil proyeksi server di workspace tools", async () => {
+    const { db, studio, client, close } = await createWorkspaceHarness();
+    try {
+      db.putUpload({
+        view: { id: "photo-1", kind: "image", name: "hero.png", url: "/api/media/photo-1" },
+        original: "/tmp/hero.png",
+        mime: "image/jpeg",
+        prepared: { path: "/tmp/hero.png", mimeType: "image/jpeg" },
+      });
+      db.putUpload({
+        view: { id: "video-1", kind: "video", name: "dance.mp4", url: "/api/media/video-1", durationSeconds: 5 },
+        original: "/tmp/dance.mp4",
+        mime: "video/mp4",
+      });
+      db.createJob({
+        id: "motion-legacy",
+        menu: "motion",
+        status: "done",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        runner: { runnerId: "codex", label: "Codex" },
+        input: { menu: "motion", photoUploadId: "photo-1", videoUploadId: "video-1", options: {} },
+        uploads: [
+          { id: "photo-1", kind: "image", name: "hero.png", url: "/api/media/photo-1" },
+          { id: "video-1", kind: "video", name: "dance.mp4", url: "/api/media/video-1", durationSeconds: 5 },
+        ],
+        result: {
+          prompts: ["Motion prompt"],
+          attachments: [],
+          refusal: null,
+          warnings: ["Diagnostik lama."],
+        },
+        panels: [{ index: 0, text: "Motion prompt", edited: false }],
+        rawEdited: false,
+      });
+
+      // English (default) via server + client workspace tools preserves attachments, warnings, and fallback guide
+      const enEdit = await client.callTool({
+        name: "edit_panel_text",
+        arguments: { jobId: "motion-legacy", index: 0, text: "Edited motion prompt" },
+      });
+      expect(enEdit.isError).toBeFalsy();
+      expect(enEdit.structuredContent).toMatchObject({
+        attachments: [
+          { order: 1, label: "@image_1", kind: "image", uploadId: "photo-1", name: "hero.png" },
+          { order: 2, label: "@video_1", kind: "video", uploadId: "video-1", name: "dance.mp4" },
+        ],
+        warnings: ["Diagnostik lama."],
+        attachmentGuide: [
+          "@image_1: Attach the character photo (hero.png) first in Google Flow to lock the character's identity.",
+          "@video_1: Attach the original reference video (dance.mp4) second in Google Flow for motion. Use the video itself instead of the 3×3 analysis grid.",
+        ],
+      });
+
+      // Switch app locale to Indonesian and re-read via edit_panel_text
+      db.setAppLocale("id");
+      const idEdit = await client.callTool({
+        name: "edit_panel_text",
+        arguments: { jobId: "motion-legacy", index: 0, text: "Edited motion prompt 2" },
+      });
+      expect(idEdit.isError).toBeFalsy();
+      expect((idEdit.structuredContent as { attachmentGuide: string[] }).attachmentGuide).toEqual([
+        "@image_1: Lampirkan foto karakter (hero.png) pertama di Google Flow sebagai anchor yang dikunci.",
+        "@video_1: Lampirkan video referensi asli (dance.mp4) kedua di Google Flow sebagai referensi gerak (jangan lampirkan grid frame 3x3 hasil analisis).",
+      ]);
+    } finally {
+      await close();
+    }
+  });
+
+  it("merender attachmentGuide Motion dengan bahasa aktif meski guide bahasa berlawanan tersimpan dan menjaga EN setelah regenerasi pada update_job_analysis", async () => {
+    const { db, client, close } = await createWorkspaceHarness({
+      adapter: {
+        id: "codex",
+        invoke: async () => ({
+          output: {
+            direction: "add rim light",
+            refusal: null,
+          },
+        }),
+      },
+    });
+    try {
+      db.putUpload({
+        view: { id: "photo-1", kind: "image", name: "hero.png", url: "/api/media/photo-1" },
+        original: "/tmp/hero.png",
+        mime: "image/jpeg",
+        prepared: { path: "/tmp/hero.png", mimeType: "image/jpeg" },
+      });
+      db.putUpload({
+        view: { id: "video-1", kind: "video", name: "dance.mp4", url: "/api/media/video-1", durationSeconds: 5 },
+        original: "/tmp/dance.mp4",
+        mime: "video/mp4",
+      });
+
+      // Motion job with persisted Indonesian attachmentGuide while app locale is English
+      db.createJob({
+        id: "motion-stale-guide",
+        locale: "id",
+        menu: "motion",
+        status: "done",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        runner: { runnerId: "codex", label: "Codex" },
+        input: { menu: "motion", photoUploadId: "photo-1", videoUploadId: "video-1", options: {} },
+        uploads: [
+          { id: "photo-1", kind: "image", name: "hero.png", url: "/api/media/photo-1" },
+          { id: "video-1", kind: "video", name: "dance.mp4", url: "/api/media/video-1", durationSeconds: 5 },
+        ],
+        analysis: {
+          identity: "young adult woman",
+          pronoun: "she",
+          skinTone: "warm tan",
+          bodyProportions: "average build",
+          motion: "turns and waves",
+          expression: "smiles",
+          outfit: "linen shirt",
+          clothDynamics: "shirt sleeves",
+          environment: "studio",
+          lighting: "soft daylight",
+          camera: "static, no zoom, no pan",
+          objectBoundMotion: false,
+          strippedReferenceItems: [],
+          variants: [],
+          direction: "",
+          refusal: null,
+        },
+        result: {
+          prompts: ["Motion prompt"],
+          attachments: [],
+          refusal: null,
+          attachmentGuide: [
+            "@image_1: Lampirkan foto karakter (hero.png) pertama di Google Flow sebagai anchor yang dikunci.",
+            "@video_1: Lampirkan video referensi asli (dance.mp4) kedua di Google Flow sebagai referensi gerak (jangan lampirkan grid frame 3x3 hasil analisis).",
+          ],
+          warnings: [],
+        },
+        panels: [{ index: 0, text: "Motion prompt", edited: false }],
+        rawEdited: false,
+      });
+
+      const enMotionPanel = await client.callTool({
+        name: "edit_panel_text",
+        arguments: { jobId: "motion-stale-guide", index: 0, text: "Updated motion prompt" },
+      });
+      expect(enMotionPanel.isError).toBeFalsy();
+      expect((enMotionPanel.structuredContent as { attachmentGuide: string[] }).attachmentGuide).toEqual([
+        "@image_1: Attach the character photo (hero.png) first in Google Flow to lock the character's identity.",
+        "@video_1: Attach the original reference video (dance.mp4) second in Google Flow for motion. Use the video itself instead of the 3×3 analysis grid.",
+      ]);
+
+      // Composer job created in ID -> regenerated in EN -> manual update_job_analysis in ID keeps EN
+      db.createJob({
+        id: "comp-id-regen-en",
+        locale: "id",
+        menu: "composer",
+        status: "done",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        runner: { runnerId: "codex", label: "Codex" },
+        input: {
+          menu: "composer",
+          images: [{ label: "@image_1", uploadId: "photo-1" }],
+          preset: "matching",
+          mapping: { identity: "@image_1" },
+        },
+        uploads: [{ id: "photo-1", kind: "image", name: "hero.png", url: "/api/media/photo-1" }],
+        analysis: { ...sampleComposerAnalysis, warnings: ["Catatan model ID."] },
+        result: {
+          prompts: ["Composer prompt"],
+          attachments: [],
+          refusal: null,
+          warnings: ["Catatan model ID.", "Penguncian identitas bisa lebih lemah tanpa sheet turnaround berlabel."],
+        },
+        panels: [{ index: 0, text: "Composer prompt", edited: false }],
+        rawEdited: false,
+      });
+
+      expect(db.appLocale()).toBe("en");
+      const regenRes = await client.callTool({
+        name: "regenerate_job_slot",
+        arguments: { jobId: "comp-id-regen-en", slot: "direction" },
+      });
+      expect(regenRes.isError).toBeFalsy();
+      expect((regenRes.structuredContent as { warnings: string[] }).warnings).toEqual([
+        "Catatan model ID.",
+        "Identity may be less consistent without a labeled turnaround sheet.",
+      ]);
+
+      db.setAppLocale("id");
+      const longOutfit = Array.from({ length: 90 }, (_, i) => `garment${i}`).join(" ");
+      const updateRes = await client.callTool({
+        name: "update_job_analysis",
+        arguments: {
+          jobId: "comp-id-regen-en",
+          analysis: {
+            ...sampleComposerAnalysis,
+            direction: "add rim light",
+            outfit: [longOutfit],
+            warnings: ["Catatan model ID."],
+          },
+        },
+      });
+      expect(updateRes.isError).toBeFalsy();
+      expect((updateRes.structuredContent as { warnings: string[] }).warnings).toEqual([
+        "Catatan model ID.",
+        "Identity may be less consistent without a labeled turnaround sheet.",
+        "Block Outfit was trimmed to 80 words; secondary details were removed.",
+      ]);
+      expect(JSON.stringify(updateRes.structuredContent)).not.toContain("assemblyLocale");
+      expect(JSON.stringify(updateRes.structuredContent)).not.toContain("warningProvenance");
+    } finally {
+      await close();
+    }
+  });
 });

@@ -174,7 +174,7 @@ describe("mcp-imagegen", () => {
 
     calls[0]!.release();
     await until(() => db.generation(queued.id).status === "failed");
-    expect(db.generation(queued.id).error).toMatch(/Lampiran berubah setelah disetujui/);
+    expect(db.generation(queued.id).error).toMatch(/attachment changed after approval/);
     expect(calls).toHaveLength(2);
   });
 
@@ -259,7 +259,7 @@ describe("mcp-imagegen", () => {
       expect(cancelQueued.structuredContent).toMatchObject({
         id: g3.id,
         status: "cancelled",
-        error: "Generate dibatalkan.",
+        error: "Image generation was cancelled.",
       });
 
       // Finish g1, check get_generation includes projected image without internal paths
@@ -395,7 +395,7 @@ describe("mcp-imagegen", () => {
         { jobId: "job-running", panelIndex: 0, ratio: "auto" },
         { confirm: neverAskedConfirm },
       ),
-    ).rejects.toThrow(/belum selesai/);
+    ).rejects.toThrow(/has not finished/);
 
     await studio.imagegen.setEnabled(false);
     await expect(
@@ -405,7 +405,7 @@ describe("mcp-imagegen", () => {
         { jobId: "job-1", panelIndex: 0, ratio: "auto" },
         { confirm: neverAskedConfirm },
       ),
-    ).rejects.toThrow(/dimatikan/);
+    ).rejects.toThrow(/disabled/);
     await studio.imagegen.setEnabled(true);
 
     availability = { state: "api-key", reason: "Perlu login ChatGPT berbayar." };
@@ -445,14 +445,14 @@ describe("mcp-imagegen", () => {
           },
         },
       ),
-    ).rejects.toThrow(/berubah saat menunggu konfirmasi/);
-    expect(capturedOptions?.title).toBe("Konfirmasi Generate Gambar");
+    ).rejects.toThrow(/changed while waiting for approval/);
+    expect(capturedOptions?.title).toBe("Confirm image generation");
     expect(capturedOptions?.prompt).toContain("base prompt text");
     expect(capturedOptions?.detail).toContain("photo.jpg");
     expect(capturedOptions?.detail).toContain("Nama Lampiran: Tidak ada");
     expect(capturedOptions?.detail).not.toMatch(/\nLampiran: Tidak ada|\u202e/u);
     expect(capturedOptions?.message).toContain("9:16");
-    expect(capturedOptions?.message).toContain("1 lampiran");
+    expect(capturedOptions?.message).toContain("1 attachment");
     expect(capturedOptions?.detail).not.toContain(dir);
     expect(calls).toHaveLength(0);
     expect(db.generations()).toHaveLength(0);
@@ -473,7 +473,7 @@ describe("mcp-imagegen", () => {
           },
         },
       ),
-    ).rejects.toThrow(/berubah saat menunggu konfirmasi/);
+    ).rejects.toThrow(/changed while waiting for approval/);
     expect(calls).toHaveLength(0);
 
     // Case C: Attachment deleted while confirm dialog is open
@@ -489,7 +489,7 @@ describe("mcp-imagegen", () => {
           },
         },
       ),
-    ).rejects.toThrow(/sudah tidak ada/);
+    ).rejects.toThrow(/reference image.*missing/i);
     expect(calls).toHaveLength(0);
 
     // Restore attachment and test Case D: Attachment moved to Sampah during confirm
@@ -506,7 +506,7 @@ describe("mcp-imagegen", () => {
           },
         },
       ),
-    ).rejects.toThrow(/berubah saat menunggu konfirmasi/);
+    ).rejects.toThrow(/changed while waiting for approval/);
     studio.setUploadsTrashed(["photo"], false);
     expect(calls).toHaveLength(0);
 

@@ -1,6 +1,7 @@
 import { Dialog } from "radix-ui";
 import { useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { useLocale } from "@/lib/locale";
 
 export type ConfirmRequest = {
   title: string;
@@ -13,11 +14,12 @@ export type ConfirmRequest = {
 
 /** A small in-app confirmation, matching the Reverse "Ganti edit manual?" dialog. */
 export function ConfirmDialog({ request, onCancel }: { request: ConfirmRequest | null; onCancel: () => void }) {
+  const { t } = useLocale();
   return (
     <AppDialog open={!!request} onClose={onCancel} title={request?.title} description={request?.description}>
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         <Button variant="secondary" onClick={onCancel}>
-          {request?.cancelLabel ?? "Batal"}
+          {request?.cancelLabel ?? t("Batal", "Cancel")}
         </Button>
         <Button
           variant={request?.tone === "destructive" ? "destructive" : "default"}

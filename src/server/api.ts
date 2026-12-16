@@ -1,14 +1,26 @@
 import { createServerFn } from '@tanstack/react-start';
 import type { ConnectionInput, RunnerSelection, StartJobRequest, Job, ReversePartId, ReversePartSetting, ImageRatio } from './contract.ts';
 import type { CliRunnerId } from '../core/runner/detect.ts';
+import { resolveLocale, type Locale } from '../core/locale.ts';
+
+export const getAppLocale = createServerFn().handler(async () => (await import('./store.server.ts')).store().appLocale());
+export const saveAppLocale = createServerFn({ method: 'POST' })
+  .validator((locale: Locale) => {
+    if (locale !== 'id' && locale !== 'en') throw new Error('Unsupported language.');
+    return locale;
+  })
+  .handler(async ({ data }) => { (await import('./store.server.ts')).store().setAppLocale(data); });
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 const serializableJob = (job: Job) => job as Omit<Job, 'analysis'> & { analysis?: Json };
 
-export const uploadMedia = createServerFn({method:'POST'}).validator((data:FormData)=>data).handler(async ({data})=>(await import('./service.server.ts')).service().upload(data));
+export const uploadMedia = createServerFn({method:'POST'}).validator((data:FormData)=>data).handler(async ({data})=> (await import('./media-text.server.ts')).withMediaLocale(async () => (await import('./service.server.ts')).service().upload(data)));
 export const listRunnerChoices = createServerFn().validator((data?:{refresh?:boolean})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().choices(data?.refresh));
 export const saveRunnerPath = createServerFn({method:'POST'}).validator((data:{id:CliRunnerId;path:string})=>data).handler(async ({data})=>(await import('./store.server.ts')).store().setRunnerPath(data.id,data.path));
-export const checkMotionAvailability = createServerFn().handler(async ()=>(await import('./service.server.ts')).checkFfmpeg());
+export const checkMotionAvailability = createServerFn().validator((data?: { locale: Locale }) => data).handler(async ({ data }) => {
+  const locale = data ? resolveLocale(data.locale) : (await import('./store.server.ts')).store().appLocale();
+  return (await import('./service.server.ts')).checkFfmpeg({ locale });
+});
 export const runVisionTest = createServerFn({method:'POST'}).validator((data:RunnerSelection)=>data).handler(async ({data})=>(await import('./service.server.ts')).service().vision(data));
 export const listConnections = createServerFn().handler(async ()=>(await import('./store.server.ts')).store().views());
 export const saveConnection = createServerFn({method:'POST'}).validator((data:ConnectionInput)=>data).handler(async ({data})=>(await import('./store.server.ts')).store().saveConnection(data));
@@ -26,7 +38,7 @@ export const setPanelText = createServerFn({method:'POST'}).validator((data:{job
 export const markCopied = createServerFn({method:'POST'}).validator((data:{jobId:string;index:number})=>data).handler(async ({data})=>serializableJob((await import('./service.server.ts')).service().panel(data.jobId,data.index)));
 export const listSavedCharacters = createServerFn().handler(async ()=>(await import('./store.server.ts')).store().characters());
 export const saveCharacter = createServerFn({method:'POST'}).validator((data:{jobId:string;name:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().saveCharacter(data.jobId,data.name));
-export const renameCharacter = createServerFn({method:'POST'}).validator((data:{id:string;name:string})=>data).handler(async ({data})=>{const db=(await import('./store.server.ts')).store(); const character=db.character(data.id); character.name=data.name.trim(); if(!character.name) throw new Error('Nama wajib diisi.'); db.saveCharacter(character); return character;});
+export const renameCharacter = createServerFn({method:'POST'}).validator((data:{id:string;name:string})=>data).handler(async ({data})=>{const db=(await import('./store.server.ts')).store(); const character=db.character(data.id); character.name=data.name.trim(); if(!character.name) throw new Error(db.uiText('Nama wajib diisi.', 'Enter a name.')); db.saveCharacter(character); return character;});
 export const deleteCharacter = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>(await import('./store.server.ts')).store().deleteCharacter(data.id));
 
 export const getAboutInfo = createServerFn().handler(async ()=>({dataDir:(await import('./store.server.ts')).store().dir, nodeVersion:process.versions.node}));
@@ -52,13 +64,13 @@ export const cancelGeneration = createServerFn({method:'POST'}).validator((data:
 
 // URL import and explicit yt-dlp management (D23).
 export const urlImportMode = createServerFn().handler(async () => ({hosted:(await import('./url-import.server.ts')).isHosted()}));
-export const startUrlImport = createServerFn({method:'POST'}).validator((data:{url:string;sessionId:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().urlImport.start(data.url,data.sessionId));
-export const importItemThumbnail = createServerFn().validator((data:{sessionId:string;index:number})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().urlImport.thumbnail(data.sessionId,data.index));
-export const downloadImportItem = createServerFn({method:'POST'}).validator((data:{sessionId:string;index:number})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().urlImport.download(data.sessionId,data.index));
+export const startUrlImport = createServerFn({method:'POST'}).validator((data:{url:string;sessionId:string})=>data).handler(async ({data})=> (await import('./media-text.server.ts')).withMediaLocale(async () => (await import('./service.server.ts')).service().urlImport.start(data.url,data.sessionId)));
+export const importItemThumbnail = createServerFn().validator((data:{sessionId:string;index:number})=>data).handler(async ({data})=> (await import('./media-text.server.ts')).withMediaLocale(async () => (await import('./service.server.ts')).service().urlImport.thumbnail(data.sessionId,data.index)));
+export const downloadImportItem = createServerFn({method:'POST'}).validator((data:{sessionId:string;index:number})=>data).handler(async ({data})=> (await import('./media-text.server.ts')).withMediaLocale(async () => (await import('./service.server.ts')).service().urlImport.download(data.sessionId,data.index)));
 export const importProgress = createServerFn().validator((data:{sessionId:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().urlImport.progress(data.sessionId));
-export const finishImport = createServerFn({method:'POST'}).validator((data:{sessionId:string;index:number})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().urlImport.finish(data.sessionId,data.index));
+export const finishImport = createServerFn({method:'POST'}).validator((data:{sessionId:string;index:number})=>data).handler(async ({data})=> (await import('./media-text.server.ts')).withMediaLocale(async () => (await import('./service.server.ts')).service().urlImport.finish(data.sessionId,data.index)));
 export const cancelImport = createServerFn({method:'POST'}).validator((data:{sessionId:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().urlImport.cancel(data.sessionId));
 export const ytdlpStatus = createServerFn().handler(async ()=>(await import('./service.server.ts')).service().urlImport.status());
-export const installYtdlp = createServerFn({method:'POST'}).handler(async ()=>(await import('./service.server.ts')).service().urlImport.install());
-export const updateYtdlp = createServerFn({method:'POST'}).handler(async ()=>(await import('./service.server.ts')).service().urlImport.update());
+export const installYtdlp = createServerFn({method:'POST'}).handler(async ()=> (await import('./media-text.server.ts')).withMediaLocale(async () => (await import('./service.server.ts')).service().urlImport.install()));
+export const updateYtdlp = createServerFn({method:'POST'}).handler(async ()=> (await import('./media-text.server.ts')).withMediaLocale(async () => (await import('./service.server.ts')).service().urlImport.update()));
 export const removeYtdlp = createServerFn({method:'POST'}).handler(async ()=>(await import('./service.server.ts')).service().urlImport.remove());

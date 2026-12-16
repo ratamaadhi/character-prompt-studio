@@ -2,6 +2,7 @@ import { BoxIcon, CheckIcon, ChevronDownIcon, SearchIcon } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useEffect, useId, useRef, useState } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
 import type { RunnerModel } from "@/server/contract";
 
@@ -83,6 +84,7 @@ export function ModelPicker({
   align?: "start" | "end";
   className?: string;
 }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const { onMenuOpenChange, tooltipProps, triggerProps } = usePickerTooltip(open, showTooltip);
   const [query, setQuery] = useState("");
@@ -90,15 +92,17 @@ export function ModelPicker({
   const listId = useId();
 
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = models.filter((m) => {
+  const runnerDefault = t("Bawaan runner", "Runner default");
+  const displayModels = models.map((model) => model.id ? model : { ...model, label: runnerDefault });
+  const matches = displayModels.filter((m) => {
     const text = `${m.id} ${m.label}`.toLowerCase();
     return terms.every((t) => text.includes(t));
   });
-  const selected = models.find((m) => m.id === value);
-  const fullLabel = selected?.label ?? (value || "Bawaan runner");
+  const selected = displayModels.find((m) => m.id === value);
+  const fullLabel = selected?.label ?? (value || runnerDefault);
   // In the compact (header) trigger a provider path like "router/org/model" shows only its last segment;
   // the tooltip, accessible name and list keep the full name.
-  const triggerLabel = !value ? "Bawaan" : compact ? (fullLabel.split("/").filter(Boolean).pop() ?? fullLabel) : fullLabel;
+  const triggerLabel = !value ? t("Bawaan", "Default") : compact ? (fullLabel.split("/").filter(Boolean).pop() ?? fullLabel) : fullLabel;
 
   useEffect(() => {
     if (open) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: "nearest" });
@@ -157,11 +161,11 @@ export function ModelPicker({
             <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <input
               role="combobox"
-              aria-label="Cari model"
+              aria-label={t("Cari model", "Search models")}
               aria-expanded
               aria-controls={listId}
               aria-activedescendant={matches[active] ? `${listId}-${active}` : undefined}
-              placeholder="Cari model…"
+              placeholder={t("Cari model…", "Search models…")}
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -208,7 +212,7 @@ export function ModelPicker({
               );
             })}
           </ul>
-          {matches.length === 0 && <p className="px-3 py-3 text-sm text-muted-foreground">Tidak ada model yang cocok.</p>}
+          {matches.length === 0 && <p className="px-3 py-3 text-sm text-muted-foreground">{t("Tidak ada model yang cocok.", "No matching models.")}</p>}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

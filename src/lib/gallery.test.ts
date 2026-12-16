@@ -85,7 +85,8 @@ describe("media formatting helpers", () => {
   it("formats resolution and rounded duration", () => {
     expect(formatResolution(1920, 1080)).toBe("1920 × 1080");
     expect(formatResolution(undefined, 1080)).toBeUndefined();
-    expect(formatMediaDuration(7.6)).toBe("8 dtk");
+    expect(formatMediaDuration(7.6)).toBe("8s");
+    expect(formatMediaDuration(7.6, "id")).toBe("8 dtk");
     expect(formatMediaDuration(undefined)).toBeUndefined();
   });
 });

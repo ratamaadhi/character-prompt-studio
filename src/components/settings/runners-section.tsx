@@ -7,11 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { CliRunnerId } from "@/core/runner/detect";
 import { ModelPicker } from "@/components/model-picker";
+import { useLocale } from "@/lib/locale";
 import { CardSkeleton, formatTestedAt, SectionError, SectionHeader, StatusPill } from "./shared";
 
-function visionLabel(vision: VisionStatus | null) {
-  if (!vision) return "belum dites";
-  return vision.passed ? "lolos" : "tanpa vision";
+function visionLabel(vision: VisionStatus | null, t: (id: string, en: string) => string) {
+  if (!vision) return t("belum dites", "not tested");
+  return vision.passed ? t("lolos", "passed") : t("tanpa vision", "no vision");
 }
 
 export function RunnersSection({
@@ -25,6 +26,7 @@ export function RunnersSection({
   error: string | null;
   onRefresh: (relist?: boolean) => Promise<void>;
 }) {
+  const { t } = useLocale();
   const [selectedModels, setSelectedModels] = useState<Record<string, string>>({});
   const [testingKeys, setTestingKeys] = useState<Record<string, boolean>>({});
   const [testErrors, setTestErrors] = useState<Record<string, string | null>>({});
@@ -43,12 +45,12 @@ export function RunnersSection({
       });
       await onRefresh();
       if (status.passed) {
-        toast.success(`Tes vision ${choice.label} lolos.`);
+        toast.success(t(`Tes vision ${choice.label} lolos.`, `${choice.label} vision test passed.`));
       } else {
-        toast.error(status.reason ?? `Tes vision ${choice.label} gagal.`);
+        toast.error(status.reason ?? t(`Tes vision ${choice.label} gagal.`, `${choice.label} vision test failed.`));
       }
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Tes vision gagal dijalankan.";
+      const msg = e instanceof Error ? e.message : t("Tes vision gagal dijalankan.", "Failed to run vision test.");
       setTestErrors((prev) => ({ ...prev, [choice.key]: msg }));
       toast.error(msg);
     } finally {
@@ -64,28 +66,36 @@ export function RunnersSection({
     <section aria-labelledby="runners-heading" className="flex flex-col gap-3">
       <SectionHeader
         id="runners-heading"
-        title="Runner & tes vision"
-        description="Tes vision mengirim gambar uji ke model. Pasangan runner dan model yang gagal tidak bisa dipilih di menu."
+        title={t("Runner & tes vision", "Runners & vision test")}
+        description={t(
+          "Tes vision mengirim gambar uji ke model. Pasangan runner dan model yang gagal tidak bisa dipilih di menu.",
+          "The vision test sends a test image to the model. Runner and model pairs that fail cannot be selected in menus.",
+        )}
         action={
           <Button variant="secondary" onClick={() => void onRefresh(true)} disabled={loading}>
             {loading ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
-            Deteksi ulang
+            {t("Deteksi ulang", "Re-detect")}
           </Button>
         }
       />
 
-      {error && <SectionError message={`Gagal memeriksa runner: ${error}`} onRetry={() => void onRefresh(true)} />}
+      {error && (
+        <SectionError
+          message={t(`Gagal memeriksa runner: ${error}`, `Failed to check runners: ${error}`)}
+          onRetry={() => void onRefresh(true)}
+        />
+      )}
 
       {loading && !ordered && (
         <div className="grid gap-3 md:grid-cols-2">
-          <CardSkeleton label="Mendeteksi runner lokal dan koneksi…" />
+          <CardSkeleton label={t("Mendeteksi runner lokal dan koneksi…", "Detecting local runners and connections…")} />
           <CardSkeleton label="" />
         </div>
       )}
 
       {ordered && ordered.length === 0 && (
         <div className="rounded-[18px] bg-card p-6 text-sm text-muted-foreground">
-          Belum ada runner terpasang maupun koneksi API yang terdaftar.
+          {t("Belum ada runner terpasang maupun koneksi API yang terdaftar.", "No runners installed and no API connections configured yet.")}
         </div>
       )}
 
@@ -117,19 +127,19 @@ export function RunnersSection({
                       <h3 className="truncate text-[15px] font-bold">{choice.label}</h3>
                     </div>
                     {!choice.installed ? (
-                      <StatusPill tone="muted">Tidak terpasang</StatusPill>
+                      <StatusPill tone="muted">{t("Tidak terpasang", "Not installed")}</StatusPill>
                     ) : testing ? (
-                      <StatusPill busy>Menguji…</StatusPill>
+                      <StatusPill busy>{t("Menguji…", "Testing…")}</StatusPill>
                     ) : !vision ? (
-                      <StatusPill tone="muted">Belum dites</StatusPill>
+                      <StatusPill tone="muted">{t("Belum dites", "Not tested")}</StatusPill>
                     ) : vision.passed ? (
-                      <StatusPill>Lolos vision</StatusPill>
+                      <StatusPill>{t("Lolos vision", "Vision passed")}</StatusPill>
                     ) : (
-                      <StatusPill tone="error">Gagal vision</StatusPill>
+                      <StatusPill tone="error">{t("Gagal vision", "Vision failed")}</StatusPill>
                     )}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {isApi ? "Koneksi API" : "CLI lokal"}
+                    {isApi ? t("Koneksi API", "API connection") : t("CLI lokal", "Local CLI")}
                     {choice.version ? ` · ${choice.version}` : ""}
                   </p>
                 </div>
@@ -138,7 +148,11 @@ export function RunnersSection({
                   {!isApi && <RunnerPath choice={choice} onRefresh={onRefresh} />}
                   {!choice.installed ? (
                     <p className="text-xs text-muted-foreground">
-                      {choice.error ?? `Perintah tidak ditemukan di PATH. Pasang ${choice.label} atau isi path manual di atas.`}
+                      {choice.error ??
+                        t(
+                          `Perintah tidak ditemukan di PATH. Pasang ${choice.label} atau isi path manual di atas.`,
+                          `Command not found in PATH. Install ${choice.label} or enter a manual path above.`,
+                        )}
                     </p>
                   ) : (
                     <>
@@ -147,9 +161,9 @@ export function RunnersSection({
                           models={choice.models}
                           value={selectedModel}
                           disabled={testing}
-                          label={`Model untuk ${choice.label}`}
+                          label={t(`Model untuk ${choice.label}`, `Model for ${choice.label}`)}
                           className="min-w-0 flex-1 bg-chip"
-                          note={(m) => visionLabel(m.vision)}
+                          note={(m) => visionLabel(m.vision, t)}
                           onChange={(id) => {
                             setSelectedModels((prev) => ({ ...prev, [choice.key]: id }));
                             setTestErrors((prev) => ({ ...prev, [choice.key]: null }));
@@ -159,11 +173,11 @@ export function RunnersSection({
                         <Button
                           variant="secondary"
                           disabled={testing}
-                          aria-label={`Tes vision ${choice.label}`}
+                          aria-label={t(`Tes vision ${choice.label}`, `Test ${choice.label} vision`)}
                           onClick={() => void handleTest(choice, selectedModel)}
                         >
                           {testing ? <Loader2Icon className="animate-spin" /> : null}
-                          Tes vision
+                          {t("Tes vision", "Test vision")}
                         </Button>
                       </div>
 
@@ -181,6 +195,7 @@ export function RunnersSection({
 }
 
 function RunnerPath({ choice, onRefresh }: { choice: RunnerChoice; onRefresh: (relist?: boolean) => Promise<void> }) {
+  const { t } = useLocale();
   const [value, setValue] = useState(choice.manualPath ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -193,7 +208,7 @@ function RunnerPath({ choice, onRefresh }: { choice: RunnerChoice; onRefresh: (r
       setValue(path);
       await onRefresh(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal menyimpan path.");
+      setError(e instanceof Error ? e.message : t("Gagal menyimpan path.", "Failed to save path."));
     } finally {
       setSaving(false);
     }
@@ -201,12 +216,24 @@ function RunnerPath({ choice, onRefresh }: { choice: RunnerChoice; onRefresh: (r
 
   return (
     <div className="flex flex-col gap-2">
-      {choice.path && <p className="break-all text-xs text-muted-foreground">Path terdeteksi: {choice.path}</p>}
-      <label htmlFor={`runner-path-${choice.key}`} className="text-xs font-semibold">Path manual {choice.label}</label>
-      <Input id={`runner-path-${choice.key}`} value={value} onChange={(e) => setValue(e.target.value)} placeholder="/path/absolut/ke/cli" disabled={saving} />
+      {choice.path && <p className="break-all text-xs text-muted-foreground">{t("Path terdeteksi:", "Detected path:")} {choice.path}</p>}
+      <label htmlFor={`runner-path-${choice.key}`} className="text-xs font-semibold">
+        {t(`Path manual ${choice.label}`, `Manual path for ${choice.label}`)}
+      </label>
+      <Input
+        id={`runner-path-${choice.key}`}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        placeholder={t("/path/absolut/ke/cli", "/absolute/path/to/cli")}
+        disabled={saving}
+      />
       <div className="flex gap-2">
-        <Button variant="secondary" size="sm" disabled={saving} onClick={() => void save(value)}>Simpan path</Button>
-        <Button variant="ghost" size="sm" disabled={saving || !choice.manualPath} onClick={() => void save("")}>Hapus path</Button>
+        <Button variant="secondary" size="sm" disabled={saving} onClick={() => void save(value)}>
+          {t("Simpan path", "Save path")}
+        </Button>
+        <Button variant="ghost" size="sm" disabled={saving || !choice.manualPath} onClick={() => void save("")}>
+          {t("Hapus path", "Clear path")}
+        </Button>
       </div>
       {error && <p className="text-xs text-destructive">{error}</p>}
     </div>
@@ -220,7 +247,8 @@ function VisionDetail({
   vision: VisionStatus | null;
   error: string | null;
 }) {
-  const failure = error ?? (vision && !vision.passed ? (vision.reason ?? "Model tidak membaca gambar uji.") : null);
+  const { t, intlLocale } = useLocale();
+  const failure = error ?? (vision && !vision.passed ? (vision.reason ?? t("Model tidak membaca gambar uji.", "Model did not read the test image.")) : null);
 
   return (
     <>
@@ -231,7 +259,9 @@ function VisionDetail({
         </div>
       )}
       {vision && !error && (
-        <p className="px-1 text-xs text-muted-foreground tabular-nums">Diuji {formatTestedAt(vision.testedAt)}</p>
+        <p className="px-1 text-xs text-muted-foreground tabular-nums">
+          {t("Diuji", "Tested")} {formatTestedAt(vision.testedAt, intlLocale)}
+        </p>
       )}
     </>
   );

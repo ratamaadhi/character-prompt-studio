@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
+import { resolveLocale, translate, type Locale } from "../src/core/locale.ts";
 import type { DesktopInfo, UpdateState, UpdateStatus } from "./ipc.ts";
 import { parseVersion } from "./updater/version.ts";
 
@@ -62,6 +63,7 @@ export interface DesktopBridgeDeps {
   openLogFolder(signal?: AbortSignal): Promise<boolean>;
   updater: DesktopUpdaterLike;
   authorize(request: DesktopAuthorizationRequest, signal?: AbortSignal): Promise<boolean>;
+  getLocale?: () => Locale;
   /**
    * Koordinator opsional untuk menguras/menghentikan backend di luar request worker aktif
    * sebelum menjalankan instalasi pembaruan dan keluar dari proses utama.
@@ -469,12 +471,21 @@ export function createDesktopBridgeHandler(deps: DesktopBridgeDeps): DesktopBrid
             );
           }
 
+          const locale = resolveLocale(deps.getLocale?.());
           const approved = await deps.authorize(
             {
               operation: "install_update",
-              title: "Pasang Pembaruan Aplikasi",
-              message: `Pasang Character Prompt Studio versi ${preparedVersion} sekarang?`,
-              detail: `Versi saat ini: ${currentVersion}. Aplikasi akan menghentikan backend lokal sementara lalu memulai ulang.`,
+              title: translate(locale, "Pasang Pembaruan Aplikasi", "Install App Update"),
+              message: translate(
+                locale,
+                `Pasang Character Prompt Studio versi ${preparedVersion} sekarang?`,
+                `Install Character Prompt Studio version ${preparedVersion} now?`,
+              ),
+              detail: translate(
+                locale,
+                `Versi saat ini: ${currentVersion}. Aplikasi akan menghentikan backend lokal sementara lalu memulai ulang.`,
+                `Current version: ${currentVersion}. The app will temporarily stop the local backend and restart.`,
+              ),
               target: {
                 operation: "install_update",
                 version: preparedVersion,
@@ -542,14 +553,27 @@ export function createDesktopBridgeHandler(deps: DesktopBridgeDeps): DesktopBrid
           const initialAllowPrerelease = initial.allowPrerelease;
           const currentVersion = initial.current;
 
+          const locale = resolveLocale(deps.getLocale?.());
           const approved = await deps.authorize(
             {
               operation: "set_update_prerelease",
-              title: "Ubah Kanal Pembaruan Pra-rilis",
+              title: translate(locale, "Ubah Kanal Pembaruan Pra-rilis", "Change Pre-release Update Channel"),
               message: allowPrerelease
-                ? "Aktifkan pembaruan pra-rilis untuk Character Prompt Studio?"
-                : "Nonaktifkan pembaruan pra-rilis untuk Character Prompt Studio?",
-              detail: `Versi saat ini: ${currentVersion}. Status saat ini: ${initialStatusState}.`,
+                ? translate(
+                    locale,
+                    "Aktifkan pembaruan pra-rilis untuk Character Prompt Studio?",
+                    "Enable pre-release updates for Character Prompt Studio?",
+                  )
+                : translate(
+                    locale,
+                    "Nonaktifkan pembaruan pra-rilis untuk Character Prompt Studio?",
+                    "Disable pre-release updates for Character Prompt Studio?",
+                  ),
+              detail: translate(
+                locale,
+                `Versi saat ini: ${currentVersion}. Status saat ini: ${initialStatusState}.`,
+                `Current version: ${currentVersion}. Current status: ${initialStatusState}.`,
+              ),
               target: {
                 operation: "set_update_prerelease",
                 allowPrerelease,
