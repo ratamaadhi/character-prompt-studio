@@ -1,11 +1,12 @@
 import { mediaTime } from "@/lib/media/import-ui";
 import { FilterTabs } from "@/components/filter-tabs";
 import { useDesktop } from "@/lib/use-desktop";
-import { ImageIcon, PlayIcon, RefreshCwIcon, SearchIcon, XIcon, ZoomInIcon } from "lucide-react";
+import { CheckIcon, ImageIcon, PlayIcon, RefreshCwIcon, SearchIcon, XIcon, ZoomInIcon } from "lucide-react";
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
 import { prefersReducedMotion } from "@/components/goo";
 import { formatJobTime } from "@/components/history/job-helpers";
+import { SelectionTray } from "@/components/selection-tray";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -21,6 +22,7 @@ import {
   type GallerySort,
 } from "@/lib/gallery";
 import { previewUrl, thumbnailUrl } from "@/lib/media-url";
+import { useSelection } from "@/lib/use-selection";
 import { cn } from "@/lib/utils";
 import type { GalleryItem } from "@/server/contract";
 
@@ -33,6 +35,8 @@ const KIND_FILTERS: { id: GalleryKindFilter; label: string }[] = [
 
 export interface MediaBrowserProps {
   items: GalleryItem[] | null;
+  /** Enables multi-select; renders the tray's actions for the picked items. */
+  renderSelectionActions?: (items: GalleryItem[], clear: () => void) => ReactNode;
   error?: string | null;
   onRetry?: () => void;
   /** Fixed media kind restriction (used by the slot picker). */
@@ -59,6 +63,7 @@ export interface MediaBrowserProps {
 
 export function MediaBrowser({
   items,
+  renderSelectionActions,
   error,
   onRetry,
   kind,
@@ -75,6 +80,8 @@ export function MediaBrowser({
   className,
 }: MediaBrowserProps) {
   const [query, setQuery] = useState("");
+  // Bumped on every edit of the query, but not by Escape, which keeps the picks.
+  const [queryEdits, setQueryEdits] = useState(0);
   const [sort, setSort] = useState<GallerySort>("lastUsed");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const isDesktop = useDesktop();
@@ -120,6 +127,8 @@ export function MediaBrowser({
     [baseItems, query, effectiveKind, sort],
   );
 
+  const selection = useSelection(filtered, { resetKey: `${effectiveKind}|${queryEdits}` });
+
   // Keep a valid selection whenever the filtered list changes.
   useEffect(() => {
     if (filtered.length === 0) {
@@ -152,6 +161,12 @@ export function MediaBrowser({
   );
 
   function handleGridKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const focusedId = event.target instanceof HTMLElement ? event.target.dataset.galleryTileId : undefined;
+    if (event.key === " " && renderSelectionActions && focusedId) {
+      event.preventDefault();
+      if (!event.repeat) selection.toggle(focusedId);
+      return;
+    }
     if (event.key === "Enter") {
       if (event.nativeEvent.isComposing) return;
       if (selectedItem) setExplicitVideoId(selectedItem.id);
@@ -162,7 +177,9 @@ export function MediaBrowser({
       return;
     }
     const cols = countGridColumns(gridRef.current);
-    const nextIdx = nextGalleryIndex(selectedIndex, event.key, filtered.length, cols);
+    // Start from the focused tile: a pick click moves focus without moving the preview.
+    const focusedIndex = focusedId ? filtered.findIndex((item) => item.id === focusedId) : -1;
+    const nextIdx = nextGalleryIndex(focusedIndex >= 0 ? focusedIndex : selectedIndex, event.key, filtered.length, cols);
     if (nextIdx === null) return;
     event.preventDefault();
     focusTileAt(nextIdx);
@@ -233,7 +250,7 @@ export function MediaBrowser({
             ref={searchRef}
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setQueryEdits((n) => n + 1); }}
             onKeyDown={handleSearchKeyDown}
             aria-label="Cari nama berkas"
             placeholder="Cari nama berkas…"
@@ -245,6 +262,7 @@ export function MediaBrowser({
               aria-label="Hapus pencarian"
               onClick={() => {
                 setQuery("");
+                setQueryEdits((n) => n + 1);
                 searchRef.current?.focus();
               }}
               className="absolute top-1/2 right-0.5 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors outline-none hover:bg-card hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -317,6 +335,7 @@ export function MediaBrowser({
                     size="sm"
                     onClick={() => {
                       setQuery("");
+                      setQueryEdits((n) => n + 1);
                       searchRef.current?.focus();
                     }}
                   >
@@ -333,6 +352,7 @@ export function MediaBrowser({
                 ref={gridRef}
                 role="listbox"
                 aria-label="Grid media"
+                aria-multiselectable={renderSelectionActions ? true : undefined}
                 onKeyDown={handleGridKeyDown}
                 className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] content-start gap-3.5 p-1 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]"
               >
@@ -344,6 +364,7 @@ export function MediaBrowser({
                       ref={setTileRef(item.id)}
                       item={item}
                       selected={selected}
+                      selection={renderSelectionActions ? selection : undefined}
                       onSelect={() => { setSelectedId(item.id); setExplicitVideoId(item.id); }}
                       onDoubleClick={() => onActivate?.(item)}
                     />
@@ -377,8 +398,10 @@ export function MediaBrowser({
         </div>
       )}
 
+      {renderSelectionActions && <SelectionTray items={selection.selected.map((item) => ({ id: item.id, title: item.name, thumbnailUrl: thumbnailUrl(item.url) }))} onRemove={selection.toggle} onClear={selection.clear} actions={renderSelectionActions(selection.selected, selection.clear)} />}
+
       {/* Narrow bottom bar (< 1024px) */}
-      {selectedItem && (
+      {selectedItem && !selection.active && (
         <div
           className={cn(
             "z-20 flex flex-col gap-2.5 lg:hidden",
@@ -400,10 +423,11 @@ const GalleryGridTile = forwardRef<
   {
     item: GalleryItem;
     selected: boolean;
+    selection?: ReturnType<typeof useSelection<GalleryItem>>;
     onSelect: () => void;
     onDoubleClick: () => void;
   }
->(function GalleryGridTile({ item, selected, onSelect, onDoubleClick }, ref) {
+>(function GalleryGridTile({ item, selected, selection, onSelect, onDoubleClick }, ref) {
   const duration = formatMediaDuration(item.durationSeconds);
 
   return (
@@ -413,20 +437,42 @@ const GalleryGridTile = forwardRef<
           ref={ref}
           type="button"
           role="option"
-          aria-selected={selected}
+          aria-selected={selection ? selection.has(item.id) : selected}
+          aria-current={selection && selected ? "true" : undefined}
+          {...(selection ? selection.cardProps(item) : {})}
           aria-label={item.name}
           data-gallery-tile-id={item.id}
           tabIndex={selected ? 0 : -1}
           onClick={onSelect}
           onDoubleClick={onDoubleClick}
           className={cn(
+            selection?.active && !selection.has(item.id) && "opacity-50",
             "group relative aspect-square w-full overflow-hidden rounded-[12px] bg-chip outline-none transition-[transform,filter] focus-visible:ring-3 focus-visible:ring-ring",
-            selected
+            selection?.has(item.id) ? "ring-3 ring-primary ring-offset-2 ring-offset-background" : selected
               ? "ring-3 ring-foreground ring-offset-2 ring-offset-background"
               : "hover:brightness-95",
           )}
         >
           <GridMediaThumb item={item} />
+          {selection && (
+            // Pointer shortcut only: the tile itself carries aria-selected and toggles on Space.
+            <span
+              aria-hidden
+              data-card-actions
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                selection.toggle(item.id);
+              }}
+              className={cn(
+                "absolute top-2 left-2 grid size-6 place-items-center rounded-full border-2 border-white bg-card/90 text-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100",
+                selection.active && "opacity-100",
+                selection.has(item.id) && "border-primary bg-primary text-primary-foreground",
+              )}
+            >
+              {selection.has(item.id) && <CheckIcon className="size-4" />}
+            </span>
+          )}
           {item.kind === "video" && (
             <span
               aria-hidden
