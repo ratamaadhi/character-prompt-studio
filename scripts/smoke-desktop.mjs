@@ -378,8 +378,8 @@ async function main() {
           const systemSection = document.querySelector('[aria-labelledby="system-heading"]');
           const runnerPaths = Array.from(runnersSection?.querySelectorAll("p") ?? [])
             .map((el) => el.textContent?.trim() ?? "")
-            .filter((t) => t.startsWith("Path terdeteksi:"))
-            .map((t) => t.replace(/^Path terdeteksi:\\s*/, ""));
+            .filter((t) => t.startsWith("Detected path:"))
+            .map((t) => t.replace(/^Detected path:\\s*/, ""));
           const ddPaths = {};
           for (const dt of systemSection?.querySelectorAll("dt") ?? []) {
             const name = dt.textContent?.split("·")[0]?.trim();
@@ -392,7 +392,7 @@ async function main() {
             systemText: systemSection?.innerText ?? "",
             runnerPaths,
             ddPaths,
-            bodyReady: !text.includes("Mendeteksi runner lokal") && !text.includes("Memeriksa ketersediaan ffmpeg"),
+            bodyReady: !text.includes("Detecting local runners") && !text.includes("Checking ffmpeg and ffprobe availability"),
           };
         })()`);
 
@@ -400,7 +400,7 @@ async function main() {
           return { ok: false, detail: "still loading settings sections" };
         }
         const missingVersions = EXPECTED_FAKE_VERSIONS.filter((v) => !snap.runnersText.includes(v));
-        const hasFfmpeg = snap.systemText.includes("Tersedia") && !snap.systemText.includes("Belum tersedia");
+        const hasFfmpeg = snap.systemText.includes("Available") && !snap.systemText.includes("Unavailable");
         if (missingVersions.length > 0 || !hasFfmpeg || !snap.ddPaths.ffmpeg || !snap.ddPaths.ffprobe) {
           return {
             ok: false,
@@ -466,9 +466,9 @@ async function main() {
         const state = await cdp.evalExpr(`(() => {
           const text = document.body?.innerText ?? "";
           return {
-            checking: text.includes("Memeriksa ffmpeg"),
-            missing: text.includes("ffmpeg belum tersedia"),
-            error: text.includes("Pemeriksaan ffmpeg gagal"),
+            checking: text.includes("Checking ffmpeg"),
+            missing: text.includes("ffmpeg is unavailable"),
+            error: text.includes("Could not check ffmpeg"),
             hasPhotoInput: Boolean(document.querySelector('input[type="file"][accept*="image/png"]')),
             hasVideoInput: Boolean(document.querySelector('input[type="file"][accept^="video/"]')),
           };
@@ -520,10 +520,10 @@ async function main() {
       async () => {
         const state = await cdp.evalExpr(`(() => {
           const alert = document.querySelector('[role="alert"]')?.textContent?.trim();
-          // The video tile is the one with a duration label ("2 dtk"). No regex here: this code is a
+          // The video tile is the one with a duration label ("2s"). No regex here: this code is a
           // template literal, where "\\b" would turn into a backspace. Its thumbnail is a poster <img>
           // (?thumb=), made by the bundled ffmpeg; a <video> there means the poster failed.
-          const tile = [...document.querySelectorAll('[data-media-tile]')].find((t) => (t.textContent ?? "").includes("dtk"));
+          const tile = [...document.querySelectorAll('[data-media-tile]')].find((t) => (t.textContent ?? "").includes("2s"));
           const img = tile?.querySelector('img');
           return {
             alert,
@@ -536,8 +536,8 @@ async function main() {
         })()`);
         if (state?.alert) throw new Error(`Video upload rejected: ${state.alert}`);
         if (state?.fellBackToVideo) throw new Error(`Video poster thumbnail failed to load: ${JSON.stringify(state)}`);
-        // No trailing \b: the tile's "Ganti dari galeri" button text follows the label directly ("2 dtkGanti…").
-        const hasDuration = /\b2\s+dtk/.test(state?.tileText ?? "");
+        // No trailing \b: the tile's "Replace from gallery" button text follows the label directly ("2sReplace…").
+        const hasDuration = /\b2s/.test(state?.tileText ?? "");
         return {
           ok: Boolean(state?.src?.includes("/api/media/") && state.src.includes("thumb=") && state.complete && state.naturalWidth > 0 && hasDuration),
           value: state,

@@ -24,7 +24,9 @@ const pageTitles: Record<string, [string, string]> = {
 };
 
 export const Route = createRootRoute({
-  loader: () => getAppLocale(),
+  // The media helper is a separate process: reading the locale there would open the store, and opening it
+  // wipes tmp/import, including the folder the selection is about to be written to.
+  loader: ({ location }) => (location.pathname === "/media-helper" ? DEFAULT_LOCALE : getAppLocale()),
   head: () => ({
     meta: [
       { charSet: "utf-8" },

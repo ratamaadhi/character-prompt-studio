@@ -389,7 +389,7 @@ async function run() {
     assert.equal(info.dataDir, data);
     assert.equal((await codex.call('get_update_status', {})).current, info.version);
     const desktopPrompt = `${editedPrompt}\nSuntingan dari desktop.`;
-    await evaluate(`[...document.querySelectorAll('button')].find(el => el.textContent.trim() === 'Edit teks')?.click()`);
+    await evaluate(`[...document.querySelectorAll('button')].find(el => el.textContent.trim() === 'Edit text')?.click()`);
     await poll('desktop raw editor', () => evaluate(`(() => {
       const input = document.querySelector('textarea[data-raw-editor]');
       if (!input) return false;
@@ -398,7 +398,7 @@ async function run() {
       return true;
     })()`));
     await poll('desktop save button', () => evaluate(`(() => {
-      const button = [...document.querySelectorAll('button')].find(el => el.textContent.trim() === 'Simpan teks' && !el.disabled);
+      const button = [...document.querySelectorAll('button')].find(el => el.textContent.trim() === 'Save text' && !el.disabled);
       if (!button) return false;
       button.click();
       return true;
@@ -420,7 +420,7 @@ async function run() {
     await navigate(`/reverse?job=${cancelId}`);
     await poll('desktop cancel button', () => evaluate(`(() => {
       if (new URL(location.href).searchParams.get('job') !== ${JSON.stringify(cancelId)}) return false;
-      const button = [...document.querySelectorAll('button')].find(el => el.textContent.trim() === 'Batalkan' && !el.disabled);
+      const button = [...document.querySelectorAll('button')].find(el => el.textContent.trim() === 'Cancel' && !el.disabled);
       if (!button) return false;
       button.click();
       return true;
