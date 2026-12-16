@@ -112,7 +112,7 @@ export interface LockedRun {
   prompt: string;
   images: ImageInput[];
   jsonSchema: Record<string, unknown>;
-  /** Features left on; every other feature in DISABLED_FEATURES is switched off. */
+  /** Features left on; every other feature in DISABLED_FEATURES is switched off. Their tool calls pass the guard. */
   enable?: readonly string[];
   /** Sees each event as it arrives, so a caller learns the thread id even if the run is then killed. */
   onEvent?: (event: Event) => void;
@@ -120,7 +120,8 @@ export interface LockedRun {
 
 /**
  * Runs `codex exec --json` with tools locked down (see the header comment) and returns its events.
- * Any tool item in the event stream kills the process.
+ * A tool item in the event stream kills the process, unless it is a `tool_call` of an enabled feature
+ * (codex-cli 0.178 reports image generation that way; 0.175 reported nothing).
  */
 export async function runLocked(run: LockedRun): Promise<{ events: Event[]; proc: ProcessResult }> {
   const spawnBase = { command: run.command, cwd: run.workDir, ...(run.env ? { env: run.env } : {}) };
@@ -188,9 +189,10 @@ export async function runLocked(run: LockedRun): Promise<{ events: Event[]; proc
         }
         events.push(event);
         run.onEvent?.(event);
-        const type = event.item?.type;
-        if (type && !PASSIVE_ITEMS.has(type)) {
-          toolItem = type;
+        const { type, tool } = event.item ?? {};
+        const enabled = type === "tool_call" && tool !== undefined && run.enable?.includes(tool);
+        if (type && !PASSIVE_ITEMS.has(type) && !enabled) {
+          toolItem = tool ? `${type}: ${tool}` : type;
           guard.abort();
         }
       },
@@ -285,6 +287,6 @@ export interface Event {
   message?: string;
   error?: { message?: string };
   thread_id?: string;
-  item?: { type?: string; text?: string; message?: string };
+  item?: { type?: string; text?: string; message?: string; tool?: string };
   usage?: RawUsage;
 }

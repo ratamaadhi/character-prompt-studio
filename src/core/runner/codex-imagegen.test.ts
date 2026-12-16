@@ -111,6 +111,7 @@ describe("codex image generation", () => {
     ["image-none", "runner-failed"],
     ["image-two", "runner-failed"],
     ["tool", "runner-failed"],
+    ["other-call", "runner-failed"],
     ["auth", "auth"],
     ["policy", "refused"],
     ["api-error", "runner-failed"],
