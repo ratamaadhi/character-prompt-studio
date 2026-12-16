@@ -4,11 +4,14 @@ import { once } from 'node:events';
 import { rm } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_LOCALE, resolveLocale, type Locale } from '../src/core/locale.ts';
 import {
   appVersion, assertBackendAvailable, backendAddress, backendProtocol, BackendUpdateError, dataDirectory, readBackendEndpoint,
   readPrivateFile, restartMcpMessage, tryLock, updateInProgress, writePrivateFile, type BackendAddress,
 } from './backend-address.ts';
 import { sendToBackend, type BackendSurface } from './backend-http.ts';
+import { installError } from './updater/mac-install.ts';
+import { bilingual } from './updater/messages.ts';
 
 const worker = fileURLToPath(new URL('./backend-worker.mjs', import.meta.url));
 const startTimeout = 10_000;
@@ -78,11 +81,37 @@ export class BackendClient {
     return sendToBackend(endpoint.socket, endpoint.token, surface, input);
   }
 
-  async pauseForUpdate(persistent = false): Promise<() => Promise<void>> {
+  async locale(): Promise<Locale> {
     const address = await this.address;
-    if (this.updateRelease) throw new Error('Prompt Studio sedang menyiapkan pembaruan lain.');
+    await this.connect(address);
+    const checked = await control(address, '/locale');
+    if (!checked?.response.ok) {
+      await checked?.response.body?.cancel();
+      return DEFAULT_LOCALE;
+    }
+    const data = await checked.response.json() as { locale?: unknown };
+    return resolveLocale(data.locale);
+  }
+
+  async tryLocale(): Promise<Locale | undefined> {
+    const checked = await control(await this.address, '/locale');
+    if (!checked?.response.ok) {
+      await checked?.response.body?.cancel();
+      return undefined;
+    }
+    const data = await checked.response.json() as { locale?: unknown };
+    return resolveLocale(data.locale);
+  }
+
+  async pauseForUpdate(persistent = false, locale: Locale = DEFAULT_LOCALE): Promise<() => Promise<void>> {
+    const address = await this.address;
+    const preparingOther = bilingual(
+      'Prompt Studio sedang menyiapkan pembaruan lain.',
+      'Prompt Studio is preparing another update.',
+    );
+    if (this.updateRelease) throw installError(preparingOther, locale);
     const updateLock = tryLock(address.updateLock);
-    if (!updateLock) throw new Error('Prompt Studio sedang menyiapkan pembaruan lain.');
+    if (!updateLock) throw installError(preparingOther, locale);
     const value = `${appVersion}\n${persistent ? 'install' : Date.now() + 120_000}\n${process.pid}\n${randomUUID()}`;
     let released = false;
     const release = async () => {
@@ -96,7 +125,12 @@ export class BackendClient {
     };
     this.updateRelease = release;
     try {
-      if (await updateInProgress(address)) throw new Error('Prompt Studio sedang memasang pembaruan.');
+      if (await updateInProgress(address)) {
+        throw installError(
+          bilingual('Prompt Studio sedang memasang pembaruan.', 'Prompt Studio is already installing an update.'),
+          locale,
+        );
+      }
       await writePrivateFile(address.pause, value);
       const deadline = Date.now() + startTimeout;
       while (Date.now() < deadline) {
@@ -108,12 +142,24 @@ export class BackendClient {
         const result = await control(address, '/shutdown', 'POST');
         if (result?.response.status === 409) {
           await result.response.body?.cancel();
-          throw new Error('Masih ada pekerjaan yang berjalan. Selesaikan pekerjaan sebelum memasang pembaruan.');
+          throw installError(
+            bilingual(
+              'Masih ada pekerjaan yang berjalan. Selesaikan pekerjaan sebelum memasang pembaruan.',
+              'Jobs are still running. Finish active jobs before installing the update.',
+            ),
+            locale,
+          );
         }
         await result?.response.body?.cancel();
         await delay(75);
       }
-      throw new Error('Backend Prompt Studio belum berhenti. Coba pasang pembaruan lagi.');
+      throw installError(
+        bilingual(
+          'Backend Prompt Studio belum berhenti. Coba pasang pembaruan lagi.',
+          'Prompt Studio backend has not stopped yet. Try installing the update again.',
+        ),
+        locale,
+      );
     } catch (error) {
       await release().catch(() => undefined);
       throw error;

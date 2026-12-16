@@ -8,10 +8,12 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { checkMacBundleLocation, linuxUpdateKind } from "./install-location.ts";
-import { InstallFailed, bundleNameOf, downloadVerified, launchSwap, stageMacUpdate, type Fetch, type Runner } from "./mac-install.ts";
+import { resolveLocale, type Locale } from "../../src/core/locale.ts";
+import { checkMacBundleLocationDetail, linuxUpdateKind } from "./install-location.ts";
+import { InstallFailed, bundleNameOf, downloadVerified, installError, launchSwap, stageMacUpdate, verifyMacBundle, type Fetch, type Runner } from "./mac-install.ts";
+import { bilingual, formatBilingual, type BilingualText } from "./messages.ts";
 import type { TrustedKey } from "./keys.ts";
-import { APP_ID, MANIFEST_FILE, SIGNATURE_FILE, type Arch } from "./manifest.ts";
+import { MANIFEST_FILE, SIGNATURE_FILE, type Arch } from "./manifest.ts";
 import { parseReleases, pickUpdate, type FeedRelease } from "./release-feed.ts";
 import { effectiveAllowPrerelease, loadSettings, resolvePending, saveSettings, type SwapOutcome, type UpdaterSettings } from "./settings.ts";
 import { UpdateRejected, verifyRelease, type UpdateTarget, type VerifiedUpdate } from "./verify-release.ts";
@@ -22,6 +24,63 @@ export { RELEASES_PAGE } from "../ipc.ts";
 const FIRST_CHECK_MS = 30_000;
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const STAGING_PREFIX = ".cps-update-";
+
+const UNSUPPORTED_TEXT = bilingual(
+  "Pembaruan otomatis hanya tersedia di app yang terpasang.",
+  "Automatic updates are only available in the installed app.",
+);
+const INSTALL_CANCELLED_TEXT = bilingual(
+  "Permintaan pemasangan sudah dibatalkan.",
+  "Update installation request was cancelled.",
+);
+const INSTALL_CHANGED_TEXT = bilingual(
+  "Status atau versi pembaruan berubah sebelum dipasang; tidak dipasang.",
+  "Update status or version changed before installation; update was not installed.",
+);
+const INSTALL_FAILED_TEXT = bilingual(
+  "Pembaruan gagal dipasang. Coba lagi nanti.",
+  "Failed to install the update. Try again later.",
+);
+const MAC_LOCATION_CHANGED_TEXT = bilingual(
+  "Lokasi aplikasi berubah; pembaruan tidak dipasang.",
+  "App location changed; update was not installed.",
+);
+const STAGED_MISSING_TEXT = bilingual(
+  "Paket pembaruan yang disiapkan tidak ditemukan lagi.",
+  "Prepared update package could no longer be found.",
+);
+const APPIMAGE_NOT_WRITABLE_INSTALL_TEXT = bilingual(
+  "Folder AppImage tidak bisa ditulis oleh akun ini; pembaruan tidak dipasang.",
+  "AppImage folder is not writable by this account; update was not installed.",
+);
+const NATIVE_CHANGED_TEXT = bilingual(
+  "Installer pembaruan berubah setelah diunduh; tidak dipasang.",
+  "Update installer changed after downloading; update was not installed.",
+);
+const TARGET_UNSUPPORTED_TEXT = bilingual(
+  "Sistem ini belum didukung pembaruan otomatis. Unduh versi baru dari halaman rilis.",
+  "Automatic updates are not supported on this system yet. Download the new version from the releases page.",
+);
+const CHECK_FAILED_TEXT = bilingual(
+  "Gagal memeriksa pembaruan. Coba lagi nanti.",
+  "Failed to check for updates. Try again later.",
+);
+const INCOMPLETE_RELEASE_TEXT = bilingual(
+  "Rilis pembaruan tidak lengkap.",
+  "Update release is incomplete.",
+);
+const DEB_MANUAL_TEXT = bilingual(
+  "Paket .deb tidak bisa memperbarui dirinya sendiri. Unduh versi baru dari halaman rilis.",
+  "The .deb package cannot update itself. Download the new version from the releases page.",
+);
+const APPIMAGE_NOT_WRITABLE_MANUAL_TEXT = bilingual(
+  "Folder AppImage tidak bisa ditulis oleh akun ini. Unduh versi baru dari halaman rilis.",
+  "The AppImage folder is not writable by this account. Download the new version from the releases page.",
+);
+const NATIVE_HASH_MISMATCH_TEXT = bilingual(
+  "Installer yang diunduh tidak cocok dengan manifest bertanda tangan; tidak dipasang.",
+  "Downloaded installer does not match the signed manifest; update was not installed.",
+);
 
 export type { UpdateState, UpdateStatus } from "../ipc.ts";
 
@@ -52,6 +111,7 @@ export interface UpdaterDeps {
   native: () => Promise<NativeUpdater>;
   /** Quit the app so the swap helper can replace the bundle. */
   quit: () => void;
+  getLocale?: () => Locale;
   beforeInstall?: () => Promise<(() => Promise<void>) | undefined>;
   /** Runs once when this version starts after its own update was installed. */
   afterInstalled?: (version: string) => Promise<void>;
@@ -72,6 +132,8 @@ const STAGING_MIN_AGE_MS = 60 * 60 * 1000;
 export class UpdaterController {
   private settings: UpdaterSettings;
   private status: UpdateStatus;
+  private statusText: BilingualText | null = null;
+  private locale: Locale;
   private prepared: Prepared | null = null;
   private offerPrerelease = false;
   private lastChecked: string | null = null;
@@ -82,9 +144,13 @@ export class UpdaterController {
   private listeners = new Set<(state: UpdateState) => void>();
 
   constructor(private readonly deps: UpdaterDeps) {
+    this.locale = resolveLocale(deps.getLocale?.());
     this.settings = loadSettings(deps.dataDir);
     this.status = { state: "idle", lastChecked: null };
-    if (!deps.packaged) this.status = { state: "unsupported", reason: "Pembaruan otomatis hanya tersedia di app yang terpasang." };
+    if (!deps.packaged) {
+      this.statusText = UNSUPPORTED_TEXT;
+      this.status = { state: "unsupported", reason: formatBilingual(UNSUPPORTED_TEXT, this.locale) };
+    }
   }
 
   /** Resolves a pending install, cleans leftovers, and schedules checks (30 s after start, then daily). */
@@ -129,6 +195,33 @@ export class UpdaterController {
     };
   }
 
+  setLocale(next: Locale): UpdateState {
+    this.locale = resolveLocale(next);
+    const locale = this.currentLocale();
+    if (this.statusText) {
+      if (this.status.state === "unsupported") {
+        const reason = formatBilingual(this.statusText, locale);
+        if (reason !== this.status.reason) {
+          this.status = { state: "unsupported", reason };
+          this.emit();
+        }
+      } else if (this.status.state === "manual") {
+        const reason = formatBilingual(this.statusText, locale);
+        if (reason !== this.status.reason) {
+          this.status = { ...this.status, reason };
+          this.emit();
+        }
+      } else if (this.status.state === "error") {
+        const message = formatBilingual(this.statusText, locale);
+        if (message !== this.status.message) {
+          this.status = { ...this.status, message };
+          this.emit();
+        }
+      }
+    }
+    return this.state();
+  }
+
   onChange(listener: (state: UpdateState) => void): () => void {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
@@ -145,6 +238,7 @@ export class UpdaterController {
         void rm(stale.stagingDir, { recursive: true, force: true }).catch(() => undefined);
       }
       if (this.status.state === "ready" || this.status.state === "manual") {
+        this.statusText = null;
         this.status = { state: "idle", lastChecked: this.lastChecked };
       }
     }
@@ -173,13 +267,14 @@ export class UpdaterController {
     this.installing = true;
     let resumeBackend: (() => Promise<void>) | undefined;
     try {
-      await this.verifyPreparedTarget(p);
-      if (signal?.aborted) throw new InstallFailed("Permintaan pemasangan sudah dibatalkan.");
+      const locale = this.currentLocale();
+      await this.verifyPreparedTarget(p, locale);
+      if (signal?.aborted) throw installError(INSTALL_CANCELLED_TEXT, locale);
       resumeBackend = await this.deps.beforeInstall?.();
-      await this.verifyPreparedTarget(p);
-      if (signal?.aborted) throw new InstallFailed("Permintaan pemasangan sudah dibatalkan.");
+      await this.verifyPreparedTarget(p, this.currentLocale());
+      if (signal?.aborted) throw installError(INSTALL_CANCELLED_TEXT, this.currentLocale());
       if (!this.isReadyToInstall(p, expectedVersion)) {
-        throw new InstallFailed("Status atau versi pembaruan berubah sebelum dipasang; tidak dipasang.");
+        throw installError(INSTALL_CHANGED_TEXT, this.currentLocale());
       }
       this.settings = { ...this.settings, pending: { version: p.version, at: this.now().toISOString() } };
       saveSettings(this.deps.dataDir, this.settings);
@@ -208,11 +303,16 @@ export class UpdaterController {
       this.installing = false;
       this.settings = { ...this.settings, pending: null };
       saveSettings(this.deps.dataDir, this.settings);
-      const message = err instanceof InstallFailed ? err.message : "Pembaruan gagal dipasang. Coba lagi nanti.";
+      const text = err instanceof InstallFailed ? (err.bilingual ?? null) : INSTALL_FAILED_TEXT;
+      const message = text ? formatBilingual(text, this.currentLocale()) : (err as Error).message;
       this.deps.log.error(`updater: install failed: ${err instanceof Error ? err.message : String(err)}`);
-      this.set({ state: "error", message, lastChecked: null });
+      this.set({ state: "error", message, lastChecked: null }, text);
       return false;
     }
+  }
+
+  private currentLocale(): Locale {
+    return resolveLocale(this.deps.getLocale ? this.deps.getLocale() : this.locale);
   }
 
   private prereleaseDisallowed(prerelease: boolean): boolean {
@@ -227,48 +327,35 @@ export class UpdaterController {
     return true;
   }
 
-  private async verifyPreparedTarget(p: Prepared): Promise<void> {
+  private async verifyPreparedTarget(p: Prepared, locale: Locale): Promise<void> {
     if (p.kind === "mac") {
-      const location = checkMacBundleLocation(this.deps.exePath, { isWritable: this.deps.isWritable });
-      if (!location.ok) throw new InstallFailed(location.reason);
+      const location = checkMacBundleLocationDetail(this.deps.exePath, { isWritable: this.deps.isWritable });
+      if (!location.ok) throw installError(location.text, locale);
       if (location.bundlePath !== p.bundlePath) {
-        throw new InstallFailed("Lokasi aplikasi berubah; pembaruan tidak dipasang.");
+        throw installError(MAC_LOCATION_CHANGED_TEXT, locale);
       }
       const stagedInfo = await stat(p.stagedBundlePath).catch(() => null);
       if (!stagedInfo?.isDirectory()) {
-        throw new InstallFailed("Paket pembaruan yang disiapkan tidak ditemukan lagi.");
+        throw installError(STAGED_MISSING_TEXT, locale);
       }
-      const plist = async (key: string) =>
-        (await this.deps.run("/usr/bin/plutil", ["-extract", key, "raw", join(p.stagedBundlePath, "Contents", "Info.plist")])).stdout.trim();
-      let id: string;
-      let version: string;
-      try {
-        id = await plist("CFBundleIdentifier");
-        version = await plist("CFBundleShortVersionString");
-      } catch {
-        throw new InstallFailed(`Paket pembaruan tidak berisi ${bundleNameOf(p.bundlePath)} yang valid.`);
-      }
-      if (id !== APP_ID) throw new InstallFailed(`Paket pembaruan berisi app lain (${id}).`);
-      if (version !== p.version) {
-        throw new InstallFailed(`Paket pembaruan berisi versi ${version}, bukan ${p.version}.`);
-      }
-      try {
-        await this.deps.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", p.stagedBundlePath]);
-      } catch {
-        throw new InstallFailed("Tanda tangan kode app pembaruan tidak valid.");
-      }
+      await verifyMacBundle(
+        p.stagedBundlePath,
+        { bundleName: bundleNameOf(p.bundlePath), expectedVersion: p.version },
+        this.deps.run,
+        locale,
+      );
       return;
     }
 
     if (this.deps.platform === "linux" && linuxUpdateKind(this.deps.env) === "appimage") {
       const appImage = this.deps.env.APPIMAGE ?? "";
       if (!this.deps.isWritable(dirname(appImage))) {
-        throw new InstallFailed("Folder AppImage tidak bisa ditulis oleh akun ini; pembaruan tidak dipasang.");
+        throw installError(APPIMAGE_NOT_WRITABLE_INSTALL_TEXT, locale);
       }
     }
     const info = await stat(p.file).catch(() => null);
     if (!info?.isFile() || info.size !== p.size || (await sha256Of(p.file)) !== p.sha256) {
-      throw new InstallFailed("Installer pembaruan berubah setelah diunduh; tidak dipasang.");
+      throw installError(NATIVE_CHANGED_TEXT, locale);
     }
   }
 
@@ -296,10 +383,11 @@ export class UpdaterController {
     return this.deps.now?.() ?? new Date();
   }
 
-  private set(status: UpdateStatus) {
+  private set(status: UpdateStatus, text: BilingualText | null = null) {
     if (status.state === "idle" || status.state === "error" || status.state === "unsupported") {
       this.offerPrerelease = false;
     }
+    this.statusText = text;
     this.status = status;
     this.emit();
   }
@@ -322,15 +410,24 @@ export class UpdaterController {
       }
       const target = this.target();
       if (!target) {
-        this.set({ state: "manual", version: release.version, url: release.htmlUrl, reason: "Sistem ini belum didukung pembaruan otomatis. Unduh versi baru dari halaman rilis." });
+        this.set(
+          {
+            state: "manual",
+            version: release.version,
+            url: release.htmlUrl,
+            reason: formatBilingual(TARGET_UNSUPPORTED_TEXT, this.currentLocale()),
+          },
+          TARGET_UNSUPPORTED_TEXT,
+        );
         return this.state();
       }
       const verified = await this.verify(release, target);
       await this.prepare(release, verified, checkedAt);
     } catch (err) {
-      const message = err instanceof UpdateRejected || err instanceof InstallFailed ? err.message : "Gagal memeriksa pembaruan. Coba lagi nanti.";
+      const text = err instanceof UpdateRejected || err instanceof InstallFailed ? (err.bilingual ?? null) : CHECK_FAILED_TEXT;
+      const message = text ? formatBilingual(text, this.currentLocale()) : (err as Error).message;
       this.deps.log.warn(`updater: ${err instanceof Error ? err.message : String(err)}`);
-      this.set({ state: "error", message, lastChecked: checkedAt });
+      this.set({ state: "error", message, lastChecked: checkedAt }, text);
     }
     return this.state();
   }
@@ -358,10 +455,13 @@ export class UpdaterController {
   }
 
   private async verify(release: FeedRelease, target: UpdateTarget): Promise<VerifiedUpdate> {
+    const locale = this.currentLocale();
     const asset = (name: string) => release.assets.find((a) => a.name === name);
     const manifestAsset = asset(MANIFEST_FILE);
     const sigAsset = asset(SIGNATURE_FILE);
-    if (!manifestAsset || !sigAsset) throw new UpdateRejected("Rilis pembaruan tidak lengkap.");
+    if (!manifestAsset || !sigAsset) {
+      throw new UpdateRejected(formatBilingual(INCOMPLETE_RELEASE_TEXT, locale), INCOMPLETE_RELEASE_TEXT);
+    }
     const [manifestRes, sigRes] = await Promise.all([this.deps.fetch(manifestAsset.url), this.deps.fetch(sigAsset.url)]);
     if (!manifestRes.ok || !sigRes.ok) throw new Error(`manifest HTTP ${manifestRes.status}/${sigRes.status}`);
     const verified = verifyRelease({
@@ -370,41 +470,50 @@ export class UpdaterController {
       release,
       current: this.deps.current,
       target,
+      locale,
       ...(this.deps.keys ? { keys: this.deps.keys } : {}),
     });
     this.deps.log.info(`updater: ${verified.version} verified (key ${verified.keyId}), ${verified.file.name}`);
     return verified;
   }
 
-  private offerManual(version: string, url: string, reason: string, prerelease: boolean, checkedAt: string): void {
+  private offerManual(version: string, url: string, text: BilingualText, prerelease: boolean, checkedAt: string): void {
     if (this.prereleaseDisallowed(prerelease)) {
       this.set({ state: "idle", lastChecked: checkedAt });
       return;
     }
     this.offerPrerelease = prerelease;
-    this.set({ state: "manual", version, url, reason });
+    this.set({ state: "manual", version, url, reason: formatBilingual(text, this.currentLocale()) }, text);
   }
 
   private async prepare(release: FeedRelease, v: VerifiedUpdate, checkedAt: string): Promise<void> {
     const kind = v.file.kind;
     if (kind === "deb") {
-      this.offerManual(v.version, release.htmlUrl, "Paket .deb tidak bisa memperbarui dirinya sendiri. Unduh versi baru dari halaman rilis.", release.prerelease, checkedAt);
+      this.offerManual(v.version, release.htmlUrl, DEB_MANUAL_TEXT, release.prerelease, checkedAt);
       return;
     }
     if (kind === "zip") {
-      const location = checkMacBundleLocation(this.deps.exePath, { isWritable: this.deps.isWritable });
+      const location = checkMacBundleLocationDetail(this.deps.exePath, { isWritable: this.deps.isWritable });
       if (!location.ok) {
-        this.offerManual(v.version, release.htmlUrl, location.reason, release.prerelease, checkedAt);
+        this.offerManual(v.version, release.htmlUrl, location.text, release.prerelease, checkedAt);
         return;
       }
       this.set({ state: "downloading", version: v.version, percent: 0 });
       const stagingDir = await mkdtemp(join(dirname(location.bundlePath), STAGING_PREFIX));
       try {
         const zipPath = join(stagingDir, v.file.name);
-        await downloadVerified(v.asset.url, zipPath, v.file, this.deps.fetch, (percent) => this.set({ state: "downloading", version: v.version, percent }));
+        await downloadVerified(
+          v.asset.url,
+          zipPath,
+          v.file,
+          this.deps.fetch,
+          (percent) => this.set({ state: "downloading", version: v.version, percent }),
+          this.currentLocale(),
+        );
         const staged = await stageMacUpdate(
           { zipPath, stagingDir, bundleName: bundleNameOf(location.bundlePath), expectedVersion: v.version },
           this.deps.run,
+          this.currentLocale(),
         );
         if (this.prereleaseDisallowed(release.prerelease)) {
           await rm(stagingDir, { recursive: true, force: true });
@@ -421,7 +530,7 @@ export class UpdaterController {
       if (kind === "appimage") {
         const appImage = this.deps.env.APPIMAGE ?? "";
         if (!this.deps.isWritable(dirname(appImage))) {
-          this.offerManual(v.version, release.htmlUrl, "Folder AppImage tidak bisa ditulis oleh akun ini. Unduh versi baru dari halaman rilis.", release.prerelease, checkedAt);
+          this.offerManual(v.version, release.htmlUrl, APPIMAGE_NOT_WRITABLE_MANUAL_TEXT, release.prerelease, checkedAt);
           return;
         }
       }
@@ -434,7 +543,7 @@ export class UpdaterController {
       const { size } = await stat(file);
       const sha256 = await sha256Of(file);
       if (size !== v.file.size || sha256 !== v.file.sha256) {
-        throw new InstallFailed("Installer yang diunduh tidak cocok dengan manifest bertanda tangan; tidak dipasang.");
+        throw installError(NATIVE_HASH_MISMATCH_TEXT, this.currentLocale());
       }
       if (this.prereleaseDisallowed(release.prerelease)) {
         this.deps.log.info(`updater: prerelease ${v.version} skipped after policy change`);
@@ -451,7 +560,7 @@ export class UpdaterController {
   /** Removes staging folders left next to the bundle by an earlier run that quit before installing. */
   private async cleanStaging(): Promise<void> {
     if (this.deps.platform !== "darwin") return;
-    const location = checkMacBundleLocation(this.deps.exePath, { isWritable: this.deps.isWritable });
+    const location = checkMacBundleLocationDetail(this.deps.exePath, { isWritable: this.deps.isWritable });
     if (!location.ok) return;
     const parent = dirname(location.bundlePath);
     try {

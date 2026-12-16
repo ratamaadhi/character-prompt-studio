@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import { promptTextHash } from "@/core/prompt/shared";
+import { useLocale } from "@/lib/locale";
 import { BLOCK_WORD_LIMIT, PromptText, blockWords, type PromptChange } from "@/lib/prompt-marks";
 import { clockTime } from "@/lib/use-job";
 import { formatRunnerError } from "@/lib/runner-error";
@@ -24,10 +25,11 @@ export interface PanelAttachment {
 
 /** A previewable thumbnail of the image or video; empty when there is no file yet. */
 function AttachmentThumb({ attachment: a }: { attachment: PanelAttachment }) {
+  const { t } = useLocale();
   if (!a.url) return null;
   if (a.kind === "video")
-    return <VideoPreview src={a.url} name={a.name ?? "Video referensi"} label={a.label} />;
-  return <ImagePreview src={a.url} name={a.name ?? "Gambar referensi"} label={a.label} />;
+    return <VideoPreview src={a.url} name={a.name ?? t("Video referensi", "Reference video")} label={a.label} />;
+  return <ImagePreview src={a.url} name={a.name ?? t("Gambar referensi", "Reference image")} label={a.label} />;
 }
 
 /** Collapsed caption height: about 14 lines at 15px/1.6. */
@@ -52,6 +54,7 @@ export function PromptPanel({
   subtitle,
   text,
   warnings,
+  trimmedBlocks,
   inputChanged = false,
   edited,
   copiedAt,
@@ -88,8 +91,10 @@ export function PromptPanel({
   copyShortcut?: boolean | string;
   /** A lone panel: frame on the left, caption on the right once its container is wide enough. */
   wide?: boolean;
-  /** The job's warnings; "Blok … dipotong" entries mark trimmed blocks on the meter. */
+  /** The job's warnings; "Blok … dipotong" / "Block … trimmed" entries mark trimmed blocks on the meter. */
   warnings?: string[] | undefined;
+  /** Structured trimmed block names from newer assembled results. */
+  trimmedBlocks?: string[] | undefined;
   inputChanged?: boolean;
   /** Optional panel kind, e.g. "BASE", "SHEET", "MOTION". */
   title?: string;
@@ -116,6 +121,7 @@ export function PromptPanel({
   collapsedPx?: number;
   className?: string;
 }) {
+  const { locale, t } = useLocale();
   const storageKey = draftKey ? `prompt-studio:composer-raw-draft:v1:${draftKey}:${index}` : null;
   const [draft, setDraft] = useState<{ key: string | null; base: string; value: string } | null>(null);
   const [draftUnsaved, setDraftUnsaved] = useState(false);
@@ -183,7 +189,12 @@ export function PromptPanel({
       await onSaveText?.(raw);
       closeEditor();
     } catch (e) {
-      const err = formatRunnerError(e, "Teks tidak bisa disimpan.", "Draf masih terbuka; coba Simpan teks lagi.");
+      const err = formatRunnerError(
+        e,
+        t("Teks tidak bisa disimpan.", "Could not save text."),
+        t("Draf masih terbuka; coba Simpan teks lagi.", "Draft is still open; try Save text again."),
+        locale,
+      );
       toast.error(err.message, err.detail ? { description: err.detail } : undefined);
     } finally {
       setSaving(false);
@@ -203,7 +214,7 @@ export function PromptPanel({
   }, [copiedAt, text]);
   const hashMismatch = !!copiedHash && promptTextHash(text) !== copiedHash;
   const staleAfterCopy = hashMismatch || (!!copiedSnapshot && copiedSnapshot.copiedAt === copiedAt && text !== copiedSnapshot.text);
-  const counted = blocks.map((b) => ({ ...b, ...blockWords(b.name, b.text, b.soft ? undefined : warnings, b.assembled) }));
+  const counted = blocks.map((b) => ({ ...b, ...blockWords(b.name, b.text, b.soft ? undefined : warnings, b.assembled, b.soft ? undefined : trimmedBlocks) }));
   const caption = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [long, setLong] = useState(false);
@@ -274,7 +285,7 @@ export function PromptPanel({
     <article className={cn("flex flex-col overflow-hidden rounded-[18px] bg-card", wide && hasFrame && "@3xl:grid @3xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)] @3xl:grid-rows-[1fr_auto]", className)}>
       {hasFrame ? (
         <div className={cn("relative m-2 mb-0 flex min-h-36 gap-2 rounded-[14px] bg-frame p-3", wide && "@3xl:row-span-2 @3xl:mb-2 @3xl:flex-col")}>
-          <ol className={cn("flex flex-wrap content-start gap-2", attachments.length > 2 && "mr-16 gap-1.5")} aria-label="Lampiran">
+          <ol className={cn("flex flex-wrap content-start gap-2", attachments.length > 2 && "mr-16 gap-1.5")} aria-label={t("Lampiran", "Attachments")}>
             {attachments.map((a) => (
               <li
                 key={`${a.order}-${a.label}`}
@@ -298,7 +309,7 @@ export function PromptPanel({
                 <path d="M4 38 C 30 6, 80 2, 110 18" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
                 <path d="M101 10 L112 19 L99 24" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-              <p title={camera} className="line-clamp-2 text-xs break-words text-muted-foreground">kamera: {camera}</p>
+              <p title={camera} className="line-clamp-2 text-xs break-words text-muted-foreground">{t("kamera", "camera")}: {camera}</p>
             </div>
           )}
           <div className="absolute top-2.5 right-3 flex flex-col items-end">
@@ -348,7 +359,7 @@ export function PromptPanel({
             </p>
             {onClickChange && changes && changes.length > 0 && (
               <span id={changeHintId} className="sr-only">
-                Klik untuk membuka bagian di daftar.
+                {t("Klik untuk membuka bagian di daftar.", "Click to open the part in the list.")}
               </span>
             )}
             {long && (
@@ -368,16 +379,16 @@ export function PromptPanel({
                 }}
                 className="-ml-2.5 mt-2 inline-flex min-h-8 scroll-mt-36 items-center gap-1 rounded-full px-2.5 text-sm font-semibold text-muted-foreground transition-colors outline-none hover:bg-chip hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 lg:scroll-mt-20"
               >
-                {expanded ? "Ringkas" : "Tampilkan semua"}
+                {expanded ? t("Ringkas", "Collapse") : t("Tampilkan semua", "Show all")}
                 <ChevronDownIcon className={cn("size-4 transition-transform", expanded && "rotate-180")} />
               </button>
             )}
           </>
         ) : (
           <>
-            <p className="mb-2 text-xs text-muted-foreground">{reverseManualHint ? "Setelah disimpan, teks tidak lagi mengikuti bagian. Perubahan bagian berikutnya akan meminta konfirmasi untuk menggantinya." : "Setelah disimpan, teks tidak lagi mengikuti blok. Edit blok atau analisis ulang berikutnya akan menggantinya."}</p>
-            {storageKey !== null && draft?.key === storageKey && draft.base !== text && <p role="status" className="mb-2 text-xs font-semibold text-foreground">Draf dipulihkan, tetapi hasil sudah berubah sejak draf ini dibuat. Periksa sebelum menyimpan, atau Batal untuk memakai hasil terbaru.</p>}
-            {draftUnsaved && <p role="status" className="mb-2 text-xs font-semibold text-foreground">Draf tidak bisa disimpan di browser ini; draf hilang bila berpindah job, memuat ulang, atau menutup tab sebelum Simpan teks.</p>}
+            <p className="mb-2 text-xs text-muted-foreground">{reverseManualHint ? t("Setelah disimpan, teks tidak lagi mengikuti bagian. Perubahan bagian berikutnya akan meminta konfirmasi untuk menggantinya.", "Once saved, the text no longer follows parts. Future part changes will ask to replace it.") : t("Setelah disimpan, teks tidak lagi mengikuti blok. Edit blok atau analisis ulang berikutnya akan menggantinya.", "Once saved, the text no longer follows blocks. Future block edits or re-analysis will replace it.")}</p>
+            {storageKey !== null && draft?.key === storageKey && draft.base !== text && <p role="status" className="mb-2 text-xs font-semibold text-foreground">{t("Draf dipulihkan, tetapi hasil sudah berubah sejak draf ini dibuat. Periksa sebelum menyimpan, atau Batal untuk memakai hasil terbaru.", "Draft restored, but the result has changed since this draft was created. Check before saving, or Cancel to use the latest result.")}</p>}
+            {draftUnsaved && <p role="status" className="mb-2 text-xs font-semibold text-foreground">{t("Draf tidak bisa disimpan di browser ini; draf hilang bila berpindah job, memuat ulang, atau menutup tab sebelum Simpan teks.", "Draft cannot be saved in this browser; it will be lost if you switch jobs, reload, or close the tab before Save text.")}</p>}
             <Textarea
               autoFocus
               value={raw}
@@ -395,14 +406,14 @@ export function PromptPanel({
               aria-describedby={`panel-${index}-editor-hint`}
               data-raw-editor
               className="max-h-[60dvh] min-h-48 rounded-[12px] border-0 bg-chip px-3 py-2.5 text-[15px] leading-[1.6] shadow-none md:text-[15px] dark:bg-chip"
-              aria-label="Teks prompt"
+              aria-label={t("Teks prompt", "Prompt text")}
             />
             <p id={`panel-${index}-editor-hint`} className={cn("mt-1.5 text-xs", empty ? "font-semibold text-destructive" : "text-muted-foreground")}>
-              {empty ? "Teks prompt tidak boleh kosong." : "⌘+Enter atau Ctrl+Enter untuk menyimpan."}
+              {empty ? t("Teks prompt tidak boleh kosong.", "Prompt text cannot be empty.") : t("⌘+Enter atau Ctrl+Enter untuk menyimpan.", "⌘+Enter or Ctrl+Enter to save.")}
             </p>
           </>
         )}
-        {edited && raw === null && <p className="mt-2 text-xs font-semibold text-muted-foreground">{reverseManualHint ? "Diedit manual. Perubahan bagian berikutnya akan meminta konfirmasi untuk mengganti edit ini." : "Diedit manual · tidak lagi mengikuti blok"}</p>}
+        {edited && raw === null && <p className="mt-2 text-xs font-semibold text-muted-foreground">{reverseManualHint ? t("Diedit manual. Perubahan bagian berikutnya akan meminta konfirmasi untuk mengganti edit ini.", "Edited manually. Future part changes will ask to replace this edit.") : t("Diedit manual · tidak lagi mengikuti blok", "Edited manually · no longer follows blocks")}</p>}
       </div>
 
       <footer className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 pb-4">
@@ -416,11 +427,11 @@ export function PromptPanel({
               )}
             >
               {b.soft ? (
-                `${b.name} ${b.words} kata`
+                `${b.name} ${b.words} ${t("kata", "words")}`
               ) : (
                 <>
                   {b.name} {b.words}/{BLOCK_WORD_LIMIT}
-                  {b.trimmed && <span title="Blok ini dipotong ke 80 kata saat prompt dirakit.">· dipotong</span>}
+                  {b.trimmed && <span title={t("Blok ini dipotong ke 80 kata saat prompt dirakit.", "This block was trimmed to 80 words during assembly.")}>· {t("dipotong", "trimmed")}</span>}
                   <span className="h-1 w-8 overflow-hidden rounded-full bg-chip">
                     <span
                       className={cn("block h-full rounded-full", b.words > BLOCK_WORD_LIMIT ? "bg-destructive" : "bg-foreground/50")}
@@ -440,44 +451,47 @@ export function PromptPanel({
                 staleAfterCopy ? "text-muted-foreground" : "text-foreground",
               )}
             >
-              DISALIN {clockTime(copiedAt)}
-              {staleAfterCopy && <span className="font-semibold tracking-normal normal-case"> · sebelum diubah</span>}
+              {t("DISALIN", "COPIED")} {clockTime(copiedAt, locale)}
+              {staleAfterCopy && <span className="font-semibold tracking-normal normal-case"> · {t("sebelum diubah", "before edits")}</span>}
             </span>
           )}
         </span>
-        {inputChanged && <span aria-hidden="true" className="w-full text-xs font-semibold text-muted-foreground">Input berubah · hasil belum diperbarui</span>}
+        {inputChanged && <span aria-hidden="true" className="w-full text-xs font-semibold text-muted-foreground">{t("Input berubah · hasil belum diperbarui", "Inputs changed · results not updated")}</span>}
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {raw === null ? (
             <>
               <Button
                 key="copy"
                 ref={copyBtn}
-                aria-label={title ? `Salin prompt ${title.charAt(0)}${title.slice(1).toLowerCase()}` : `Salin prompt ${index + 1}`}
-                {...(shortcutKey ? { "aria-keyshortcuts": shortcutKey, title: `${shortcutLabel}: salin prompt` } : {})}
+                data-copy-prompt
+                aria-label={title
+                  ? t(`Salin prompt ${title.charAt(0)}${title.slice(1).toLowerCase()}`, `Copy ${title.charAt(0)}${title.slice(1).toLowerCase()} prompt`)
+                  : t(`Salin prompt ${index + 1}`, `Copy prompt ${index + 1}`)}
+                {...(shortcutKey ? { "aria-keyshortcuts": shortcutKey, title: `${shortcutLabel}: ${t("salin prompt", "copy prompt")}` } : {})}
                 className="flex-1 sm:flex-none"
                 onClick={() => copyBtn.current && onCopy(copyBtn.current)}
               >
-                Salin prompt
+                {t("Salin prompt", "Copy prompt")}
               </Button>
               {imagegen && <GenerateButton key="generate" {...imagegen} panelIndex={index} />}
               {onEditBlocks && (
                 <Button key="edit-blocks" variant="secondary" onClick={onEditBlocks}>
-                  <SlidersHorizontalIcon /> Edit blok
+                  <SlidersHorizontalIcon /> {t("Edit blok", "Edit blocks")}
                 </Button>
               )}
               {onSaveText && (
                 <Button key="edit-text" ref={editBtn} variant="secondary" onClick={() => setRaw(text)}>
-                  <PencilLineIcon /> Edit teks
+                  <PencilLineIcon /> {t("Edit teks", "Edit text")}
                 </Button>
               )}
             </>
           ) : (
             <>
               <Button key="cancel" variant="secondary" onClick={requestCancel} disabled={saving}>
-                Batal
+                {t("Batal", "Cancel")}
               </Button>
               <Button key="save" onClick={() => void save()} disabled={saving || empty}>
-                {saving ? <Loader2Icon className="animate-spin" /> : <CheckIcon />} {saving ? "Menyimpan…" : "Simpan teks"}
+                {saving ? <Loader2Icon className="animate-spin" /> : <CheckIcon />} {saving ? t("Menyimpan…", "Saving…") : t("Simpan teks", "Save text")}
               </Button>
             </>
           )}
@@ -488,10 +502,10 @@ export function PromptPanel({
         request={
           confirmDiscard && raw !== null
             ? {
-                title: "Buang perubahan?",
-                description: "Edit teks di panel ini belum disimpan dan akan hilang.",
-                confirmLabel: "Buang",
-                cancelLabel: "Lanjut edit",
+                title: t("Buang perubahan?", "Discard changes?"),
+                description: t("Edit teks di panel ini belum disimpan dan akan hilang.", "Unsaved text edits in this panel will be lost."),
+                confirmLabel: t("Buang", "Discard"),
+                cancelLabel: t("Lanjut edit", "Keep editing"),
                 tone: "destructive",
                 onConfirm: closeEditor,
               }
@@ -503,15 +517,16 @@ export function PromptPanel({
   );
 }
 
-/** "Lampirkan di Flow dengan urutan" — the copy drip lands here. */
+/** Attach in Flow in order — the copy drip lands here. */
 export function FlowStrip({ attachments, guide, pulse }: { attachments: PanelAttachment[]; guide?: string[]; pulse?: boolean }) {
+  const { t } = useLocale();
   return (
     <section
       data-drip-target
-      aria-label="Urutan lampiran di Flow"
+      aria-label={t("Urutan lampiran di Flow", "Attachment order in Flow")}
       className={cn("rounded-[18px] bg-chip px-5 py-4 transition-colors duration-300", pulse && "bg-foreground/15")}
     >
-      <h2 className="text-sm font-semibold text-muted-foreground">Lampirkan di Flow dengan urutan</h2>
+      <h2 className="text-sm font-semibold text-muted-foreground">{t("Lampirkan di Flow dengan urutan", "Attach in Flow in order")}</h2>
       <ol className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-x-5 gap-y-3">
         {attachments.map((a) => (
           <li key={`${a.order}-${a.label}`} className="flex min-w-0 items-center gap-3">
@@ -538,9 +553,10 @@ export function FlowStrip({ attachments, guide, pulse }: { attachments: PanelAtt
 
 /** Reverse prompts attach nothing in Flow; this takes the Flow strip's place. */
 export function ReverseGuide({ items }: { items?: string[] | undefined }) {
+  const { t } = useLocale();
   if (!items?.length) return null;
   return (
-    <section data-drip-target aria-label="Panduan Flow" className="rounded-[18px] bg-chip px-5 py-4">
+    <section data-drip-target aria-label={t("Panduan Flow", "Flow guide")} className="rounded-[18px] bg-chip px-5 py-4">
       <ul className="space-y-1 text-sm text-pretty text-muted-foreground">
         {items.map((g) => <li key={g}>{g}</li>)}
       </ul>

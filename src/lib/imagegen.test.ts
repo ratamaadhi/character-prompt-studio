@@ -17,7 +17,8 @@ describe("readiness", () => {
   });
 
   it("disables with a reason when Codex is not ready or the test failed", () => {
-    expect(readiness({ ...ready, state: "api-key", reason: "Login API key." }, "character")).toEqual({ show: true, ready: false, reason: "Login API key." });
+    expect(readiness({ ...ready, state: "api-key", reason: "Login API key." }, "character")).toEqual({ show: true, ready: false, reason: "Image generation requires signing in with a paid ChatGPT account." });
+    expect(readiness({ ...ready, state: "api-key" }, "character", "id")).toMatchObject({ ready: false, reason: expect.stringContaining("login ChatGPT berbayar") });
     expect(readiness({ ...ready, test: { passed: false, reason: "Paket Free.", testedAt: "x" } }, "character")).toEqual({ show: true, ready: false, reason: "Paket Free." });
   });
 });

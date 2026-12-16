@@ -25,49 +25,48 @@ import { formatBlockEditorError } from "@/lib/runner-error";
 import { thumbnailUrl } from "@/lib/media-url";
 import { isOverlayOpen, isTypingTarget } from "@/lib/shortcuts";
 import { useJob } from "@/lib/use-job";
+import { useLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
 import { COMPOSER_CHARACTER_DRAFT_INDEX, composerDraftKey, characterDraftKeysAfterSave, COMPOSER_JOB_DRAFT_PREFIX, jobDraftKeysAfterSave, parseComposerDraft, reconcileComposerUploads, serializeComposerDraft } from "@/lib/composer-draft";
 
 export const Route = createFileRoute("/composer")({
   // `character` preselects a Karakter Tersimpan as the identity; `job` wins when both are given.
   validateSearch: z.object({ job: z.string().optional(), character: z.string().optional() }),
-  head: () => ({ meta: [{ title: "Composer · Character Prompt Studio" }] }),
   component: ComposerPage,
 });
 
-const PRESETS: { id: Preset; label: string }[] = [
-  { id: "matching", label: "Matching" },
-  { id: "outfit", label: "Ganti Outfit" },
-  { id: "background", label: "Ganti Background" },
-  { id: "pose", label: "Ganti Pose" },
+const PRESETS: { id: Preset; idLabel: string; enLabel: string }[] = [
+  { id: "matching", idLabel: "Matching", enLabel: "Matching" },
+  { id: "outfit", idLabel: "Ganti Outfit", enLabel: "Swap Outfit" },
+  { id: "background", idLabel: "Ganti Background", enLabel: "Swap Background" },
+  { id: "pose", idLabel: "Ganti Pose", enLabel: "Swap Pose" },
 ];
 
-const SLOTS: { key: keyof Mapping; label: string }[] = [
-  { key: "identity", label: "Identitas" },
-  { key: "outfit", label: "Outfit" },
-  { key: "pose", label: "Pose" },
-  { key: "background", label: "Background" },
-  { key: "light", label: "Cahaya & grade" },
+const SLOTS: { key: keyof Mapping; idLabel: string; enLabel: string; idShort?: string; enShort?: string }[] = [
+  { key: "identity", idLabel: "Identitas", enLabel: "Identity" },
+  { key: "outfit", idLabel: "Outfit", enLabel: "Outfit" },
+  { key: "pose", idLabel: "Pose", enLabel: "Pose" },
+  { key: "background", idLabel: "Background", enLabel: "Background" },
+  { key: "light", idLabel: "Cahaya & grade", enLabel: "Light & grade", idShort: "Cahaya", enShort: "Light" },
 ];
 
-const STYLES: { id: Style; label: string; description: string }[] = [
-  { id: "raw-mobile", label: "Raw mobile", description: "Foto ponsel candid, cahaya alami" },
-  { id: "studio-clean", label: "Studio bersih", description: "Studio bersih dengan cahaya softbox" },
-  { id: "cinematic", label: "Sinematik", description: "Potret sinematik dengan butiran film halus" },
-  { id: "editorial", label: "Editorial", description: "Foto editorial dengan cahaya terkontrol" },
+const STYLES: { id: Style; idLabel: string; enLabel: string; idDescription: string; enDescription: string }[] = [
+  { id: "raw-mobile", idLabel: "Raw mobile", enLabel: "Raw mobile", idDescription: "Foto ponsel candid, cahaya alami", enDescription: "Candid phone photo, natural lighting" },
+  { id: "studio-clean", idLabel: "Studio bersih", enLabel: "Clean studio", idDescription: "Studio bersih dengan cahaya softbox", enDescription: "Clean studio with softbox lighting" },
+  { id: "cinematic", idLabel: "Sinematik", enLabel: "Cinematic", idDescription: "Potret sinematik dengan butiran film halus", enDescription: "Cinematic portrait with subtle film grain" },
+  { id: "editorial", idLabel: "Editorial", enLabel: "Editorial", idDescription: "Foto editorial dengan cahaya terkontrol", enDescription: "Editorial shot with controlled lighting" },
 ];
 
 const LABELS = ["@image_1", "@image_2", "@image_3", "@image_4"] as const satisfies ImageLabel[];
 
 let draftSaveWarningShown = false;
 
-const COMPOSER_STEPS = [
-    ["Unggah", "Masukkan sampai 4 gambar. Gambar pertama biasanya sheet atau foto karakter."],
-    ["Petakan", "Pilih gambar untuk tiap slot. KUNCI menjaga identitas, SALIN mengambil outfit, pose, latar, atau cahaya."],
-    ["Analisis", "Runner membaca gambar dan menulis panel prompt. Salin, lalu lampirkan di Flow sesuai urutan."],
-  ] as const;
-
 function ComposerPage() {
+  const { locale, t } = useLocale();
+  const tRef = useRef(t);
+  tRef.current = t;
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const { job: jobId, character: characterParam } = Route.useSearch();
   const navigate = useNavigate({ from: "/composer" });
   const { selection, choices } = useRunner();
@@ -129,7 +128,12 @@ function ComposerPage() {
     }).catch((error: unknown) => {
       if (!cancelled) {
         setUnverified(ids);
-        const { message, detail } = formatBlockEditorError(error, "Gambar draf tidak bisa diverifikasi", "Ganti gambarnya atau muat ulang.");
+        const { message, detail } = formatBlockEditorError(
+          error,
+          tRef.current("Gambar draf tidak bisa diverifikasi", "Draft images could not be verified"),
+          tRef.current("Ganti gambarnya atau muat ulang.", "Replace the image or reload."),
+          localeRef.current,
+        );
         toast.error(message, { description: detail });
       }
     }).finally(() => { if (!cancelled) setReadyContext(context); });
@@ -165,7 +169,7 @@ function ComposerPage() {
         localStorage.setItem(indexKey, JSON.stringify(keys));
       }
     } catch {
-      if (!draftSaveWarningShown) { draftSaveWarningShown = true; toast.error("Draf tidak bisa disimpan di browser ini"); }
+      if (!draftSaveWarningShown) { draftSaveWarningShown = true; toast.error(tRef.current("Draf tidak bisa disimpan di browser ini", "Draft cannot be saved in this browser")); }
     }
   }, [draftReady, jobId, characterParam, job, uploads, mapping, preset, notes, variants, style, savedCharacterId]);
 
@@ -192,7 +196,13 @@ function ComposerPage() {
       const replaced = uploads[i];
       if (replaced && replaced.id !== c.sourceUpload.id) {
         const previousUploads = uploads.slice(), previousMapping = { ...mapping }, previousCharacter = savedCharacterId;
-        toast.info(`Gambar ${replaced.name} di ${LABELS[i]} diganti foto ${c.name}.`, { action: { label: "Urungkan", onClick: () => { setUploads(previousUploads); setMapping(previousMapping); setSavedCharacterId(previousCharacter); } } });
+        toast.info(
+          tRef.current(
+            `Gambar ${replaced.name} di ${LABELS[i]} diganti foto ${c.name}.`,
+            `Image ${replaced.name} in ${LABELS[i]} was replaced with ${c.name}'s photo.`,
+          ),
+          { action: { label: tRef.current("Urungkan", "Undo"), onClick: () => { setUploads(previousUploads); setMapping(previousMapping); setSavedCharacterId(previousCharacter); } } },
+        );
       }
       setUploads((prev) => prev.map((x, k) => (k === i ? c.sourceUpload : x)));
       setMapping((m) => ({ ...m, identity: LABELS[i]! }));
@@ -206,7 +216,7 @@ function ComposerPage() {
     linkedCharacter.current = characterParam;
     const c = saved.find((x) => x.id === characterParam);
     if (c) chooseCharacter(c);
-    else toast.error("Karakter tersimpan tidak ditemukan.");
+    else toast.error(tRef.current("Karakter tersimpan tidak ditemukan.", "Saved character not found."));
   }, [characterParam, jobId, saved, chooseCharacter, draftReady]);
 
   function previewSavedCharacter(character: SavedCharacter) {
@@ -241,9 +251,27 @@ function ComposerPage() {
   });
   // The server only accepts @image_1..n without holes.
   const gap = present.some((l, i) => l !== LABELS[i]);
-  const runReason = composerRunReason({ draftReady, draftUnverified, selection: !!selection, runnersLoading: choices === null, present, gap, missing: missing.map((m) => ({ label: m.label, image: mapping[m.key] ?? mapping.identity })), characterGone, characterLoading: !!savedCharacterId && !saved, starting, running: job?.status === "running" });
+  const runReason = composerRunReason(
+    {
+      draftReady,
+      draftUnverified,
+      selection: !!selection,
+      runnersLoading: choices === null,
+      present,
+      gap,
+      missing: missing.map((m) => ({ label: t(m.idLabel, m.enLabel), image: mapping[m.key] ?? mapping.identity })),
+      characterGone,
+      characterLoading: !!savedCharacterId && !saved,
+      starting,
+      running: job?.status === "running",
+    },
+    locale,
+  );
   const canRun = !runReason;
-  const reasonImage = gap && runReason?.text.startsWith("Isi kotak") ? LABELS.find((_, i) => !uploads[i] && uploads.slice(i + 1).some(Boolean)) : runReason?.text.match(/@image_[1-4]/)?.[0];
+  const reasonImage =
+    gap && draftReady && !draftUnverified && !!selection && present.length > 0
+      ? LABELS.find((_, i) => !uploads[i] && uploads.slice(i + 1).some(Boolean))
+      : runReason?.text.match(/@image_[1-4]/)?.[0];
 
   function choosePreset(p: Preset) {
     setPreset(p);
@@ -253,13 +281,13 @@ function ComposerPage() {
     setMapping(next);
     if (JSON.stringify(mapping) !== JSON.stringify(next)) {
       const previousPreset = preset, previousMapping = { ...mapping };
-      toast.info("Pemetaan disesuaikan dengan preset.", { action: { label: "Urungkan", onClick: () => { setPreset(previousPreset); setMapping(previousMapping); } } });
+      toast.info(t("Pemetaan disesuaikan dengan preset.", "Mapping adjusted to match preset."), { action: { label: t("Urungkan", "Undo"), onClick: () => { setPreset(previousPreset); setMapping(previousMapping); } } });
     }
   }
 
   async function run() {
     if (!canRun || !selection) {
-      toast.error("Periksa runner, gambar, dan pemetaan slot sebelum menjalankan analisis.");
+      toast.error(t("Periksa runner, gambar, dan pemetaan slot sebelum menjalankan analisis.", "Check the runner, images, and slot mapping before running analysis."));
       return;
     }
     const input: ComposerJobInput = {
@@ -278,7 +306,7 @@ function ComposerPage() {
       setSeededFrom(id);
       await navigate({ search: { job: id } });
     } catch (e) {
-      const { message, detail } = formatBlockEditorError(e, "Analisis tidak bisa dimulai");
+      const { message, detail } = formatBlockEditorError(e, t("Analisis tidak bisa dimulai", "Could not start analysis"), undefined, locale);
       toast.error(message, { description: detail });
     } finally {
       setStarting(false);
@@ -293,7 +321,7 @@ function ComposerPage() {
     const articles = section?.querySelectorAll("article");
     const article = (document.activeElement instanceof Element ? document.activeElement.closest("article") : null);
     const target = article && section?.contains(article) ? article : articles?.[0];
-    target?.querySelector<HTMLButtonElement>('button[aria-label^="Salin prompt"]')?.click();
+    target?.querySelector<HTMLButtonElement>('button[data-copy-prompt]')?.click();
   } };
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
@@ -319,7 +347,7 @@ function ComposerPage() {
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      toast.error("Clipboard tidak bisa diakses browser.");
+      toast.error(t("Clipboard tidak bisa diakses browser.", "Browser cannot access the clipboard."));
       return;
     }
     drip(button);
@@ -327,7 +355,7 @@ function ComposerPage() {
       try {
         setJob(await markCopied({ data: { jobId: job.id, index } }));
       } catch {
-        toast.error("Prompt tersalin, tetapi tanda DISALIN gagal disimpan.");
+        toast.error(t("Prompt tersalin, tetapi tanda DISALIN gagal disimpan.", "Prompt copied, but the COPIED mark failed to save."));
       }
     }
   }
@@ -337,7 +365,7 @@ function ComposerPage() {
   const jobInput = job?.input.menu === "composer" ? job.input : undefined;
   const currentInput: ComposerJobInput = { menu: "composer", images: LABELS.flatMap((label, i) => uploads[i] ? [{ label, uploadId: uploads[i]!.id }] : []), preset, mapping, notes, variants, style, ...(savedCharacterId ? { savedCharacterId } : {}) };
   const inputChanged = !!jobInput && seededFrom === job?.id && !sameComposerInput(currentInput, jobInput);
-  const swapWarning = policySwapWarning(result?.policySwaps ?? []);
+  const swapWarning = policySwapWarning(result?.policySwaps ?? [], locale);
   const warningItems = [...new Set([...(result?.warnings ?? []), ...(swapWarning ? [swapWarning] : [])])];
   const jobCharacter = saved?.find((c) => c.id === jobInput?.savedCharacterId);
   const attachments: PanelAttachment[] = useMemo(
@@ -363,11 +391,15 @@ function ComposerPage() {
     setPreset(jobInput.preset); setMapping(jobInput.mapping); setNotes(jobInput.notes ?? "");
     setVariants(jobInput.variants ?? 1); setStyle(jobInput.style ?? "raw-mobile");
     setSavedCharacterId(jobInput.savedCharacterId); setUnverified([]);
-    toast.info("Input dikembalikan ke isi job.", { action: { label: "Urungkan", onClick: () => {
+    toast.info(t("Input dikembalikan ke isi job.", "Inputs restored from the job."), { action: { label: t("Urungkan", "Undo"), onClick: () => {
       setUploads(before.uploads); setPreset(before.preset); setMapping(before.mapping); setNotes(before.notes);
       setVariants(before.variants); setStyle(before.style); setSavedCharacterId(before.savedCharacterId); setUnverified(before.unverified);
     } } });
   }
+
+  const currentStyle = STYLES.find((s) => s.id === style);
+  const presetText = presetSummary(preset, savedCharacterId ? mapping.identity : undefined, mapping, locale);
+  const defaultPresetText = presetSummary(preset, savedCharacterId ? mapping.identity : undefined, undefined, locale);
 
   return (
     <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:pr-6 lg:pl-0 lg:pt-4">
@@ -375,9 +407,9 @@ function ComposerPage() {
       <ControlRail
         footer={
           <>
-            {inputChanged && <RailNote>Input diubah · Analisis ulang membuat job baru dengan input ini.</RailNote>}
+            {inputChanged && <RailNote>{t("Input diubah · Analisis ulang membuat job baru dengan input ini.", "Inputs changed · Re-analyzing creates a new job with these inputs.")}</RailNote>}
             <RailRunButton
-              label={starting ? "Memulai…" : job ? "Analisis ulang" : "Analisis"}
+              label={starting ? t("Memulai…", "Starting…") : job ? t("Analisis ulang", "Re-analyze") : t("Analisis", "Analyze")}
               onRun={() => void run()}
               disabled={!canRun}
               secondary={!!result && !result.refusal && !inputChanged}
@@ -395,17 +427,17 @@ function ComposerPage() {
           action={inputChanged && jobInput && (
             <button
               type="button"
-              aria-label="Kembalikan input job"
+              aria-label={t("Kembalikan input job", "Restore job inputs")}
               className="min-h-8 rounded-full px-2 text-xs font-semibold text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
               onClick={restoreJobInput}
             >
-              Kembalikan
+              {t("Kembalikan", "Restore")}
             </button>
           )}
         />
 
-        <section aria-label="Preset" className="flex flex-col gap-2">
-        <GooSegments label="Preset" value={preset} className="grid grid-cols-2 gap-1 rounded-[16px] bg-chip p-1">
+        <section aria-label={t("Preset", "Preset")} className="flex flex-col gap-2">
+        <GooSegments label={t("Preset", "Preset")} value={preset} className="grid grid-cols-2 gap-1 rounded-[16px] bg-chip p-1">
           {PRESETS.map((p) => (
             <button
               key={p.id}
@@ -419,17 +451,17 @@ function ComposerPage() {
                 preset === p.id ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
-              {p.label}
+              {t(p.idLabel, p.enLabel)}
             </button>
           ))}
         </GooSegments>
           {/* The slot rows below already spell out the preset; only say so when the mapping departs from it. */}
-          {presetSummary(preset, savedCharacterId ? mapping.identity : undefined, mapping) !== presetSummary(preset, savedCharacterId ? mapping.identity : undefined) && (
-            <RailHint>{presetSummary(preset, savedCharacterId ? mapping.identity : undefined, mapping)}</RailHint>
+          {presetText !== defaultPresetText && (
+            <RailHint>{presetText}</RailHint>
           )}
         </section>
 
-        <section aria-label="Gambar referensi" className="flex flex-col gap-2">
+        <section aria-label={t("Gambar referensi", "Reference images")} className="flex flex-col gap-2">
           <div className="grid grid-cols-4 gap-2 max-[359px]:grid-cols-2">
             {LABELS.map((label, i) => {
               const plate = label === mapping.identity ? savedCharacter?.name : undefined;
@@ -441,13 +473,13 @@ function ComposerPage() {
                     pasteFallback={i === pasteSlot}
                     lit={lit === label || reasonImage === label}
                     className="aspect-[3/4]"
-                    {...(plate ? { emptyText: "Foto/sheet", nameplate: plate } : {})}
+                    {...(plate ? { emptyText: t("Foto/sheet", "Photo/sheet"), nameplate: plate } : {})}
                     onHover={(h) => setLit(h && uploads[i] ? label : null)}
                     onUploaded={(u) => setUploads((prev) => prev.map((x, k) => (k === i ? u : x)))}
                     onRemove={() => {
                       const removed = uploads[i];
                       setUploads((prev) => prev.map((x, k) => (k === i ? undefined : x)));
-                      if (removed) toast.info(`Gambar ${LABELS[i]} dihapus.`, { action: { label: "Urungkan", onClick: () => setUploads((prev) => prev.map((x, k) => (k === i && !x ? removed : x))) } });
+                      if (removed) toast.info(t(`Gambar ${LABELS[i]} dihapus.`, `Image ${LABELS[i]} removed.`), { action: { label: t("Urungkan", "Undo"), onClick: () => setUploads((prev) => prev.map((x, k) => (k === i && !x ? removed : x))) } });
                     }}
                   />
 
@@ -455,10 +487,10 @@ function ComposerPage() {
               );
             })}
           </div>
-          <RailHint>Tempel ke kotak kosong dengan ⌘V atau Ctrl+V.</RailHint>
+          <RailHint>{t("Tempel ke kotak kosong dengan ⌘V atau Ctrl+V.", "Paste into an empty slot with ⌘V or Ctrl+V.")}</RailHint>
         </section>
 
-        <RailField label="Pemetaan slot">
+        <RailField label={t("Pemetaan slot", "Slot mapping")}>
           <div className="flex flex-col gap-1.5">
             {SLOTS.map((s) => {
               const value = mapping[s.key] ?? mapping.identity;
@@ -468,9 +500,11 @@ function ComposerPage() {
               const slotEmpty = draftReady && present.length > 0 && !present.includes(value as (typeof LABELS)[number]);
               // The next box to fill is a normal step (muted); a slot pointing at a hole between filled boxes is an error.
               const slotHole = slotEmpty && LABELS.indexOf(value as (typeof LABELS)[number]) < Math.max(...present.map((l) => LABELS.indexOf(l as (typeof LABELS)[number])));
+              const slotLabel = t(s.idLabel, s.enLabel);
+              const slotShortLabel = s.idShort && s.enShort ? t(s.idShort, s.enShort) : slotLabel;
               return (
-                // "Cahaya" keeps the label column narrow enough for "@image_2 kosong" and "Nama · @image_1" at full size.
-                <RailRow key={s.key} label={<span title={s.label}>{s.key === "light" ? "Cahaya" : s.label}</span>} labelClassName="w-20 whitespace-nowrap">
+                // "Cahaya" / "Light" keeps the label column narrow enough for "@image_2 kosong" / "@image_2 empty" and "Name · @image_1" at full size.
+                <RailRow key={s.key} label={<span title={slotLabel}>{slotShortLabel}</span>} labelClassName="w-20 whitespace-nowrap">
                   <Select
                     {...(isIdentity ? { open: identityOpen, onOpenChange: setIdentityOpen } : {})}
                     value={isIdentity && savedCharacterId ? `${SAVED_PREFIX}${savedCharacterId}` : value}
@@ -487,23 +521,26 @@ function ComposerPage() {
                   >
                     <ChipSelectTrigger
                       ref={isIdentity ? identityTrigger : undefined}
-                      aria-label={isIdentity && savedCharacter ? `${s.label}, ${savedCharacter.name}, ${value}` : s.label}
+                      aria-label={isIdentity && savedCharacter ? `${slotLabel}, ${savedCharacter.name}, ${value}` : slotLabel}
                       title={isIdentity && savedCharacter ? `${savedCharacter.name} · ${value}` : undefined}
-                      aria-description={`Gambar sumber slot ini: ${value}${present.includes(value as (typeof LABELS)[number]) ? "" : ", kosong"}.`}
+                      aria-description={t(
+                        `Gambar sumber slot ini: ${value}${present.includes(value as (typeof LABELS)[number]) ? "" : ", kosong"}.`,
+                        `Source image for this slot: ${value}${present.includes(value as (typeof LABELS)[number]) ? "" : ", empty"}.`,
+                      )}
                       className="flex-1 sm:min-w-[6.75rem] [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:flex-1 [&_[data-slot=select-value]]:gap-1"
                       onMouseEnter={() => setLit(value)}
                       onMouseLeave={() => setLit(null)}
                       onFocus={() => setLit(value)}
                       onBlur={() => setLit(null)}
                     >
-                      <SelectValue>{isIdentity && characterGone ? "Terhapus" : isIdentity && savedCharacter ? <><span className="min-w-0 truncate">{savedCharacter.name}</span><span className="shrink-0">· {value}</span></> : <span className={cn(slotHole ? "text-destructive" : slotEmpty && "text-muted-foreground")}>{value}{slotEmpty && " kosong"}</span>}</SelectValue>
+                      <SelectValue>{isIdentity && characterGone ? t("Terhapus", "Deleted") : isIdentity && savedCharacter ? <><span className="min-w-0 truncate">{savedCharacter.name}</span><span className="shrink-0">· {value}</span></> : <span className={cn(slotHole ? "text-destructive" : slotEmpty && "text-muted-foreground")}>{value}{slotEmpty && t(" kosong", " empty")}</span>}</SelectValue>
                     </ChipSelectTrigger>
                     <SelectContent {...(isIdentity ? { onCloseAutoFocus: finishIdentitySelect } : {})}>
                       {LABELS.map((l, i) => (
                         <SelectItem key={l} value={l} disabled={!uploads[i]}>
                           <span className="inline-flex items-center gap-2">
                             {uploads[i] && <img src={thumbnailUrl(uploads[i]!.url)} alt="" className="h-8 w-6 rounded object-cover" />}
-                            {l}{uploads[i] ? "" : " · kosong"}
+                            {l}{uploads[i] ? "" : t(" · kosong", " · empty")}
                           </span>
                         </SelectItem>
                       ))}
@@ -511,13 +548,13 @@ function ComposerPage() {
                     </SelectContent>
                   </Select>
                   <span
-                    title={locked ? "KUNCI: identitas dibuat sama persis dengan gambar ini" : "SALIN: bagian ini disalin dari gambar sumber"}
+                    title={locked ? t("KUNCI: identitas dibuat sama persis dengan gambar ini", "LOCK: identity matches this image closely") : t("SALIN: bagian ini disalin dari gambar sumber", "COPY: this part is copied from the source image")}
                     className={cn(
                       "w-[2.875rem] shrink-0 rounded-full py-0.5 text-center text-[11px] font-bold tracking-wide",
                       locked ? "bg-sodium text-on-sodium" : "text-muted-foreground",
                     )}
                   >
-                    {locked ? "KUNCI" : "SALIN"}
+                    {locked ? t("KUNCI", "LOCK") : t("SALIN", "COPY")}
                   </span>
                 </RailRow>
               );
@@ -525,47 +562,47 @@ function ComposerPage() {
           </div>
           {savedError && (
             <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-destructive">
-              <span>Karakter Tersimpan tidak bisa dimuat.</span>
-              <Button variant="secondary" size="sm" onClick={() => void loadSaved()}>Coba lagi</Button>
+              <span>{t("Karakter Tersimpan tidak bisa dimuat.", "Could not load Saved Characters.")}</span>
+              <Button variant="secondary" size="sm" onClick={() => void loadSaved()}>{t("Coba lagi", "Retry")}</Button>
             </div>
           )}
         </RailField>
 
         <div className="flex gap-2">
           <Select value={String(variants)} onValueChange={(v) => setVariants(Number(v) as VariantCount)}>
-            <ChipSelectTrigger aria-label="Jumlah varian">
-              <SelectValue>{variants} varian</SelectValue>
+            <ChipSelectTrigger aria-label={t("Jumlah varian", "Variant count")}>
+              <SelectValue>{t(`${variants} varian`, `${variants} ${variants === 1 ? "variant" : "variants"}`)}</SelectValue>
             </ChipSelectTrigger>
             <SelectContent>
               {[1, 2, 3, 4].map((n) => (
                 <SelectItem key={n} value={String(n)}>
-                  {n} varian
+                  {t(`${n} varian`, `${n} ${n === 1 ? "variant" : "variants"}`)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
           <Select value={style} onValueChange={(v) => setStyle(v as Style)}>
-            <ChipSelectTrigger aria-label="Gaya" title={STYLES.find((s) => s.id === style)?.description} className="flex-1">
-              <SelectValue>{STYLES.find((s) => s.id === style)?.label}</SelectValue>
+            <ChipSelectTrigger aria-label={t("Gaya", "Style")} title={currentStyle ? t(currentStyle.idDescription, currentStyle.enDescription) : undefined} className="flex-1">
+              <SelectValue>{currentStyle ? t(currentStyle.idLabel, currentStyle.enLabel) : undefined}</SelectValue>
             </ChipSelectTrigger>
             <SelectContent>
               {STYLES.map((s) => (
                 <SelectItem key={s.id} value={s.id}>
-                  <span className="flex flex-col items-start gap-0"><span>{s.label}</span><span className="text-xs font-normal text-muted-foreground">{s.description}</span></span>
+                  <span className="flex flex-col items-start gap-0"><span>{t(s.idLabel, s.enLabel)}</span><span className="text-xs font-normal text-muted-foreground">{t(s.idDescription, s.enDescription)}</span></span>
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
 
-        <RailField label="Catatan" htmlFor="notes">
+        <RailField label={t("Catatan", "Notes")} htmlFor="notes">
           <ChipTextarea
             ref={notesRef}
             onSelect={(e) => { notesSel.current = [e.currentTarget.selectionStart, e.currentTarget.selectionEnd]; }}
             id="notes"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="mis. tas dari @image_3, dekat jendela"
+            placeholder={t("mis. tas dari @image_3, dekat jendela", "e.g. bag from @image_3, near window")}
           />
           {present.length > 0 && (
             <div className="grid grid-cols-4 gap-1">
@@ -601,7 +638,15 @@ function ComposerPage() {
 
       <main className="@container flex min-w-0 flex-col gap-4">
         {!jobId ? (
-          <GettingStarted menu="composer"><GettingStartedSteps steps={COMPOSER_STEPS} /></GettingStarted>
+          <GettingStarted menu="composer">
+            <GettingStartedSteps
+              steps={[
+                [t("Unggah", "Upload"), t("Masukkan sampai 4 gambar. Gambar pertama biasanya sheet atau foto karakter.", "Add up to 4 images. The first image is usually the character sheet or photo.")],
+                [t("Petakan", "Map"), t("Pilih gambar untuk tiap slot. KUNCI menjaga identitas, SALIN mengambil outfit, pose, latar, atau cahaya.", "Pick an image for each slot. LOCK preserves identity; COPY pulls outfit, pose, background, or lighting.")],
+                [t("Analisis", "Analyze"), t("Runner membaca gambar dan menulis panel prompt. Salin, lalu lampirkan di Flow sesuai urutan.", "The runner reads the images and writes the prompt panels. Copy, then attach them in Flow in order.")],
+              ]}
+            />
+          </GettingStarted>
         ) : !job ? (
           <JobUnavailable jobId={jobId} other={loaded} failed={loadFailed} onRetry={reload} />
         ) : (
@@ -614,16 +659,16 @@ function ComposerPage() {
               }}
             />
             {job.status === "running" && <RunningPanel variants={job.input.menu === "composer" ? (job.input.variants ?? 1) : 1} />}
-            {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint="Periksa runner, gambar, dan pemetaan slot." />}
+            {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint={t("Periksa runner, gambar, dan pemetaan slot.", "Check the runner, images, and slot mapping.")} />}
             {result && !result.refusal && (
               <>
-                <div role="status" className="sr-only">{inputChanged ? "Input berubah · hasil belum diperbarui" : ""}</div>
-                {warningItems.length > 0 && <a href="#composer-warnings" className="inline-flex min-h-8 items-center self-start rounded-full text-sm font-semibold underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring">{warningItems.length} perlu dicek</a>}
-                <section ref={resultRef} tabIndex={-1} aria-label="Hasil Composer" aria-keyshortcuts="g" className={cn("grid gap-4 outline-none focus-visible:ring-2 focus-visible:ring-ring", job.panels.length > 1 && "@3xl:grid-cols-2")}>
+                <div role="status" className="sr-only">{inputChanged ? t("Input berubah · hasil belum diperbarui", "Inputs changed · results not yet updated") : ""}</div>
+                {warningItems.length > 0 && <a href="#composer-warnings" className="inline-flex min-h-8 items-center self-start rounded-full text-sm font-semibold underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring">{t(`${warningItems.length} perlu dicek`, `${warningItems.length} to check`)}</a>}
+                <section ref={resultRef} tabIndex={-1} aria-label={t("Hasil Composer", "Composer results")} aria-keyshortcuts="g" className={cn("grid gap-4 outline-none focus-visible:ring-2 focus-visible:ring-ring", job.panels.length > 1 && "@3xl:grid-cols-2")}>
                   {job.panels.map((p) => {
                     const variant = analysis?.variants[p.index];
                     return (
-                      <PromptPanel imagegen={{ job, onChange: watch }} draftKey={job.id} copyShortcut warnings={result?.warnings} inputChanged={inputChanged}
+                      <PromptPanel imagegen={{ job, onChange: watch }} draftKey={job.id} copyShortcut warnings={result?.warnings} trimmedBlocks={result?.trimmedBlocks} inputChanged={inputChanged}
                         key={p.index}
                         index={p.index}
                         wide={job.panels.length === 1}
@@ -633,12 +678,12 @@ function ComposerPage() {
                         attachments={attachments}
                         {...(variant?.camera ? { camera: variant.camera } : {})}
                         blocks={[
-                          { name: "Identitas", soft: !!jobInput?.savedCharacterId, text: (job?.input.menu === "composer" ? job.input.savedIdentity : undefined) ?? jobCharacter?.identity ?? analysis?.identity.identityString },
+                          { name: t("Identitas", "Identity"), soft: !!jobInput?.savedCharacterId, text: (job?.input.menu === "composer" ? job.input.savedIdentity : undefined) ?? jobCharacter?.identity ?? analysis?.identity.identityString },
                           { name: "Pose", text: variant ? `${variant.poseLead} ${variant.poseDetail}` : undefined },
                           { name: "Outfit", text: analysis?.outfit.join(", ") },
-                          { name: "Latar", soft: true, text: analysis ? `${analysis.scene.verb} ${analysis.scene.objects.join(", ")}` : undefined },
-                          { name: "Cahaya & grade", soft: true, text: analysis ? `${analysis.light.description} ${analysis.light.grade}` : undefined },
-                          ...(analysis?.direction.trim() ? [{ name: "Arahan", soft: true, text: analysis.direction }] : []),
+                          { name: t("Latar", "Background"), soft: true, text: analysis ? `${analysis.scene.verb} ${analysis.scene.objects.join(", ")}` : undefined },
+                          { name: t("Cahaya & grade", "Light & grade"), soft: true, text: analysis ? `${analysis.light.description} ${analysis.light.grade}` : undefined },
+                          ...(analysis?.direction.trim() ? [{ name: t("Arahan", "Direction"), soft: true, text: analysis.direction }] : []),
                         ]}
                         litLabel={lit}
                         onHoverLabel={setLit}

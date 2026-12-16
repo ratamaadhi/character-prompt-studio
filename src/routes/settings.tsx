@@ -5,31 +5,33 @@ import type { ConnectionView } from "@/server/contract";
 import { checkMotionAvailability, listConnections } from "@/server/api";
 import { ConnectionsSection } from "@/components/settings/connections-section";
 import { ImagegenSection } from "@/components/settings/imagegen-section";
+import { LanguageSection } from "@/components/settings/language-section";
 import { McpSection } from "@/components/settings/mcp-section";
 import { RunnersSection } from "@/components/settings/runners-section";
 import { SystemSection } from "@/components/settings/system-section";
 import { UpdatesSection } from "@/components/settings/updates-section";
 import { YtdlpSection } from "@/components/settings/ytdlp-section";
+import { useLocale } from "@/lib/locale";
 import { useRunner } from "@/lib/runner-context";
 
 export const Route = createFileRoute("/settings")({
-  head: () => ({ meta: [{ title: "Pengaturan · Character Prompt Studio" }] }),
   component: SettingsPage,
 });
 
 function SettingsPage() {
+  const { t, locale } = useLocale();
   const { choices, refresh: refreshRunner } = useRunner();
 
   const [connections, setConnections] = useState<ConnectionView[] | null>(null);
   const [loadingConnections, setLoadingConnections] = useState(true);
-  const [connectionsError, setConnectionsError] = useState<string | null>(null);
+  const [connectionsError, setConnectionsError] = useState<{ raw?: string } | null>(null);
 
   const [loadingRunners, setLoadingRunners] = useState(choices === null);
-  const [runnersError, setRunnersError] = useState<string | null>(null);
+  const [runnersError, setRunnersError] = useState<{ raw?: string } | null>(null);
 
   const [motionStatus, setMotionStatus] = useState<FfmpegStatus | null>(null);
   const [loadingMotion, setLoadingMotion] = useState(true);
-  const [motionError, setMotionError] = useState<string | null>(null);
+  const [motionError, setMotionError] = useState<{ raw?: string } | null>(null);
 
   const loadConnections = useCallback(async () => {
     setLoadingConnections(true);
@@ -37,7 +39,7 @@ function SettingsPage() {
     try {
       setConnections(await listConnections());
     } catch (e) {
-      setConnectionsError(e instanceof Error ? e.message : "Gagal memuat koneksi.");
+      setConnectionsError({ raw: e instanceof Error ? e.message : undefined });
     } finally {
       setLoadingConnections(false);
     }
@@ -49,7 +51,7 @@ function SettingsPage() {
     try {
       await refreshRunner(relist);
     } catch (e) {
-      setRunnersError(e instanceof Error ? e.message : "Gagal memeriksa runner.");
+      setRunnersError({ raw: e instanceof Error ? e.message : undefined });
     } finally {
       setLoadingRunners(false);
     }
@@ -59,31 +61,37 @@ function SettingsPage() {
     setLoadingMotion(true);
     setMotionError(null);
     try {
-      setMotionStatus(await checkMotionAvailability());
+      setMotionStatus(await checkMotionAvailability({ data: { locale } }));
     } catch (e) {
-      setMotionError(e instanceof Error ? e.message : "Gagal memeriksa ffmpeg.");
+      setMotionError({ raw: e instanceof Error ? e.message : undefined });
     } finally {
       setLoadingMotion(false);
     }
-  }, []);
+  }, [locale]);
 
   useEffect(() => {
-    void Promise.all([loadConnections(), loadRunners(), loadMotion()]);
-  }, [loadConnections, loadRunners, loadMotion]);
+    void Promise.all([loadConnections(), loadRunners()]);
+  }, [loadConnections, loadRunners]);
+  useEffect(() => { void loadMotion(); }, [loadMotion]);
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 pt-4 pb-12 lg:px-6">
       <header>
-        <h1 className="text-lg font-bold tracking-tight">Pengaturan</h1>
+        <h1 className="text-lg font-bold tracking-tight">{t("Pengaturan", "Settings")}</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          Koneksi API, tes vision runner, generate gambar, impor dari URL, MCP, dan prasyarat sistem.
+          {t(
+            "Bahasa, koneksi API, tes vision runner, generate gambar, impor dari URL, MCP, dan prasyarat sistem.",
+            "Language, API connections, runner vision tests, image generation, URL import, MCP, and system prerequisites.",
+          )}
         </p>
       </header>
+
+      <LanguageSection />
 
       <ConnectionsSection
         connections={connections}
         loading={loadingConnections}
-        error={connectionsError}
+        error={connectionsError ? (connectionsError.raw ?? t("Gagal memuat koneksi.", "Failed to load connections.")) : null}
         onRetry={loadConnections}
         onChanged={async () => {
           await Promise.all([loadConnections(), loadRunners()]);
@@ -93,7 +101,7 @@ function SettingsPage() {
       <RunnersSection
         choices={choices}
         loading={loadingRunners}
-        error={runnersError}
+        error={runnersError ? (runnersError.raw ?? t("Gagal memeriksa runner.", "Failed to check runners.")) : null}
         onRefresh={loadRunners}
       />
 
@@ -106,16 +114,16 @@ function SettingsPage() {
       <SystemSection
         status={motionStatus}
         loading={loadingMotion}
-        error={motionError}
+        error={motionError ? (motionError.raw ?? t("Gagal memeriksa ffmpeg.", "Failed to check ffmpeg.")) : null}
         onRecheck={loadMotion}
       />
 
       <UpdatesSection />
 
       <p className="text-sm text-muted-foreground">
-        Versi app, lokasi data, dan lisensi pihak ketiga:{" "}
+        {t("Versi app, lokasi data, dan lisensi pihak ketiga:", "App version, data location, and third-party licenses:")}{" "}
         <Link to="/about" className="font-semibold text-foreground underline underline-offset-4">
-          Tentang Character Prompt Studio
+          {t("Tentang Character Prompt Studio", "About Character Prompt Studio")}
         </Link>
       </p>
     </main>

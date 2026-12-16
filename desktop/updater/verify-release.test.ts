@@ -26,21 +26,22 @@ describe("verify release", () => {
   });
   it("rejects untrusted keys and manifests edited after signing", () => {
     const original = input();
-    expect(() => verifyRelease({ ...original, keys: [createKey().entry] })).toThrow(/Tanda tangan/);
+    expect(() => verifyRelease({ ...original, keys: [createKey().entry] })).toThrow(/Invalid update signature/);
+    expect(() => verifyRelease({ ...original, keys: [createKey().entry], locale: "id" })).toThrow(/Tanda tangan/);
     expect(() => verifyRelease({ ...original, manifestBytes: Buffer.from(serializeManifest(manifest) + " ") })).toThrow(UpdateRejected);
   });
   it("rejects invalid manifest even when signed", () => {
-    expect(() => verifyRelease(input("{"))).toThrow(/Manifest pembaruan tidak valid/);
-    expect(() => verifyRelease(input(JSON.stringify({ ...manifest, files: [...manifest.files, manifest.files[0]] })))).toThrow(/Manifest pembaruan tidak valid/);
+    expect(() => verifyRelease(input("{"))).toThrow(/Invalid update manifest/);
+    expect(() => verifyRelease(input(JSON.stringify({ ...manifest, files: [...manifest.files, manifest.files[0]] })))).toThrow(/Invalid update manifest/);
   });
   it("rejects mismatched, equal, older and invalid versions", () => {
-    expect(() => verifyRelease({ ...input(), release: { ...release, version: "0.3.0" } })).toThrow(/tidak cocok/);
-    for (const current of ["0.2.0", "0.3.0"]) expect(() => verifyRelease({ ...input(), current })).toThrow(/lebih baru/);
-    expect(() => verifyRelease({ ...input(), current: "invalid" })).toThrow(/tidak valid/);
+    expect(() => verifyRelease({ ...input(), release: { ...release, version: "0.3.0" } })).toThrow(/does not match/);
+    for (const current of ["0.2.0", "0.3.0"]) expect(() => verifyRelease({ ...input(), current })).toThrow(/newer/);
+    expect(() => verifyRelease({ ...input(), current: "invalid" })).toThrow(/invalid/);
   });
   it("rejects missing target and missing or resized release asset", () => {
-    expect(() => verifyRelease({ ...input(), target: { platform: "linux", arch: "arm64", kind: "appimage" } })).toThrow(/perangkat ini/);
-    expect(() => verifyRelease({ ...input(), release: { ...release, assets: [] } })).toThrow(/tidak ada di rilis/);
-    expect(() => verifyRelease({ ...input(), release: { ...release, assets: release.assets.map((a) => ({ ...a, size: a.size + 1 })) } })).toThrow(/ukurannya/);
+    expect(() => verifyRelease({ ...input(), target: { platform: "linux", arch: "arm64", kind: "appimage" } })).toThrow(/for this device/);
+    expect(() => verifyRelease({ ...input(), release: { ...release, assets: [] } })).toThrow(/missing from the release/);
+    expect(() => verifyRelease({ ...input(), release: { ...release, assets: release.assets.map((a) => ({ ...a, size: a.size + 1 })) } })).toThrow(/size does not match/);
   });
 });

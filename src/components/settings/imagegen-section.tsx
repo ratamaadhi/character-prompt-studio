@@ -1,25 +1,28 @@
+import { availabilityReason } from "@/core/runner/imagegen-availability";
 import { ImagePlusIcon, Loader2Icon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { loadImagegenStatus, setImagegenStatus, useImagegenStatus } from "@/lib/imagegen";
+import { useLocale } from "@/lib/locale";
 import { setImagegenEnabled, testImagegen } from "@/server/api";
 import type { ImagegenStatus } from "@/server/contract";
 import { Fact, formatTestedAt, SectionHeader, StatusPill } from "./shared";
 
-const LOGIN_LABELS: Partial<Record<ImagegenStatus["state"], string>> = {
-  ready: "ChatGPT",
-  "api-key": "API key",
-  "not-logged-in": "Belum login",
-};
-
 /** Pengaturan → Generate gambar (D22): Codex status, Uji generate, and the switch. */
 export function ImagegenSection() {
+  const { t, locale, intlLocale } = useLocale();
   const status = useImagegenStatus();
   const [checking, setChecking] = useState(false);
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const loginLabels: Partial<Record<ImagegenStatus["state"], string>> = {
+    ready: "ChatGPT",
+    "api-key": "API key",
+    "not-logged-in": t("Belum login", "Not signed in"),
+  };
 
   async function check() {
     setChecking(true);
@@ -27,7 +30,7 @@ export function ImagegenSection() {
     try {
       await loadImagegenStatus(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal memeriksa Codex.");
+      setError(e instanceof Error ? e.message : t("Gagal memeriksa Codex.", "Failed to check Codex."));
     } finally {
       setChecking(false);
     }
@@ -41,10 +44,10 @@ export function ImagegenSection() {
     try {
       const next = await testImagegen();
       setImagegenStatus(next);
-      if (next.test?.passed) toast.success("Uji generate berhasil. Generate gambar siap dipakai.");
-      else toast.error(next.test?.reason ?? "Uji generate gagal.");
+      if (next.test?.passed) toast.success(t("Uji generate berhasil. Generate gambar siap dipakai.", "Generate test succeeded. Image generation is ready to use."));
+      else toast.error(next.test?.reason ?? t("Uji generate gagal.", "Generate test failed."));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Uji generate gagal.");
+      toast.error(e instanceof Error ? e.message : t("Uji generate gagal.", "Generate test failed."));
     } finally {
       setTesting(false);
     }
@@ -54,7 +57,7 @@ export function ImagegenSection() {
     try {
       setImagegenStatus(await setImagegenEnabled({ data: { enabled } }));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Pengaturan gagal disimpan.");
+      toast.error(e instanceof Error ? e.message : t("Pengaturan gagal disimpan.", "Failed to save setting."));
     }
   }
 
@@ -63,12 +66,15 @@ export function ImagegenSection() {
     <section aria-labelledby="imagegen-heading" className="flex flex-col gap-3">
       <SectionHeader
         id="imagegen-heading"
-        title="Generate gambar"
-        description="Membuat gambar dari prompt Karakter, Composer, dan Reverse lewat Codex milikmu (gpt-image-2). Butuh login ChatGPT berpaket berbayar; memakai kuota Codex."
+        title={t("Generate gambar", "Image generation")}
+        description={t(
+          "Membuat gambar dari prompt Karakter, Composer, dan Reverse lewat Codex milikmu (gpt-image-2). Butuh login ChatGPT berpaket berbayar; memakai kuota Codex.",
+          "Generate images from Character, Composer, and Reverse prompts using your Codex CLI (gpt-image-2). Requires a paid ChatGPT login; uses Codex quota.",
+        )}
         action={
           <Button variant="secondary" onClick={() => void check()} disabled={checking}>
             {checking ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
-            Periksa ulang
+            {t("Periksa ulang", "Recheck")}
           </Button>
         }
       />
@@ -79,31 +85,38 @@ export function ImagegenSection() {
             <div className="flex items-center gap-2">
               <ImagePlusIcon className="size-4 text-muted-foreground" />
               <h3 className="text-[15px] font-bold">Codex</h3>
-              {status && <StatusPill tone={statusTone(status)}>{statusLabel(status)}</StatusPill>}
+              {status && <StatusPill tone={statusTone(status)}>{statusLabel(status, t)}</StatusPill>}
             </div>
             <label className="flex items-center gap-2.5 text-sm font-semibold">
-              Tampilkan tombol generate
+              {t("Tampilkan tombol generate", "Show generate button")}
               <Switch checked={status?.enabled ?? true} disabled={!status} onCheckedChange={(v) => void toggle(v)} />
             </label>
           </div>
         </div>
 
         <div className="flex flex-col gap-4 px-2.5 pt-3 pb-2">
-          {error && <p className="text-sm text-destructive">Gagal memeriksa Codex: {error}</p>}
-          {!status && !error && <p className="text-sm text-muted-foreground">Memeriksa Codex…</p>}
+          {error && <p className="text-sm text-destructive">{t("Gagal memeriksa Codex:", "Failed to check Codex:")} {error}</p>}
+          {!status && !error && <p className="text-sm text-muted-foreground">{t("Memeriksa Codex…", "Checking Codex…")}</p>}
 
           {status && (
             <dl className="grid gap-3 text-sm sm:grid-cols-3">
-              <Fact term="Versi" value={status.version ?? "—"} />
-              <Fact term="Login" value={LOGIN_LABELS[status.state] ?? "—"} />
-              <Fact term="Uji generate" value={status.test ? `${status.test.passed ? "lolos" : "gagal"} · ${formatTestedAt(status.test.testedAt)}` : "belum diuji"} />
+              <Fact term={t("Versi", "Version")} value={status.version ?? "—"} />
+              <Fact term={t("Login", "Login")} value={loginLabels[status.state] ?? "—"} />
+              <Fact
+                term={t("Uji generate", "Generate test")}
+                value={
+                  status.test
+                    ? `${status.test.passed ? t("lolos", "passed") : t("gagal", "failed")} · ${formatTestedAt(status.test.testedAt, intlLocale)}`
+                    : t("belum diuji", "not tested")
+                }
+              />
             </dl>
           )}
 
-          {status && !ready && status.reason && (
+          {status && status.state !== "ready" && (
             <p className="flex items-start gap-2 text-sm text-destructive">
               <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
-              {status.reason}
+              {availabilityReason(status.state, locale)}
             </p>
           )}
           {status?.test && !status.test.passed && status.test.reason && (
@@ -116,9 +129,11 @@ export function ImagegenSection() {
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="secondary" onClick={() => void test()} disabled={!ready || testing}>
               {testing ? <Loader2Icon className="animate-spin" /> : null}
-              {testing ? "Menguji… (bisa 1 menit)" : "Uji generate"}
+              {testing ? t("Menguji… (bisa 1 menit)", "Testing… (may take 1 min)") : t("Uji generate", "Test generate")}
             </Button>
-            <p className="text-xs text-muted-foreground">Membuat satu gambar kecil yang tidak disimpan. Memakai kuota Codex.</p>
+            <p className="text-xs text-muted-foreground">
+              {t("Membuat satu gambar kecil yang tidak disimpan. Memakai kuota Codex.", "Creates one small image that is not saved. Uses Codex quota.")}
+            </p>
           </div>
         </div>
       </div>
@@ -126,10 +141,10 @@ export function ImagegenSection() {
   );
 }
 
-function statusLabel(s: ImagegenStatus) {
-  if (s.state !== "ready") return "Belum tersedia";
-  if (!s.test) return "Belum diuji";
-  return s.test.passed ? "Siap" : "Bermasalah";
+function statusLabel(s: ImagegenStatus, t: (id: string, en: string) => string) {
+  if (s.state !== "ready") return t("Belum tersedia", "Unavailable");
+  if (!s.test) return t("Belum diuji", "Not tested");
+  return s.test.passed ? t("Siap", "Ready") : t("Bermasalah", "Issue detected");
 }
 
 function statusTone(s: ImagegenStatus): "neutral" | "muted" | "error" {

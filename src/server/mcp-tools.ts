@@ -1,5 +1,6 @@
 import { isAbsolute } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
+import { DEFAULT_LOCALE, resolveLocale, translate, type Locale } from "../core/locale.ts";
 import {
   jobIdInputSchema,
   mcpJobOutputSchema,
@@ -18,12 +19,12 @@ import {
 
 export type { McpJobBackend, McpJobView, McpStartJobResult, McpUploadView };
 
-const FS_ERROR_MESSAGES: Record<string, string> = {
-  ENOENT: "File tidak ditemukan.",
-  EACCES: "Izin akses file ditolak.",
-  EPERM: "Izin operasi file ditolak.",
-  EISDIR: "Path menunjuk ke folder, bukan file.",
-  ENOTDIR: "Bagian dari path bukan merupakan folder.",
+const FS_ERROR_MESSAGES: Record<string, [string, string]> = {
+  ENOENT: ["File tidak ditemukan.", "File not found."],
+  EACCES: ["Izin akses file ditolak.", "Permission to access the file was denied."],
+  EPERM: ["Izin operasi file ditolak.", "Permission to perform the file operation was denied."],
+  EISDIR: ["Path menunjuk ke folder, bukan file.", "The path points to a folder instead of a file."],
+  ENOTDIR: ["Bagian dari path bukan merupakan folder.", "Part of the path is not a folder."],
 };
 
 function redactSensitiveText(text: string): string {
@@ -33,11 +34,11 @@ function redactSensitiveText(text: string): string {
     .replace(/(https?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, "$1[REDACTED]@");
 }
 
-function formatToolError(error: unknown, fallback: string): string {
+function formatToolError(error: unknown, fallback: string, locale: Locale): string {
   if (error && typeof error === "object" && "code" in error) {
     const code = String((error as { code?: unknown }).code ?? "");
     const fsMessage = FS_ERROR_MESSAGES[code];
-    if (fsMessage) return fsMessage;
+    if (fsMessage) return translate(locale, ...fsMessage);
   }
   if (error instanceof Error) {
     const clean = redactSensitiveText(error.message).trim();
@@ -53,11 +54,19 @@ function toolSuccess<T extends Record<string, unknown>>(structuredContent: T) {
   };
 }
 
-function toolError(error: unknown, fallback: string) {
+function toolError(error: unknown, fallback: string, locale: Locale = "id") {
   return {
-    content: [{ type: "text" as const, text: formatToolError(error, fallback) }],
+    content: [{ type: "text" as const, text: formatToolError(error, fallback, locale) }],
     isError: true as const,
   };
+}
+
+async function resolveBackendLocale(backend: McpJobBackend): Promise<Locale> {
+  try {
+    return resolveLocale(await backend.getLocale?.());
+  } catch {
+    return DEFAULT_LOCALE;
+  }
 }
 
 /**
@@ -81,13 +90,19 @@ export function registerJobTools(server: McpServer, backend: McpJobBackend): voi
     },
     async ({ filePath }) => {
       if (!isAbsolute(filePath)) {
-        return toolError(new Error("Path file harus berupa path absolut lokal."), "Path file tidak valid.");
+        const locale = await resolveBackendLocale(backend);
+        return toolError(
+          new Error(translate(locale, "Path file harus berupa path absolut lokal.", "The file path must be an absolute local path.")),
+          translate(locale, "Path file tidak valid.", "Invalid file path."),
+          locale,
+        );
       }
       try {
         const upload = await backend.upload(filePath);
         return toolSuccess(projectUpload(upload));
       } catch (error) {
-        return toolError(error, "Media gagal diunggah.");
+        const locale = await resolveBackendLocale(backend);
+        return toolError(error, translate(locale, "Media gagal diunggah.", "Could not upload media."), locale);
       }
     },
   );
@@ -117,7 +132,8 @@ export function registerJobTools(server: McpServer, backend: McpJobBackend): voi
         const result: McpStartJobResult = { jobId: started.jobId };
         return toolSuccess(result);
       } catch (error) {
-        return toolError(error, "Job analisis tidak dapat dimulai.");
+        const locale = await resolveBackendLocale(backend);
+        return toolError(error, translate(locale, "Job analisis tidak dapat dimulai.", "Could not start analysis job."), locale);
       }
     },
   );
@@ -140,9 +156,11 @@ export function registerJobTools(server: McpServer, backend: McpJobBackend): voi
     async ({ jobId }) => {
       try {
         const job = await backend.get(jobId);
-        return toolSuccess(projectJob(job));
+        const locale = await resolveBackendLocale(backend);
+        return toolSuccess(projectJob(job, locale));
       } catch (error) {
-        return toolError(error, "Status job tidak dapat diambil.");
+        const locale = await resolveBackendLocale(backend);
+        return toolError(error, translate(locale, "Status job tidak dapat diambil.", "Could not get job status."), locale);
       }
     },
   );
@@ -165,9 +183,11 @@ export function registerJobTools(server: McpServer, backend: McpJobBackend): voi
     async ({ jobId }) => {
       try {
         const job = await backend.cancel(jobId);
-        return toolSuccess(projectJob(job));
+        const locale = await resolveBackendLocale(backend);
+        return toolSuccess(projectJob(job, locale));
       } catch (error) {
-        return toolError(error, "Job gagal dibatalkan.");
+        const locale = await resolveBackendLocale(backend);
+        return toolError(error, translate(locale, "Job gagal dibatalkan.", "Could not cancel job."), locale);
       }
     },
   );

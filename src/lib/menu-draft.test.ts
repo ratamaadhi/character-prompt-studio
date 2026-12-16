@@ -72,7 +72,8 @@ describe("menu-draft", () => {
     expect(() => writeSlotToDraft({ menu: "composer", slot: 0 }, vid1, storage)).toThrow();
     expect(() => writeSlotToDraft({ menu: "motion", slot: "video" }, img1, storage)).toThrow();
     expect(menuTargetRoute({ menu: "composer", slot: 2 })).toBe("/composer");
-    expect(menuTargetDescription({ menu: "motion", slot: "video" })).toBe("Motion (Video referensi)");
+    expect(menuTargetDescription({ menu: "motion", slot: "video" })).toBe("Motion (Reference video)");
+    expect(menuTargetDescription({ menu: "motion", slot: "video" }, "id")).toBe("Motion (Video referensi)");
   });
 
   it("evicts trashed or deleted upload ids from all menu drafts", () => {

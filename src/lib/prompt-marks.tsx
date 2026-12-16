@@ -4,6 +4,7 @@
 import { limitFragments } from "@/core/prompt/shared";
 import { CircleMinusIcon } from "lucide-react";
 import { Fragment, useId } from "react";
+import { useLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
 
 const MARK = /(locked|copied) from (@(?:image|video)_\d+)|(@(?:image|video)_\d+)/g;
@@ -82,6 +83,7 @@ export function PromptText({
   onClickChange?: (part: string) => void;
   onHoverChange?: (part: string | null) => void;
 }) {
+  const { t } = useLocale();
   const fallbackHintId = useId();
   const hintId = changeHintId ?? fallbackHintId;
   const spans = resolveChangeSpans(changes, text.length);
@@ -99,7 +101,7 @@ export function PromptText({
     const isLit = litPart === span.part;
     if (span.removed) {
       const partLabel = partLabels?.[span.part] ?? span.part;
-      const removedLabel = `${partLabel} dihapus`;
+      const removedLabel = t(`${partLabel} dihapus`, `${partLabel} removed`);
       out.push(
         <span
           key={`rm-${span.part}-${span.start}-${idx}`}
@@ -107,7 +109,7 @@ export function PromptText({
           tabIndex={onClickChange ? 0 : undefined}
           data-part={span.part}
           aria-label={removedLabel}
-          title={onClickChange ? `${removedLabel} — klik untuk membuka bagian ini` : removedLabel}
+          title={onClickChange ? t(`${removedLabel} — klik untuk membuka bagian ini`, `${removedLabel} — click to open this part`) : removedLabel}
           aria-describedby={onClickChange ? hintId : undefined}
           onClick={onClickChange ? () => onClickChange(span.part) : undefined}
           onKeyDown={onClickChange ? (e) => {
@@ -147,7 +149,7 @@ export function PromptText({
           role="button"
           tabIndex={0}
           data-part={span.part}
-          title="Klik untuk membuka bagian ini"
+          title={t("Klik untuk membuka bagian ini", "Click to open this part")}
           aria-describedby={hintId}
           onClick={() => onClickChange(span.part)}
           onKeyDown={(e) => {
@@ -187,7 +189,7 @@ export function PromptText({
       {out}
       {onClickChange && !changeHintId && (
         <span id={fallbackHintId} className="sr-only">
-          Klik untuk membuka bagian di daftar.
+          {t("Klik untuk membuka bagian di daftar.", "Click to open the part in the list.")}
         </span>
       )}
     </>
@@ -200,23 +202,54 @@ export function wordCount(text: string | undefined | null) {
 
 export const BLOCK_WORD_LIMIT = 80;
 
-/** Names that Karakter jobs assembled before their warnings were translated still carry. */
-const OLD_BLOCK_NAMES: Record<string, string> = { Subjek: "Subject", Pakaian: "Clothing", Latar: "Environment" };
+/** Maps both localized display names and legacy block names to core's canonical internal block names. */
+const BLOCK_NAME_ALIASES: Record<string, string> = {
+  Subjek: "Subject",
+  Subject: "Subject",
+  Pakaian: "Clothing",
+  Clothing: "Clothing",
+  Latar: "Environment",
+  Environment: "Environment",
+  Background: "Environment",
+  Scene: "Environment",
+  Identitas: "Identity",
+  Identity: "Identity",
+  Gerak: "Motion",
+  Motion: "Motion",
+  Outfit: "Outfit",
+  Pose: "Pose",
+};
+
+function canonicalBlockName(name: string): string {
+  return BLOCK_NAME_ALIASES[name.trim()] ?? name.trim();
+}
 
 /**
  * Words a block contributes to the assembled prompt, and whether it was trimmed. The
  * core trims over-long blocks while assembling (docs/DECISIONS.md D16) and records
- * "Blok <names> dipotong …" in the job's warnings; a block named there is counted as
- * trimmed. Jobs assembled before D16 have no such warning and keep their raw count.
+ * `result.trimmedBlocks` on new jobs as well as a localized warning in `warnings`.
+ * Prefer `trimmedBlocks` when available, falling back to Indonesian/English warning
+ * parsing for legacy jobs.
  * `assembled` marks a fragment read back from the finished prompt, which is already short.
  */
-export function blockWords(name: string, fragment: string | undefined, warnings: string[] | undefined, assembled = false): { words: number; trimmed: boolean } {
+export function blockWords(
+  name: string,
+  fragment: string | undefined,
+  warnings: string[] | undefined,
+  assembled = false,
+  trimmedBlocks?: string[] | undefined,
+): { words: number; trimmed: boolean } {
   const raw = wordCount(fragment);
-  const trimmed = !!fragment && (assembled || raw > BLOCK_WORD_LIMIT) && (warnings ?? []).some((w) => {
-    const m = /^Blok (.+?) dipotong\b/.exec(w);
-    const named = m?.[1]!.split(/,\s*/) ?? [];
-    return named.includes(name) || named.includes(OLD_BLOCK_NAMES[name] ?? name);
-  });
+  const canonical = canonicalBlockName(name);
+  const trimmed = !!fragment && (assembled || raw > BLOCK_WORD_LIMIT) && (
+    trimmedBlocks !== undefined
+      ? trimmedBlocks.some((b) => canonicalBlockName(b) === canonical)
+      : (warnings ?? []).some((w) => {
+          const m = /^(?:Blok|Block)\s+(.+?)\s+(?:dipotong|was trimmed|were trimmed)\b/.exec(w);
+          const named = m?.[1]!.split(/,\s*/) ?? [];
+          return named.some((n) => canonicalBlockName(n) === canonical);
+        })
+  );
   if (trimmed && assembled) return { words: raw, trimmed };
   if (!trimmed) return { words: raw, trimmed: false };
   try {

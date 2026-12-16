@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { open, readdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { runProcess, tail } from "../runner/process.ts";
-import { MediaError, type MediaErrorKind } from "./errors.ts";
+import { mediaError, MediaError, type MediaErrorKind, type MediaMessage } from "./errors.ts";
 import { resolveBinary } from "./frames.ts";
 import { resolveYtdlp, updateIfNewer, type BinaryOptions } from "./ytdlp-binary.ts";
 
@@ -15,23 +15,23 @@ const terminal = new Set<MediaErrorKind>(["import-login-required", "import-not-f
 
 function mapError(stderr: string): MediaError {
   const detail = tail(stderr);
-  const patterns: Array<[RegExp, MediaErrorKind, string]> = [
-    [/login|log in|sign in|private|cookies|authentication/i, "import-login-required", "Postingan memerlukan login atau bersifat privat."],
-    [/404|not found|does not exist|unavailable|has been removed/i, "import-not-found", "Postingan tidak ditemukan atau sudah dihapus."],
-    [/unsupported url|no suitable extractor/i, "import-unsupported", "URL ini belum didukung."],
-    [/no video formats|no media|no thumbnail|there is no video|no images/i, "import-no-media", "Tidak ada media yang bisa diimpor."],
-    [/too large|file is larger/i, "import-too-large", "Media melebihi batas 10 menit atau 300 MB."],
-    [/network|timed? out|connection|unable to download webpage|http error 5\d\d|dns/i, "import-network", "Koneksi gagal. Periksa internet lalu coba lagi."],
+  const patterns: Array<[RegExp, MediaErrorKind, MediaMessage]> = [
+    [/login|log in|sign in|private|cookies|authentication/i, "import-login-required", { id: "import-login-required" }],
+    [/404|not found|does not exist|unavailable|has been removed/i, "import-not-found", { id: "import-not-found" }],
+    [/unsupported url|no suitable extractor/i, "import-unsupported", { id: "import-url-unsupported" }],
+    [/no video formats|no media|no thumbnail|there is no video|no images/i, "import-no-media", { id: "import-no-media" }],
+    [/too large|file is larger/i, "import-too-large", { id: "import-too-large" }],
+    [/network|timed? out|connection|unable to download webpage|http error 5\d\d|dns/i, "import-network", { id: "import-network" }],
   ];
   const found = patterns.find(([pattern]) => pattern.test(stderr));
-  return new MediaError(found?.[1] ?? "import-failed", found?.[2] ?? "Gagal mengimpor. Unduh manual lalu unggah.", { ...(detail ? { detail } : {}) });
+  return mediaError(found?.[1] ?? "import-failed", found?.[2] ?? { id: "import-failed" }, { ...(detail ? { detail } : {}) });
 }
 function validate(item: ImportItem) {
-  if ((item.durationSeconds ?? 0) > 600 || (item.filesizeBytes ?? 0) > MAX_SIZE) throw new MediaError("import-too-large", "Media melebihi batas 10 menit atau 300 MB.");
+  if ((item.durationSeconds ?? 0) > 600 || (item.filesizeBytes ?? 0) > MAX_SIZE) throw mediaError("import-too-large", { id: "import-too-large" });
 }
 async function execute(args: string[], o: ImportOptions): Promise<string> {
   const binary = await resolveYtdlp(o);
-  if (!binary) throw new MediaError("import-failed", "yt-dlp belum terpasang.");
+  if (!binary) throw mediaError("import-failed", { id: "ytdlp-missing" });
   const timeout = AbortSignal.timeout(o.timeoutMs ?? TIMEOUT);
   const signal = o.signal ? AbortSignal.any([o.signal, timeout]) : timeout;
   try {
@@ -43,9 +43,9 @@ async function execute(args: string[], o: ImportOptions): Promise<string> {
     return result.stdout;
   } catch (err) {
     if (o.signal?.aborted) throw o.signal.reason;
-    if (timeout.aborted) throw new MediaError("import-network", "Impor melewati batas waktu.", { cause: err });
+    if (timeout.aborted) throw mediaError("import-network", { id: "import-timeout" }, { cause: err });
     if (err instanceof MediaError) throw err;
-    throw new MediaError("import-failed", "Gagal mengimpor. Unduh manual lalu unggah.", { cause: err });
+    throw mediaError("import-failed", { id: "import-failed" }, { cause: err });
   }
 }
 async function retry<T>(o: ImportOptions, action: (options: ImportOptions) => Promise<T>): Promise<T> {
@@ -59,7 +59,7 @@ async function retry<T>(o: ImportOptions, action: (options: ImportOptions) => Pr
 }
 function assertUrl(url: string) {
   try { const parsed = new URL(url); if (parsed.protocol === "http:" || parsed.protocol === "https:") return; } catch { /* invalid URL */ }
-  throw new MediaError("import-unsupported", "Masukkan URL http atau https yang valid.");
+  throw mediaError("import-unsupported", { id: "import-invalid-url" });
 }
 type RawItem = { id?: string; playlist_index?: number; duration?: number; filesize?: number; filesize_approx?: number; thumbnail?: string; thumbnails?: Array<{ url?: string; width?: number; height?: number; preference?: number }>; formats?: Array<{ vcodec?: string; filesize?: number; filesize_approx?: number }> ; vcodec?: string };
 export async function inspectUrl(url: string, o: ImportOptions): Promise<{ items: ImportItem[] }> {
@@ -68,7 +68,7 @@ export async function inspectUrl(url: string, o: ImportOptions): Promise<{ items
     const output = await execute(["--ignore-config", "--dump-json", "--ignore-no-formats-error", "--no-warnings", "--", url], attempt);
     let raw: RawItem[];
     try { raw = output.split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line) as RawItem); }
-    catch (cause) { throw new MediaError("import-failed", "Gagal membaca metadata postingan.", { cause }); }
+    catch (cause) { throw mediaError("import-failed", { id: "import-metadata-failed" }, { cause }); }
     const items = raw.map((entry, i): ImportItem => {
       const formats = entry.formats?.filter((f) => f.vcodec && f.vcodec !== "none") ?? [];
       const video = formats.length > 0 || Boolean(entry.vcodec && entry.vcodec !== "none");
@@ -76,7 +76,7 @@ export async function inspectUrl(url: string, o: ImportOptions): Promise<{ items
       const size = entry.filesize ?? entry.filesize_approx;
       return { index: entry.playlist_index ?? i + 1, id: entry.id ?? String(i + 1), kind: video ? "video" : "image", ...(typeof entry.duration === "number" ? { durationSeconds: entry.duration } : {}), ...(typeof size === "number" ? { filesizeBytes: size } : {}), ...(thumbnails[0]?.url || entry.thumbnail ? { thumbnailUrl: thumbnails[0]?.url ?? entry.thumbnail } : {}) };
     });
-    if (!items.length) throw new MediaError("import-no-media", "Tidak ada media yang bisa diimpor.");
+    if (!items.length) throw mediaError("import-no-media", { id: "import-no-media" });
     items.forEach(validate);
     return { items };
   });
@@ -88,7 +88,7 @@ export async function downloadItem(url: string, item: ImportItem, dir: string, o
   const args = ["--ignore-config", "--no-playlist-reverse", "--playlist-items", String(item.index), "-o", output];
   if (item.kind === "video") {
     const ffmpeg = await resolveBinary("ffmpeg", o.env ?? process.env);
-    if (!ffmpeg) throw new MediaError("ffmpeg-missing", "ffmpeg belum terpasang atau tidak ditemukan.");
+    if (!ffmpeg) throw mediaError("ffmpeg-missing", { id: "ffmpeg-missing" });
     // Prefer H.264 by sort, not by filter: TikTok names it "h264", and the Facebook/Instagram H.264 files list no codec.
     // The bundled LGPL ffmpeg cannot decode AV1, which Facebook serves for its video-only streams.
     // "bv*" takes one file that contains video, so nothing needs merging.
@@ -100,7 +100,7 @@ export async function downloadItem(url: string, item: ImportItem, dir: string, o
       for (const name of (await readdir(dir)).filter((f) => f.startsWith(`${stem}.`))) await rm(join(dir, name), { force: true });
       await execute(args, attempt);
       const files = (await readdir(dir)).filter((f) => f.startsWith(`${stem}.`) && !f.endsWith(".part") && !f.endsWith(".ytdl"));
-      if (files.length !== 1) throw new MediaError("import-no-media", "Tidak ada media yang bisa diimpor.");
+      if (files.length !== 1) throw mediaError("import-no-media", { id: "import-no-media" });
       const path = join(dir, files[0]!);
       const mimeType = await sniffMedia(path);
       return { path, mimeType };
@@ -123,5 +123,5 @@ export function sniffMediaBytes(bytes: Buffer): string {
   if (bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return "image/png";
   if (bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") return "image/webp";
   if (bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp") return bytes.toString("ascii", 8, 12) === "qt  " ? "video/quicktime" : "video/mp4";
-  throw new MediaError("unsupported-format", "Format media tidak didukung.");
+  throw mediaError("unsupported-format", { id: "unsupported-format" });
 }

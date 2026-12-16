@@ -3,6 +3,8 @@ import { useState, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
 import { prefersReducedMotion } from "@/components/goo";
 import { Button } from "@/components/ui/button";
+import { formatMediaDuration } from "@/lib/gallery";
+import { useLocale } from "@/lib/locale";
 import { thumbnailUrl } from "@/lib/media-url";
 import { cn } from "@/lib/utils";
 
@@ -18,20 +20,22 @@ interface ImagePreviewDetails {
 
 /** The video counterpart of ImagePreview: first frame as the thumbnail, a player in the same modal. */
 export function VideoPreview({ durationSeconds, ...details }: ImagePreviewDetails & { durationSeconds?: number | undefined }) {
+  const { locale, t } = useLocale();
   const { src, name, label } = details;
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const formattedDuration = formatMediaDuration(durationSeconds, locale);
   return (
     <Dialog.Root>
       <Dialog.Trigger asChild>
         <button
           type="button"
-          aria-label={`Pratinjau video ${label ?? name}`}
+          aria-label={t(`Pratinjau video ${label ?? name}`, `Preview video ${label ?? name}`)}
           className="group/preview relative block size-full cursor-zoom-in overflow-hidden rounded-[inherit] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
           {failedSrc === src ? <video src={`${src}#t=0.1`} muted playsInline preload="metadata" tabIndex={-1} aria-hidden className="size-full object-cover" /> : <img src={thumbnailUrl(src)} alt="" loading="lazy" decoding="async" className="size-full object-cover" onError={() => setFailedSrc(src)} />}
           <span aria-hidden className="pointer-events-none absolute right-1 bottom-1 flex h-5 min-w-5 items-center justify-center gap-1 rounded-full bg-card/90 text-[11px] font-semibold text-foreground tabular-nums">
-            <PlayIcon className={cn("size-3", durationSeconds !== undefined && "ml-1.5")} />
-            {durationSeconds !== undefined && <span className="mr-1.5">{Math.round(durationSeconds)} dtk</span>}
+            <PlayIcon className={cn("size-3", formattedDuration && "ml-1.5")} />
+            {formattedDuration && <span className="mr-1.5">{formattedDuration}</span>}
           </span>
         </button>
       </Dialog.Trigger>
@@ -44,13 +48,14 @@ export function ImagePreview({ loading, actions, ...details }: ImagePreviewDetai
   loading?: "lazy";
   actions?: ReactNode;
 }) {
+  const { t } = useLocale();
   const { src, name, label } = details;
   return (
     <Dialog.Root>
       <Dialog.Trigger asChild>
         <button
           type="button"
-          aria-label={`Pratinjau ${label ?? name}`}
+          aria-label={t(`Pratinjau ${label ?? name}`, `Preview ${label ?? name}`)}
           className="group/preview relative block size-full cursor-zoom-in overflow-hidden rounded-[inherit] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
           <img src={thumbnailUrl(src)} alt="" className="size-full object-cover" loading={loading} decoding="async" draggable={false} />
@@ -67,9 +72,10 @@ export function ImagePreview({ loading, actions, ...details }: ImagePreviewDetai
 
 export function ImagePreviewContent({ src, name, label, replaceable = false, busy = false, kind = "image", onCloseAutoFocus, actions }: ImagePreviewDetails & {
   onCloseAutoFocus?: (event: Event) => void;
-  /** Extra buttons before "Buka ukuran asli", e.g. Unduh and Pakai di… for a generated image. */
+  /** Extra buttons before "Open original size", e.g. Download and Use in… for a generated image. */
   actions?: ReactNode;
 }) {
+  const { t } = useLocale();
   return (
     <Dialog.Portal>
       <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
@@ -84,7 +90,7 @@ export function ImagePreviewContent({ src, name, label, replaceable = false, bus
             {name}
           </Dialog.Title>
           <Dialog.Close asChild>
-            <Button type="button" variant="ghost" size="icon" aria-label="Tutup pratinjau">
+            <Button type="button" variant="ghost" size="icon" aria-label={t("Tutup pratinjau", "Close preview")}>
               <XIcon />
             </Button>
           </Dialog.Close>
@@ -97,13 +103,13 @@ export function ImagePreviewContent({ src, name, label, replaceable = false, bus
         <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3", replaceable ? "justify-between" : "justify-end")}>
           {replaceable && (
             <Dialog.Description aria-live="polite" className="text-xs text-muted-foreground">
-              {busy ? "Mengunggah gambar…" : "Tempel gambar di sini untuk menggantinya."}
+              {busy ? t("Mengunggah gambar…", "Uploading image…") : t("Tempel gambar di sini untuk menggantinya.", "Paste an image here to replace it.")}
             </Dialog.Description>
           )}
           {actions}
           <Button asChild variant="secondary" size="sm">
             <a href={src} target="_blank" rel="noreferrer">
-              Buka ukuran asli <ArrowUpRightIcon />
+              {t("Buka ukuran asli", "Open original size")} <ArrowUpRightIcon />
             </a>
           </Button>
         </div>
@@ -113,20 +119,22 @@ export function ImagePreviewContent({ src, name, label, replaceable = false, bus
 }
 
 function PreviewPhoto({ src, name }: { src: string; name: string }) {
+  const { t } = useLocale();
   const [failed, setFailed] = useState(false);
   return failed ? (
-    <p role="status" className="text-sm text-muted-foreground">Gambar tidak bisa ditampilkan.</p>
+    <p role="status" className="text-sm text-muted-foreground">{t("Gambar tidak bisa ditampilkan.", "Image could not be displayed.")}</p>
   ) : (
     <img src={src} alt={name} className="block size-full min-h-0 min-w-0 object-contain" onError={() => setFailed(true)} />
   );
 }
 
 function PreviewVideo({ src, name }: { src: string; name: string }) {
+  const { t } = useLocale();
   const [failed, setFailed] = useState(false);
   // Some MOV codecs load without a picture, or not at all, depending on the browser.
   return failed ? (
     <p role="status" className="max-w-prose px-4 text-center text-sm text-pretty text-muted-foreground">
-      Video tidak bisa diputar di browser ini. Coba "Buka ukuran asli".
+      {t('Video tidak bisa diputar di browser ini. Coba "Buka ukuran asli".', 'Video cannot be played in this browser. Try "Open original size".')}
     </p>
   ) : (
     <video

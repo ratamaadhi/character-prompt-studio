@@ -14,7 +14,7 @@ v1: pemilik proyek, dijalankan di komputer sendiri. Nanti: banyak orang, masing-
 
 - Web app lokal (`localhost`), **TanStack Start** (React + Vite) + shadcn/ui, pnpm.
 - Logika inti di `src/core` — TypeScript murni, tanpa import framework.
-- UI berbahasa Indonesia; prompt yang dihasilkan berbahasa Inggris.
+- Antarmuka desktop dan web lokal mendukung English (default) dan Bahasa Indonesia. Pilihan tersimpan di Pengaturan dan berlaku langsung. Prompt yang dihasilkan berbahasa Inggris. Lihat D27 untuk bahasa pesan hasil dan Riwayat.
 - Penyimpanan lokal: SQLite + folder data app. Tanpa akun, tanpa cloud.
 
 ## Runner (mesin analisis)

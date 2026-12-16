@@ -1,10 +1,12 @@
+import { diagnosticLanguage, type Locale } from "../locale.ts";
 import * as z from "zod";
 import {
-  attachments, capitalize, count, inline, limitFragments, notesInstruction, refused, refusalField, safety, styles,
+  attachments, capitalize, count, inline, limitFragments, notesInstruction, refused, refusalField, safetyFor, styles,
   validateImages, validateNotes,
   type ImageLabel, type LabeledImage, type PromptResult, type Style, type VariantCount,
 } from "./shared.ts";
 import { avoid, realism } from "./realism.ts";
+import { warningText, type WarningCatalog } from "./warning-text.ts";
 
 export const id = "composer";
 export const version = "2.1.0";
@@ -74,7 +76,7 @@ export const analysisSchema = z.strictObject(fields);
 export type Analysis = z.infer<typeof analysisSchema>;
 export type Slot = Exclude<keyof Analysis, "refusal">;
 
-const system = `${safety}
+const systemFor = (locale: Locale) => `${safetyFor(locale)}
 Keep each displayed block under 80 words. Use concise clauses or phrases, not full sentences; do not repeat source references in clause fields. Follow each field word budget.
 Use only images supplied by the user or a consenting person; never fabricate evidence involving an identifiable
 non-consenting person, or use a public figure's name. Do not invent branding or copy branding unless it is the
@@ -99,9 +101,9 @@ mapped light image. Examples: soft window daylight and moody desaturated grade; 
 neutral grade; overhead fluorescent store light and warm grade; overcast daylight and cool low-contrast grade.
 A genuine labeled turnaround is a turnaround; ordinary photos and unlabeled collages are not. Warn that anchoring
 is weaker for a photo or collage. If a face-covering prop must be lowered for visibility, report the adjustment.
-Report uncertainty and deviations in warnings, written in Indonesian (Bahasa Indonesia) because they are shown to the user. Resolve user notes and image tokens against their actual attachments.`;
+Report uncertainty and deviations in warnings, written in ${diagnosticLanguage(locale)} because they are shown to the user. Resolve user notes and image tokens against their actual attachments.`;
 
-export function buildAnalysisRequest(input: Input) {
+export function buildAnalysisRequest(input: Input, locale: Locale = "id") {
   const mapping = resolveMapping(input);
   const notes = validateNotes(input.notes, input.images);
   const n = count(input.variants);
@@ -118,13 +120,13 @@ export function buildAnalysisRequest(input: Input) {
     notesInstruction(notes),
   ].filter(Boolean).join("\n");
   return {
-    system, prompt, images: input.images.map((image) => image.image),
+    system: systemFor(locale), prompt, images: input.images.map((image) => image.image),
     schema: analysisSchema, schemaName: "composer_analysis",
   };
 }
 
-export function buildSlotRequest(slot: Slot, input: Input, currentAnalysis: Analysis) {
-  const request = buildAnalysisRequest(input);
+export function buildSlotRequest(slot: Slot, input: Input, currentAnalysis: Analysis, locale: Locale = "id") {
+  const request = buildAnalysisRequest(input, locale);
   return {
     ...request,
     prompt: `${request.prompt}\nRegenerate only ${slot}; retain other fields as context: ${JSON.stringify(currentAnalysis)}.`,
@@ -185,7 +187,19 @@ function clean(text: string): string {
   return text.trim().replace(/[.\s]+$/, "");
 }
 
-export function assemble(analysis: Analysis, input: Input): PromptResult {
+/** Every app-authored Composer warning besides block trimming; the single source for assembly and legacy recognition. */
+export const COMPOSER_WARNINGS = {
+  frozenSwaps: {
+    id: "Identitas tersimpan memuat kata yang bisa memicu filter Flow dan tetap dipakai apa adanya.",
+    en: "The saved identity includes terms that may trigger the Flow filter and was used as written.",
+  },
+  weakIdentity: {
+    id: "Penguncian identitas bisa lebih lemah tanpa sheet turnaround berlabel.",
+    en: "Identity may be less consistent without a labeled turnaround sheet.",
+  },
+} as const satisfies WarningCatalog;
+
+export function assemble(analysis: Analysis, input: Input, locale: Locale = "id"): PromptResult {
   const mapping = resolveMapping(input);
   validateNotes(input.notes, input.images);
   const n = count(input.variants);
@@ -200,7 +214,8 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
   const tail = `${capitalize(realism(surface, { photo: style }))}. Avoid ${list(avoid(surface, "photo"))}.`;
   const ident = analysis.identity;
   const warnings = [...analysis.warnings];
-  const [limitedIdentity] = input.savedCharacter ? [input.savedCharacter.identity] : limitFragments([ident.identityString], "Identitas", warnings);
+  const trimmedBlocks: string[] = [];
+  const [limitedIdentity] = input.savedCharacter ? [input.savedCharacter.identity] : limitFragments([ident.identityString], "Identity", warnings, locale, trimmedBlocks);
   const identity = input.savedCharacter?.identity ?? safe(limitedIdentity!);
   // A saved identity already carries build and hair; the model's restatement would
   // duplicate it (and, after safe swaps, contradict it).
@@ -208,15 +223,15 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
   if (input.savedCharacter && input.policySafe !== false) {
     const frozenSwaps = new Set<string>();
     safeText(input.savedCharacter.identity, frozenSwaps);
-    if (frozenSwaps.size) warnings.push("Identitas tersimpan memuat kata yang bisa memicu filter Flow dan tetap dipakai apa adanya.");
+    if (frozenSwaps.size) warnings.push(warningText(locale, COMPOSER_WARNINGS.frozenSwaps));
   }
   if (ident.referenceType !== "turnaround") {
-    warnings.push("Penguncian identitas bisa lebih lemah tanpa sheet turnaround berlabel.");
+    warnings.push(warningText(locale, COMPOSER_WARNINGS.weakIdentity));
   }
   validateNotes(analysis.direction, input.images);
   const prompts = analysis.variants.slice(0, n).map((variant) => {
-    const [poseLead, poseDetail] = limitFragments([variant.poseLead, variant.poseDetail], "Pose", warnings);
-    const limitedOutfit = limitFragments(analysis.outfit, "Outfit", warnings).filter(Boolean);
+    const [poseLead, poseDetail] = limitFragments([variant.poseLead, variant.poseDetail], "Pose", warnings, locale, trimmedBlocks);
+    const limitedOutfit = limitFragments(analysis.outfit, "Outfit", warnings, locale, trimmedBlocks).filter(Boolean);
     const pose = source(mapping.pose, mapping.identity);
     const outfit = source(mapping.outfit, mapping.identity);
     const scene = source(mapping.background, mapping.identity);
@@ -235,5 +250,5 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
     ];
     return parts.join(" ");
   });
-  return { prompts, attachments: attachments(input.images), refusal: null, warnings, policySwaps: [...applied] };
+  return { prompts, attachments: attachments(input.images), refusal: null, warnings, ...(trimmedBlocks.length ? { trimmedBlocks } : {}), policySwaps: [...applied] };
 }

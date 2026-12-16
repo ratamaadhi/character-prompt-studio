@@ -1,5 +1,7 @@
 // Image generation through the user's Codex (D22): client state shared by every prompt panel.
 import { useEffect, useSyncExternalStore } from "react";
+import { DEFAULT_LOCALE, translate, type Locale } from "@/core/locale";
+import { availabilityReason } from "@/core/runner/imagegen-availability";
 import { getImagegenStatus } from "@/server/api";
 import type { Generation, ImageRatio, ImagegenStatus, Job, Menu } from "@/server/contract";
 
@@ -13,6 +15,11 @@ export const RATIO_OPTIONS: { id: ImageRatio; label: string }[] = [
   { id: "9:16", label: "9:16" },
   { id: "16:9", label: "16:9" },
 ];
+
+export function ratioLabel(id: ImageRatio, locale: Locale = DEFAULT_LOCALE): string {
+  if (id === "auto") return translate(locale, "Otomatis", "Auto");
+  return RATIO_OPTIONS.find((r) => r.id === id)?.label ?? id;
+}
 
 export function isActiveGeneration(g: Generation) {
   return g.status === "queued" || g.status === "running";
@@ -61,10 +68,10 @@ export function useImagegenStatus(): ImagegenStatus | null {
 export type Readiness = { show: false } | { show: true; ready: true } | { show: true; ready: false; reason: string };
 
 /** Hidden when switched off or for Motion; disabled with a reason when Codex or the account cannot generate. */
-export function readiness(s: ImagegenStatus | null, menu: Menu): Readiness {
+export function readiness(s: ImagegenStatus | null, menu: Menu, locale: Locale = DEFAULT_LOCALE): Readiness {
   if (menu === "motion" || !s?.enabled) return { show: false };
-  if (s.state !== "ready") return { show: true, ready: false, reason: s.reason ?? "Codex belum siap." };
-  if (s.test && !s.test.passed) return { show: true, ready: false, reason: s.test.reason ?? "Akun ini tidak mendapat generate gambar." };
+  if (s.state !== "ready") return { show: true, ready: false, reason: availabilityReason(s.state, locale) };
+  if (s.test && !s.test.passed) return { show: true, ready: false, reason: s.test.reason ?? translate(locale, "Akun ini tidak mendapat generate gambar.", "This account does not have image generation.") };
   return { show: true, ready: true };
 }
 

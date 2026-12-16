@@ -63,13 +63,18 @@ describe("downloadVerified", () => {
   });
 
   it.each([
-    ["a different body", Buffer.from("y".repeat(5000)), /tidak cocok/],
-    ["a shorter body", body.subarray(0, 10), /Ukuran/],
-    ["a larger body", Buffer.concat([body, Buffer.from("extra")]), /lebih besar/],
+    ["a different body", Buffer.from("y".repeat(5000)), /do not match/],
+    ["a shorter body", body.subarray(0, 10), /size does not match/i],
+    ["a larger body", Buffer.concat([body, Buffer.from("extra")]), /larger than/],
   ])("rejects %s and leaves no file", async (_label, served, message) => {
     const dest = join(tempDir(), "u.zip");
     await expect(downloadVerified("u", dest, expected, async () => responseOf(served))).rejects.toThrow(message);
     expect(existsSync(dest)).toBe(false);
+  });
+
+  it("supports Indonesian error copy when locale is id", async () => {
+    const dest = join(tempDir(), "u.zip");
+    await expect(downloadVerified("u", dest, expected, async () => responseOf(Buffer.from("y".repeat(5000))), undefined, "id")).rejects.toThrow(/tidak cocok/);
   });
 
   it("rejects an HTTP error", async () => {
@@ -109,9 +114,9 @@ describe.skipIf(!darwin)("stageMacUpdate (macOS)", () => {
   });
 
   it.each([
-    ["another version", "0.2.1", {}, true, /versi 0.2.1/],
-    ["another app", "0.2.0", { id: "com.example.other" }, true, /app lain/],
-    ["a bad signature", "0.2.0", {}, false, /Tanda tangan kode/],
+    ["another version", "0.2.1", {}, true, /version 0\.2\.1/],
+    ["another app", "0.2.0", { id: "com.example.other" }, true, /different app/],
+    ["a bad signature", "0.2.0", {}, false, /code signature is invalid/],
   ])("refuses %s", async (_label, version, opts, signed, message) => {
     const { zipPath, stagingDir } = await zipOf(version, opts);
     await expect(

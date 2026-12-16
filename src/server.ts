@@ -6,6 +6,9 @@ import type { McpServices } from './server/mcp-services.ts';
 // TanStack's web entry calls fetch only. The private operations are called by the IPC worker.
 export default {
   fetch: handler.fetch,
+  async getAppLocale() {
+    return (await import('./server/store.server.ts')).store().appLocale();
+  },
   async initializeWorker() {
     (await import('./server/service.server.ts')).service().reconcileInterrupted();
   },
@@ -19,7 +22,10 @@ export default {
     try {
       const path = new URL(request.url).pathname;
       switch (path) {
-        case '/upload': return Response.json(await studio.upload(await request.formData()));
+        case '/upload': {
+          const { withMediaLocale } = await import('./server/media-text.server.ts');
+          return Response.json(await withMediaLocale(async () => studio.upload(await request.formData()), studio.db.appLocale()));
+        }
         case '/start': {
           const { job, requestId } = await request.json() as { job: StartJobRequest; requestId?: string };
           return Response.json(await studio.start(job, requestId));
@@ -57,7 +63,7 @@ export default {
       }
       return new Response(null, { status: 404 });
     } catch (error) {
-      return Response.json({ error: error instanceof Error ? error.message : 'Operasi Prompt Studio gagal.' }, { status: 400 });
+      return Response.json({ error: error instanceof Error ? error.message : studio.db.uiText('Operasi Prompt Studio gagal.', 'Prompt Studio operation failed.') }, { status: 400 });
     }
   },
 };

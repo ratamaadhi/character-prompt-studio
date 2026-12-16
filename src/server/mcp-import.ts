@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, stat } from "node:fs/promises";
-import { basename, isAbsolute, join } from "node:path";
+import { basename, join, posix, win32 } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
+import { DEFAULT_LOCALE, resolveLocale, translate, type Locale } from "../core/locale.ts";
 import { MediaError } from "../core/media/errors.ts";
 import { probeVideo } from "../core/media/frames.ts";
 import { cleanImportUrl } from "../core/media/import-stem.ts";
@@ -13,6 +14,7 @@ import {
   mcpUploadOutputSchema,
   projectUpload,
 } from "./mcp-operations.ts";
+import { withMediaLocale } from "./media-text.server.ts";
 import type { Service } from "./service.server.ts";
 import { isHosted, validateSelectionSeconds } from "./url-import.server.ts";
 
@@ -186,12 +188,12 @@ export function projectImportItem(item: ImportItem): McpImportItemView {
 
 // ---------- Error formatting (matches mcp-tools.ts conventions) ----------
 
-const FS_ERROR_MESSAGES: Record<string, string> = {
-  ENOENT: "File tidak ditemukan.",
-  EACCES: "Izin akses file ditolak.",
-  EPERM: "Izin operasi file ditolak.",
-  EISDIR: "Path menunjuk ke folder, bukan file.",
-  ENOTDIR: "Bagian dari path bukan merupakan folder.",
+const FS_ERROR_MESSAGES: Record<string, [string, string]> = {
+  ENOENT: ["File tidak ditemukan.", "File not found."],
+  EACCES: ["Izin akses file ditolak.", "Permission to access the file was denied."],
+  EPERM: ["Izin operasi file ditolak.", "Permission to perform the file operation was denied."],
+  EISDIR: ["Path menunjuk ke folder, bukan file.", "The path points to a folder instead of a file."],
+  ENOTDIR: ["Bagian dari path bukan merupakan folder.", "Part of the path is not a folder."],
 };
 
 function redactSensitiveText(text: string): string {
@@ -201,11 +203,11 @@ function redactSensitiveText(text: string): string {
     .replace(/(https?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, "$1[REDACTED]@");
 }
 
-function formatToolError(error: unknown, fallback: string): string {
+function formatToolError(error: unknown, fallback: string, locale: Locale): string {
   if (error && typeof error === "object" && "code" in error) {
     const code = String((error as { code?: unknown }).code ?? "");
     const fsMessage = FS_ERROR_MESSAGES[code];
-    if (fsMessage) return fsMessage;
+    if (fsMessage) return translate(locale, ...fsMessage);
   }
   if (error instanceof Error) {
     const clean = redactSensitiveText(error.message).trim();
@@ -221,25 +223,48 @@ function toolSuccess<T extends Record<string, unknown>>(structuredContent: T) {
   };
 }
 
-function toolError(error: unknown, fallback: string) {
+function toolError(error: unknown, fallback: string, locale: Locale = DEFAULT_LOCALE) {
   return {
-    content: [{ type: "text" as const, text: formatToolError(error, fallback) }],
+    content: [{ type: "text" as const, text: formatToolError(error, fallback, locale) }],
     isError: true as const,
   };
 }
 
-function assertLocalFilePath(filePath: string): void {
-  if (!isAbsolute(filePath) || (process.platform === "win32" && filePath.startsWith("\\\\"))) {
-    throw new Error("Gunakan path absolut ke file di komputer ini.");
+function isLocalAbsolutePath(filePath: string, platform: NodeJS.Platform = process.platform): boolean {
+  const absolute = platform === "win32" ? win32.isAbsolute(filePath) : posix.isAbsolute(filePath);
+  return absolute && !(platform === "win32" && /^[/\\]{2}/.test(filePath));
+}
+
+function assertLocalFilePath(filePath: string, locale: Locale): void {
+  if (!isLocalAbsolutePath(filePath)) {
+    throw new Error(
+      translate(
+        locale,
+        "Gunakan path absolut ke file di komputer ini.",
+        "Use an absolute path to a file on this computer.",
+      ),
+    );
+  }
+}
+
+export interface ImportMcpOptions {
+  getLocale?: () => Promise<Locale> | Locale;
+}
+
+async function resolveImportLocale(options?: ImportMcpOptions): Promise<Locale> {
+  try {
+    return resolveLocale(await options?.getLocale?.());
+  } catch {
+    return DEFAULT_LOCALE;
   }
 }
 
 // ---------- MCP tool registration ----------
 
 /**
- * Mendaftarkan tool MCP tahap 3 untuk impor media dari URL dan pemilihan frame/potongan video lokal (D23).
+ * Mendaftarkan tool MCP tahap 3 untuk impor media dari URL dan pemilihan media video lokal (D23).
  */
-export function registerImportTools(server: McpServer, call: McpCall): void {
+export function registerImportTools(server: McpServer, call: McpCall, options?: ImportMcpOptions): void {
   server.registerTool(
     "start_url_import",
     {
@@ -264,7 +289,12 @@ export function registerImportTools(server: McpServer, call: McpCall): void {
         );
         return toolSuccess(mcpStartUrlImportOutputSchema.parse(result));
       } catch (error) {
-        return toolError(error, "Sesi impor URL gagal dimulai.");
+        const locale = await resolveImportLocale(options);
+        return toolError(
+          error,
+          translate(locale, "Sesi impor URL gagal dimulai.", "Could not start the URL import session."),
+          locale,
+        );
       }
     },
   );
@@ -292,7 +322,12 @@ export function registerImportTools(server: McpServer, call: McpCall): void {
         );
         return toolSuccess(mcpUrlImportProgressOutputSchema.parse(progress));
       } catch (error) {
-        return toolError(error, "Progres impor URL gagal dibaca.");
+        const locale = await resolveImportLocale(options);
+        return toolError(
+          error,
+          translate(locale, "Progres impor URL gagal dibaca.", "Could not read URL import progress."),
+          locale,
+        );
       }
     },
   );
@@ -332,7 +367,12 @@ export function registerImportTools(server: McpServer, call: McpCall): void {
           structuredContent,
         };
       } catch (error) {
-        return toolError(error, "Thumbnail item impor gagal dimuat.");
+        const locale = await resolveImportLocale(options);
+        return toolError(
+          error,
+          translate(locale, "Thumbnail item impor gagal dimuat.", "Could not load the import item thumbnail."),
+          locale,
+        );
       }
     },
   );
@@ -365,7 +405,12 @@ export function registerImportTools(server: McpServer, call: McpCall): void {
         );
         return toolSuccess(mcpDownloadUrlImportOutputSchema.parse(downloaded));
       } catch (error) {
-        return toolError(error, "Media impor URL gagal diunduh.");
+        const locale = await resolveImportLocale(options);
+        return toolError(
+          error,
+          translate(locale, "Media impor URL gagal diunduh.", "Could not download the URL import item."),
+          locale,
+        );
       }
     },
   );
@@ -398,7 +443,12 @@ export function registerImportTools(server: McpServer, call: McpCall): void {
         );
         return toolSuccess(projectUpload(upload));
       } catch (error) {
-        return toolError(error, "Impor URL gagal diselesaikan.");
+        const locale = await resolveImportLocale(options);
+        return toolError(
+          error,
+          translate(locale, "Impor URL gagal diselesaikan.", "Could not finish the URL import."),
+          locale,
+        );
       }
     },
   );
@@ -426,7 +476,12 @@ export function registerImportTools(server: McpServer, call: McpCall): void {
         );
         return toolSuccess(mcpCancelUrlImportOutputSchema.parse(result));
       } catch (error) {
-        return toolError(error, "Sesi impor URL gagal dibatalkan.");
+        const locale = await resolveImportLocale(options);
+        return toolError(
+          error,
+          translate(locale, "Sesi impor URL gagal dibatalkan.", "Could not cancel the URL import session."),
+          locale,
+        );
       }
     },
   );
@@ -447,8 +502,9 @@ export function registerImportTools(server: McpServer, call: McpCall): void {
       },
     },
     async ({ filePath }, extra) => {
+      const locale = await resolveImportLocale(options);
       try {
-        assertLocalFilePath(filePath);
+        assertLocalFilePath(filePath, locale);
         const result = await call<z.infer<typeof mcpInspectLocalVideoOutputSchema>>(
           IMPORT_MCP_PATHS.localInspect,
           { filePath },
@@ -456,7 +512,11 @@ export function registerImportTools(server: McpServer, call: McpCall): void {
         );
         return toolSuccess(mcpInspectLocalVideoOutputSchema.parse(result));
       } catch (error) {
-        return toolError(error, "Metadata video lokal gagal dibaca.");
+        return toolError(
+          error,
+          translate(locale, "Metadata video lokal gagal dibaca.", "Could not read local video metadata."),
+          locale,
+        );
       }
     },
   );
@@ -477,8 +537,9 @@ export function registerImportTools(server: McpServer, call: McpCall): void {
       },
     },
     async ({ filePath, kind, seconds }, extra) => {
+      const locale = await resolveImportLocale(options);
       try {
-        assertLocalFilePath(filePath);
+        assertLocalFilePath(filePath, locale);
         const upload = await call<Upload>(
           IMPORT_MCP_PATHS.localSelect,
           {
@@ -490,7 +551,15 @@ export function registerImportTools(server: McpServer, call: McpCall): void {
         );
         return toolSuccess(projectUpload(upload));
       } catch (error) {
-        return toolError(error, "Pemilihan frame atau potongan video lokal gagal diproses.");
+        return toolError(
+          error,
+          translate(
+            locale,
+            "Pemilihan frame atau potongan video lokal gagal diproses.",
+            "Could not process the local video frame or clip selection.",
+          ),
+          locale,
+        );
       }
     },
   );
@@ -530,197 +599,205 @@ export async function handleImportMcp(
   const pendingStarts = pendingStartsFor(studio);
   const requestSignal = services.signal;
 
-  switch (path) {
-    case IMPORT_MCP_PATHS.start: {
-      if (isHosted()) throw new Error("Impor URL tidak tersedia dalam mode hosted.");
-      const input = parseInput(startUrlImportInputSchema, data);
-      const cleanUrl = cleanImportUrl(input.url);
-      if (!cleanUrl) throw new Error("Masukkan URL http atau https yang valid.");
-      const sessionId = input.sessionId ?? randomUUID();
-      if (pendingStarts.has(sessionId) || studio.urlImport.hasSession(sessionId)) {
-        throw new Error("Sesi impor tidak valid.");
-      }
+  return withMediaLocale(async () => {
+    switch (path) {
+      case IMPORT_MCP_PATHS.start: {
+        if (isHosted()) throw new Error(studio.db.uiText("Impor URL tidak tersedia dalam mode hosted.", "URL import is unavailable in hosted mode."));
+        const input = parseInput(startUrlImportInputSchema, data);
+        const cleanUrl = cleanImportUrl(input.url);
+        if (!cleanUrl) throw new Error(studio.db.uiText("Masukkan URL http atau https yang valid.", "Enter a valid HTTP or HTTPS URL."));
+        const sessionId = input.sessionId ?? randomUUID();
+        if (pendingStarts.has(sessionId) || studio.urlImport.hasSession(sessionId)) {
+          throw new Error(studio.db.uiText("Sesi impor tidak valid.", "The import session is invalid."));
+        }
 
-      const startController = new AbortController();
-      const combinedSignal = requestSignal
-        ? AbortSignal.any([startController.signal, requestSignal])
-        : startController.signal;
-      pendingStarts.set(sessionId, startController);
-      try {
-        combinedSignal.throwIfAborted();
-        let result = await studio.urlImport.start(cleanUrl, sessionId);
-        combinedSignal.throwIfAborted();
-        if (result.needsInstall) {
-          const approved = await services.confirm(
-            {
-              title: "Pasang yt-dlp",
-              message: "Impor dari URL butuh yt-dlp (~40 MB) dari GitHub resmi. Unduh sekarang?",
-              detail: `URL: ${cleanUrl}`,
-            },
-            combinedSignal,
-          );
+        const startController = new AbortController();
+        const combinedSignal = requestSignal
+          ? AbortSignal.any([startController.signal, requestSignal])
+          : startController.signal;
+        pendingStarts.set(sessionId, startController);
+        try {
           combinedSignal.throwIfAborted();
-          if (!approved) {
-            throw new Error("Pemasangan yt-dlp dibatalkan oleh pengguna.");
-          }
-          await studio.urlImport.install();
-          combinedSignal.throwIfAborted();
-          result = await studio.urlImport.start(cleanUrl, sessionId);
+          let result = await studio.urlImport.start(cleanUrl, sessionId);
           combinedSignal.throwIfAborted();
           if (result.needsInstall) {
-            throw new Error("yt-dlp belum terpasang.");
+            const approved = await services.confirm(
+              {
+                title: studio.db.uiText("Pasang yt-dlp", "Install yt-dlp"),
+                message: studio.db.uiText("Impor dari URL butuh yt-dlp (~40 MB) dari GitHub resmi. Unduh sekarang?", "URL import needs yt-dlp (about 40 MB) from its official GitHub release. Download it now?"),
+                detail: `URL: ${cleanUrl}`,
+              },
+              combinedSignal,
+            );
+            combinedSignal.throwIfAborted();
+            if (!approved) {
+              throw new Error(studio.db.uiText("Pemasangan yt-dlp dibatalkan oleh pengguna.", "yt-dlp installation was cancelled by the user."));
+            }
+            await studio.urlImport.install();
+            combinedSignal.throwIfAborted();
+            result = await studio.urlImport.start(cleanUrl, sessionId);
+            combinedSignal.throwIfAborted();
+            if (result.needsInstall) {
+              throw new Error(studio.db.uiText("yt-dlp belum terpasang.", "yt-dlp is not installed."));
+            }
           }
+          return {
+            sessionId,
+            url: cleanUrl,
+            items: result.items.map(projectImportItem),
+          };
+        } catch (error) {
+          if (combinedSignal.aborted) {
+            if (studio.urlImport.hasSession(sessionId)) {
+              await studio.urlImport.cancel(sessionId).catch(() => {});
+            }
+            throw new Error(studio.db.uiText("Impor dibatalkan.", "The import was cancelled."));
+          }
+          throw error;
+        } finally {
+          pendingStarts.delete(sessionId);
         }
+      }
+
+      case IMPORT_MCP_PATHS.progress: {
+        const { sessionId } = parseInput(sessionIdInputSchema, data);
+        return studio.urlImport.progress(sessionId);
+      }
+
+      case IMPORT_MCP_PATHS.thumbnail: {
+        const { sessionId, index } = parseInput(itemIndexInputSchema, data);
+        const thumb = await studio.urlImport.thumbnail(sessionId, index);
+        return { sessionId, index, ...thumb };
+      }
+
+      case IMPORT_MCP_PATHS.download: {
+        const { sessionId, index, targetKind } = parseInput(downloadUrlImportInputSchema, data);
+        if (targetKind === "video") {
+          const item = studio.urlImport.itemInfo(sessionId, index);
+          if (item.kind !== "video") throw new Error(studio.db.uiText("Item ini bukan video.", "This item is not a video."));
+        }
+        const downloaded = await studio.urlImport.download(sessionId, index);
+        const needsClipForVideoSlot =
+          downloaded.kind === "video" &&
+          typeof downloaded.durationSeconds === "number" &&
+          downloaded.durationSeconds > 15;
         return {
           sessionId,
-          url: cleanUrl,
-          items: result.items.map(projectImportItem),
+          index,
+          ...downloaded,
+          needsClipForVideoSlot,
         };
-      } catch (error) {
-        if (combinedSignal.aborted) {
-          if (studio.urlImport.hasSession(sessionId)) {
-            await studio.urlImport.cancel(sessionId).catch(() => {});
-          }
-          throw new Error("Impor dibatalkan.");
+      }
+
+      case IMPORT_MCP_PATHS.finish: {
+        const { sessionId, index, selection } = parseInput(finishUrlImportInputSchema, data);
+        if (!selection) {
+          return await studio.urlImport.finish(sessionId, index);
         }
-        throw error;
-      } finally {
-        pendingStarts.delete(sessionId);
-      }
-    }
-
-    case IMPORT_MCP_PATHS.progress: {
-      const { sessionId } = parseInput(sessionIdInputSchema, data);
-      return studio.urlImport.progress(sessionId);
-    }
-
-    case IMPORT_MCP_PATHS.thumbnail: {
-      const { sessionId, index } = parseInput(itemIndexInputSchema, data);
-      const thumb = await studio.urlImport.thumbnail(sessionId, index);
-      return { sessionId, index, ...thumb };
-    }
-
-    case IMPORT_MCP_PATHS.download: {
-      const { sessionId, index, targetKind } = parseInput(downloadUrlImportInputSchema, data);
-      if (targetKind === "video") {
-        const item = studio.urlImport.itemInfo(sessionId, index);
-        if (item.kind !== "video") throw new Error("Item ini bukan video.");
-      }
-      const downloaded = await studio.urlImport.download(sessionId, index);
-      const needsClipForVideoSlot =
-        downloaded.kind === "video" &&
-        typeof downloaded.durationSeconds === "number" &&
-        downloaded.durationSeconds > 15;
-      return {
-        sessionId,
-        index,
-        ...downloaded,
-        needsClipForVideoSlot,
-      };
-    }
-
-    case IMPORT_MCP_PATHS.finish: {
-      const { sessionId, index, selection } = parseInput(finishUrlImportInputSchema, data);
-      if (!selection) {
-        return await studio.urlImport.finish(sessionId, index);
-      }
-      const selectMedia: McpImportServices["selectMedia"] = (input) => {
-        const signal =
-          requestSignal && input.signal
-            ? AbortSignal.any([requestSignal, input.signal])
-            : requestSignal ?? input.signal;
-        return services.selectMedia({ ...input, ...(signal ? { signal } : {}) });
-      };
-      return await studio.urlImport.finishSelection(sessionId, index, {
-        kind: selection.kind,
-        seconds: selection.seconds,
-        selectMedia,
-      });
-    }
-
-    case IMPORT_MCP_PATHS.cancel: {
-      const { sessionId } = parseInput(sessionIdInputSchema, data);
-      const pending = pendingStarts.get(sessionId);
-      if (pending) pending.abort(new Error("Impor dibatalkan."));
-      if (studio.urlImport.hasSession(sessionId)) {
-        await studio.urlImport.cancel(sessionId);
-        return { sessionId, cancelled: true };
-      }
-      if (pending) {
-        return { sessionId, cancelled: true };
-      }
-      throw new Error("Sesi impor tidak ditemukan.");
-    }
-
-    case IMPORT_MCP_PATHS.localInspect: {
-      const { filePath } = parseInput(inspectLocalVideoInputSchema, data);
-      assertLocalFilePath(filePath);
-      const info = await stat(filePath).catch(() => undefined);
-      if (!info?.isFile()) throw new Error("File media tidak dapat dibaca.");
-      const mimeType = await sniffMedia(filePath);
-      if (!mimeType.startsWith("video/")) {
-        throw new Error("File harus berupa video MP4 atau MOV.");
-      }
-      const probe = await probeVideo(filePath);
-      return {
-        kind: "video" as const,
-        mimeType,
-        durationSeconds: probe.duration,
-        width: probe.width,
-        height: probe.height,
-        exceedsClipLimit: probe.duration > 15,
-      };
-    }
-
-    case IMPORT_MCP_PATHS.localSelect: {
-      const { filePath, kind, seconds } = parseInput(selectLocalVideoInputSchema, data);
-      assertLocalFilePath(filePath);
-      const info = await stat(filePath).catch(() => undefined);
-      if (!info?.isFile()) throw new Error("File media tidak dapat dibaca.");
-      const mimeType = await sniffMedia(filePath);
-      if (!mimeType.startsWith("video/")) {
-        throw new Error("File harus berupa video MP4 atau MOV.");
-      }
-      let durationSeconds: number | undefined;
-      try {
-        durationSeconds = (await probeVideo(filePath)).duration;
-      } catch (error) {
-        if (!(error instanceof MediaError && error.kind === "ffmpeg-missing")) throw error;
-      }
-      validateSelectionSeconds(kind, seconds, durationSeconds);
-
-      const tmpDir = join(studio.db.dir, "tmp", "import", `local-${randomUUID()}`);
-      await mkdir(tmpDir, { recursive: true, mode: 0o700 });
-      const output = join(tmpDir, `selected.${kind === "clip" ? "mp4" : "jpg"}`);
-      try {
-        requestSignal?.throwIfAborted();
-        await services.selectMedia({
-          source: filePath,
-          output,
-          kind,
-          seconds,
-          ...(requestSignal ? { signal: requestSignal } : {}),
+        const selectMedia: McpImportServices["selectMedia"] = (input) => {
+          const signal =
+            requestSignal && input.signal
+              ? AbortSignal.any([requestSignal, input.signal])
+              : requestSignal ?? input.signal;
+          return services.selectMedia({ ...input, ...(signal ? { signal } : {}) });
+        };
+        return await studio.urlImport.finishSelection(sessionId, index, {
+          kind: selection.kind,
+          seconds: selection.seconds,
+          selectMedia,
         });
-        requestSignal?.throwIfAborted();
-        const buffer = await readFile(output);
-        const outMime = sniffMediaBytes(buffer);
-        if (kind === "frame" && !outMime.startsWith("image/")) {
-          throw new Error("Hasil pemilihan frame bukan gambar.");
-        }
-        if (kind === "clip" && !outMime.startsWith("video/")) {
-          throw new Error("Hasil potongan bukan video.");
-        }
-        const stem = basename(filePath).replace(/\.[^.]+$/, "") || "video";
-        const suffix = kind === "clip" ? "potongan.mp4" : "frame.jpg";
-        return await studio.ingest(buffer, `${stem}-${suffix}`);
-      } finally {
-        await rm(tmpDir, { recursive: true, force: true }).catch(() => {});
       }
-    }
 
-    default:
-      throw new Error("Operasi impor media tidak dikenal.");
-  }
+      case IMPORT_MCP_PATHS.cancel: {
+        const { sessionId } = parseInput(sessionIdInputSchema, data);
+        const pending = pendingStarts.get(sessionId);
+        if (pending) pending.abort(new Error(studio.db.uiText("Impor dibatalkan.", "The import was cancelled.")));
+        if (studio.urlImport.hasSession(sessionId)) {
+          await studio.urlImport.cancel(sessionId);
+          return { sessionId, cancelled: true };
+        }
+        if (pending) {
+          return { sessionId, cancelled: true };
+        }
+        throw new Error(studio.db.uiText("Sesi impor tidak ditemukan.", "Import session not found."));
+      }
+
+      case IMPORT_MCP_PATHS.localInspect: {
+        const { filePath } = parseInput(inspectLocalVideoInputSchema, data);
+        assertLocalFilePath(filePath, studio.db.appLocale());
+        const info = await stat(filePath);
+        if (!info.isFile()) {
+          if (info.isDirectory()) throw Object.assign(new Error("Expected a file."), { code: "EISDIR" });
+          throw new Error(studio.db.uiText("Path bukan merupakan file biasa.", "The path is not a regular file."));
+        }
+        const mimeType = await sniffMedia(filePath);
+        if (!mimeType.startsWith("video/")) {
+          throw new Error(studio.db.uiText("File harus berupa video MP4 atau MOV.", "Choose an MP4 or MOV video file."));
+        }
+        const probe = await probeVideo(filePath);
+        return {
+          kind: "video" as const,
+          mimeType,
+          durationSeconds: probe.duration,
+          width: probe.width,
+          height: probe.height,
+          exceedsClipLimit: probe.duration > 15,
+        };
+      }
+
+      case IMPORT_MCP_PATHS.localSelect: {
+        const { filePath, kind, seconds } = parseInput(selectLocalVideoInputSchema, data);
+        assertLocalFilePath(filePath, studio.db.appLocale());
+        const info = await stat(filePath);
+        if (!info.isFile()) {
+          if (info.isDirectory()) throw Object.assign(new Error("Expected a file."), { code: "EISDIR" });
+          throw new Error(studio.db.uiText("Path bukan merupakan file biasa.", "The path is not a regular file."));
+        }
+        const mimeType = await sniffMedia(filePath);
+        if (!mimeType.startsWith("video/")) {
+          throw new Error(studio.db.uiText("File harus berupa video MP4 atau MOV.", "Choose an MP4 or MOV video file."));
+        }
+        let durationSeconds: number | undefined;
+        try {
+          durationSeconds = (await probeVideo(filePath)).duration;
+        } catch (error) {
+          if (!(error instanceof MediaError && error.kind === "ffmpeg-missing")) throw error;
+        }
+        validateSelectionSeconds(kind, seconds, durationSeconds, studio.db.appLocale());
+
+        const tmpDir = join(studio.db.dir, "tmp", "import", `local-${randomUUID()}`);
+        await mkdir(tmpDir, { recursive: true, mode: 0o700 });
+        const output = join(tmpDir, `selected.${kind === "clip" ? "mp4" : "jpg"}`);
+        try {
+          requestSignal?.throwIfAborted();
+          await services.selectMedia({
+            source: filePath,
+            output,
+            kind,
+            seconds,
+            ...(requestSignal ? { signal: requestSignal } : {}),
+          });
+          requestSignal?.throwIfAborted();
+          const buffer = await readFile(output);
+          const outMime = sniffMediaBytes(buffer);
+          if (kind === "frame" && !outMime.startsWith("image/")) {
+            throw new Error(studio.db.uiText("Hasil pemilihan frame bukan gambar.", "The selected frame is not an image."));
+          }
+          if (kind === "clip" && !outMime.startsWith("video/")) {
+            throw new Error(studio.db.uiText("Hasil potongan bukan video.", "The trimmed clip is not a video."));
+          }
+          const stem = basename(filePath).replace(/\.[^.]+$/, "") || "video";
+          const suffix = kind === "clip" ? "potongan.mp4" : "frame.jpg";
+          return await studio.ingest(buffer, `${stem}-${suffix}`);
+        } finally {
+          await rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+        }
+      }
+
+      default:
+        throw new Error(studio.db.uiText("Operasi impor media tidak dikenal.", "Unknown media import operation."));
+    }
+  }, studio.db.appLocale());
 }
 
 // ---------- Electron hidden-renderer launcher for services.selectMedia ----------

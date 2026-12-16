@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -75,7 +76,7 @@ async function createHarness(options: {
   };
 
   const server = new McpServer({ name: "prompt-studio-import-test", version: "0.1.0" });
-  registerImportTools(server, call);
+  registerImportTools(server, call, { getLocale: () => db.appLocale() });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test-client", version: "1.0.0" });
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
@@ -214,7 +215,7 @@ describe("MCP import tools & handleImportMcp", () => {
         arguments: { url: "https://example.com/post" },
       });
       expect(denied.isError).toBe(true);
-      expect(JSON.stringify(denied.content)).toContain("dibatalkan");
+      expect(JSON.stringify(denied.content)).toContain("cancelled");
       expect(confirm).toHaveBeenCalledTimes(1);
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
@@ -266,7 +267,7 @@ describe("MCP import tools & handleImportMcp", () => {
         arguments: { url: "https://example.com/post" },
       });
       expect(res.isError).toBe(true);
-      expect(JSON.stringify(res.content)).toContain("diverifikasi");
+      expect(JSON.stringify(res.content)).toContain("verified");
       expect(confirm).toHaveBeenCalledTimes(1);
     } finally {
       await close();
@@ -306,7 +307,7 @@ describe("MCP import tools & handleImportMcp", () => {
         arguments: { sessionId, index: 1, targetKind: "video" },
       });
       expect(wrongKind.isError).toBe(true);
-      expect(JSON.stringify(wrongKind.content)).toContain("bukan video");
+      expect(JSON.stringify(wrongKind.content)).toContain("not a video");
 
       const downloaded = await client.callTool({
         name: "download_url_import_item",
@@ -330,7 +331,7 @@ describe("MCP import tools & handleImportMcp", () => {
         arguments: { sessionId, index: 2 },
       });
       expect(unclipped.isError).toBe(true);
-      expect(JSON.stringify(unclipped.content)).toContain("15 detik");
+      expect(JSON.stringify(unclipped.content)).toContain("15 seconds");
 
       // Out-of-bounds startSeconds for 18s video (> 18 - 15 = 3s) must fail cleanly.
       const badBounds = await client.callTool({
@@ -338,7 +339,7 @@ describe("MCP import tools & handleImportMcp", () => {
         arguments: { sessionId, index: 2, selection: { kind: "clip", seconds: 5 } },
       });
       expect(badBounds.isError).toBe(true);
-      expect(JSON.stringify(badBounds.content)).toContain("15 detik");
+      expect(JSON.stringify(badBounds.content)).toContain("15 seconds");
 
       // Valid explicit selection completes import and stores origin.startSeconds.
       const clipped = await client.callTool({
@@ -455,6 +456,161 @@ describe("MCP import tools & handleImportMcp", () => {
       expect(JSON.stringify(res.content)).toContain("hosted");
     } finally {
       await close();
+    }
+  });
+
+  it("melokalisasi pesan error media app untuk impor URL dan video lokal MCP sesuai bahasa aktif tanpa mengubah error validasi skema", async () => {
+    const { client, close } = await createHarness();
+    try {
+      const nonVideoFile = join(dir, "notes.txt");
+      writeFileSync(nonVideoFile, "not a media file");
+
+      // Default English ('en'): unsupported format MediaError + app-authored non-video error
+      const enUnsupported = await client.callTool({
+        name: "inspect_local_video",
+        arguments: { filePath: nonVideoFile },
+      });
+      expect(enUnsupported.isError).toBe(true);
+      expect(JSON.stringify(enUnsupported.content)).toContain("This media format is unsupported.");
+
+      const imageFile = join(dir, "photo.jpg");
+      writeFileSync(imageFile, jpeg);
+      const enNotVideo = await client.callTool({
+        name: "select_local_video",
+        arguments: { filePath: imageFile, kind: "frame", seconds: 0 },
+      });
+      expect(enNotVideo.isError).toBe(true);
+      expect(JSON.stringify(enNotVideo.content)).toContain("Choose an MP4 or MOV video file.");
+
+      const enBadUrl = await client.callTool({
+        name: "start_url_import",
+        arguments: { url: "ftp://example.com/file" },
+      });
+      expect(enBadUrl.isError).toBe(true);
+      expect(JSON.stringify(enBadUrl.content)).toContain("Enter a valid HTTP or HTTPS URL.");
+
+      // Switch to Indonesian ('id')
+      db.setAppLocale("id");
+      const idUnsupported = await client.callTool({
+        name: "inspect_local_video",
+        arguments: { filePath: nonVideoFile },
+      });
+      expect(idUnsupported.isError).toBe(true);
+      expect(JSON.stringify(idUnsupported.content)).toContain("Format media tidak didukung.");
+
+      const idNotVideo = await client.callTool({
+        name: "select_local_video",
+        arguments: { filePath: imageFile, kind: "frame", seconds: 0 },
+      });
+      expect(idNotVideo.isError).toBe(true);
+      expect(JSON.stringify(idNotVideo.content)).toContain("File harus berupa video MP4 atau MOV.");
+
+      // Unrelated MCP schema validation error stays untouched
+      const badUuid = await client.callTool({
+        name: "cancel_url_import",
+        arguments: { sessionId: "not-a-uuid" },
+      });
+      expect(badUuid.isError).toBe(true);
+      expect(JSON.stringify(badUuid.content)).toContain("UUID");
+    } finally {
+      await close();
+    }
+  });
+
+  it("melokalisasi guard path lokal, error kode filesystem, fallback, dan menolak FIFO/perangkat khusus tanpa membukanya di kedua bahasa", async () => {
+    const { client, selectMedia, close } = await createHarness();
+    try {
+      const missingPath = join(dir, "missing.mp4");
+      const subDir = join(dir, "folder");
+      mkdirSync(subDir);
+
+      // Default EN
+      const enMissing = await client.callTool({ name: "inspect_local_video", arguments: { filePath: missingPath } });
+      expect(enMissing.isError).toBe(true);
+      expect(enMissing.content).toEqual([{ type: "text", text: "File not found." }]);
+
+      const enDir = await client.callTool({ name: "select_local_video", arguments: { filePath: subDir, kind: "frame", seconds: 0 } });
+      expect(enDir.isError).toBe(true);
+      expect(enDir.content).toEqual([{ type: "text", text: "The path points to a folder instead of a file." }]);
+
+      if (process.platform !== "win32") {
+        // Windows UNC path passed through schema is rejected cleanly in EN then ID
+        const enUnc = await client.callTool({ name: "inspect_local_video", arguments: { filePath: "\\\\server\\share\\clip.mp4" } });
+        expect(enUnc.isError).toBe(true);
+        expect(enUnc.content).toEqual([{ type: "text", text: "Use an absolute path to a file on this computer." }]);
+
+        // Special non-directory non-regular file (FIFO) must never be opened/read and must get truthful 'not a regular file'
+        const fifoPath = join(dir, "pipe.mp4");
+        execFileSync("mkfifo", [fifoPath]);
+        const enFifoInspect = await client.callTool({ name: "inspect_local_video", arguments: { filePath: fifoPath } });
+        expect(enFifoInspect.isError).toBe(true);
+        expect(enFifoInspect.content).toEqual([{ type: "text", text: "The path is not a regular file." }]);
+
+        const enFifoSelect = await client.callTool({ name: "select_local_video", arguments: { filePath: fifoPath, kind: "frame", seconds: 0 } });
+        expect(enFifoSelect.isError).toBe(true);
+        expect(enFifoSelect.content).toEqual([{ type: "text", text: "The path is not a regular file." }]);
+        expect(selectMedia).not.toHaveBeenCalled();
+
+        db.setAppLocale("id");
+        const idUnc = await client.callTool({ name: "select_local_video", arguments: { filePath: "\\\\server\\share\\clip.mp4", kind: "frame", seconds: 0 } });
+        expect(idUnc.isError).toBe(true);
+        expect(idUnc.content).toEqual([{ type: "text", text: "Gunakan path absolut ke file di komputer ini." }]);
+
+        const idFifo = await client.callTool({ name: "inspect_local_video", arguments: { filePath: fifoPath } });
+        expect(idFifo.isError).toBe(true);
+        expect(idFifo.content).toEqual([{ type: "text", text: "Path bukan merupakan file biasa." }]);
+      }
+
+      db.setAppLocale("id");
+      const idMissing = await client.callTool({ name: "inspect_local_video", arguments: { filePath: missingPath } });
+      expect(idMissing.isError).toBe(true);
+      expect(idMissing.content).toEqual([{ type: "text", text: "File tidak ditemukan." }]);
+
+      const idDir = await client.callTool({ name: "select_local_video", arguments: { filePath: subDir, kind: "frame", seconds: 0 } });
+      expect(idDir.isError).toBe(true);
+      expect(idDir.content).toEqual([{ type: "text", text: "Path menunjuk ke folder, bukan file." }]);
+    } finally {
+      await close();
+    }
+
+    // Also verify fallback messages & credential redaction in both locales via custom call stub
+    let activeLocale: "en" | "id" = "en";
+    const failingServer = new McpServer({ name: "import-fallback-test", version: "0.1.0" });
+    registerImportTools(
+      failingServer,
+      async (path) => {
+        if (path === "/import/progress") throw new Error("Failed with sk-secret1234567890");
+        throw "non-error-value";
+      },
+      { getLocale: async () => activeLocale },
+    );
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client2 = new Client({ name: "test-client-2", version: "1.0.0" });
+    await Promise.all([failingServer.connect(serverTransport), client2.connect(clientTransport)]);
+    try {
+      const redacted = await client2.callTool({
+        name: "get_url_import_progress",
+        arguments: { sessionId: "11111111-1111-4111-8111-111111111111" },
+      });
+      expect(redacted.isError).toBe(true);
+      expect(redacted.content).toEqual([{ type: "text", text: "Failed with [REDACTED]" }]);
+
+      const enFallback = await client2.callTool({
+        name: "start_url_import",
+        arguments: { url: "https://example.com/post" },
+      });
+      expect(enFallback.isError).toBe(true);
+      expect(enFallback.content).toEqual([{ type: "text", text: "Could not start the URL import session." }]);
+
+      activeLocale = "id";
+      const idFallback = await client2.callTool({
+        name: "start_url_import",
+        arguments: { url: "https://example.com/post" },
+      });
+      expect(idFallback.isError).toBe(true);
+      expect(idFallback.content).toEqual([{ type: "text", text: "Sesi impor URL gagal dimulai." }]);
+    } finally {
+      await Promise.all([client2.close(), failingServer.close()]);
     }
   });
 });

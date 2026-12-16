@@ -1,3 +1,4 @@
+import { diagnosticLanguage, translate, type Locale } from "../locale.ts";
 // Codex image generation (D22). Evidence: spike/results/codex-imagegen.md.
 //
 // Same locked `codex exec` run as the analysis adapter, with one feature left on: image_generation.
@@ -13,7 +14,9 @@ import { asRunnerError, failureText, runLocked, type Event } from "./codex.ts";
 import { runProcess, type ProcessResult } from "./process.ts";
 import { RunnerError, type ImageInput } from "./types.ts";
 
-export const IMAGEGEN_MIN_VERSION = "0.175.0";
+import { IMAGEGEN_MIN_VERSION, availabilityReason, type ImagegenState } from "./imagegen-availability.ts";
+
+export { IMAGEGEN_MIN_VERSION, type ImagegenState } from "./imagegen-availability.ts";
 export const IMAGE_RATIOS = ["auto", "1:1", "2:3", "3:2", "9:16", "16:9"] as const;
 export type ImageRatio = (typeof IMAGE_RATIOS)[number];
 
@@ -27,11 +30,11 @@ const RATIO_SENTENCE: Record<Exclude<ImageRatio, "auto">, string> = {
   "16:9": "Horizontal 16:9 frame.",
 };
 
-const SYSTEM = `You are an image generation step inside an app. Call the image_gen.imagegen tool exactly once.
+const systemFor = (locale: Locale) => `You are an image generation step inside an app. Call the image_gen.imagegen tool exactly once.
 Pass the user's message, verbatim and complete, as the tool's \`prompt\`. Do not rewrite, shorten or translate it.
 Pass the file path of every attached image, in attachment order, as \`referenced_image_paths\`, even when the message does not mention them. Tokens @image_1, @image_2, ... in the message name those images in that order. With no attached images, omit it.
 Set transparent_background to false. Do not ask questions.
-After the tool returns, answer with status "generated". If the tool is unavailable or fails, answer with status "failed" and the reason in Indonesian, quoting the tool's error message unchanged when there is one.`;
+After the tool returns, answer with status "generated". If the tool is unavailable or fails, answer with status "failed" and the reason in ${diagnosticLanguage(locale)}, quoting the tool's error message unchanged when there is one.`;
 
 const STATUS_SCHEMA = {
   type: "object",
@@ -52,6 +55,7 @@ export interface GenerateImageRequest {
   /** Codex model that drives the tool call; undefined = Codex's default. */
   model?: string;
   timeoutMs?: number;
+  locale?: Locale;
 }
 
 export interface GeneratedImage {
@@ -78,6 +82,7 @@ export function createCodexImageGenerator(opts: { command?: string; env?: Record
   return { generateImage };
 
   async function generateImage(req: GenerateImageRequest): Promise<GeneratedImage> {
+    const locale = req.locale ?? "id";
     const started = Date.now();
     const timeout = AbortSignal.timeout(req.timeoutMs ?? DEFAULT_TIMEOUT_MS);
     const signal = AbortSignal.any([req.signal, timeout]);
@@ -90,7 +95,7 @@ export function createCodexImageGenerator(opts: { command?: string; env?: Record
         workDir: req.workDir,
         signal,
         ...(req.model ? { model: req.model } : {}),
-        system: SYSTEM,
+        system: systemFor(locale),
         prompt: sentPrompt,
         images: req.images,
         jsonSchema: STATUS_SCHEMA,
@@ -99,13 +104,13 @@ export function createCodexImageGenerator(opts: { command?: string; env?: Record
         onEvent: (event) => { threadDir ??= generatedDir(codexHome, [event]); },
       });
       const files = threadDir ? await readdir(threadDir).catch(() => []) : [];
-      if (files.length > 1) throw new RunnerError("codex", "runner-failed", "Codex menghasilkan lebih dari satu gambar.");
-      if (files.length === 0) throw noImage(events, proc);
+      if (files.length > 1) throw new RunnerError("codex", "runner-failed", translate(locale, "Codex menghasilkan lebih dari satu gambar.", "Codex produced more than one image."));
+      if (files.length === 0) throw noImage(events, proc, locale);
       const path = join(req.workDir, `generated${extname(files[0]!)}`);
       await copyFile(join(threadDir!, files[0]!), path);
       return { path, sentPrompt, durationMs: Date.now() - started };
     } catch (err) {
-      if (timeout.aborted && !req.signal.aborted) throw new RunnerError("codex", "timeout", "Waktu generate gambar habis.", { cause: err });
+      if (timeout.aborted && !req.signal.aborted) throw new RunnerError("codex", "timeout", translate(locale, "Waktu generate gambar habis.", "Image generation timed out."), { cause: err });
       throw asRunnerError(err, req.signal);
     } finally {
       if (threadDir) await rm(threadDir, { recursive: true, force: true });
@@ -126,15 +131,15 @@ function extname(file: string): string {
   return dot > 0 ? file.slice(dot).toLowerCase() : ".png";
 }
 
-function noImage(events: Event[], proc: ProcessResult): RunnerError {
+function noImage(events: Event[], proc: ProcessResult, locale: Locale): RunnerError {
   const completed = events.some((e) => e.type === "turn.completed");
   if (proc.exitCode !== 0 || !completed) {
     const detail = failureText(events, proc);
-    return new RunnerError("codex", "runner-failed", `Codex gagal (exit ${proc.exitCode ?? proc.signal}).`, { detail });
+    return new RunnerError("codex", "runner-failed", translate(locale, `Codex gagal (exit ${proc.exitCode ?? proc.signal}).`, `Codex failed (exit ${proc.exitCode ?? proc.signal}).`), { detail });
   }
   const reason = statusReason(events);
   if (reason) return new RunnerError("codex", "runner-failed", reason);
-  return new RunnerError("codex", "runner-failed", "Codex tidak menghasilkan gambar.");
+  return new RunnerError("codex", "runner-failed", translate(locale, "Codex tidak menghasilkan gambar.", "Codex did not produce an image."));
 }
 
 function statusReason(events: Event[]): string | undefined {
@@ -150,32 +155,22 @@ function statusReason(events: Event[]): string | undefined {
 
 // ---------- Availability ----------
 
-export type ImagegenState = "ready" | "not-installed" | "outdated" | "not-logged-in" | "api-key" | "unknown";
-
 export interface ImagegenAvailability {
   state: ImagegenState;
   version?: string;
-  /** Indonesian, for the UI; absent when ready. */
+  /** For display, absent when ready. */
   reason?: string;
 }
 
-const REASONS: Record<Exclude<ImagegenState, "ready">, string> = {
-  "not-installed": "Codex CLI tidak terpasang.",
-  outdated: `Versi Codex minimal ${IMAGEGEN_MIN_VERSION}.`,
-  "not-logged-in": "Codex belum login. Jalankan `codex login` dengan akun ChatGPT.",
-  "api-key": "Perlu login ChatGPT berbayar (login API key tidak mendapat generate gambar).",
-  unknown: "Status login Codex tidak terbaca.",
-};
-
 /** Installed, new enough, logged in with ChatGPT. Whether the plan includes images is only known by generating. */
-export async function imagegenAvailability(opts: { command?: string; env?: Record<string, string>; timeoutMs?: number } = {}): Promise<ImagegenAvailability> {
+export async function imagegenAvailability(opts: { command?: string; env?: Record<string, string>; timeoutMs?: number; locale?: Locale } = {}): Promise<ImagegenAvailability> {
   const command = opts.command ?? "codex";
   const run = (args: string[]) =>
     runProcess({ command, args, cwd: tmpdir(), ...(opts.env ? { env: opts.env } : {}), signal: AbortSignal.timeout(opts.timeoutMs ?? 5_000) });
   const result = (state: Exclude<ImagegenState, "ready">, version?: string): ImagegenAvailability => ({
     state,
     ...(version ? { version } : {}),
-    reason: REASONS[state],
+    reason: availabilityReason(state, opts.locale ?? "id"),
   });
 
   let versionProc: ProcessResult;

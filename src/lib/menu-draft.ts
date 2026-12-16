@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_LOCALE, translate, type Locale } from "@/core/locale";
 import { defaultMappings } from "@/core/prompt/composer";
 import { COMPOSER_DRAFT_KEY, parseComposerDraft, serializeComposerDraft, type ComposerDraft } from "@/lib/composer-draft";
 import type { Upload } from "@/server/contract";
@@ -146,30 +147,31 @@ export function writeSlotToDraft(
   target: MenuSlotTarget,
   upload: Upload,
   storage: Storage | undefined = defaultStorage(),
+  locale: Locale = DEFAULT_LOCALE,
 ): void {
   if (!storage) return;
   if (target.menu === "character") {
-    if (upload.kind !== "image") throw new Error("Karakter hanya menerima gambar.");
+    if (upload.kind !== "image") throw new Error(translate(locale, "Karakter hanya menerima gambar.", "Character only accepts images."));
     writeCharacterDraft(upload, storage);
     return;
   }
   if (target.menu === "reverse") {
-    if (upload.kind !== "image") throw new Error("Reverse hanya menerima gambar.");
+    if (upload.kind !== "image") throw new Error(translate(locale, "Reverse hanya menerima gambar.", "Reverse only accepts images."));
     writeReverseDraft(upload, storage);
     return;
   }
   if (target.menu === "motion") {
     const current = readMotionDraft(storage);
     if (target.slot === "photo") {
-      if (upload.kind !== "image") throw new Error("Foto karakter Motion harus gambar.");
+      if (upload.kind !== "image") throw new Error(translate(locale, "Foto karakter Motion harus gambar.", "Motion character photo must be an image."));
       writeMotionDraft({ ...current, photo: upload }, storage);
     } else {
-      if (upload.kind !== "video") throw new Error("Video referensi Motion harus video.");
+      if (upload.kind !== "video") throw new Error(translate(locale, "Video referensi Motion harus video.", "Motion reference video must be a video."));
       writeMotionDraft({ ...current, video: upload }, storage);
     }
     return;
   }
-  if (upload.kind !== "image") throw new Error("Composer hanya menerima gambar.");
+  if (upload.kind !== "image") throw new Error(translate(locale, "Composer hanya menerima gambar.", "Composer only accepts images."));
   const existing = parseComposerDraft(storage.getItem(COMPOSER_DRAFT_KEY));
   const base: ComposerDraft = existing ?? {
     version: 1,
@@ -201,14 +203,16 @@ export function menuTargetRoute(target: MenuSlotTarget): "/character" | "/compos
   }
 }
 
-export function menuTargetDescription(target: MenuSlotTarget): string {
+export function menuTargetDescription(target: MenuSlotTarget, locale: Locale = DEFAULT_LOCALE): string {
   switch (target.menu) {
     case "character":
-      return "Karakter (@image_1)";
+      return translate(locale, "Karakter (@image_1)", "Character (@image_1)");
     case "composer":
       return `Composer (@image_${target.slot + 1})`;
     case "motion":
-      return target.slot === "photo" ? "Motion (Foto karakter)" : "Motion (Video referensi)";
+      return target.slot === "photo"
+        ? translate(locale, "Motion (Foto karakter)", "Motion (Character photo)")
+        : translate(locale, "Motion (Video referensi)", "Motion (Reference video)");
     case "reverse":
       return "Reverse (@image_1)";
   }

@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortc
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import { useMediaImport } from "@/components/workspace/use-media-import";
+import { useLocale } from "@/lib/locale";
 import { pastedUrl } from "@/lib/media/import-ui";
 import { isOverlayOpen, isTypingTarget } from "@/lib/shortcuts";
 import type { Upload } from "@/server/contract";
@@ -19,10 +20,10 @@ const VIDEO_TYPES = ["video/mp4", "video/quicktime"];
 /** Hover actions in a filled tile's top-right corner. */
 const TILE_ACTION = "relative inline-flex h-6 items-center gap-1 rounded-full bg-foreground text-[11px] font-semibold text-background opacity-0 after:absolute after:-inset-1 outline-none transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/60 disabled:opacity-50 [@media(hover:none)]:opacity-100";
 
-function uploadError(e: unknown) {
+function uploadError(e: unknown, t: (id: string, en: string) => string) {
   // fetch() rejects with a TypeError when the local server is gone.
-  if (e instanceof TypeError) return "Server tidak menjawab. Coba unggah lagi.";
-  return e instanceof Error && e.message ? e.message : "Gagal mengunggah berkas.";
+  if (e instanceof TypeError) return t("Server tidak menjawab. Coba unggah lagi.", "Server did not respond. Try uploading again.");
+  return e instanceof Error && e.message ? e.message : t("Gagal mengunggah berkas.", "Failed to upload file.");
 }
 
 function clipboardImage(data: DataTransfer | null) {
@@ -37,6 +38,7 @@ function clipboardImage(data: DataTransfer | null) {
 
 /** Post-URL field, portaled and anchored to the whole tile so it never widens the panel. */
 function UrlImportPopover({ open, onOpenChange, onImport }: { open: boolean; onOpenChange: (open: boolean) => void; onImport: (url: string) => void }) {
+  const { t } = useLocale();
   const [url, setUrl] = useState("");
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
@@ -57,7 +59,7 @@ function UrlImportPopover({ open, onOpenChange, onImport }: { open: boolean; onO
             }}
           >
             <label className="flex flex-col gap-2 text-xs font-semibold text-muted-foreground">
-              URL postingan
+              {t("URL postingan", "Post URL")}
               <input
                 autoFocus
                 type="url"
@@ -69,8 +71,8 @@ function UrlImportPopover({ open, onOpenChange, onImport }: { open: boolean; onO
               />
             </label>
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Batal</Button>
-              <Button type="submit" size="sm">Impor</Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>{t("Batal", "Cancel")}</Button>
+              <Button type="submit" size="sm">{t("Impor", "Import")}</Button>
             </div>
           </form>
         </Popover.Content>
@@ -84,10 +86,11 @@ function UrlImportPopover({ open, onOpenChange, onImport }: { open: boolean; onO
  * technical yt-dlp output one click away without covering the tile.
  */
 function ImportErrorDetail({ message, detail, onClose }: { message: string; detail: string; onClose: () => void }) {
+  const { t } = useLocale();
   return (
     <Popover.Root>
       <Popover.Trigger
-        aria-label="Detail galat impor"
+        aria-label={t("Detail galat impor", "Import error details")}
         className="absolute top-1.5 left-1.5 z-30 grid size-6 place-items-center rounded-full bg-destructive text-white outline-none after:absolute after:-inset-1 focus-visible:ring-3 focus-visible:ring-ring/60"
       >
         <CircleAlertIcon className="size-3.5" aria-hidden />
@@ -103,7 +106,7 @@ function ImportErrorDetail({ message, detail, onClose }: { message: string; deta
           <p className="font-semibold text-pretty">{message}</p>
           <pre className="max-h-48 overflow-auto rounded-[10px] bg-chip p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-words text-muted-foreground">{detail}</pre>
           <div className="flex justify-end">
-            <Button type="button" variant="ghost" size="sm" onClick={onClose}>Tutup</Button>
+            <Button type="button" variant="ghost" size="sm" onClick={onClose}>{t("Tutup", "Close")}</Button>
           </div>
         </Popover.Content>
       </Popover.Portal>
@@ -121,7 +124,7 @@ export function MediaTile({
   onRemove,
   onHover,
   className,
-  emptyText = "Tambah",
+  emptyText,
   pasteFallback = false,
   onError,
   renderPreview,
@@ -144,6 +147,10 @@ export function MediaTile({
   /** Replaces the default thumbnail preview when an interactive overlay is active. */
   renderPreview?: ((upload: Upload, state: { busy: boolean }) => ReactNode) | undefined;
 }) {
+  const { t } = useLocale();
+  const tRef = useRef(t);
+  tRef.current = t;
+  const resolvedEmptyText = emptyText ?? t("Tambah", "Add");
   const input = useRef<HTMLInputElement>(null);
   const uploading = useRef(false);
   const [uploadBusy, setBusy] = useState(false);
@@ -176,7 +183,11 @@ export function MediaTile({
     if (!file || uploading.current || importer.status) return;
     // Refuse the wrong kind before spending time on the upload.
     if (!(kind === "video" ? VIDEO_TYPES : [...IMAGE_TYPES, ...VIDEO_TYPES]).includes(file.type)) {
-      reject(kind === "video" ? "Pilih video MP4 atau MOV." : "Pilih foto PNG, JPEG, atau WebP.");
+      reject(
+        kind === "video"
+          ? tRef.current("Pilih video MP4 atau MOV.", "Choose an MP4 or MOV video.")
+          : tRef.current("Pilih foto PNG, JPEG, atau WebP.", "Choose a PNG, JPEG, or WebP image."),
+      );
       return;
     }
     if (VIDEO_TYPES.includes(file.type)) { importer.importFile(file); return; }
@@ -188,7 +199,7 @@ export function MediaTile({
       fd.set("file", file);
       onUploaded(await uploadMedia({ data: fd }));
     } catch (e) {
-      reject(uploadError(e));
+      reject(uploadError(e, tRef.current));
     } finally {
       uploading.current = false;
       setBusy(false);
@@ -202,15 +213,17 @@ export function MediaTile({
     event.preventDefault();
 
     if (!IMAGE_TYPES.includes(file.type)) {
-      toast.error("Gambar dari clipboard harus berformat PNG, JPEG, atau WebP.");
+      toast.error(tRef.current("Gambar dari clipboard harus berformat PNG, JPEG, atau WebP.", "Clipboard image must be PNG, JPEG, or WebP."));
     } else if (uploading.current) {
-      toast.info("Gambar sedang diunggah. Coba lagi sebentar.");
+      toast.info(tRef.current("Gambar sedang diunggah. Coba lagi sebentar.", "Image is still uploading. Try again in a moment."));
     } else if (fallback && upload) {
-      toast.info(renderPreview ? "Buka pratinjau (ikon kaca pembesar) lalu tempel di sana untuk menggantinya." : "Klik gambar yang ingin diganti, lalu tempel di pratinjau.");
+      toast.info(renderPreview
+        ? tRef.current("Buka pratinjau (ikon kaca pembesar) lalu tempel di sana untuk menggantinya.", "Open preview (magnifying glass icon) and paste there to replace it.")
+        : tRef.current("Klik gambar yang ingin diganti, lalu tempel di pratinjau.", "Click the image to replace, then paste in preview."));
     } else {
       void send(file);
     }
-  }, [kind, send, upload]);
+  }, [kind, send, upload, renderPreview]);
 
   useEffect(() => {
     if (!pasteFallback || kind !== "image") return;
@@ -293,13 +306,13 @@ export function MediaTile({
                     type="button"
                     onClick={() => setUrlOpen(true)}
                     disabled={busy}
-                    aria-label={`Ganti dari URL${label ? ` (${label})` : ""}`}
+                    aria-label={t(`Ganti dari URL${label ? ` (${label})` : ""}`, `Replace from URL${label ? ` (${label})` : ""}`)}
                     className={cn(TILE_ACTION, "hidden w-6 justify-center @min-[6.5rem]:inline-flex")}
                   >
                     <LinkIcon className="size-3.5 shrink-0" aria-hidden />
                   </button>
                 </TooltipTrigger>
-                <TooltipContent side="bottom">Ganti dari URL</TooltipContent>
+                <TooltipContent side="bottom">{t("Ganti dari URL", "Replace from URL")}</TooltipContent>
               </Tooltip>
             )}
             <Tooltip>
@@ -308,14 +321,14 @@ export function MediaTile({
                   type="button"
                   onClick={() => setPickerOpen(true)}
                   disabled={busy}
-                  aria-label={`Ganti dari galeri${label ? ` (${label})` : ""}`}
+                  aria-label={t(`Ganti dari galeri${label ? ` (${label})` : ""}`, `Replace from gallery${label ? ` (${label})` : ""}`)}
                   className={cn(TILE_ACTION, "px-1.5")}
                 >
                   <ImagesIcon className="size-3.5 shrink-0" aria-hidden />
-                  <span className="sr-only @min-[14rem]:not-sr-only">Ganti dari galeri</span>
+                  <span className="sr-only @min-[14rem]:not-sr-only">{t("Ganti dari galeri", "Replace from gallery")}</span>
                 </button>
               </TooltipTrigger>
-              <TooltipContent side="bottom">Ganti dari galeri (G)</TooltipContent>
+              <TooltipContent side="bottom">{t("Ganti dari galeri (G)", "Replace from gallery (G)")}</TooltipContent>
             </Tooltip>
             {onRemove && (
               <button
@@ -324,7 +337,7 @@ export function MediaTile({
                   restoreFocus.current = true;
                   onRemove();
                 }}
-                aria-label={`Hapus ${label ?? upload.name}`}
+                aria-label={t(`Hapus ${label ?? upload.name}`, `Remove ${label ?? upload.name}`)}
                 disabled={busy}
                 className={cn(TILE_ACTION, "w-6 justify-center")}
               >
@@ -334,7 +347,7 @@ export function MediaTile({
           </div>
           {busy && (
             <span role="status" className="absolute inset-0 z-40 grid place-items-center bg-card/80 text-xs font-semibold">
-              Mengunggah…
+              {t("Mengunggah…", "Uploading…")}
             </span>
           )}
         </>
@@ -351,11 +364,11 @@ export function MediaTile({
               <button
                 type="button"
                 disabled={busy}
-                aria-label={label ? `${busy ? "Mengunggah…" : emptyText} ${label}` : undefined}
+                aria-label={label ? `${busy ? t("Mengunggah…", "Uploading…") : resolvedEmptyText} ${label}` : undefined}
                 className="flex w-full flex-1 flex-col items-center justify-center gap-1 rounded-[inherit] px-1 text-xs font-semibold text-muted-foreground outline-none transition-colors hover:text-foreground data-[state=open]:text-foreground focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               >
                 {busy ? <Loader2Icon className="size-4 animate-spin @min-[6rem]:size-5" /> : kind === "video" ? <FilmIcon className="size-4 @min-[6rem]:size-5" /> : <ImagePlusIcon className="size-4 @min-[6rem]:size-5" />}
-                {busy ? "Mengunggah…" : emptyText}
+                {busy ? t("Mengunggah…", "Uploading…") : resolvedEmptyText}
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -373,12 +386,12 @@ export function MediaTile({
             >
               <DropdownMenuItem onSelect={() => input.current?.click()}>
                 <UploadIcon />
-                {kind === "video" ? "Unggah video" : "Unggah gambar"}
+                {kind === "video" ? t("Unggah video", "Upload video") : t("Unggah gambar", "Upload image")}
               </DropdownMenuItem>
-              {!importer.hosted && <DropdownMenuItem onSelect={() => { afterMenu.current = "url"; }}><LinkIcon />Dari URL</DropdownMenuItem>}
+              {!importer.hosted && <DropdownMenuItem onSelect={() => { afterMenu.current = "url"; }}><LinkIcon />{t("Dari URL", "From URL")}</DropdownMenuItem>}
               <DropdownMenuItem onSelect={() => { afterMenu.current = "picker"; }}>
                 <ImagesIcon />
-                Pilih dari galeri
+                {t("Pilih dari galeri", "Choose from gallery")}
                 <DropdownMenuShortcut>G</DropdownMenuShortcut>
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -393,12 +406,12 @@ export function MediaTile({
           importer.importUrl(url);
         }}
       />
-      {importer.status && <div role="status" className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-2 bg-card/90 p-2 text-center text-xs font-semibold"><span>{importer.status}</span><button type="button" onClick={importer.cancel} className="underline">Batal</button></div>}
+      {importer.status && <div role="status" className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-2 bg-card/90 p-2 text-center text-xs font-semibold"><span>{importer.status}</span><button type="button" onClick={importer.cancel} className="underline">{t("Batal", "Cancel")}</button></div>}
       {importer.error?.detail && importer.error.detail !== importer.error.message && (
         <ImportErrorDetail message={importer.error.message} detail={importer.error.detail} onClose={importer.clearError} />
       )}
       {importer.dialogs}
-      {nameplate && <span title={nameplate} aria-label={`Karakter tersimpan: ${nameplate}`} className="pointer-events-none absolute top-1 left-1 z-20 max-w-[calc(100%-0.5rem)] group-hover:max-w-[calc(100%-6rem)] group-focus-within:max-w-[calc(100%-6rem)] [@media(hover:none)]:max-w-[calc(100%-6rem)] truncate rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">{nameplate}</span>}
+      {nameplate && <span title={nameplate} aria-label={t(`Karakter tersimpan: ${nameplate}`, `Saved character: ${nameplate}`)} className="pointer-events-none absolute top-1 left-1 z-20 max-w-[calc(100%-0.5rem)] group-hover:max-w-[calc(100%-6rem)] group-focus-within:max-w-[calc(100%-6rem)] [@media(hover:none)]:max-w-[calc(100%-6rem)] truncate rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">{nameplate}</span>}
       {label && (
         <span className="pointer-events-none absolute bottom-1 left-1/2 z-10 -translate-x-1/2 rounded-full bg-card px-1 py-0.5 text-[10px] font-semibold whitespace-nowrap @min-[4.5rem]:text-[11px] @min-[6rem]:left-1.5 @min-[6rem]:translate-x-0 @min-[6rem]:px-2">
           {label}

@@ -4,7 +4,6 @@ import { JobLibrary } from "@/components/history/job-library";
 
 export const Route = createFileRoute("/archive")({
   validateSearch: z.object({ job: z.string().optional(), q: z.string().optional() }),
-  head: () => ({ meta: [{ title: "Arsip · Character Prompt Studio" }] }),
   component: ArchivePage,
 });
 

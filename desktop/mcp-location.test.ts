@@ -35,4 +35,28 @@ describe("mcpLocation", () => {
   it("accepts an app on a writable external drive", () => {
     expect(mcpLocation({ ...mac, execPath: "/Volumes/Drive/Applications/Studio.app/Contents/MacOS/Studio" }).ok).toBe(true);
   });
+
+  it("returns localized reasons in English by default and Indonesian when id", () => {
+    const enMac = mcpLocation({ ...mac, execPath: "/Volumes/Studio/Studio.app/Contents/MacOS/Studio", isWritable: () => false });
+    expect(enMac).toEqual({
+      ok: false,
+      reason: "Move the app to the Applications folder, then reopen it. The current location is temporary.",
+    });
+
+    const idMac = mcpLocation({ ...mac, execPath: "/Volumes/Studio/Studio.app/Contents/MacOS/Studio", isWritable: () => false, locale: "id" });
+    expect(idMac).toEqual({
+      ok: false,
+      reason: "Pindahkan aplikasi ke folder Applications, lalu buka lagi. Lokasi sekarang hanya sementara.",
+    });
+
+    const enAppImage = mcpLocation({
+      ...mac,
+      platform: "linux",
+      execPath: "/tmp/.mount_a/prompt-studio",
+      appPath: "/tmp/.mount_a/resources/app.asar",
+      env: { APPIMAGE: "/home/u/Studio.AppImage" },
+    });
+    expect(enAppImage.ok).toBe(false);
+    if (!enAppImage.ok) expect(enAppImage.reason).toContain("AppImage runs from a temporary folder");
+  });
 });

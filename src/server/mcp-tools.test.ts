@@ -3,6 +3,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { McpServer } from "@modelcontextprotocol/server";
 import type { Job, StartJobRequest, Upload } from "./contract.ts";
+import { projectJob } from "./mcp-operations.ts";
 import { registerJobTools, type McpJobBackend } from "./mcp-tools.ts";
 
 async function createTestHarness(overrides: Partial<McpJobBackend> = {}) {
@@ -139,7 +140,7 @@ describe("registerJobTools", () => {
         arguments: { filePath: "/Users/tama/private/missing.png" },
       });
       expect(missing.isError).toBe(true);
-      expect(missing.content).toEqual([{ type: "text", text: "File tidak ditemukan." }]);
+      expect(missing.content).toEqual([{ type: "text", text: "File not found." }]);
     } finally {
       await close();
     }
@@ -596,6 +597,193 @@ describe("registerJobTools", () => {
         status: "cancelled",
         error: { kind: "aborted", message: "Job dibatalkan." },
       });
+    } finally {
+      await close();
+    }
+  });
+
+  it("memproyeksi fallback attachmentGuide Motion lama sesuai locale backend, mempertahankan guide tersimpan, dan memakai default kompatibel", async () => {
+    const olderMotionJob: Job = {
+      id: "job-motion-legacy",
+      number: 22,
+      menu: "motion",
+      status: "done",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      finishedAt: "2026-12-01T00:00:20.000Z",
+      runner: { runnerId: "codex", label: "Codex" },
+      input: {
+        menu: "motion",
+        photoUploadId: "up-photo",
+        videoUploadId: "up-video",
+        options: {},
+      },
+      uploads: [
+        { id: "up-photo", kind: "image", name: "hero.png", url: "/api/media/up-photo" },
+        { id: "up-video", kind: "video", name: "move.mp4", url: "/api/media/up-video", durationSeconds: 6 },
+      ],
+      result: {
+        prompts: ["A continuous vertical 9:16 photorealistic video clip."],
+        attachments: [],
+        refusal: null,
+        warnings: ["Peringatan diagnostik tersimpan."],
+      },
+      panels: [{ index: 0, text: "A continuous vertical 9:16 photorealistic video clip.", edited: false }],
+      rawEdited: false,
+    };
+
+    // Isolated projectJob caller defaults compatibly to English
+    expect(projectJob(olderMotionJob).attachmentGuide).toEqual([
+      "@image_1: Attach the character photo (hero.png) first in Google Flow to lock the character's identity.",
+      "@video_1: Attach the original reference video (move.mp4) second in Google Flow for motion. Use the video itself instead of the 3×3 analysis grid.",
+    ]);
+
+    // Backend locale preference ('id' then 'en') flows through get_job & cancel_job
+    let activeLocale: "en" | "id" = "id";
+    const { client, close } = await createTestHarness({
+      get: async () => olderMotionJob,
+      cancel: async () => olderMotionJob,
+      getLocale: async () => activeLocale,
+    });
+    try {
+      const idRes = await client.callTool({ name: "get_job", arguments: { jobId: "job-motion-legacy" } });
+      expect(idRes.isError).toBeFalsy();
+      expect((idRes.structuredContent as { attachmentGuide: string[]; warnings: string[] }).attachmentGuide).toEqual([
+        "@image_1: Lampirkan foto karakter (hero.png) pertama di Google Flow sebagai anchor yang dikunci.",
+        "@video_1: Lampirkan video referensi asli (move.mp4) kedua di Google Flow sebagai referensi gerak (jangan lampirkan grid frame 3x3 hasil analisis).",
+      ]);
+      expect((idRes.structuredContent as { warnings: string[] }).warnings).toEqual(["Peringatan diagnostik tersimpan."]);
+
+      activeLocale = "en";
+      const enRes = await client.callTool({ name: "cancel_job", arguments: { jobId: "job-motion-legacy" } });
+      expect(enRes.isError).toBeFalsy();
+      expect((enRes.structuredContent as { attachmentGuide: string[] }).attachmentGuide).toEqual([
+        "@image_1: Attach the character photo (hero.png) first in Google Flow to lock the character's identity.",
+        "@video_1: Attach the original reference video (move.mp4) second in Google Flow for motion. Use the video itself instead of the 3×3 analysis grid.",
+      ]);
+    } finally {
+      await close();
+    }
+  });
+
+  it("merender attachmentGuide Motion dengan bahasa aktif meski job menyimpan guide bahasa berlawanan dan menerjemahkan error lokal di kedua bahasa", async () => {
+    const oppositeGuideMotionJob: Job = {
+      id: "job-motion-stale-guide",
+      locale: "id",
+      assemblyLocale: "en",
+      warningProvenance: { computed: ["Identity may be less consistent."], analysis: [] },
+      number: 25,
+      menu: "motion",
+      status: "done",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      finishedAt: "2026-12-01T00:00:20.000Z",
+      runner: { runnerId: "codex", label: "Codex" },
+      input: {
+        menu: "motion",
+        photoUploadId: "up-photo",
+        videoUploadId: "up-video",
+        options: {},
+      },
+      uploads: [
+        { id: "up-photo", kind: "image", name: "char.png", url: "/api/media/up-photo" },
+        { id: "up-video", kind: "video", name: "dance.mp4", url: "/api/media/up-video", durationSeconds: 8 },
+      ],
+      result: {
+        prompts: ["A continuous vertical 9:16 photorealistic video clip."],
+        attachments: [],
+        refusal: null,
+        attachmentGuide: [
+          "@image_1: Lampirkan foto karakter (char.png) pertama di Google Flow sebagai anchor yang dikunci.",
+          "@video_1: Lampirkan video referensi asli (dance.mp4) kedua di Google Flow sebagai referensi gerak (jangan lampirkan grid frame 3x3 hasil analisis).",
+        ],
+        warnings: ["Catatan model tetap."],
+      },
+      panels: [{ index: 0, text: "A continuous vertical 9:16 photorealistic video clip.", edited: false }],
+      rawEdited: false,
+    };
+
+    let activeLocale: "en" | "id" = "en";
+    const uploadMock = vi.fn<McpJobBackend["upload"]>(async () => {
+      throw Object.assign(new Error("EISDIR: illegal operation on a directory"), { code: "EISDIR" });
+    });
+    const getMock = vi.fn<McpJobBackend["get"]>(async (jobId: string) => {
+      if (jobId === "non-error-throw") throw "unexpected";
+      return oppositeGuideMotionJob;
+    });
+    const cancelMock = vi.fn<McpJobBackend["cancel"]>(async () => oppositeGuideMotionJob);
+
+    const { client, close } = await createTestHarness({
+      upload: uploadMock,
+      get: getMock,
+      cancel: cancelMock,
+      getLocale: async () => activeLocale,
+    });
+    try {
+      const enGet = await client.callTool({ name: "get_job", arguments: { jobId: "job-motion-stale-guide" } });
+      expect(enGet.isError).toBeFalsy();
+      expect((enGet.structuredContent as { attachmentGuide: string[] }).attachmentGuide).toEqual([
+        "@image_1: Attach the character photo (char.png) first in Google Flow to lock the character's identity.",
+        "@video_1: Attach the original reference video (dance.mp4) second in Google Flow for motion. Use the video itself instead of the 3×3 analysis grid.",
+      ]);
+      // Internal provenance fields are stripped by MCP output schema
+      expect(JSON.stringify(enGet.structuredContent)).not.toContain("assemblyLocale");
+      expect(JSON.stringify(enGet.structuredContent)).not.toContain("warningProvenance");
+
+      // Also override persisted EN guide back to ID when locale is 'id'
+      activeLocale = "id";
+      const enSavedMotionJob: Job = {
+        ...oppositeGuideMotionJob,
+        result: {
+          ...oppositeGuideMotionJob.result!,
+          attachmentGuide: [
+            "@image_1: Attach the character photo (char.png) first in Google Flow to lock the character's identity.",
+            "@video_1: Attach the original reference video (dance.mp4) second in Google Flow for motion. Use the video itself instead of the 3×3 analysis grid.",
+          ],
+        },
+      };
+      getMock.mockResolvedValueOnce(enSavedMotionJob);
+      cancelMock.mockResolvedValueOnce(enSavedMotionJob);
+
+      const idGet = await client.callTool({ name: "get_job", arguments: { jobId: "job-motion-stale-guide" } });
+      expect((idGet.structuredContent as { attachmentGuide: string[] }).attachmentGuide).toEqual([
+        "@image_1: Lampirkan foto karakter (char.png) pertama di Google Flow sebagai anchor yang dikunci.",
+        "@video_1: Lampirkan video referensi asli (dance.mp4) kedua di Google Flow sebagai referensi gerak (jangan lampirkan grid frame 3x3 hasil analisis).",
+      ]);
+      const idCancel = await client.callTool({ name: "cancel_job", arguments: { jobId: "job-motion-stale-guide" } });
+      expect((idCancel.structuredContent as { attachmentGuide: string[] }).attachmentGuide).toEqual([
+        "@image_1: Lampirkan foto karakter (char.png) pertama di Google Flow sebagai anchor yang dikunci.",
+        "@video_1: Lampirkan video referensi asli (dance.mp4) kedua di Google Flow sebagai referensi gerak (jangan lampirkan grid frame 3x3 hasil analisis).",
+      ]);
+
+      // Defensive relative-path / Windows-UNC / FS error localization
+      const idDir = await client.callTool({ name: "upload_media", arguments: { filePath: "/tmp/some-dir" } });
+      expect(idDir.isError).toBe(true);
+      expect(idDir.content).toEqual([{ type: "text", text: "Path menunjuk ke folder, bukan file." }]);
+
+      const idFallback = await client.callTool({ name: "get_job", arguments: { jobId: "non-error-throw" } });
+      expect(idFallback.isError).toBe(true);
+      expect(idFallback.content).toEqual([{ type: "text", text: "Status job tidak dapat diambil." }]);
+
+      activeLocale = "en";
+      const enDir = await client.callTool({ name: "upload_media", arguments: { filePath: "/tmp/some-dir" } });
+      expect(enDir.isError).toBe(true);
+      expect(enDir.content).toEqual([{ type: "text", text: "The path points to a folder instead of a file." }]);
+
+      const enFallback = await client.callTool({ name: "get_job", arguments: { jobId: "non-error-throw" } });
+      expect(enFallback.isError).toBe(true);
+      expect(enFallback.content).toEqual([{ type: "text", text: "Could not get job status." }]);
+
+      if (process.platform !== "win32") {
+        // UNC path passes schema's isAbsoluteLocalPath check and exercises mcp-tools.ts defensive isAbsolute check
+        activeLocale = "en";
+        const enUnc = await client.callTool({ name: "upload_media", arguments: { filePath: "\\\\server\\share\\photo.png" } });
+        expect(enUnc.isError).toBe(true);
+        expect(enUnc.content).toEqual([{ type: "text", text: "The file path must be an absolute local path." }]);
+
+        activeLocale = "id";
+        const idUnc = await client.callTool({ name: "upload_media", arguments: { filePath: "\\\\server\\share\\photo.png" } });
+        expect(idUnc.isError).toBe(true);
+        expect(idUnc.content).toEqual([{ type: "text", text: "Path file harus berupa path absolut lokal." }]);
+      }
     } finally {
       await close();
     }

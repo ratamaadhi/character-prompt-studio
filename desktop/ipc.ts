@@ -1,10 +1,13 @@
 // Contract between the Electron main process and the sandboxed renderer (via preload.ts).
-// Only read-only facts and two harmless actions cross the bridge; the renderer gets no Node access.
+// Only read-only facts and harmless actions cross the bridge; the renderer gets no Node access.
+import type { Locale } from "../src/core/locale.ts";
+
 export const IPC = {
   info: "desktop:info",
   openLogFolder: "desktop:open-log-folder",
   ffmpegLicense: "desktop:ffmpeg-license",
   mcpLocation: "desktop:mcp-location",
+  setLocale: "desktop:set-locale",
   navigate: "desktop:navigate",
   updateState: "desktop:update-state",
   updateCheck: "desktop:update-check",
@@ -14,7 +17,7 @@ export const IPC = {
   updateChanged: "desktop:update-changed",
 } as const;
 
-/** Where every release and its notes live; shown in Pengaturan › Pembaruan. */
+/** Where every release and its notes live; shown in Settings › Updates. */
 export const RELEASES_PAGE = "https://github.com/ratamaadhi/character-prompt-studio/releases";
 
 export type UpdateStatus =
@@ -56,7 +59,9 @@ export interface DesktopApi {
   openLogFolder(): Promise<boolean>;
   /** Text of the LICENSE.txt shipped next to the bundled ffmpeg, or null. */
   getFfmpegLicense(): Promise<string | null>;
-  getMcpLocation(): Promise<McpLocation | null>;
+  getMcpLocation(locale?: Locale): Promise<McpLocation | null>;
+  /** Refreshes native desktop menus and updater copy to match the active UI locale. */
+  setLocale(locale: Locale): Promise<void>;
   /** Called when the app menu asks to open an in-app path (e.g. "/about"). Returns an unsubscribe. */
   onNavigate(listener: (path: string) => void): () => void;
   /** In-app updater (D18). */

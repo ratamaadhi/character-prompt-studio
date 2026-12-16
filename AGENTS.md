@@ -13,4 +13,4 @@ Baca [docs/DECISIONS.md](docs/DECISIONS.md) sebelum menyentuh runner, stack, pen
 
 ## Bahasa
 
-Teks UI dalam bahasa Indonesia, termasuk peringatan dan alasan penolakan yang dikembalikan `src/core` (yang ditulis model pun diminta berbahasa Indonesia). Prompt yang dihasilkan, kode, dan nama identifier dalam bahasa Inggris.
+Antarmuka mendukung English (default) dan Bahasa Indonesia. Teks UI yang dikendalikan aplikasi mengikuti pilihan bahasa bersama. Peringatan dan alasan penolakan dari model memakai bahasa yang aktif saat operasi dimulai. Prompt yang dihasilkan, kode, dan nama identifier dalam bahasa Inggris. Pertahankan bahasa teks sumber dan teks buatan pengguna.

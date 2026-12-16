@@ -8,17 +8,25 @@ import { rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { DEFAULT_LOCALE, resolveLocale, type Locale } from "../../src/core/locale.ts";
 import { APP_ID } from "./manifest.ts";
 import { SWAP_SCRIPT, swapArgs } from "./mac-swap.ts";
+import { bilingual, formatBilingual, type BilingualText } from "./messages.ts";
 
 export type Runner = (cmd: string, args: string[]) => Promise<{ stdout: string }>;
 export type Fetch = (url: string) => Promise<Response>;
 
 export class InstallFailed extends Error {
-  constructor(message: string) {
+  readonly bilingual?: BilingualText;
+  constructor(message: string, text?: BilingualText) {
     super(message);
     this.name = "InstallFailed";
+    if (text) this.bilingual = text;
   }
+}
+
+export function installError(text: BilingualText, locale: Locale = DEFAULT_LOCALE): InstallFailed {
+  return new InstallFailed(formatBilingual(text, locale), text);
 }
 
 /**
@@ -31,9 +39,13 @@ export async function downloadVerified(
   expected: { size: number; sha256: string },
   fetchImpl: Fetch,
   onProgress?: (percent: number) => void,
+  localeInput: Locale = DEFAULT_LOCALE,
 ): Promise<void> {
+  const locale = resolveLocale(localeInput);
   const res = await fetchImpl(url);
-  if (!res.ok || !res.body) throw new InstallFailed(`Unduhan pembaruan gagal (HTTP ${res.status}).`);
+  if (!res.ok || !res.body) {
+    throw installError(bilingual(`Unduhan pembaruan gagal (HTTP ${res.status}).`, `Update download failed (HTTP ${res.status}).`), locale);
+  }
   const hash = createHash("sha256");
   let received = 0;
   let lastPercent = -1;
@@ -41,7 +53,15 @@ export async function downloadVerified(
     transform(chunk: Buffer, _enc, done) {
       received += chunk.length;
       if (received > expected.size) {
-        done(new InstallFailed("Unduhan pembaruan lebih besar dari yang tercantum di manifest."));
+        done(
+          installError(
+            bilingual(
+              "Unduhan pembaruan lebih besar dari yang tercantum di manifest.",
+              "Update download is larger than listed in the manifest.",
+            ),
+            locale,
+          ),
+        );
         return;
       }
       hash.update(chunk);
@@ -60,17 +80,69 @@ export async function downloadVerified(
       meter,
       createWriteStream(dest, { mode: 0o600 }),
     );
-    if (received !== expected.size) throw new InstallFailed("Ukuran unduhan pembaruan tidak cocok dengan manifest.");
-    if (hash.digest("hex") !== expected.sha256) throw new InstallFailed("Isi unduhan pembaruan tidak cocok dengan manifest.");
+    if (received !== expected.size) {
+      throw installError(
+        bilingual("Ukuran unduhan pembaruan tidak cocok dengan manifest.", "Update download size does not match the manifest."),
+        locale,
+      );
+    }
+    if (hash.digest("hex") !== expected.sha256) {
+      throw installError(
+        bilingual("Isi unduhan pembaruan tidak cocok dengan manifest.", "Update download contents do not match the manifest."),
+        locale,
+      );
+    }
   } catch (err) {
     await rm(dest, { force: true });
-    throw err instanceof InstallFailed ? err : new InstallFailed(`Unduhan pembaruan gagal: ${String(err)}`);
+    throw err instanceof InstallFailed
+      ? err
+      : installError(bilingual(`Unduhan pembaruan gagal: ${String(err)}`, `Update download failed: ${String(err)}`), locale);
   }
 }
 
 async function plistValue(run: Runner, bundle: string, key: string): Promise<string> {
   const { stdout } = await run("/usr/bin/plutil", ["-extract", key, "raw", join(bundle, "Contents", "Info.plist")]);
   return stdout.trim();
+}
+
+export async function verifyMacBundle(
+  bundlePath: string,
+  expected: { bundleName: string; expectedVersion: string },
+  run: Runner,
+  localeInput: Locale = DEFAULT_LOCALE,
+): Promise<void> {
+  const locale = resolveLocale(localeInput);
+  let id: string;
+  let version: string;
+  try {
+    id = await plistValue(run, bundlePath, "CFBundleIdentifier");
+    version = await plistValue(run, bundlePath, "CFBundleShortVersionString");
+  } catch {
+    throw installError(
+      bilingual(
+        `Paket pembaruan tidak berisi ${expected.bundleName} yang valid.`,
+        `Update package does not contain a valid ${expected.bundleName}.`,
+      ),
+      locale,
+    );
+  }
+  if (id !== APP_ID) {
+    throw installError(bilingual(`Paket pembaruan berisi app lain (${id}).`, `Update package contains a different app (${id}).`), locale);
+  }
+  if (version !== expected.expectedVersion) {
+    throw installError(
+      bilingual(
+        `Paket pembaruan berisi versi ${version}, bukan ${expected.expectedVersion}.`,
+        `Update package contains version ${version}, not ${expected.expectedVersion}.`,
+      ),
+      locale,
+    );
+  }
+  try {
+    await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundlePath]);
+  } catch {
+    throw installError(bilingual("Tanda tangan kode app pembaruan tidak valid.", "Update app code signature is invalid."), locale);
+  }
 }
 
 /**
@@ -81,31 +153,20 @@ async function plistValue(run: Runner, bundle: string, key: string): Promise<str
 export async function stageMacUpdate(
   input: { zipPath: string; stagingDir: string; bundleName: string; expectedVersion: string },
   run: Runner,
+  localeInput: Locale = DEFAULT_LOCALE,
 ): Promise<string> {
+  const locale = resolveLocale(localeInput);
   try {
     await run("/usr/bin/ditto", ["-x", "-k", input.zipPath, input.stagingDir]);
   } catch (err) {
-    throw new InstallFailed(`Paket pembaruan tidak bisa dibuka: ${String(err)}`);
+    throw installError(
+      bilingual(`Paket pembaruan tidak bisa dibuka: ${String(err)}`, `Update package could not be extracted: ${String(err)}`),
+      locale,
+    );
   }
   await rm(input.zipPath, { force: true });
   const staged = join(input.stagingDir, input.bundleName);
-  let id: string;
-  let version: string;
-  try {
-    id = await plistValue(run, staged, "CFBundleIdentifier");
-    version = await plistValue(run, staged, "CFBundleShortVersionString");
-  } catch {
-    throw new InstallFailed(`Paket pembaruan tidak berisi ${input.bundleName} yang valid.`);
-  }
-  if (id !== APP_ID) throw new InstallFailed(`Paket pembaruan berisi app lain (${id}).`);
-  if (version !== input.expectedVersion) {
-    throw new InstallFailed(`Paket pembaruan berisi versi ${version}, bukan ${input.expectedVersion}.`);
-  }
-  try {
-    await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", staged]);
-  } catch {
-    throw new InstallFailed("Tanda tangan kode app pembaruan tidak valid.");
-  }
+  await verifyMacBundle(staged, { bundleName: input.bundleName, expectedVersion: input.expectedVersion }, run, locale);
   await run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", staged]).catch(() => undefined);
   return staged;
 }

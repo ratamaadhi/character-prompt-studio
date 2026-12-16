@@ -1,3 +1,4 @@
+import { DEFAULT_LOCALE, translate, type Locale } from "@/core/locale";
 import type { GalleryItem } from "@/server/contract";
 
 export type GallerySort = "lastUsed" | "created";
@@ -67,6 +68,8 @@ export function formatResolution(width?: number, height?: number): string | unde
   return width && height ? `${width} × ${height}` : undefined;
 }
 
-export function formatMediaDuration(seconds?: number): string | undefined {
-  return seconds !== undefined ? `${Math.round(seconds)} dtk` : undefined;
+export function formatMediaDuration(seconds?: number, locale: Locale = DEFAULT_LOCALE): string | undefined {
+  if (seconds === undefined) return undefined;
+  const rounded = Math.round(seconds);
+  return translate(locale, `${rounded} dtk`, `${rounded}s`);
 }

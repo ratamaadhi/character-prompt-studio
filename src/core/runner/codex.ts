@@ -245,7 +245,7 @@ function interpret(events: Event[], proc: ProcessResult): InvokeResult {
 
   const answer = events.findLast((e) => e.type === "item.completed" && e.item?.type === "agent_message")?.item?.text?.trim();
   // Codex drops the API's refusal content, so a declined turn completes with no message.
-  if (!answer) throw new RunnerError(ID, "refused", "Codex returned no answer; the model most likely declined.");
+  if (!answer) throw new RunnerError(ID, "refused", "Codex returned no answer; the model most likely declined.", { indonesianMessage: "Codex tidak memberi jawaban. Model kemungkinan menolak permintaan." });
 
   const usage = toUsage(completed.usage);
   // The event stream does not name the model, so none is reported.

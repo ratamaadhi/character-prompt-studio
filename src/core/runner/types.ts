@@ -1,3 +1,4 @@
+import type { Locale } from "../locale.ts";
 // Runner contract. Every analysis backend (agent CLI or OpenAI-compatible API)
 // implements RunnerAdapter. Callers never use an adapter directly; they go through
 // runStructured() (run-structured.ts), which owns the temp dir, timeout, abort,
@@ -83,12 +84,17 @@ export class RunnerError extends Error {
   readonly runner: RunnerId;
   /** Short, already-redacted diagnostic (stderr tail, HTTP body excerpt). Never contains secrets. */
   readonly detail?: string;
+  private readonly indonesianMessage?: string;
 
-  constructor(runner: RunnerId, kind: RunnerErrorKind, message: string, options?: { detail?: string; cause?: unknown }) {
+  constructor(runner: RunnerId, kind: RunnerErrorKind, message: string, options?: { detail?: string; cause?: unknown; indonesianMessage?: string }) {
     super(message, options?.cause === undefined ? undefined : { cause: options.cause });
     this.name = "RunnerError";
     this.runner = runner;
     this.kind = kind;
     if (options?.detail !== undefined) this.detail = options.detail;
+    if (options?.indonesianMessage !== undefined) this.indonesianMessage = options.indonesianMessage;
+  }
+  messageFor(locale: Locale): string {
+    return locale === "id" ? this.indonesianMessage ?? this.message : this.message;
   }
 }

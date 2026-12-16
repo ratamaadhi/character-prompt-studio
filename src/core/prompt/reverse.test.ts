@@ -214,6 +214,7 @@ describe("reverse parts v2",()=>{
     const {parts,validateParts}=await import('./reverse.ts'); const a={...poster,elements:[{kind:'figure' as const,description:'hand',locations:[]}]}; const all=parts(a,input);
     expect(all.find(p=>p.id==='element:0')?.modes).not.toContain('placeholder'); expect(all.some(p=>p.original.includes('agency_27'))).toBe(false);
     expect(()=>validateParts(a,input,{'element:0':{mode:'placeholder'}})).toThrow(/Mode/); expect(()=>validateParts(a,input,{'outfit:0':{mode:'custom',text:' '}})).toThrow(/wajib/); expect(()=>validateParts(a,input,{'pose:99':{mode:'keep'}})).toThrow(/dikenal/);
+    expect(()=>validateParts(a,input,{'element:0':{mode:'placeholder'}},'en')).toThrow('This mode is not allowed for part element:0.'); expect(()=>validateParts(a,input,{'outfit:0':{mode:'custom',text:' '}},'en')).toThrow('Enter text for part outfit:0.'); expect(()=>validateParts(a,input,{'pose:99':{mode:'keep'}},'en')).toThrow('Unknown part: pose:99.');
     expect(parts(a,{...input,ownBrand:true}).find(p=>p.id==='text:2')?.defaultMode).toBe('keep');
   });
   it('builds edit instructions and retains changed elements during summarization',()=>{

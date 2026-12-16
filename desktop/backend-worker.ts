@@ -7,6 +7,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { DEFAULT_LOCALE, resolveLocale, type Locale } from '../src/core/locale.ts';
 import {
   appVersion, backendAddress, backendProtocol, backendSurfaceHeader, dataDirectory, tryLock,
   updateInProgress, writePrivateFile,
@@ -16,6 +17,8 @@ import { mcpServices } from './backend-helpers.ts';
 import { createRotatingLog, describeError } from './log.ts';
 import { loadLoginShellPath } from './shell-path.ts';
 import type entryType from '../src/server.ts';
+
+type WorkerEntry = typeof entryType & { getAppLocale?: () => Promise<Locale> | Locale };
 
 const directory = dataDirectory();
 const log = createRotatingLog({ dir: join(directory, 'logs'), name: 'backend', home: homedir() });
@@ -46,8 +49,14 @@ async function run() {
     if (!process.env.PROMPT_STUDIO_FFMPEG_DIR && existsSync(ffmpeg)) process.env.PROMPT_STUDIO_FFMPEG_DIR = ffmpeg;
 
     const serverEntry = new URL('../dist/server/server.js', import.meta.url).href;
-    const entry = (await import(/* @vite-ignore */ serverEntry)).default as typeof entryType;
+    const entry = (await import(/* @vite-ignore */ serverEntry)).default as WorkerEntry;
     await entry.initializeWorker();
+    const readWorkerLocale = async (): Promise<Locale> => {
+      if (typeof entry.getAppLocale === 'function') {
+        return resolveLocale(await entry.getAppLocale());
+      }
+      return DEFAULT_LOCALE;
+    };
 
     const token = randomBytes(32).toString('hex');
     const pipeSuffix = process.platform === 'win32' ? randomBytes(16).toString('hex') : '';
@@ -81,6 +90,11 @@ async function run() {
           const activeJobs = await entry.hasActiveJobs();
           response.writeHead(200, { 'content-type': 'application/json' })
             .end(JSON.stringify({ state: 'ready', version: appVersion, protocol: backendProtocol, activeJobs }));
+        } else if (request.method === 'GET' && request.url === '/locale' && !draining) {
+          idle.refresh();
+          const locale = await readWorkerLocale();
+          response.writeHead(200, { 'content-type': 'application/json' })
+            .end(JSON.stringify({ locale }));
         } else if (request.method === 'POST' && request.url === '/shutdown') {
           draining = true;
           if (calls || await entry.hasActiveJobs()) {
@@ -116,7 +130,9 @@ async function run() {
           method, headers, body, signal: signal.signal,
           ...(body ? { duplex: 'half' } : {}),
         } as RequestInit);
-        const result = await (surface === 'app' ? entry.fetch(input) : entry.mcp(input, mcpServices(input.signal)));
+        const result = await (surface === 'app'
+          ? entry.fetch(input)
+          : entry.mcp(input, mcpServices(input.signal, { getLocale: readWorkerLocale })));
         result.headers.forEach((value, name) => { if (name !== 'set-cookie') response.setHeader(name, value); });
         const cookies = result.headers.getSetCookie();
         if (cookies.length) response.setHeader('set-cookie', cookies);

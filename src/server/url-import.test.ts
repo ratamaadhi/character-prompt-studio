@@ -34,11 +34,11 @@ describe('URL import sessions',()=>{
  it('validates client provenance and detects a JPEG regardless of MIME',async()=>{
   const form=new FormData(); form.set('file',new File([new Uint8Array(jpeg)],'photo.heic',{type:'image/heic'})); form.set('origin',JSON.stringify({kind:'url',url:'https://example.com',frameSeconds:1.2}));
   expect((await service.upload(form)).origin).toMatchObject({kind:'url',frameSeconds:1.2});
-  form.set('origin',JSON.stringify({kind:'generated',jobId:'x',panelIndex:0})); await expect(service.upload(form)).rejects.toThrow('Sumber URL');
-  form.set('origin',JSON.stringify({kind:'url',url:'https://example.com',caption:'private'})); await expect(service.upload(form)).rejects.toThrow('Sumber URL');
+  form.set('origin',JSON.stringify({kind:'generated',jobId:'x',panelIndex:0})); await expect(service.upload(form)).rejects.toThrow(/source URL|Sumber URL/);
+  form.set('origin',JSON.stringify({kind:'url',url:'https://example.com',caption:'private'})); await expect(service.upload(form)).rejects.toThrow(/source URL|Sumber URL/);
  });
  it('only proxies thumbnails belonging to an inspected item',async()=>{
-  const s=await start(); await expect(importer.thumbnail(s.sessionId,2)).rejects.toThrow('Item'); expect(importer.options.fetch).not.toHaveBeenCalled();
+  const s=await start(); await expect(importer.thumbnail(s.sessionId,2)).rejects.toThrow('Import item not found.'); expect(importer.options.fetch).not.toHaveBeenCalled();
   expect((await importer.thumbnail(s.sessionId,1)).mimeType).toBe('image/jpeg'); await importer.cancel(s.sessionId);
  });
  it('cancels a running download and removes its folder',async()=>{
@@ -57,14 +57,14 @@ describe('URL import sessions',()=>{
   expect(existsSync(join(dir,'bin','inspected'))).toBe(false); expect(existsSync(join(dir,'tmp','import',sessionId))).toBe(false);
  });
  it('rejects a malformed or reused session id',async()=>{
-  await expect(importer.start('https://example.com','../x')).rejects.toThrow('Sesi'); const s=await start(); await expect(importer.start('https://example.com',s.sessionId)).rejects.toThrow('Sesi');
+  await expect(importer.start('https://example.com','../x')).rejects.toThrow('The import session is invalid.'); const s=await start(); await expect(importer.start('https://example.com',s.sessionId)).rejects.toThrow('The import session is invalid.');
  });
  it('imports when the daily update check fails',async()=>{
   writeFileSync(join(dir,'bin','yt-dlp.json'),JSON.stringify({version:'2026.12.12',checkedAt:'2000-01-01T00:00:00Z'})); vi.mocked(importer.options.fetch!).mockRejectedValueOnce(new Error('offline'));
   expect((await start()).items).toHaveLength(1);
  });
  it('refuses a thumbnail that is not an image',async()=>{
-  const s=await start(); vi.mocked(importer.options.fetch!).mockResolvedValueOnce(new Response('<html>',{headers:{'content-type':'text/html'}})); await expect(importer.thumbnail(s.sessionId,1)).rejects.toThrow('Thumbnail');
+  const s=await start(); vi.mocked(importer.options.fetch!).mockResolvedValueOnce(new Response('<html>',{headers:{'content-type':'text/html'}})); await expect(importer.thumbnail(s.sessionId,1)).rejects.toThrow('The thumbnail could not be loaded.');
  });
  it('cleans abandoned sessions on Store open',()=>{
   const path=join(dir,'tmp','import','old'); mkdirSync(path,{recursive:true}); writeFileSync(join(path,'file'),'x');

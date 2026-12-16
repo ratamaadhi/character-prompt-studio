@@ -2,6 +2,7 @@
 // background on the server; the page only asks for the latest state.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DEFAULT_LOCALE, intlLocale, translate, type Locale } from "@/core/locale";
 import type { Job } from "@/server/contract";
 import { getJob } from "@/server/api";
 import { jobIsBusy } from "@/lib/imagegen";
@@ -55,21 +56,25 @@ export function useJob(jobId: string | undefined) {
   return { job: current, setJob, reload: load, watch, loadFailed: !current && !!jobId && failedId === jobId };
 }
 
-/** "41 dtk", "1 mnt 05 dtk" */
-export function formatDuration(ms: number | undefined) {
+/** "41 dtk" / "41s", "1 mnt 05 dtk" / "1m 05s" */
+export function formatDuration(ms: number | undefined, locale: Locale = DEFAULT_LOCALE) {
   if (ms === undefined) return "";
   const s = Math.round(ms / 1000);
-  return s < 60 ? `${s} dtk` : `${Math.floor(s / 60)} mnt ${String(s % 60).padStart(2, "0")} dtk`;
+  if (locale === "id") {
+    return s < 60 ? `${s} dtk` : `${Math.floor(s / 60)} mnt ${String(s % 60).padStart(2, "0")} dtk`;
+  }
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
 }
 
-export function formatTokens(n: number | undefined) {
-  return n === undefined ? undefined : n.toLocaleString("id-ID");
+export function formatTokens(n: number | undefined, locale: Locale = DEFAULT_LOCALE) {
+  return n === undefined ? undefined : n.toLocaleString(intlLocale(locale));
 }
 
 export function jobNumber(n: number | undefined) {
   return n === undefined ? "—" : String(n).padStart(3, "0");
 }
 
-export function clockTime(iso: string) {
-  return new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(".", ":");
+export function clockTime(iso: string, locale: Locale = DEFAULT_LOCALE) {
+  const formatted = new Date(iso).toLocaleTimeString(intlLocale(locale), { hour: "2-digit", minute: "2-digit" });
+  return translate(locale, formatted.replace(".", ":"), formatted);
 }

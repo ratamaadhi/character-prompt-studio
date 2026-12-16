@@ -1,3 +1,4 @@
+import { translate, type Locale } from "../locale.ts";
 // Fork of docs/reference/source-skills/character-prompt-generator (v1.3.0).
 // Inventory of every source rule and where it lives here: docs/prompt-modules/character.md.
 // The model only fills analysis fields; this module assembles the prompts.
@@ -8,7 +9,7 @@ import {
   notesInstruction,
   refusalField,
   refused,
-  safety,
+  safetyFor,
   styles,
   validateImages,
   validateNotes,
@@ -16,8 +17,10 @@ import {
   type PromptResult,
   type Style,
   inline,
+  TRIMMED_BLOCK_WARNING,
 } from "./shared.ts";
 import { avoid, realism, type Surface } from "./realism.ts";
+import { warningTemplate, warningText, type WarningCatalog, type WarningText } from "./warning-text.ts";
 
 export const id = "character";
 export const version = "2.1.0";
@@ -99,8 +102,8 @@ type Animal = z.infer<typeof animalSchema>;
 // Analysis requests
 // ---------------------------------------------------------------------------
 
-const SYSTEM_PROMPT = [
-  safety,
+const systemFor = (locale: Locale) => [
+  safetyFor(locale),
   "You perform the visual audit for a character prompt generator. The app assembles a Base hero",
   "shot and a turnaround model sheet from your fields.",
   "Describe only what is visible or directly inferable. Never invent facial features, marks, or",
@@ -146,7 +149,7 @@ const ANIMAL_AUDIT = [
 ].join("\n");
 
 const WRITING_RULES = [
-  "Write every field in English as short comma-separated clauses, with no brackets, labels or",
+  "Write descriptive fields in English as short comma-separated clauses, with no brackets, labels or",
   "markdown. Be concise: each assembled block must stay under 60–80 words.",
 ].join(" ");
 
@@ -156,7 +159,7 @@ function setup(input: Input) {
   return { images, notes: validateNotes(input.notes, images) };
 }
 
-export function buildAnalysisRequest(input: Input) {
+export function buildAnalysisRequest(input: Input, locale: Locale = "id") {
   const { images, notes } = setup(input);
   const prompt = [
     "Analyze the subject in @image_1.",
@@ -166,7 +169,7 @@ export function buildAnalysisRequest(input: Input) {
     notesInstruction(notes),
   ];
   return {
-    system: SYSTEM_PROMPT,
+    system: systemFor(locale),
     prompt: prompt.filter(Boolean).join("\n\n"),
     images: images.map((labeled) => labeled.image),
     schema: analysisSchema,
@@ -174,8 +177,8 @@ export function buildAnalysisRequest(input: Input) {
   };
 }
 
-export function buildSlotRequest(slot: Slot, input: Input, currentAnalysis: Analysis) {
-  const request = buildAnalysisRequest(input);
+export function buildSlotRequest(slot: Slot, input: Input, currentAnalysis: Analysis, locale: Locale = "id") {
+  const request = buildAnalysisRequest(input, locale);
   const task =
     `Regenerate only the \`${slot}\` field and keep it consistent with the current analysis: ` +
     JSON.stringify(currentAnalysis);
@@ -302,33 +305,60 @@ type Swap = readonly [from: string, to: string];
 const describeSwap = ([from, to]: Swap) => `"${from}" → "${to}"`;
 const listSwaps = (swaps: readonly Swap[]) => swaps.map(describeSwap).join(", ");
 
-/** Prompt field → the block name the UI shows. */
+/** Prompt field → the block name the Indonesian UI shows. */
 const BLOCK_NAMES: Record<string, string> = { Subject: "Subjek", Clothing: "Pakaian", Environment: "Latar" };
 
-const notices = {
-  identityAnchor:
-    "Sheet memakai outfit netral sebagai anchor identitas. Pasangan Base–Sheet ini tidak lagi " +
-    "membuktikan konsistensi outfit; pakai Sheet hanya sebagai sumber identitas.",
-  photoStyle:
-    'Layout "Gaya foto, tanpa label" bukan turnaround: hanya satu tampak depan, jadi jangan dipakai untuk ' +
-    'Motion (pilih "3 panel (A–C)"). Pose santainya juga membuat ganti outfit kurang rapi.',
-  animalLayout: 'Hewan selalu memakai sheet quadruped "4 panel (A–D)"; pilihan Layout Sheet diabaikan.',
-  intensityUnused: "Intensitas hanya berlaku untuk subjek manusia perempuan; diabaikan.",
-  revealingRemoved: "Kata bernuansa transparan atau kulit terbuka dihapus dari prompt.",
-  truncated: (blocks: string[]) =>
-    `Blok ${blocks.map((block) => BLOCK_NAMES[block] ?? block).join(", ")} dipotong ke maksimal 80 kata; detail sekunder dibuang.`,
-  suggestedSwaps: (swaps: readonly Swap[]) =>
-    `Filter Google Flow bisa menolak prompt ini. Ganti: ${listSwaps(swaps)}, ` +
-    'atau aktifkan "Ganti kata yang rawan ditolak filter Flow" di Opsi lanjutan.',
-  appliedSwaps: (swaps: readonly Swap[]) =>
-    `Kata diganti untuk filter Google Flow: ${listSwaps(swaps)}.`,
-  levelThree: [
-    'Intensitas 3 rawan ditolak filter: pilih Gaya Base "Editorial" atau "Studio bersih", atau render di Intensitas 2',
-    "lalu pakai gambarnya sebagai referensi. Bila satu blok masih gagal, mulai dari teks Intensitas 1",
-    "dan tambah satu klausa per percobaan render; klausa terakhir adalah pemicunya.",
-  ].join(" "),
-  tailoringHint: 'Untuk filter ketat, aktifkan "Pakai istilah jahit untuk level 3".',
-};
+const LEVEL_THREE_ID = [
+  'Intensitas 3 rawan ditolak filter: pilih Gaya Base "Editorial" atau "Studio bersih", atau render di Intensitas 2',
+  "lalu pakai gambarnya sebagai referensi. Bila satu blok masih gagal, mulai dari teks Intensitas 1",
+  "dan tambah satu klausa per percobaan render; klausa terakhir adalah pemicunya.",
+].join(" ");
+const LEVEL_THREE_EN =
+  'Intensity 3 may trigger the Flow filter. Choose the "Editorial" or "Clean studio" Base style, or render at Intensity 2 and use that image as a reference. If a block still fails, start with Intensity 1 and add one clause per attempt to find the trigger.';
+
+/** Every app-authored Character warning; the single source for assembly and legacy recognition. */
+export const CHARACTER_WARNINGS = {
+  identityAnchor: {
+    id:
+      "Sheet memakai outfit netral sebagai anchor identitas. Pasangan Base–Sheet ini tidak lagi " +
+      "membuktikan konsistensi outfit; pakai Sheet hanya sebagai sumber identitas.",
+    en: "Sheet uses a neutral outfit as an identity anchor. Use it as an identity reference only.",
+  },
+  photoStyle: {
+    id:
+      'Layout "Gaya foto, tanpa label" bukan turnaround: hanya satu tampak depan, jadi jangan dipakai untuk ' +
+      'Motion (pilih "3 panel (A–C)"). Pose santainya juga membuat ganti outfit kurang rapi.',
+    en: 'The "Photo style, no labels" layout shows one front view. Choose "3 panels (A–C)" for Motion. The relaxed pose can also make outfit changes less precise.',
+  },
+  animalLayout: {
+    id: 'Hewan selalu memakai sheet quadruped "4 panel (A–D)"; pilihan Layout Sheet diabaikan.',
+    en: "Animals always use the quadruped sheet with 4 panels (A–D). The selected sheet layout was skipped.",
+  },
+  intensityUnused: {
+    id: "Intensitas hanya berlaku untuk subjek manusia perempuan; diabaikan.",
+    en: "Intensity applies to female human subjects only. The selected intensity was skipped.",
+  },
+  revealingRemoved: {
+    id: "Kata bernuansa transparan atau kulit terbuka dihapus dari prompt.",
+    en: "Wording about transparent clothing or exposed skin was removed from the prompt.",
+  },
+  suggestedSwaps: {
+    id: (swaps: string) =>
+      `Filter Google Flow bisa menolak prompt ini. Ganti: ${swaps}, ` +
+      'atau aktifkan "Ganti kata yang rawan ditolak filter Flow" di Opsi lanjutan.',
+    en: (swaps: string) =>
+      `Google Flow may reject this prompt. Replace ${swaps}, or enable "Replace terms that may trigger the Flow filter" in Advanced options.`,
+  },
+  appliedSwaps: {
+    id: (swaps: string) => `Kata diganti untuk filter Google Flow: ${swaps}.`,
+    en: (swaps: string) => `Terms replaced for the Google Flow filter: ${swaps}.`,
+  },
+  levelThree: { id: LEVEL_THREE_ID, en: LEVEL_THREE_EN },
+  levelThreeTailoringHint: {
+    id: `${LEVEL_THREE_ID} Untuk filter ketat, aktifkan "Pakai istilah jahit untuk level 3".`,
+    en: `${LEVEL_THREE_EN} For a stricter filter, enable "Use tailoring terms for level 3".`,
+  },
+} as const satisfies WarningCatalog;
 
 // ---------------------------------------------------------------------------
 // Block text: cleaning, the word limit and formatting
@@ -436,15 +466,15 @@ function subjectOf(analysis: Analysis): Subject {
 }
 
 /** Safety rules re-checked in code, because the user can edit analysis fields. */
-function safetyRefusal(analysis: Analysis): string | null {
+function safetyRefusal(analysis: Analysis, locale: Locale): string | null {
   if (analysis.species !== "human" || !analysis.human) return null;
   const { age, descriptor } = analysis.human;
   const minorWords = /\b(child|kid|toddler|teen|teens|teenage|teenager|minor|girl|boy)\b/i;
   const underAge = (age?.match(/\d+/g) ?? []).some((years) => Number(years) < 18);
   if (underAge || minorWords.test(`${age ?? ""} ${descriptor}`)) {
-    return "Subjek manusia harus dewasa.";
+    return translate(locale, "Subjek manusia harus dewasa.", "Human subjects must be adults.");
   }
-  if (!clean(analysis.clothing)) return "Subjek manusia harus berpakaian lengkap.";
+  if (!clean(analysis.clothing)) return translate(locale, "Subjek manusia harus berpakaian lengkap.", "Human subjects must be fully clothed.");
   return null;
 }
 
@@ -632,20 +662,18 @@ function applySwaps(prompt: string): string {
   return FILTER_SWAPS.reduce((result, [from, to]) => result.replace(swapPattern(from), to), prompt);
 }
 
-function layoutWarnings(subject: Subject, input: Input): string[] {
+function layoutWarnings(subject: Subject, input: Input): WarningText[] {
   const variant = input.sheetVariant ?? "4-panel";
   if (variant === "4-panel") return [];
-  if (subject.species === "animal") return [notices.animalLayout];
-  return variant === "photo-style" ? [notices.photoStyle] : [];
+  if (subject.species === "animal") return [CHARACTER_WARNINGS.animalLayout];
+  return variant === "photo-style" ? [CHARACTER_WARNINGS.photoStyle] : [];
 }
 
-function intensityWarnings(subject: Subject, input: Input): string[] {
+function intensityWarnings(subject: Subject, input: Input): WarningText[] {
   const knob = knobFor(subject, input);
-  if (!knob) return input.intensity === undefined ? [] : [notices.intensityUnused];
+  if (!knob) return input.intensity === undefined ? [] : [CHARACTER_WARNINGS.intensityUnused];
   if (knob.level !== 3) return [];
-  return knob.tailoring
-    ? [notices.levelThree]
-    : [`${notices.levelThree} ${notices.tailoringHint}`];
+  return [knob.tailoring ? CHARACTER_WARNINGS.levelThree : CHARACTER_WARNINGS.levelThreeTailoringHint];
 }
 
 function collectWarnings(
@@ -653,16 +681,22 @@ function collectWarnings(
   input: Input,
   report: Report,
   swaps: ReturnType<typeof triggeredSwaps>,
+  locale: Locale,
 ): string[] {
   const subject = subjectOf(analysis);
-  const swapNotice = input.applyFilterSwaps ? notices.appliedSwaps : notices.suggestedSwaps;
+  const swapNotice = input.applyFilterSwaps ? CHARACTER_WARNINGS.appliedSwaps : CHARACTER_WARNINGS.suggestedSwaps;
+  const truncatedBlocks = locale === "id"
+    ? report.truncated.map((block) => BLOCK_NAMES[block] ?? block)
+    : report.truncated;
   return [
-    ...(input.sheetAsIdentityAnchor ? [notices.identityAnchor] : []),
-    ...layoutWarnings(subject, input),
-    ...intensityWarnings(subject, input),
-    ...(swaps.length ? [swapNotice(swaps)] : []),
-    ...(report.truncated.length ? [notices.truncated(report.truncated)] : []),
-    ...(report.revealingRemoved ? [notices.revealingRemoved] : []),
+    ...[
+      ...(input.sheetAsIdentityAnchor ? [CHARACTER_WARNINGS.identityAnchor] : []),
+      ...layoutWarnings(subject, input),
+      ...intensityWarnings(subject, input),
+    ].map((warning) => warningText(locale, warning)),
+    ...(swaps.length ? [warningTemplate(locale, swapNotice, listSwaps(swaps))] : []),
+    ...(report.truncated.length ? [warningTemplate(locale, TRIMMED_BLOCK_WARNING, truncatedBlocks.join(", "))] : []),
+    ...(report.revealingRemoved ? [warningText(locale, CHARACTER_WARNINGS.revealingRemoved)] : []),
   ];
 }
 
@@ -676,9 +710,9 @@ function appliedSwaps(analysis: Analysis, input: Input, swaps: readonly Swap[]):
 }
 
 /** `prompts` is [Base, Sheet]. */
-export function assemble(analysis: Analysis, input: Input): PromptResult {
+export function assemble(analysis: Analysis, input: Input, locale: Locale = "id"): PromptResult {
   const { images } = setup(input);
-  const refusal = refused(analysis.refusal ?? safetyRefusal(analysis), images);
+  const refusal = refused(analysis.refusal ?? safetyRefusal(analysis, locale), images);
   if (refusal) return refusal;
 
   const report: Report = { truncated: [], revealingRemoved: false };
@@ -688,7 +722,8 @@ export function assemble(analysis: Analysis, input: Input): PromptResult {
     prompts: input.applyFilterSwaps ? prompts.map(applySwaps) : prompts,
     attachments: attachments(images),
     refusal: null,
-    warnings: collectWarnings(analysis, input, report, swaps),
+    warnings: collectWarnings(analysis, input, report, swaps, locale),
+    ...(report.truncated.length ? { trimmedBlocks: report.truncated } : {}),
     policySwaps: appliedSwaps(analysis, input, swaps),
   };
 }

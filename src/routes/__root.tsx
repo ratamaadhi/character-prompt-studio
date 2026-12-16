@@ -6,13 +6,29 @@ import { RunnerProvider } from "@/lib/runner-context";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { DesktopBridge } from "@/components/about/desktop-bridge";
 import { Toaster } from "@/components/ui/sonner";
+import { LocaleProvider, useLocale } from "@/lib/locale";
+import { getAppLocale } from "@/server/api";
+import { DEFAULT_LOCALE } from "@/core/locale";
+
+const pageTitles: Record<string, [string, string]> = {
+  "/character": ["Karakter", "Character"],
+  "/composer": ["Composer", "Composer"],
+  "/motion": ["Motion", "Motion"],
+  "/reverse": ["Reverse", "Reverse"],
+  "/history": ["Riwayat", "History"],
+  "/archive": ["Arsip", "Archive"],
+  "/gallery": ["Galeri", "Gallery"],
+  "/trash": ["Sampah", "Trash"],
+  "/settings": ["Pengaturan", "Settings"],
+  "/about": ["Tentang", "About"],
+};
 
 export const Route = createRootRoute({
+  loader: () => getAppLocale(),
   head: () => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Character Prompt Studio" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
@@ -23,6 +39,11 @@ export const Route = createRootRoute({
 });
 
 function RootComponent() {
+  const initialLocale = Route.useLoaderData() ?? DEFAULT_LOCALE;
+  return <LocaleProvider initialLocale={initialLocale}><RootLayout /></LocaleProvider>;
+}
+
+function RootLayout() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   if (pathname === "/media-helper") {
     return (
@@ -47,9 +68,13 @@ function RootComponent() {
 }
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
+  const { locale, t } = useLocale();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const page = pageTitles[pathname];
   return (
-    <html lang="id" suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <head>
+        <title>{page ? `${t(...page)} · Character Prompt Studio` : "Character Prompt Studio"}</title>
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
         <HeadContent />
       </head>

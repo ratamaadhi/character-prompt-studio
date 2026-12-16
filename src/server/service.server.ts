@@ -1,3 +1,4 @@
+import { translate, type Locale } from '../core/locale.ts';
 import { uploadRefReason } from '../lib/upload-ref-reason.ts';
 import { randomUUID, createHash } from 'node:crypto';
 import sharp from 'sharp';
@@ -11,7 +12,7 @@ import { ensureThumbnail } from '../core/media/thumbnail.ts';
 import { probeVideo, extractFrameGrid, checkFfmpeg, ensureVideoPoster } from '../core/media/frames.ts';
 import { detectRunners, resolveRunnerCommand } from '../core/runner/detect.ts';
 import { listModels, type ListedModel } from '../core/runner/models.ts';
-import { runStructured } from '../core/runner/run-structured.ts';
+import { runStructured, type StructuredRequest } from '../core/runner/run-structured.ts';
 import { runVisionTest as testVision } from '../core/runner/vision-test.ts';
 import { RunnerError, type RunnerAdapter } from '../core/runner/types.ts';
 import { createClaudeCodeAdapter } from '../core/runner/claude-code.ts';
@@ -23,6 +24,7 @@ import * as character from '../core/prompt/character.ts';
 import * as composer from '../core/prompt/composer.ts';
 import * as motion from '../core/prompt/motion.ts';
 import * as reverse from '../core/prompt/reverse.ts';
+import { isKnownComputedWarning } from '../core/prompt/computed-warnings.ts';
 import { promptTextHash, type LabeledImage } from '../core/prompt/shared.ts';
 import { Store, store, uploadIds } from './store.server.ts';
 import type { MediaFile } from './media-response.server.ts';
@@ -44,15 +46,116 @@ export const defaultAdapter: AdapterFactory = async (s, db) => {
  switch(s.runnerId) { case 'claude-code': return createClaudeCodeAdapter(options); case 'codex': return createCodexAdapter(options); case 'opencode': return createOpenCodeAdapter(options); case 'antigravity': return createAntigravityAdapter(options); }
 };
 type PreparedInput = Awaited<ReturnType<Service['input']>>;
-function assembleFor(input: PreparedInput, data: unknown) {
+function assembleFor(input: PreparedInput, data: unknown, locale: Locale, errorLocale: Locale = locale) {
  try {
-  switch(input.menu) { case 'character': return character.assemble(character.analysisSchema.parse(data),input.value); case 'composer': return composer.assemble(composer.analysisSchema.parse(data),input.value); case 'reverse': return reverse.assemble(reverse.analysisSchema.parse(data),input.value); case 'motion': return motion.assemble(motion.analysisSchema.parse(data),input.value); }
+  switch(input.menu) { case 'character': return character.assemble(character.analysisSchema.parse(data),input.value,locale); case 'composer': return composer.assemble(composer.analysisSchema.parse(data),input.value,locale); case 'reverse': return reverse.assemble(reverse.analysisSchema.parse(data),input.value,locale); case 'motion': return motion.assemble(motion.analysisSchema.parse(data),input.value,locale); }
  } catch(e) {
   if(e instanceof Error && e.message.startsWith('Unknown image mention: ')) {
-   throw new Error(`Lampiran tidak dikenal: ${e.message.slice('Unknown image mention: '.length)}`);
+   throw new Error(translate(errorLocale, "Lampiran tidak dikenal", "Unknown attachment") + `: ${e.message.slice('Unknown image mention: '.length)}`);
   }
   throw e;
  }
+}
+
+const STALE_PARTS_NOTICES = new Set([reverse.stalePartsWarningFor('id'), reverse.stalePartsWarningFor('en')]);
+const STALE_COUNT_NOTICES = new Set([
+ 'Pengaturan bagian yang jumlahnya berubah telah dihapus.',
+ 'Settings were cleared for parts whose count changed.',
+]);
+
+function assemblyLocaleOf(job: Job): Locale {
+ return job.assemblyLocale ?? job.locale ?? 'id';
+}
+
+function extractAnalysisWarnings(menu: Job['menu'], analysis: unknown): string[] {
+ if (menu !== 'composer' && menu !== 'reverse') return [];
+ if (analysis && typeof analysis === 'object' && 'warnings' in analysis) {
+  const raw = (analysis as { warnings?: unknown }).warnings;
+  if (Array.isArray(raw)) return raw.filter((w): w is string => typeof w === 'string');
+ }
+ return [];
+}
+
+function isUpgradedReverse(value: unknown): boolean {
+ if (value == null || typeof value !== 'object') return false;
+ if (reverse.analysisSchema.safeParse(value).success) return false;
+ return reverse.analysisSchemaV1.safeParse(value).success;
+}
+
+function buildWarningProvenance(
+ menu: Job['menu'],
+ analysis: unknown,
+ resultWarnings?: readonly string[],
+): NonNullable<Job['warningProvenance']> {
+ const analysisWarnings = extractAnalysisWarnings(menu, analysis);
+ const computed = (resultWarnings ?? []).slice(analysisWarnings.length);
+ return {
+  computed,
+  ...(analysisWarnings.length ? { analysis: [...analysisWarnings] } : {}),
+ };
+}
+
+function previousJobWarnings(input: PreparedInput, job: Job): { system: Set<string>; analysis: Set<string> } {
+ if (!job.result?.warnings?.length) return { system: new Set(), analysis: new Set() };
+ if (job.warningProvenance) {
+  return {
+   system: new Set(job.warningProvenance.computed),
+   analysis: new Set(job.warningProvenance.analysis ?? []),
+  };
+ }
+ const system = new Set<string>();
+ const analysis = new Set<string>(extractAnalysisWarnings(job.menu, job.analysis));
+ if (job.analysis != null) {
+  try {
+   let prevInput: PreparedInput = input;
+   let prevParsed: unknown;
+   let prevAnalysisWarnings: readonly string[] = [];
+   if (input.menu === 'character') {
+    prevParsed = character.analysisSchema.parse(job.analysis);
+   } else if (input.menu === 'composer') {
+    const parsed = composer.analysisSchema.parse(job.analysis);
+    prevParsed = parsed;
+    prevAnalysisWarnings = parsed.warnings;
+   } else if (input.menu === 'reverse') {
+    const rev = parseReverse(job.analysis);
+    prevParsed = rev.analysis;
+    prevAnalysisWarnings = rev.analysis.warnings;
+    const prevLegacy = job.input.menu === 'reverse'
+     ? Boolean(job.input.options.legacyOrigin || rev.upgraded)
+     : Boolean(input.value.legacyOrigin);
+    const prevParts = job.input.menu === 'reverse' && job.input.options.parts
+     ? { ...job.input.options.parts }
+     : undefined;
+    prevInput = {
+     menu: 'reverse',
+     value: {
+      ...input.value,
+      legacyOrigin: prevLegacy,
+      ...(prevParts ? { parts: prevParts } : {}),
+     },
+    };
+   } else {
+    prevParsed = motion.analysisSchema.parse(job.analysis);
+   }
+   for (const w of prevAnalysisWarnings) analysis.add(w);
+   for (const loc of ['id', 'en'] as const) {
+    const prevResult = assembleFor(prevInput, prevParsed, loc, loc);
+    if (!prevResult.refusal && prevResult.warnings) {
+     for (const w of prevResult.warnings.slice(prevAnalysisWarnings.length)) {
+      system.add(w);
+     }
+    }
+   }
+  } catch {
+   // Stored analysis could not reassemble; fall back to known computed warning templates below.
+  }
+ }
+ for (const warning of job.result.warnings) {
+  if (!analysis.has(warning) && isKnownComputedWarning(warning, job.menu)) {
+   system.add(warning);
+  }
+ }
+ return { system, analysis };
 }
 export class Service {
  private running = new Map<string, AbortController>();
@@ -71,14 +174,14 @@ export class Service {
  }
  private uploadQueue: Promise<void> = Promise.resolve();
  async upload(form: FormData): Promise<Upload> {
-  const file=form.get('file'); if (!(file instanceof File)) throw new Error('Pilih file untuk diunggah.');
-  const raw=form.get('origin'); let origin: UploadOrigin | undefined; if(raw!==null) { if(isHosted()) throw new Error('Impor URL tidak tersedia dalam mode hosted.'); if(typeof raw!=='string') throw new Error('Sumber URL tidak valid.'); try { origin=parseUrlOrigin(JSON.parse(raw)); } catch { throw new Error('Sumber URL tidak valid.'); } }
+  const file=form.get('file'); if (!(file instanceof File)) throw new Error(this.db.uiText('Pilih file untuk diunggah.', 'Choose a file to upload.'));
+  const raw=form.get('origin'); let origin: UploadOrigin | undefined; if(raw!==null) { if(isHosted()) throw new Error(this.db.uiText('Impor URL tidak tersedia dalam mode hosted.', 'URL import is unavailable in hosted mode.')); if(typeof raw!=='string') throw new Error(this.db.uiText('Sumber URL tidak valid.', 'The source URL is invalid.')); try { origin=parseUrlOrigin(JSON.parse(raw), this.db.appLocale()); } catch { throw new Error(this.db.uiText('Sumber URL tidak valid.', 'The source URL is invalid.')); } }
   return this.ingest(Buffer.from(await file.arrayBuffer()),file.name,origin);
  }
  /** Stores media once per content hash. A known hash returns the existing entry, used again and out of Sampah. */
  async ingest(buffer: Buffer, name: string, origin?: UploadOrigin): Promise<Upload> {
   let type: string; try { type=sniffMediaBytes(buffer); } catch { type=''; }
-  const ext=MEDIA_EXTENSIONS[type]; if(!ext) throw new Error('Format file harus PNG, JPEG, WebP, MP4, atau MOV.');
+  const ext=MEDIA_EXTENSIONS[type]; if(!ext) throw new Error(this.db.uiText('Format file harus PNG, JPEG, WebP, MP4, atau MOV.', 'Choose a PNG, JPEG, WebP, MP4, or MOV file.'));
   const hash=createHash('sha256').update(buffer).digest('hex');
   const previous=this.uploadQueue; let release!:()=>void; this.uploadQueue=new Promise<void>(resolve=>{release=resolve;});
   await previous;
@@ -90,13 +193,13 @@ export class Service {
     await writeFile(original,buffer,{mode:0o600}); let view: Upload;
     const fields={id,name,url:`/api/media/${id}`,sha256:hash,createdAt:now,lastUsedAt:now,...(origin ? {origin} : {})};
     if(type.startsWith('image/')) { const prepared=await prepareImage(original,dir); view={...fields,kind:'image',width:prepared.width,height:prepared.height}; this.db.putUpload({view,original,mime:type,prepared}); }
-    else { const probe=await probeVideo(original); if(probe.duration>15) throw new Error('Video maksimal 15 detik. Potong video terlebih dahulu.'); view={...fields,kind:'video',width:probe.width,height:probe.height,durationSeconds:probe.duration}; this.db.putUpload({view,original,mime:type}); }
+    else { const probe=await probeVideo(original); if(probe.duration>15) throw new Error(this.db.uiText('Video maksimal 15 detik. Potong video terlebih dahulu.', 'Videos are limited to 15 seconds. Trim the video first.')); view={...fields,kind:'video',width:probe.width,height:probe.height,durationSeconds:probe.duration}; this.db.putUpload({view,original,mime:type}); }
     return view;
    } catch(e) { await rm(dir,{recursive:true,force:true}); throw e; }
   } finally { release(); }
  }
  async preview(id:string,side:number): Promise<MediaFile> {
-  const u=this.db.upload(id); if(u.view.kind!=='image') throw new Error('Pratinjau hanya tersedia untuk gambar.');
+  const u=this.db.upload(id); if(u.view.kind!=='image') throw new Error(this.db.uiText('Pratinjau hanya tersedia untuk gambar.', 'Previews are available for images only.'));
   const t=await ensureThumbnail(u.original,join(this.db.dir,'media',id,`preview-${side}.webp`),side,'inside'); return {path:t.path,mime:t.mimeType,size:t.size};
  }
  /** Uploads without a hash lost their file before the gallery migration: nothing to show or reuse. */
@@ -106,8 +209,8 @@ export class Service {
  async deleteUploads(ids:string[]) {
   const refs=this.db.uploadReferences(), deleted:string[]=[], rejected:{id:string;reason:string}[]=[];
   for(const id of new Set(ids)) { const u=this.db.upload(id), used=refs.get(id); let reason:string|undefined;
-   reason=used ? uploadRefReason(used) ?? undefined : undefined;
-   if(!reason && !u.view.trashedAt) reason='Media belum berada di Sampah.';
+   reason=used ? uploadRefReason(used, this.db.appLocale()) ?? undefined : undefined;
+   if(!reason && !u.view.trashedAt) reason=this.db.uiText('Media belum berada di Sampah.', 'Move this media to Trash before deleting it.');
    if(reason) { rejected.push({id,reason}); continue; }
    this.db.deleteUpload(id); await rm(join(this.db.dir,'media',id),{recursive:true,force:true}); deleted.push(id);
   } return {deleted,rejected};
@@ -139,13 +242,13 @@ export class Service {
    // Keep ids the list may not carry: the connection's default and ones already used by a job.
    const extra = choice.connectionId ? [this.db.connection(choice.connectionId).defaultModel] : [];
    const used = jobs.filter(j => j.runner.runnerId === choice.runnerId && j.runner.connectionId === choice.connectionId).map(j => j.runner.model ?? '');
-   choice.models = [...new Set(['', ...extra, ...used, ...labelOf.keys()])].map(id => ({ id, label: labelOf.get(id) ?? (id || 'Bawaan runner'), vision: this.db.vision(selectionKey({ runnerId: choice.runnerId, connectionId: choice.connectionId, model: id })) }));
+   choice.models = [...new Set(['', ...extra, ...used, ...labelOf.keys()])].map(id => ({ id, label: labelOf.get(id) ?? (id || this.db.uiText('Bawaan runner', 'Runner default')), vision: this.db.vision(selectionKey({ runnerId: choice.runnerId, connectionId: choice.connectionId, model: id })) }));
   }));
   return choices;
  }
- async vision(s:RunnerSelection) { const adapter=await this.adapter(s,this.db); const tracking: RunnerAdapter={id:adapter.id,invoke:async req=>{const result=await adapter.invoke(req); const mode=result.meta?.structuredMode; if(s.connectionId && ['json_schema','json_object','prompt'].includes(String(mode))) this.db.setMode(s.connectionId,mode as StructuredMode); return result;}}; const result=await testVision(tracking,s.model || undefined); const status={passed:result.passed,...(!result.passed ? {reason:'Tes vision gagal. Pastikan model dapat membaca gambar.'} : {}),testedAt:new Date().toISOString()}; this.db.setVision(selectionKey(s),status); return status; }
- private image(id:string,label:`@image_${number}`): LabeledImage { const u=this.db.upload(id); if(!u.prepared) throw new Error('Gambar referensi tidak valid.'); return {label,image:u.prepared,name:u.view.name}; }
- private async input(input:JobInput) { if(input.menu==='character') return {menu:'character' as const, value:{...input.options,image:this.image(input.uploadId,'@image_1')}}; if(input.menu==='reverse') { const identity=input.savedIdentity ?? (input.savedCharacterId ? this.db.character(input.savedCharacterId).identity : undefined); return {menu:'reverse' as const, value:{...input.options,image:this.image(input.uploadId,'@image_1'),...(identity ? {savedCharacter:{identity}} : {})}}; } if(input.menu==='composer') { const {savedCharacterId,savedIdentity,menu:_,...rest}=input; const identity=savedIdentity ?? (savedCharacterId ? this.db.character(savedCharacterId).identity : undefined); return {menu:'composer' as const,value:{...rest,images:input.images.map(x=>this.image(x.uploadId,x.label)),...(identity ? {savedCharacter:{identity}} : {})}}; } const video=this.db.upload(input.videoUploadId); if(video.view.kind!=='video') throw new Error('Video referensi tidak valid.'); const grid=await extractFrameGrid(video.original,join(this.db.dir,'media',video.view.id)); return {menu:'motion' as const,value:{...input.options,photo:this.image(input.photoUploadId,'@image_1'),frameGrid:{label:'@image_2' as const,image:grid},videoName:video.view.name}}; }
+ async vision(s:RunnerSelection) { const locale=this.db.appLocale(); const adapter=await this.adapter(s,this.db); const tracking: RunnerAdapter={id:adapter.id,invoke:async req=>{const result=await adapter.invoke(req); const mode=result.meta?.structuredMode; if(s.connectionId && ['json_schema','json_object','prompt'].includes(String(mode))) this.db.setMode(s.connectionId,mode as StructuredMode); return result;}}; const result=await testVision(tracking,s.model || undefined); const status={passed:result.passed,...(!result.passed ? {reason:translate(locale, 'Tes vision gagal. Pastikan model dapat membaca gambar.', 'The vision test failed. Choose a model that can read images.')} : {}),testedAt:new Date().toISOString()}; this.db.setVision(selectionKey(s),status); return status; }
+ private image(id:string,label:`@image_${number}`): LabeledImage { const u=this.db.upload(id); if(!u.prepared) throw new Error(this.db.uiText('Gambar referensi tidak valid.', 'The reference image is invalid.')); return {label,image:u.prepared,name:u.view.name}; }
+ private async input(input:JobInput) { if(input.menu==='character') return {menu:'character' as const, value:{...input.options,image:this.image(input.uploadId,'@image_1')}}; if(input.menu==='reverse') { const identity=input.savedIdentity ?? (input.savedCharacterId ? this.db.character(input.savedCharacterId).identity : undefined); return {menu:'reverse' as const, value:{...input.options,image:this.image(input.uploadId,'@image_1'),...(identity ? {savedCharacter:{identity}} : {})}}; } if(input.menu==='composer') { const {savedCharacterId,savedIdentity,menu:_,...rest}=input; const identity=savedIdentity ?? (savedCharacterId ? this.db.character(savedCharacterId).identity : undefined); return {menu:'composer' as const,value:{...rest,images:input.images.map(x=>this.image(x.uploadId,x.label)),...(identity ? {savedCharacter:{identity}} : {})}}; } const video=this.db.upload(input.videoUploadId); if(video.view.kind!=='video') throw new Error(this.db.uiText('Video referensi tidak valid.', 'The reference video is invalid.')); const grid=await extractFrameGrid(video.original,join(this.db.dir,'media',video.view.id)); return {menu:'motion' as const,value:{...input.options,photo:this.image(input.photoUploadId,'@image_1'),frameGrid:{label:'@image_2' as const,image:grid},videoName:video.view.name}}; }
  /** Current saved identity; a duplicated job keeps its frozen copy if the character is gone. */
  private frozenIdentity(id:string,fallback?:string) { try { return this.db.character(id).identity; } catch(e) { if(fallback) return fallback; throw e; } }
  private uploads(input:JobInput) { return uploadIds(input).map(id=>this.db.upload(id).view); }
@@ -157,7 +260,7 @@ export class Service {
   const finishedAt = new Date().toISOString();
   for (const job of this.db.jobs()) {
    if (job.status !== 'running' || this.running.has(job.id)) continue;
-   this.db.saveJob({ ...job, status: 'failed', finishedAt, error: { kind: 'runner-failed', message: 'Analisis terhenti karena backend berhenti sebelum job selesai.' } });
+   this.db.saveJob({ ...job, status: 'failed', finishedAt, error: { kind: 'runner-failed', message: translate(job.locale ?? 'id', 'Analisis terhenti karena backend berhenti sebelum job selesai.', 'Analysis stopped because the backend shut down before the job finished.') } });
    reconciled.push(job.id);
   }
   return reconciled;
@@ -165,24 +268,84 @@ export class Service {
  start(req:StartJobRequest,requestId?:string) {
   let idempotency: { requestId: string; payloadHash: string } | undefined;
   if (requestId !== undefined) {
-   if (typeof requestId !== 'string' || !requestId.trim()) throw new Error('ID permintaan tidak valid.');
+   if (typeof requestId !== 'string' || !requestId.trim()) throw new Error(this.db.uiText('ID permintaan tidak valid.', 'The request ID is invalid.'));
    const payloadHash = requestPayloadHash(req);
    const existing = this.db.startRequest(requestId);
    if (existing) {
-    if (existing.payloadHash !== payloadHash) throw new Error('ID permintaan sudah digunakan dengan payload berbeda.');
+    if (existing.payloadHash !== payloadHash) throw new Error(this.db.uiText('ID permintaan sudah digunakan dengan payload berbeda.', 'This request ID was already used with a different payload.'));
     return { jobId: existing.jobId };
    }
    idempotency = { requestId, payloadHash };
   }
-  if(this.db.vision(selectionKey(req.runner))?.passed===false) throw new Error('Model ini tidak lolos tes vision.'); const uploads=this.uploads(req.input); const label=req.runner.runnerId==='openai-compatible'?this.db.connection(req.runner.connectionId ?? '').name:labels[req.runner.runnerId]; if(!label) throw new Error('Runner tidak valid.'); // Freeze the saved identity on the job so later block edits survive the character being renamed or deleted.
+  if(this.db.vision(selectionKey(req.runner))?.passed===false) throw new Error(this.db.uiText('Model ini tidak lolos tes vision.', 'This model did not pass the vision test.')); const uploads=this.uploads(req.input); const label=req.runner.runnerId==='openai-compatible'?this.db.connection(req.runner.connectionId ?? '').name:labels[req.runner.runnerId]; if(!label) throw new Error(this.db.uiText('Runner tidak valid.', 'The runner is invalid.')); // Freeze the saved identity on the job so later block edits survive the character being renamed or deleted.
   const input:JobInput=(req.input.menu==='composer' || req.input.menu==='reverse') && req.input.savedCharacterId ? {...req.input,savedIdentity:this.frozenIdentity(req.input.savedCharacterId,req.input.savedIdentity)} : req.input;
   const now=new Date().toISOString();
-  const { job, created } = this.db.createJobWithRequest({id:randomUUID(),menu:req.input.menu,status:'running',createdAt:now,runner:{...req.runner,label},input,uploads,panels:[],rawEdited:false},idempotency,uploadIds(input));
+  const { job, created } = this.db.createJobWithRequest({id:randomUUID(),menu:req.input.menu,status:'running',createdAt:now,runner:{...req.runner,label},input,uploads,panels:[],rawEdited:false,locale:this.db.appLocale()},idempotency,uploadIds(input));
   if (!created) return { jobId: job.id };
   const controller=new AbortController(); this.running.set(job.id,controller); void this.execute(job.id,controller); return {jobId:job.id};
  }
- private async execute(id:string,controller:AbortController) { const job=this.db.job(id); try { const input=await this.input(job.input); const request=input.menu==='character'?character.buildAnalysisRequest(input.value):input.menu==='composer'?composer.buildAnalysisRequest(input.value):input.menu==='reverse'?reverse.buildAnalysisRequest(input.value,reverse.overlayRunners.has(job.runner.runnerId)):motion.buildAnalysisRequest(input.value); const output=await runStructured<z.ZodType>(await this.adapter(job.runner,this.db),{...request,model:job.runner.model || undefined,signal:controller.signal}); if(controller.signal.aborted) throw new RunnerError(job.runner.runnerId,'aborted','cancelled'); if(input.menu==='reverse' && job.input.menu==='reverse') { delete job.input.options.legacyOrigin; delete input.value.legacyOrigin; const pruned=reverse.pruneParts(reverse.analysisSchema.parse(output.data),input.value); job.input.options.parts=pruned.settings; input.value.parts=pruned.settings; if(pruned.removed) (input.value as typeof input.value & {staleWarning?:boolean}).staleWarning=true; } const result=assembleFor(input,output.data); if(input.menu==='reverse' && 'staleWarning' in input.value && input.value.staleWarning) result.warnings=[...(result.warnings??[]),reverse.stalePartsWarning]; if(job.runner.connectionId && ['json_schema','json_object','prompt'].includes(String(output.meta?.structuredMode))) this.db.setMode(job.runner.connectionId,output.meta!.structuredMode as StructuredMode); Object.assign(job,{status: result.refusal ? 'failed':'done',analysis:output.data,result,panels:result.prompts.map((text,index)=>({index,text,edited:false})),usage:output.usage,durationMs:output.durationMs,attempts:output.attempts,finishedAt:new Date().toISOString(),...(result.refusal ? {error:{kind:'refused',message:result.refusal}} : {})}); if(this.db.job(id).status==='running') this.db.saveJob(job,output.rawOutput); } catch(e) { const cancelled=controller.signal.aborted || (e instanceof RunnerError && e.kind==='aborted'); const kind=e instanceof RunnerError ? e.kind : 'input'; const messages: Record<string,string>={unavailable:'Runner tidak tersedia.',auth:'Autentikasi runner gagal.',timeout:'Waktu analisis habis.',aborted:'Job dibatalkan.','runner-failed':'Runner gagal menjalankan analisis.',refused:'Runner menolak permintaan.','invalid-output':'Hasil runner tidak valid.',input:'Input atau media tidak valid.'}; Object.assign(job,{status:cancelled?'cancelled':'failed',finishedAt:new Date().toISOString(),error:{kind,message:e instanceof RunnerError && e.kind==='refused' ? e.message : messages[kind]}}); if(this.db.job(id).status==='running') this.db.saveJob(job); } finally {this.running.delete(id);} }
- cancel(id:string) { const job=this.db.job(id); if(job.status==='running') { const controller=this.running.get(id); if(controller) controller.abort(); else this.db.saveJob({...job,status:'cancelled',finishedAt:new Date().toISOString(),error:{kind:'aborted',message:'Job dibatalkan.'}}); } return this.db.job(id); }
+ private async execute(id: string, controller: AbortController) {
+  const job = this.db.job(id);
+  const locale = job.locale ?? "id";
+  try {
+   const input = await this.input(job.input);
+   const request = input.menu === 'character' ? character.buildAnalysisRequest(input.value, locale)
+    : input.menu === 'composer' ? composer.buildAnalysisRequest(input.value, locale)
+    : input.menu === 'reverse' ? reverse.buildAnalysisRequest(input.value, reverse.overlayRunners.has(job.runner.runnerId), locale)
+    : motion.buildAnalysisRequest(input.value, locale);
+   const output = await runStructured<z.ZodType>(await this.adapter(job.runner, this.db), {
+    ...request, model: job.runner.model || undefined, signal: controller.signal,
+   });
+   if (controller.signal.aborted) throw new RunnerError(job.runner.runnerId, 'aborted', 'cancelled');
+
+   let staleParts = false;
+   if (input.menu === 'reverse' && job.input.menu === 'reverse') {
+    delete job.input.options.legacyOrigin;
+    delete input.value.legacyOrigin;
+    const pruned = reverse.pruneParts(reverse.analysisSchema.parse(output.data), input.value);
+    job.input.options.parts = pruned.settings;
+    input.value.parts = pruned.settings;
+    staleParts = pruned.removed;
+   }
+   const result = assembleFor(input, output.data, locale);
+   const warningProvenance = !result.refusal ? buildWarningProvenance(input.menu, output.data, result.warnings) : undefined;
+   if (staleParts) result.warnings = [...(result.warnings ?? []), reverse.stalePartsWarningFor(locale)];
+   if (job.runner.connectionId && ['json_schema', 'json_object', 'prompt'].includes(String(output.meta?.structuredMode))) {
+    this.db.setMode(job.runner.connectionId, output.meta!.structuredMode as StructuredMode);
+   }
+   if (!warningProvenance) delete job.warningProvenance;
+   Object.assign(job, {
+    status: result.refusal ? 'failed' : 'done',
+    analysis: output.data, result,
+    ...(warningProvenance ? { warningProvenance } : {}),
+    panels: result.prompts.map((text, index) => ({ index, text, edited: false })),
+    usage: output.usage, durationMs: output.durationMs, attempts: output.attempts,
+    finishedAt: new Date().toISOString(),
+    ...(result.refusal ? { error: { kind: 'refused', message: result.refusal } } : {}),
+   });
+   if (this.db.job(id).status === 'running') this.db.saveJob(job, output.rawOutput);
+  } catch (error) {
+   const kind = controller.signal.aborted ? 'aborted' : error instanceof RunnerError ? error.kind : 'input';
+   const message = error instanceof RunnerError && kind === 'refused' ? error.messageFor(locale) : jobFailureMessage(locale, kind);
+   Object.assign(job, {
+    status: kind === 'aborted' ? 'cancelled' : 'failed',
+    finishedAt: new Date().toISOString(),
+    error: { kind, message },
+   });
+   if (this.db.job(id).status === 'running') this.db.saveJob(job);
+  } finally {
+   this.running.delete(id);
+  }
+ }
+ cancel(id:string) {
+  const job=this.db.job(id);
+  if(job.status==='running') {
+   const controller=this.running.get(id);
+   if(controller) controller.abort();
+   else this.db.saveJob({...job,status:'cancelled',finishedAt:new Date().toISOString(),error:{kind:'aborted',message:jobFailureMessage(job.locale ?? "id", 'aborted')}});
+  }
+  return this.db.job(id);
+ }
  /** Refresh deterministic Reverse output on read, preserving manually edited panels. */
  async job(id:string):Promise<Job> {
   const job=this.db.job(id);
@@ -190,13 +353,18 @@ export class Service {
   try {
    const parsed=parseReverse(job.analysis); const input=await this.input(job.input);
    if(input.menu!=='reverse') return job;
-   const result=reverse.assemble(parsed.analysis,{...input.value,legacyOrigin:parsed.upgraded || !!job.input.options.legacyOrigin});
+   const result=reverse.assemble(parsed.analysis,{...input.value,legacyOrigin:parsed.upgraded || !!job.input.options.legacyOrigin}, assemblyLocaleOf(job));
+   const hadStoredWarnings = !!job.result?.warnings;
+   if (hadStoredWarnings) result.warnings = job.result!.warnings;
    const panels=result.prompts.map((text,index)=>{
     const previous=job.panels.find(p=>p.index===index);
     return previous?.edited ? previous : {...previous,index,text,edited:false};
    });
    for(const panel of job.panels) if(panel.index>=result.prompts.length && panel.edited) panels.push(panel);
-   const refreshed={...job,result,panels};
+   const warningProvenance = !hadStoredWarnings && !job.warningProvenance && !result.refusal && result.warnings?.length
+    ? buildWarningProvenance('reverse', parsed.analysis, result.warnings)
+    : undefined;
+   const refreshed={...job,result,panels,...(warningProvenance ? { warningProvenance } : {})};
    if(JSON.stringify(refreshed)!==JSON.stringify(job)) {
     const current=this.db.job(id);
     if(JSON.stringify(current)!==JSON.stringify(job)) return current;
@@ -208,99 +376,170 @@ export class Service {
  /** Hides or restores jobs; returns the ids that actually changed. Running jobs stay visible. */
  setArchived(ids:string[],archived:boolean) { const hidden=this.db.archivedIds(); const changed=[...new Set(ids)].filter(id=>hidden.has(id)!==archived && !(archived && this.db.job(id).status==='running')); for(const id of changed) this.db.setArchived(id,archived); return changed; }
  /** Names or renames a job, running or not; an empty name clears it. Returns the stored name. */
- renameJob(id:string,name:string):string|null { const clean=name.trim().replace(/\s+/g,' '); if(clean.length>JOB_NAME_MAX) throw new Error(`Nama job maksimal ${JOB_NAME_MAX} karakter.`); this.db.job(id); this.db.setJobName(id,clean); return clean || null; }
+ renameJob(id:string,name:string):string|null { const clean=name.trim().replace(/\s+/g,' '); if(clean.length>JOB_NAME_MAX) throw new Error(this.db.uiText(`Nama job maksimal ${JOB_NAME_MAX} karakter.`, `Job names can use up to ${JOB_NAME_MAX} characters.`)); this.db.job(id); this.db.setJobName(id,clean); return clean || null; }
  list():JobSummary[] {const hidden=this.db.archivedIds(); return this.db.jobs().map(j=>({...(hidden.has(j.id) ? {archived:true} : {}),...(j.name ? {name:j.name} : {}),id:j.id,number:j.number,menu:j.menu,status:j.status,createdAt:j.createdAt,runnerLabel:j.runner.label,thumbnailUrls:j.uploads.map(x=>x.url),firstPromptExcerpt:j.panels[0]?.text.slice(0,160),...generationSummary(j),...(j.result?.refusal || j.error?.kind==='refused' ? {refused:true} : {})}));}
- async update(id:string,analysis:unknown) {
-  const job=this.db.job(id); if(job.status!=='done') throw new Error('Job belum selesai.');
+ async update(id:string,analysis:unknown,locale?:Locale) {
+  const job=this.db.job(id); if(job.status!=='done') throw new Error(this.db.uiText('Job belum selesai.', 'The job has not finished.'));
+  const targetLocale = locale ?? assemblyLocaleOf(job);
+  const errorLocale = locale ?? this.db.appLocale();
   const input=await this.input(job.input);
   const parsed=input.menu==='character'?character.analysisSchema.parse(analysis):input.menu==='composer'?composer.analysisSchema.parse(analysis):input.menu==='reverse'?parseReverse(analysis).analysis:motion.analysisSchema.parse(analysis);
+  const previousWarnings = previousJobWarnings(input, job);
   let stale=false;
   if(input.menu==='reverse' && job.input.menu==='reverse') {
-   const legacy=job.input.options.legacyOrigin || parseReverse(job.analysis).upgraded || parseReverse(analysis).upgraded;
+   const legacy=job.input.options.legacyOrigin || isUpgradedReverse(job.analysis) || parseReverse(analysis).upgraded;
    if(legacy) {job.input.options.legacyOrigin=true; input.value.legacyOrigin=true;}
    const pruned=reverse.pruneParts(parsed as reverse.Analysis,input.value); stale=pruned.removed;
    job.input.options.parts=pruned.settings; input.value.parts=pruned.settings;
   }
-  const result=assembleFor(input,parsed); if(stale) result.warnings=[...(result.warnings??[]),reverse.stalePartsWarning];
+  const result=assembleFor(input,parsed,targetLocale,errorLocale);
+  if (!result.refusal) {
+   const nextProvenance = buildWarningProvenance(input.menu, parsed, result.warnings);
+   const preserved = (job.result?.warnings ?? []).filter((warning) =>
+    !previousWarnings.system.has(warning) &&
+    !previousWarnings.analysis.has(warning) &&
+    !(stale && STALE_PARTS_NOTICES.has(warning)),
+   );
+   const merged = [
+    ...new Set([
+     ...(result.warnings ?? []),
+     ...preserved,
+     ...(stale ? [reverse.stalePartsWarningFor(targetLocale)] : []),
+    ]),
+   ];
+   if (merged.length) result.warnings = merged;
+   else if (result.warnings) result.warnings = [];
+   job.warningProvenance = nextProvenance;
+  } else {
+   delete job.warningProvenance;
+  }
+  if (locale !== undefined) job.assemblyLocale = locale;
   job.analysis=parsed; job.result=result; job.panels=result.prompts.map((text,index)=>({index,text,edited:false,copiedAt:job.panels[index]?.copiedAt,...(job.panels[index]?.copiedHash?{copiedHash:job.panels[index].copiedHash}:{})})); job.rawEdited=false; this.db.saveJob(job); return job;
  }
  async composerPreview(id:string,analysis:unknown) {
-  const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='composer') throw new Error('Job Composer belum selesai.');
-  const input=await this.input(job.input); if(input.menu!=='composer') throw new Error('Input tidak valid.');
+  const locale = this.db.appLocale();
+  const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='composer') throw new Error(this.db.uiText('Job Composer belum selesai.', 'The Composer job has not finished.'));
+  const input=await this.input(job.input); if(input.menu!=='composer') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.'));
   const parsed=composer.analysisSchema.parse(analysis);
   try {
-   const result=composer.assemble(parsed,input.value);
+   const result=composer.assemble(parsed,input.value,locale);
    return {prompts:result.prompts,warnings:result.warnings??[],policySwaps:result.policySwaps??[],refusal:result.refusal};
   } catch(e) {
    if(e instanceof Error && e.message.startsWith('Unknown image mention: ')) {
-    throw new Error(`Lampiran tidak dikenal: ${e.message.slice('Unknown image mention: '.length)}`);
+    const reference = e.message.slice('Unknown image mention: '.length);
+    throw new Error(translate(locale, `Lampiran tidak dikenal: ${reference}`, `Unknown attachment: ${reference}`));
    }
    throw e;
   }
  }
  async composerDraftRegenerate(id:string,slot:string,analysis:unknown) {
-  const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='composer') throw new Error('Job Composer belum selesai.');
-  if(!['identity','variants','outfit','scene','light','direction'].includes(slot)) throw new Error('Slot tidak valid.');
-  if(slot==='identity' && job.input.savedCharacterId) throw new Error('Identitas tersimpan tidak bisa dibuat ulang.');
-  const input=await this.input(job.input); if(input.menu!=='composer') throw new Error('Input tidak valid.');
+  const locale = this.db.appLocale();
+  const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='composer') throw new Error(this.db.uiText('Job Composer belum selesai.', 'The Composer job has not finished.'));
+  if(!['identity','variants','outfit','scene','light','direction'].includes(slot)) throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.'));
+  if(slot==='identity' && job.input.savedCharacterId) throw new Error(this.db.uiText('Identitas tersimpan tidak bisa dibuat ulang.', 'A saved identity cannot be regenerated.'));
+  const input=await this.input(job.input); if(input.menu!=='composer') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.'));
   const draft=composer.analysisSchema.parse(analysis);
-  const request=composer.buildSlotRequest(slot as composer.Slot,input.value,draft);
-  let output;
-  try {
-   output=await runStructured<z.ZodType>(await this.adapter(job.runner,this.db),{...request,model:job.runner.model || undefined});
-  } catch(e) {
-   if(e instanceof RunnerError) {
-    const messages: Record<RunnerError['kind'],string>={unavailable:'Runner tidak tersedia.',auth:'Autentikasi runner gagal.',timeout:'Waktu analisis habis.',aborted:'Permintaan dibatalkan.','runner-failed':`Runner gagal menjalankan analisis: ${e.message}`,refused:`Permintaan ditolak: ${e.message}`,'invalid-output':'Hasil runner tidak valid.'};
-    throw new Error(messages[e.kind]);
-   }
-   throw e;
-  }
+  const request=composer.buildSlotRequest(slot as composer.Slot,input.value,draft,locale);
+  const output = await this.runEdit(job, request, locale);
   const merged=composer.analysisSchema.parse({...draft,...(output.data as object)});
   // Same checks as saving (refusal, variant count, @image references), so a bad regeneration never reaches the draft.
   let check;
   try {
-   check=composer.assemble(merged,input.value);
+   check=composer.assemble(merged,input.value,locale);
   } catch(e) {
    if(e instanceof Error && e.message.startsWith('Unknown image mention: ')) {
-    throw new Error(`Lampiran tidak dikenal: ${e.message.slice('Unknown image mention: '.length)}`);
+    const reference = e.message.slice('Unknown image mention: '.length);
+    throw new Error(translate(locale, `Lampiran tidak dikenal: ${reference}`, `Unknown attachment: ${reference}`));
    }
    throw e;
   }
-  if(check.refusal) throw new Error(`Permintaan ditolak: ${check.refusal}`);
+  if(check.refusal) throw new Error(refusedEditMessage(locale, check.refusal));
   return merged;
+ }
+ private async runEdit<S extends z.ZodType>(job: Job, request: StructuredRequest<S>, locale: Locale) {
+  try {
+   return await runStructured(await this.adapter(job.runner, this.db), { ...request, model: job.runner.model || undefined });
+  } catch (error) {
+   if (!(error instanceof RunnerError)) throw error;
+   if (error.kind === 'refused') throw new Error(refusedEditMessage(locale, error.messageFor(locale)), { cause: error });
+   const message = jobFailureMessage(locale, error.kind);
+   throw new Error(error.kind === 'runner-failed' ? `${message} ${error.messageFor(locale)}` : message, { cause: error });
+  }
  }
  async availableUploads(ids:string[]):Promise<Upload[]> {
   const uploads=await Promise.all(ids.slice(0,4).map(async id=>{try {const u=this.db.upload(id); await stat(u.original); if(u.prepared) await stat(u.prepared.path); return !u.view.trashedAt ? u.view : undefined;} catch {return undefined;}}));
   return uploads.filter((u):u is Upload=>!!u);
  }
- async regenerate(id:string,slot:string) { const job=this.db.job(id); if(job.status!=='done') throw new Error('Job belum selesai.'); const input=await this.input(job.input); let request; if(input.menu==='character') { if(!(slot in character.analysisSchema.shape) || slot==='refusal' || slot==='species') throw new Error('Slot tidak valid.'); request=character.buildSlotRequest(slot as character.Slot,input.value,character.analysisSchema.parse(job.analysis)); } else if(input.menu==='composer') {if(!(slot in composer.analysisSchema.shape) || slot==='refusal') throw new Error('Slot tidak valid.'); request=composer.buildSlotRequest(slot as composer.Slot,input.value,composer.analysisSchema.parse(job.analysis));} else if(input.menu==='reverse') {if(!(slot in reverse.analysisSchema.shape) || slot==='refusal' || slot==='kind') throw new Error('Slot tidak valid.'); request=reverse.buildSlotRequest(slot as reverse.Slot,input.value,parseReverse(job.analysis).analysis,reverse.overlayRunners.has(job.runner.runnerId));} else {if(!(slot in motion.analysisSchema.shape) || slot==='refusal') throw new Error('Slot tidak valid.'); request=motion.buildSlotRequest(slot as motion.Slot,input.value,motion.analysisSchema.parse(job.analysis));} const output=await runStructured<z.ZodType>(await this.adapter(job.runner,this.db),{...request,model:job.runner.model || undefined}); if(input.menu==='reverse' && job.input.menu==='reverse') {
+ async regenerate(id:string,slot:string) { const locale=this.db.appLocale(); const job=this.db.job(id); if(job.status!=='done') throw new Error(this.db.uiText('Job belum selesai.', 'The job has not finished.')); const input=await this.input(job.input); let request; if(input.menu==='character') { if(!(slot in character.analysisSchema.shape) || slot==='refusal' || slot==='species') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=character.buildSlotRequest(slot as character.Slot,input.value,character.analysisSchema.parse(job.analysis),locale); } else if(input.menu==='composer') {if(!(slot in composer.analysisSchema.shape) || slot==='refusal') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=composer.buildSlotRequest(slot as composer.Slot,input.value,composer.analysisSchema.parse(job.analysis),locale);} else if(input.menu==='reverse') {if(!(slot in reverse.analysisSchema.shape) || slot==='refusal' || slot==='kind') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=reverse.buildSlotRequest(slot as reverse.Slot,input.value,parseReverse(job.analysis).analysis,reverse.overlayRunners.has(job.runner.runnerId),locale);} else {if(!(slot in motion.analysisSchema.shape) || slot==='refusal') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=motion.buildSlotRequest(slot as motion.Slot,input.value,motion.analysisSchema.parse(job.analysis),locale);} const output=await this.runEdit<z.ZodType>(job,request,locale); if(input.menu==='reverse' && job.input.menu==='reverse') {
    const previous=parseReverse(job.analysis).analysis; const next={...previous,...(output.data as object)} as reverse.Analysis;
    const groups: Record<string,string>={subject:'pose',outfit:'outfit',elements:'element',text:'text'};
    const group=groups[slot]; const count=(a:reverse.Analysis)=>slot==='subject'?(a.subject?.appearances.length??0):slot==='outfit'?a.outfit.length:slot==='elements'?a.elements.length:slot==='text'?a.text.length:0;
    if(group && count(previous)!==count(next)) {const settings={...job.input.options.parts}; for(const key of Object.keys(settings)) if(key.startsWith(`${group}:`) || (slot==='subject' && key==='subject' && !next.subject)) delete settings[key as reverse.PartId]; job.input.options.parts=settings; this.db.saveJob(job);}
-   const updated=await this.update(id,next);
-   if(group && count(previous)!==count(next)) { updated.result!.warnings=[...(updated.result!.warnings??[]),'Pengaturan bagian yang jumlahnya berubah telah dihapus.']; this.db.saveJob(updated); }
+   const updated=await this.update(id,next,locale);
+   if(group && count(previous)!==count(next) && !updated.result?.refusal) {
+    const notice = translate(locale, 'Pengaturan bagian yang jumlahnya berubah telah dihapus.', 'Settings were cleared for parts whose count changed.');
+    updated.result!.warnings=[...(updated.result!.warnings??[]).filter(w => !STALE_COUNT_NOTICES.has(w)), notice];
+    this.db.saveJob(updated);
+   }
    return updated;
-  } return this.update(id,{...(job.analysis as object),...(output.data as object)}); }
+  } return this.update(id,{...(job.analysis as object),...(output.data as object)},locale); }
  async reverseParts(id:string):Promise<ReversePartsResult> {
-  const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='reverse') throw new Error('Job Reverse belum selesai.');
-  const parsed=parseReverse(job.analysis); const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error('Input tidak valid.');
+  const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='reverse') throw new Error(this.db.uiText('Job Reverse belum selesai.', 'The Reverse job has not finished.'));
+  const parsed=parseReverse(job.analysis); const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.'));
   const upgraded=parsed.upgraded || !!job.input.options.legacyOrigin; const value={...input.value,legacyOrigin:upgraded};
   const settings=reverse.pruneParts(parsed.analysis,value).settings;
   const parts=reverse.parts(parsed.analysis,value).map(p=>({...p,...(p.id === "direction" ? {label:"Arahan template"} : {}),...(p.modes.includes("placeholder") ? {placeholder:reverse.placeholderFor(p,parsed.analysis,value)} : {}),setting:settings[p.id] ?? (p.id==='subject' && value.savedCharacter ? {mode:'custom' as const,text:value.savedCharacter.identity} : {mode:p.defaultMode})}));
   return {parts,upgraded,overlay:reverse.overlayRunners.has(job.runner.runnerId) && parts.some(p=>!!p.regions?.length)};
  }
  async setReverseParts(id:string,settings:Partial<Record<reverse.PartId,reverse.PartSetting>>) {
-  const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='reverse') throw new Error('Job Reverse belum selesai.');
-  const parsed=parseReverse(job.analysis); const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error('Input tidak valid.');
+  const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='reverse') throw new Error(this.db.uiText('Job Reverse belum selesai.', 'The Reverse job has not finished.'));
+  const targetLocale = assemblyLocaleOf(job);
+  const parsed=parseReverse(job.analysis); const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.'));
   const value={...input.value,parts:settings,legacyOrigin:parsed.upgraded || input.value.legacyOrigin};
-  reverse.validateParts(parsed.analysis,value,settings); job.input.options.parts=settings;
-  const result=reverse.assemble(parsed.analysis,value); job.result=result; job.panels=result.prompts.map((text,index)=>({index,text,edited:false,copiedAt:job.panels[index]?.copiedAt,...(job.panels[index]?.copiedHash?{copiedHash:job.panels[index].copiedHash}:{})})); job.rawEdited=false; this.db.saveJob(job); return job;
+  reverse.validateParts(parsed.analysis,value,settings,this.db.appLocale());
+  const previousWarnings = previousJobWarnings(input, job);
+  job.input.options.parts=settings;
+  const result=reverse.assemble(parsed.analysis,value,targetLocale);
+  if (!result.refusal) {
+   const nextProvenance = buildWarningProvenance('reverse', parsed.analysis, result.warnings);
+   const preserved = (job.result?.warnings ?? []).filter((warning) =>
+    !previousWarnings.system.has(warning) &&
+    !previousWarnings.analysis.has(warning) &&
+    !STALE_PARTS_NOTICES.has(warning) &&
+    !STALE_COUNT_NOTICES.has(warning),
+   );
+   const merged = [...new Set([...(result.warnings ?? []), ...preserved])];
+   if (merged.length) result.warnings = merged;
+   else if (result.warnings) result.warnings = [];
+   job.warningProvenance = nextProvenance;
+  } else {
+   delete job.warningProvenance;
+  }
+  job.result=result; job.panels=result.prompts.map((text,index)=>({index,text,edited:false,copiedAt:job.panels[index]?.copiedAt,...(job.panels[index]?.copiedHash?{copiedHash:job.panels[index].copiedHash}:{})})); job.rawEdited=false; this.db.saveJob(job); return job;
  }
- async refineReversePart(id:string,partId:reverse.PartId,text:string) {const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='reverse') throw new Error('Job Reverse belum selesai.'); const analysis=parseReverse(job.analysis).analysis; const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error('Input tidak valid.'); const part=reverse.parts(analysis,input.value).find(p=>p.id===partId); if(!part) throw new Error('Bagian tidak dikenal.'); if(part.group==='text') throw new Error('Teks tidak memerlukan perapian.'); if(!text.trim()) throw new Error('Teks wajib diisi.'); const request=reverse.buildRefineRequest(part,text,analysis,input.value.agentNotes); const output=await runStructured(await this.adapter(job.runner,this.db),{...request,model:job.runner.model || undefined}); return output.data; }
- panel(id:string,index:number,text?:string) {const job=this.db.job(id); const panel=job.panels[index]; if(!panel) throw new Error('Panel tidak ditemukan.'); if(text===undefined) {panel.copiedAt=new Date().toISOString(); panel.copiedHash=promptTextHash(panel.text);} else {panel.text=text;panel.edited=true;job.rawEdited=true;} this.db.saveJob(job); return job;}
- async saveCharacter(id:string,name:string):Promise<SavedCharacter> { const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='character') throw new Error('Job karakter belum selesai.'); const input=await this.input(job.input); if(input.menu!=='character') throw new Error('Input tidak valid.'); const identity=character.identityString(character.analysisSchema.parse(job.analysis),input.value); if(!identity || !job.panels[0] || !job.panels[1]) throw new Error('Identitas karakter tidak tersedia.'); const saved={id:randomUUID(),name:name.trim() || 'Karakter',identity,sourceUpload:this.db.upload(job.input.uploadId).view,basePrompt:job.panels[0].text,sheetPrompt:job.panels[1].text,createdAt:new Date().toISOString()}; this.db.saveCharacter(saved); return saved; }
+ async refineReversePart(id:string,partId:reverse.PartId,text:string) {const locale=this.db.appLocale(); const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='reverse') throw new Error(this.db.uiText('Job Reverse belum selesai.', 'The Reverse job has not finished.')); const analysis=parseReverse(job.analysis).analysis; const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.')); const part=reverse.parts(analysis,input.value).find(p=>p.id===partId); if(!part) throw new Error(this.db.uiText('Bagian tidak dikenal.', 'Unknown part.')); if(part.group==='text') throw new Error(this.db.uiText('Teks tidak memerlukan perapian.', 'This text does not need refinement.')); if(!text.trim()) throw new Error(this.db.uiText('Teks wajib diisi.', 'Enter some text.')); const request=reverse.buildRefineRequest(part,text,analysis,input.value.agentNotes,locale); const output=await this.runEdit(job,request,locale); return output.data; }
+ panel(id:string,index:number,text?:string) {const job=this.db.job(id); const panel=job.panels[index]; if(!panel) throw new Error(this.db.uiText('Panel tidak ditemukan.', 'Panel not found.')); if(text===undefined) {panel.copiedAt=new Date().toISOString(); panel.copiedHash=promptTextHash(panel.text);} else {panel.text=text;panel.edited=true;job.rawEdited=true;} this.db.saveJob(job); return job;}
+ async saveCharacter(id:string,name:string):Promise<SavedCharacter> { const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='character') throw new Error(this.db.uiText('Job karakter belum selesai.', 'The Character job has not finished.')); const input=await this.input(job.input); if(input.menu!=='character') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.')); const identity=character.identityString(character.analysisSchema.parse(job.analysis),input.value); if(!identity || !job.panels[0] || !job.panels[1]) throw new Error(this.db.uiText('Identitas karakter tidak tersedia.', 'Character identity is unavailable.')); const saved={id:randomUUID(),name:name.trim() || this.db.uiText('Karakter', 'Character'),identity,sourceUpload:this.db.upload(job.input.uploadId).view,basePrompt:job.panels[0].text,sheetPrompt:job.panels[1].text,createdAt:new Date().toISOString()}; this.db.saveCharacter(saved); return saved; }
 }
+function refusedEditMessage(locale: Locale, reason: string): string {
+ return translate(locale, `Permintaan ditolak: ${reason}`, `Request refused: ${reason}`);
+}
+
+function jobFailureMessage(locale: Locale, kind: NonNullable<Job['error']>['kind']): string {
+ const messages: Record<typeof kind, [string, string]> = {
+  unavailable: ['Runner tidak tersedia.', 'The runner is unavailable.'],
+  auth: ['Autentikasi runner gagal.', 'Runner authentication failed.'],
+  timeout: ['Waktu analisis habis.', 'Analysis timed out.'],
+  aborted: ['Job dibatalkan.', 'The job was cancelled.'],
+  'runner-failed': ['Runner gagal menjalankan analisis.', 'The runner failed to complete analysis.'],
+  refused: ['Runner menolak permintaan.', 'The runner refused the request.'],
+  'invalid-output': ['Hasil runner tidak valid.', 'The runner returned an invalid result.'],
+  input: ['Input atau media tidak valid.', 'The input or media is invalid.'],
+  media: ['Media tidak valid.', 'The media is invalid.'],
+ };
+ return translate(locale, ...messages[kind]);
+}
+
 function canonicalValue(value: unknown): unknown {
  if (value === null || typeof value !== 'object') return value;
  if (Array.isArray(value)) return value.map(v => (v === undefined ? null : canonicalValue(v)));

@@ -22,16 +22,10 @@ import {
   type GallerySort,
 } from "@/lib/gallery";
 import { previewUrl, thumbnailUrl } from "@/lib/media-url";
+import { useLocale } from "@/lib/locale";
 import { useSelection } from "@/lib/use-selection";
 import { cn } from "@/lib/utils";
 import type { GalleryItem } from "@/server/contract";
-
-const KIND_FILTERS: { id: GalleryKindFilter; label: string }[] = [
-  { id: "all", label: "Semua" },
-  { id: "image", label: "Gambar" },
-  { id: "video", label: "Video" },
-  { id: "generated", label: "Hasil generate" },
-];
 
 export interface MediaBrowserProps {
   items: GalleryItem[] | null;
@@ -79,6 +73,13 @@ export function MediaBrowser({
   variant = "page",
   className,
 }: MediaBrowserProps) {
+  const { t } = useLocale();
+  const kindFilters: { id: GalleryKindFilter; label: string }[] = [
+    { id: "all", label: t("Semua", "All") },
+    { id: "image", label: t("Gambar", "Images") },
+    { id: "video", label: t("Video", "Videos") },
+    { id: "generated", label: t("Hasil generate", "Generated") },
+  ];
   const [query, setQuery] = useState("");
   // Bumped on every edit of the query, but not by Escape, which keeps the picks.
   const [queryEdits, setQueryEdits] = useState(0);
@@ -216,12 +217,12 @@ export function MediaBrowser({
     return (
       <div className={cn(isDialog ? "p-4" : "px-4 pb-6 lg:pt-4 lg:pr-6 lg:pl-0", className)}>
         <div role="alert" className="mx-auto mt-4 flex max-w-md flex-col items-start gap-3 rounded-[18px] bg-card p-6">
-          <p className="font-bold">Galeri tidak bisa dimuat</p>
+          <p className="font-bold">{t("Galeri tidak bisa dimuat", "Could not load gallery")}</p>
           <p className="text-sm text-muted-foreground">{error}</p>
           {onRetry && (
             <Button variant="secondary" onClick={onRetry}>
               <RefreshCwIcon />
-              Coba lagi
+              {t("Coba lagi", "Try again")}
             </Button>
           )}
         </div>
@@ -252,14 +253,14 @@ export function MediaBrowser({
             value={query}
             onChange={(e) => { setQuery(e.target.value); setQueryEdits((n) => n + 1); }}
             onKeyDown={handleSearchKeyDown}
-            aria-label="Cari nama berkas"
-            placeholder="Cari nama berkas…"
+            aria-label={t("Cari nama berkas", "Search file names")}
+            placeholder={t("Cari nama berkas…", "Search file names…")}
             className="h-9 w-full rounded-full bg-chip pr-9 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
           />
           {query && (
             <Button
               type="button" variant="ghost" size="icon"
-              aria-label="Hapus pencarian"
+              aria-label={t("Hapus pencarian", "Clear search")}
               onClick={() => {
                 setQuery("");
                 setQueryEdits((n) => n + 1);
@@ -273,16 +274,16 @@ export function MediaBrowser({
         </div>
 
         {onKindFilterChange && !kind && (
-          <FilterTabs label="Filter jenis media" value={kindFilter} filters={KIND_FILTERS} counts={counts} onChange={onKindFilterChange} />
+          <FilterTabs label={t("Filter jenis media", "Filter media type")} value={kindFilter} filters={kindFilters} counts={counts} onChange={onKindFilterChange} />
         )}
 
         <Select value={sort} onValueChange={(v) => setSort(v as GallerySort)}>
-          <ChipSelectTrigger aria-label="Urutan media" className="w-auto min-w-40">
+          <ChipSelectTrigger aria-label={t("Urutan media", "Sort media")} className="w-auto min-w-40">
             <SelectValue />
           </ChipSelectTrigger>
           <SelectContent position="popper" align="end">
-            <SelectItem value="lastUsed">Terakhir dipakai</SelectItem>
-            <SelectItem value="created">Terakhir diunggah</SelectItem>
+            <SelectItem value="lastUsed">{t("Terakhir dipakai", "Last used")}</SelectItem>
+            <SelectItem value="created">{t("Terakhir diunggah", "Last uploaded")}</SelectItem>
           </SelectContent>
         </Select>
 
@@ -302,7 +303,7 @@ export function MediaBrowser({
               ) : null}
             </div>
             <p className="text-sm leading-relaxed text-pretty text-muted-foreground">
-              {emptyMessage?.description ?? "Belum ada gambar atau video. Unggah lewat Karakter, Composer, Motion, atau Reverse."}
+              {emptyMessage?.description ?? t("Belum ada gambar atau video. Unggah lewat Karakter, Composer, Motion, atau Reverse.", "No images or videos yet. Upload from Character, Composer, Motion, or Reverse.")}
             </p>
             {emptyMessage?.action}
           </div>
@@ -316,7 +317,7 @@ export function MediaBrowser({
         >
           {/* Left thumbnail grid */}
           <section
-            aria-label="Daftar media"
+            aria-label={t("Daftar media", "Media list")}
             className={cn(
               "min-h-0 min-w-0",
               isDialog && "overflow-y-auto rounded-[14px] bg-background p-3",
@@ -326,8 +327,12 @@ export function MediaBrowser({
               <div className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-5">
                 <p className="text-sm font-semibold">
                   {trimmedQuery
-                    ? `Tidak ada yang cocok dengan '${trimmedQuery}'.`
-                    : `Belum ada ${effectiveKind === "video" ? "video" : "gambar"}.`}
+                    ? t(`Tidak ada yang cocok dengan '${trimmedQuery}'.`, `Nothing matches '${trimmedQuery}'.`)
+                    : effectiveKind === "video"
+                      ? t("Belum ada video.", "No videos yet.")
+                      : effectiveKind === "generated"
+                        ? t("Belum ada hasil generate.", "No generated images yet.")
+                        : t("Belum ada gambar.", "No images yet.")}
                 </p>
                 {trimmedQuery ? (
                   <Button
@@ -339,11 +344,11 @@ export function MediaBrowser({
                       searchRef.current?.focus();
                     }}
                   >
-                    Hapus pencarian
+                    {t("Hapus pencarian", "Clear search")}
                   </Button>
                 ) : onKindFilterChange ? (
                   <Button variant="secondary" size="sm" onClick={() => onKindFilterChange("all")}>
-                    Tampilkan semua
+                    {t("Tampilkan semua", "Show all")}
                   </Button>
                 ) : null}
               </div>
@@ -351,7 +356,7 @@ export function MediaBrowser({
               <div
                 ref={gridRef}
                 role="listbox"
-                aria-label="Grid media"
+                aria-label={t("Grid media", "Media grid")}
                 aria-multiselectable={renderSelectionActions ? true : undefined}
                 onKeyDown={handleGridKeyDown}
                 className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] content-start gap-3.5 p-1 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]"
@@ -376,7 +381,7 @@ export function MediaBrowser({
 
           {/* Right preview pane (desktop >= 1024px only) */}
           <aside
-            aria-label="Pratinjau media"
+            aria-label={t("Pratinjau media", "Media preview")}
             className={cn(
               "hidden min-h-0 flex-col gap-4 rounded-[18px] p-4 lg:flex",
               isDialog
@@ -428,7 +433,8 @@ const GalleryGridTile = forwardRef<
     onDoubleClick: () => void;
   }
 >(function GalleryGridTile({ item, selected, selection, onSelect, onDoubleClick }, ref) {
-  const duration = formatMediaDuration(item.durationSeconds);
+  const { locale } = useLocale();
+  const duration = formatMediaDuration(item.durationSeconds, locale);
 
   return (
     <Tooltip>
@@ -528,6 +534,7 @@ function PreviewPaneContent({
   actions: ReactNode;
   metaExtra?: ReactNode;
 }) {
+  const { t } = useLocale();
   const [mediaFailedId, setMediaFailedId] = useState<string | null>(null);
   const failed = mediaFailedId === item.id;
 
@@ -541,7 +548,7 @@ function PreviewPaneContent({
       >
         {failed ? (
           <p role="status" className="px-4 py-8 text-center text-sm text-muted-foreground">
-            {item.kind === "video" ? "Video tidak bisa diputar di browser ini." : "Pratinjau gambar tidak tersedia."}
+            {item.kind === "video" ? t("Video tidak bisa diputar di browser ini.", "Video cannot be played in this browser.") : t("Pratinjau gambar tidak tersedia.", "Image preview unavailable.")}
           </p>
         ) : item.kind === "video" ? (
           mountVideo ? (
@@ -562,7 +569,7 @@ function PreviewPaneContent({
               }}
             />
           ) : (
-            <button type="button" onClick={onPlay} aria-label={`Putar ${item.name}`} className="relative max-h-[min(46dvh,25rem)] overflow-hidden rounded-[10px] focus-visible:ring-2 focus-visible:ring-ring">
+            <button type="button" onClick={onPlay} aria-label={t(`Putar ${item.name}`, `Play ${item.name}`)} className="relative max-h-[min(46dvh,25rem)] overflow-hidden rounded-[10px] focus-visible:ring-2 focus-visible:ring-ring">
               <img src={thumbnailUrl(item.url)} alt="" className="max-h-[min(46dvh,25rem)] max-w-full object-contain" />
               <span className="absolute inset-0 grid place-items-center"><span className="grid size-12 place-items-center rounded-full bg-card/90"><PlayIcon className="size-5" /></span></span>
             </button>
@@ -572,7 +579,7 @@ function PreviewPaneContent({
             <Dialog.Trigger asChild>
               <button
                 type="button"
-                aria-label={`Perbesar ${item.name}`}
+                aria-label={t(`Perbesar ${item.name}`, `Zoom in ${item.name}`)}
                 className="group/zoom relative cursor-zoom-in rounded-[10px] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 <img
@@ -598,21 +605,22 @@ function PreviewPaneContent({
 }
 
 function MediaDetails({ item, actions, metaExtra, compact = false }: { item: GalleryItem; actions: ReactNode; metaExtra?: ReactNode; compact?: boolean }) {
+  const { locale, t } = useLocale();
   const resolution = formatResolution(item.width, item.height);
-  const duration = formatMediaDuration(item.durationSeconds);
-  const lastUsed = formatJobTime(item.lastUsedAt ?? item.createdAt ?? "");
+  const duration = formatMediaDuration(item.durationSeconds, locale);
+  const lastUsed = formatJobTime(item.lastUsedAt ?? item.createdAt ?? "", locale);
   const source = item.origin?.kind === "url" ? item.origin : undefined;
   const sourceLink = source && (() => {
     const url = new URL(source.url);
     const position = source.startSeconds ?? source.frameSeconds;
-    return <p className="text-xs">Sumber: <a href={source.url} target="_blank" rel="noopener noreferrer" className="break-all underline">{url.hostname.replace(/^www\./, "")}{url.pathname}{position !== undefined && ` @ ${mediaTime(position)}`}</a></p>;
+    return <p className="text-xs">{t("Sumber:", "Source:")} <a href={source.url} target="_blank" rel="noopener noreferrer" className="break-all underline">{url.hostname.replace(/^www\./, "")}{url.pathname}{position !== undefined && ` @ ${mediaTime(position)}`}</a></p>;
   })();
   if (compact) return <>
     <div className="flex items-center gap-3">
       <div className="size-11 shrink-0 overflow-hidden rounded-[8px] bg-chip"><GridMediaThumb key={item.id} item={item} /></div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-bold" title={item.name}>{item.name}</p>
-        <p className="truncate text-xs text-muted-foreground tabular-nums">{[resolution, duration].filter(Boolean).join(" · ") || (item.kind === "video" ? "Video" : "Gambar")}</p>
+        <p className="truncate text-xs text-muted-foreground tabular-nums">{[resolution, duration].filter(Boolean).join(" · ") || (item.kind === "video" ? "Video" : t("Gambar", "Image"))}</p>
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>
     </div>
@@ -627,19 +635,19 @@ function MediaDetails({ item, actions, metaExtra, compact = false }: { item: Gal
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
           {resolution && (
             <>
-              <dt className="text-muted-foreground">Resolusi</dt>
+              <dt className="text-muted-foreground">{t("Resolusi", "Resolution")}</dt>
               <dd className="font-semibold tabular-nums">{resolution}</dd>
             </>
           )}
           {duration && (
             <>
-              <dt className="text-muted-foreground">Durasi</dt>
+              <dt className="text-muted-foreground">{t("Durasi", "Duration")}</dt>
               <dd className="font-semibold tabular-nums">{duration}</dd>
             </>
           )}
           {lastUsed && (
             <>
-              <dt className="text-muted-foreground">Terakhir dipakai</dt>
+              <dt className="text-muted-foreground">{t("Terakhir dipakai", "Last used")}</dt>
               <dd className="font-semibold">{lastUsed}</dd>
             </>
           )}
@@ -654,6 +662,7 @@ function MediaDetails({ item, actions, metaExtra, compact = false }: { item: Gal
 }
 
 function BrowserSkeleton({ isDialog, title }: { isDialog: boolean; title?: string }) {
+  const { t } = useLocale();
   return (
     <div
       role="status"
@@ -662,7 +671,7 @@ function BrowserSkeleton({ isDialog, title }: { isDialog: boolean; title?: strin
         isDialog ? "flex-1 p-4 pt-2" : "min-h-[calc(100dvh-4rem)] px-4 pb-6 lg:pt-4 lg:pr-6 lg:pl-0",
       )}
     >
-      <span className="sr-only">Memuat galeri…</span>
+      <span className="sr-only">{t("Memuat galeri…", "Loading gallery…")}</span>
       <div className="flex flex-wrap items-center gap-3">
         {title && <h1 className="text-sm font-bold">{title}</h1>}
         <div aria-hidden className="h-9 w-64 animate-pulse rounded-full bg-chip" />

@@ -7,6 +7,7 @@ import { deleteCharacter, renameCharacter } from "@/server/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ImagePreview } from "@/components/workspace/image-preview";
+import { useLocale } from "@/lib/locale";
 
 
 /** Karakter Tersimpan: a roster of portraits, each over a fixed-size name plate. */
@@ -23,6 +24,7 @@ export function CharacterRoster({
   onRenamed: (c: SavedCharacter) => void;
   onDeleted: (id: string) => void;
 }) {
+  const { t } = useLocale();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const deletedIndexRef = useRef<number | null>(null);
@@ -43,7 +45,7 @@ export function CharacterRoster({
   return (
     <section aria-labelledby="roster-title" className="mt-2">
       <h2 id="roster-title" ref={headingRef} tabIndex={-1} className="mb-2 text-sm font-bold outline-none">
-        Karakter Tersimpan
+        {t("Karakter Tersimpan", "Saved Characters")}
         {characters && characters.length > 0 && (
           <>
             {" "}
@@ -56,7 +58,7 @@ export function CharacterRoster({
           <p className="text-sm text-destructive">{error}</p>
           {onRetry && (
             <Button variant="secondary" size="sm" onClick={onRetry}>
-              Coba lagi
+              {t("Coba lagi", "Try again")}
             </Button>
           )}
         </div>
@@ -64,7 +66,7 @@ export function CharacterRoster({
         <RosterSkeleton />
       ) : characters.length === 0 ? (
         <p className="rounded-[18px] bg-card px-5 py-4 text-sm text-pretty text-muted-foreground">
-          Belum ada. Setelah analisis selesai, beri nama dan simpan agar identitasnya bisa dipakai lagi di Composer.
+          {t("Belum ada. Setelah analisis selesai, beri nama dan simpan agar identitasnya bisa dipakai lagi di Composer.", "None yet. After analysis completes, name and save a character so its identity can be reused in Composer.")}
         </p>
       ) : (
         <ul ref={listRef} className="grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-4 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]">
@@ -86,9 +88,10 @@ export function CharacterRoster({
 }
 
 function RosterSkeleton() {
+  const { t } = useLocale();
   return (
     <div role="status" className="grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-4 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]">
-      <span className="sr-only">Memuat Karakter Tersimpan…</span>
+      <span className="sr-only">{t("Memuat Karakter Tersimpan…", "Loading Saved Characters…")}</span>
       {Array.from({ length: 3 }, (_, i) => (
         <div key={i} aria-hidden className="flex motion-safe:animate-pulse flex-col rounded-[18px] bg-card p-2">
           <div className="aspect-[3/4] w-full overflow-hidden rounded-[14px] bg-chip" />
@@ -117,11 +120,12 @@ function Plate({
   onRenamed: (c: SavedCharacter) => void;
   onDeleted: (id: string) => void;
 }) {
+  const { t } = useLocale();
   const [mode, setMode] = useState<"view" | "rename" | "delete">("view");
   const [name, setName] = useState(character.name);
   const [invalid, setInvalid] = useState(false);
-  const [renameError, setRenameError] = useState<string | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [renameError, setRenameError] = useState<{ raw?: string } | null>(null);
+  const [deleteError, setDeleteError] = useState<{ raw?: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const renameBtnRef = useRef<HTMLButtonElement>(null);
@@ -159,9 +163,9 @@ function Plate({
   async function copy(text: string, kind: string) {
     try {
       await navigator.clipboard.writeText(text);
-      toast.success(`Prompt ${kind} ${character.name} disalin.`);
+      toast.success(t(`Prompt ${kind} ${character.name} disalin.`, `Copied ${character.name}'s ${kind} prompt.`));
     } catch {
-      toast.error("Clipboard tidak bisa diakses browser.");
+      toast.error(t("Clipboard tidak bisa diakses browser.", "Browser cannot access clipboard."));
     }
   }
 
@@ -181,10 +185,10 @@ function Plate({
     try {
       const updated = await renameCharacter({ data: { id: character.id, name: trimmed } });
       onRenamed(updated);
-      toast.success(`Nama diubah menjadi ${updated.name}.`);
+      toast.success(t(`Nama diubah menjadi ${updated.name}.`, `Renamed to ${updated.name}.`));
       exitToView("rename");
     } catch (e) {
-      setRenameError(e instanceof Error ? e.message : "Nama tidak bisa diubah.");
+      setRenameError(e instanceof Error && e.message ? { raw: e.message } : {});
       inputRef.current?.focus();
     } finally {
       setBusy(false);
@@ -196,13 +200,16 @@ function Plate({
     setDeleteError(null);
     try {
       await deleteCharacter({ data: { id: character.id } });
-      toast.success(`${character.name} dihapus.`);
+      toast.success(t(`${character.name} dihapus.`, `${character.name} deleted.`));
       onDeleted(character.id);
     } catch (e) {
-      setDeleteError(e instanceof Error ? e.message : "Karakter tidak bisa dihapus.");
+      setDeleteError(e instanceof Error && e.message ? { raw: e.message } : {});
       setBusy(false);
     }
   }
+
+  const renameErrorMessage = renameError ? (renameError.raw ?? t("Nama tidak bisa diubah.", "Could not rename character.")) : null;
+  const deleteErrorMessage = deleteError ? (deleteError.raw ?? t("Karakter tidak bisa dihapus.", "Could not delete character.")) : null;
 
   return (
     <li
@@ -232,9 +239,9 @@ function Plate({
                 <Input
                   ref={inputRef}
                   autoFocus
-                  aria-label="Nama karakter"
-                  aria-invalid={invalid || !!renameError || undefined}
-                  aria-describedby={invalid || renameError ? errorId : undefined}
+                  aria-label={t("Nama karakter", "Character name")}
+                  aria-invalid={invalid || !!renameErrorMessage || undefined}
+                  aria-describedby={invalid || renameErrorMessage ? errorId : undefined}
                   value={name}
                   maxLength={60}
                   disabled={busy}
@@ -246,17 +253,17 @@ function Plate({
                   className="h-8 min-w-28 flex-1 rounded-full border-0 bg-chip px-2.5 shadow-none dark:bg-chip"
                 />
                 <div className="flex shrink-0 items-center gap-1">
-                  <Button type="submit" variant="default" size="icon-sm" title="Simpan nama" aria-label="Simpan nama" disabled={busy}>
+                  <Button type="submit" variant="default" size="icon-sm" title={t("Simpan nama", "Save name")} aria-label={t("Simpan nama", "Save name")} disabled={busy}>
                     <CheckIcon />
                   </Button>
-                  <Button type="button" variant="ghost" size="icon-sm" title="Batal" aria-label="Batal ubah nama" disabled={busy} onClick={() => exitToView("rename")}>
+                  <Button type="button" variant="ghost" size="icon-sm" title={t("Batal", "Cancel")} aria-label={t("Batal ubah nama", "Cancel rename")} disabled={busy} onClick={() => exitToView("rename")}>
                     <XIcon />
                   </Button>
                 </div>
               </form>
-              {(invalid || renameError) && (
+              {(invalid || renameErrorMessage) && (
                 <p id={errorId} role="alert" className="px-2 text-xs font-semibold text-destructive">
-                  {invalid ? "Nama karakter wajib diisi." : renameError}
+                  {invalid ? t("Nama karakter wajib diisi.", "Character name is required.") : renameErrorMessage}
                 </p>
               )}
             </div>
@@ -269,8 +276,8 @@ function Plate({
                 ref={renameBtnRef}
                 variant="ghost"
                 size="icon"
-                title="Ubah nama"
-                aria-label={`Ubah nama ${character.name}`}
+                title={t("Ubah nama", "Rename")}
+                aria-label={t(`Ubah nama ${character.name}`, `Rename ${character.name}`)}
                 onClick={() => {
                   setName(character.name);
                   setInvalid(false);
@@ -283,8 +290,8 @@ function Plate({
                 ref={deleteBtnRef}
                 variant="ghost"
                 size="icon"
-                title="Hapus"
-                aria-label={`Hapus ${character.name}`}
+                title={t("Hapus", "Delete")}
+                aria-label={t(`Hapus ${character.name}`, `Delete ${character.name}`)}
                 onClick={() => setMode("delete")}
               >
                 <Trash2Icon />
@@ -296,12 +303,12 @@ function Plate({
 
       {mode === "delete" ? (
         <div className="mt-auto flex flex-col gap-2 pt-2">
-          <p id={confirmId} className="line-clamp-3 min-w-0 break-words px-2 text-sm leading-snug font-semibold" title={`Hapus ${character.name}?`}>
-            Hapus {character.name}?
+          <p id={confirmId} className="line-clamp-3 min-w-0 break-words px-2 text-sm leading-snug font-semibold" title={t(`Hapus ${character.name}?`, `Delete ${character.name}?`)}>
+            {t(`Hapus ${character.name}?`, `Delete ${character.name}?`)}
           </p>
-          {deleteError && (
+          {deleteErrorMessage && (
             <p role="alert" className="px-2 text-xs font-semibold break-words text-destructive">
-              {deleteError}
+              {deleteErrorMessage}
             </p>
           )}
           <div className="grid grid-cols-2 gap-1.5">
@@ -310,12 +317,12 @@ function Plate({
               variant="destructive"
               size="sm"
               className="w-full min-w-0 overflow-hidden px-2"
-              aria-label={`Konfirmasi hapus ${character.name}`}
+              aria-label={t(`Konfirmasi hapus ${character.name}`, `Confirm delete ${character.name}`)}
               aria-describedby={confirmId}
               disabled={busy}
               onClick={remove}
             >
-              <span className="truncate">{busy ? "Menghapus…" : "Hapus"}</span>
+              <span className="truncate">{busy ? t("Menghapus…", "Deleting…") : t("Hapus", "Delete")}</span>
             </Button>
             <Button
               type="button"
@@ -327,7 +334,7 @@ function Plate({
               disabled={busy}
               onClick={() => exitToView("delete")}
             >
-              Batal
+              {t("Batal", "Cancel")}
             </Button>
           </div>
         </div>
@@ -335,21 +342,21 @@ function Plate({
         <div className="mt-auto flex flex-col gap-1.5 pt-1.5">
           {mode === "rename" ? (
             <Button type="button" variant="secondary" size="sm" className="h-8 w-full" disabled>
-              Pakai di Composer <ArrowUpRightIcon />
+              {t("Pakai di Composer", "Use in Composer")} <ArrowUpRightIcon />
             </Button>
           ) : (
             <Button asChild variant="secondary" size="sm" className="h-8 w-full">
               <Link to="/composer" search={{ character: character.id }}>
-                Pakai di Composer <ArrowUpRightIcon />
+                {t("Pakai di Composer", "Use in Composer")} <ArrowUpRightIcon />
               </Link>
             </Button>
           )}
           <div className="grid grid-cols-2 gap-1.5">
             <Button variant="secondary" size="sm" disabled={mode !== "view"} onClick={() => void copy(character.basePrompt, "Base")}>
-              Salin Base
+              {t("Salin Base", "Copy Base")}
             </Button>
             <Button variant="secondary" size="sm" disabled={mode !== "view"} onClick={() => void copy(character.sheetPrompt, "Sheet")}>
-              Salin Sheet
+              {t("Salin Sheet", "Copy Sheet")}
             </Button>
           </div>
         </div>

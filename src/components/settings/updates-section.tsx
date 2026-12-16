@@ -2,18 +2,20 @@ import { DownloadIcon, ExternalLinkIcon, Loader2Icon, RefreshCwIcon, RotateCwIco
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { useLocale } from "@/lib/locale";
 import { RELEASES_PAGE, canCheck, describeUpdate } from "@/lib/update-status";
 import { useUpdateState } from "@/lib/use-update-state";
 import { SectionHeader, StatusPill } from "./shared";
 
 /** Pengaturan › Pembaruan. Only in the desktop app; the web app has no updater. */
 export function UpdatesSection() {
+  const { t, locale } = useLocale();
   const { api, state } = useUpdateState();
   const [installing, setInstalling] = useState(false);
   if (!api || !state) return null;
 
   const { status } = state;
-  const summary = describeUpdate(status);
+  const summary = describeUpdate(status, locale);
   const unsupported = status.state === "unsupported";
   const notesUrl = status.state === "ready" ? status.notesUrl : status.state === "manual" ? status.url : RELEASES_PAGE;
 
@@ -27,12 +29,15 @@ export function UpdatesSection() {
     <section aria-labelledby="updates-heading" className="flex flex-col gap-3">
       <SectionHeader
         id="updates-heading"
-        title="Pembaruan"
-        description="App memeriksa versi baru di GitHub saat dibuka lalu sehari sekali, dan hanya memasang rilis yang tanda tangannya cocok."
+        title={t("Pembaruan", "Updates")}
+        description={t(
+          "App memeriksa versi baru di GitHub saat dibuka lalu sehari sekali, dan hanya memasang rilis yang tanda tangannya cocok.",
+          "The app checks GitHub for new versions on launch and once a day, and only installs releases with a matching signature.",
+        )}
         action={
           <Button variant="secondary" onClick={() => void api.checkForUpdates()} disabled={!canCheck(status)}>
             {summary.busy ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
-            Cek pembaruan
+            {t("Cek pembaruan", "Check for updates")}
           </Button>
         }
       />
@@ -41,7 +46,7 @@ export function UpdatesSection() {
         <div className="rounded-[14px] bg-frame p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-[15px] font-bold">
-              Versi <span className="tabular-nums">{state.current}</span>
+              {t("Versi", "Version")} <span className="tabular-nums">{state.current}</span>
             </h3>
             <StatusPill tone={summary.tone} busy={summary.busy}>
               {summary.label}
@@ -56,13 +61,15 @@ export function UpdatesSection() {
               {status.state === "ready" ? (
                 <Button onClick={() => void install()} disabled={installing}>
                   {installing ? <Loader2Icon className="animate-spin" /> : <RotateCwIcon />}
-                  {installing ? "Memulai ulang…" : `Mulai ulang & perbarui ke ${status.version}`}
+                  {installing
+                    ? t("Memulai ulang…", "Restarting…")
+                    : t(`Mulai ulang & perbarui ke ${status.version}`, `Restart & update to ${status.version}`)}
                 </Button>
               ) : (
                 <Button asChild>
                   <a href={status.url} target="_blank" rel="noreferrer">
                     <DownloadIcon />
-                    Unduh versi {status.version}
+                    {t(`Unduh versi ${status.version}`, `Download version ${status.version}`)}
                   </a>
                 </Button>
               )}
@@ -73,9 +80,12 @@ export function UpdatesSection() {
         <div className="flex flex-col gap-3 px-2.5 pt-3 pb-2">
           <label className="flex cursor-pointer items-center justify-between gap-3">
             <span>
-              <span className="block text-sm font-semibold">Ikut pembaruan pra-rilis</span>
+              <span className="block text-sm font-semibold">{t("Ikut pembaruan pra-rilis", "Include pre-release updates")}</span>
               <span className="mt-0.5 block text-xs text-pretty text-muted-foreground">
-                Fitur lebih awal, mungkin kurang stabil. Aktif secara bawaan selama versi 0.x.
+                {t(
+                  "Fitur lebih awal, mungkin kurang stabil. Aktif secara bawaan selama versi 0.x.",
+                  "Earlier features, may be less stable. Enabled by default during 0.x versions.",
+                )}
               </span>
             </span>
             <Switch
@@ -90,7 +100,9 @@ export function UpdatesSection() {
             rel="noreferrer"
             className="inline-flex w-fit items-center gap-1 text-sm font-semibold underline underline-offset-4"
           >
-            {status.state === "ready" || status.state === "manual" ? `Catatan rilis ${status.version}` : "Semua catatan rilis"}
+            {status.state === "ready" || status.state === "manual"
+              ? t(`Catatan rilis ${status.version}`, `Release notes ${status.version}`)
+              : t("Semua catatan rilis", "All release notes")}
             <ExternalLinkIcon className="size-3.5" />
           </a>
         </div>

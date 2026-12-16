@@ -1,5 +1,6 @@
 // Application menu per platform. Pure template builder so it can be tested without Electron.
 import type { MenuItemConstructorOptions } from "electron";
+import { resolveLocale, translate, type Locale } from "../src/core/locale.ts";
 
 export interface MenuActions {
   openAbout(): void;
@@ -11,81 +12,89 @@ export interface MenuOptions {
   appName: string;
   /** Reload and DevTools are developer tools: only offered when the app is not packaged. */
   packaged: boolean;
+  locale?: Locale;
   actions: MenuActions;
 }
 
-export function buildMenuTemplate({ platform, appName, packaged, actions }: MenuOptions): MenuItemConstructorOptions[] {
+export function buildMenuTemplate({ platform, appName, packaged, locale: rawLocale, actions }: MenuOptions): MenuItemConstructorOptions[] {
+  const locale = resolveLocale(rawLocale);
+  const t = (indonesian: string, english: string) => translate(locale, indonesian, english);
   const mac = platform === "darwin";
-  const aboutLabel = `Tentang ${appName}`;
+  const aboutLabel = t(`Tentang ${appName}`, `About ${appName}`);
 
   const appMenu: MenuItemConstructorOptions = {
     label: appName,
     submenu: [
       { label: aboutLabel, click: actions.openAbout },
       { type: "separator" },
-      { role: "services", label: "Layanan" },
+      { role: "services", label: t("Layanan", "Services") },
       { type: "separator" },
-      { role: "hide", label: `Sembunyikan ${appName}` },
-      { role: "hideOthers", label: "Sembunyikan yang Lain" },
-      { role: "unhide", label: "Tampilkan Semua" },
+      { role: "hide", label: t(`Sembunyikan ${appName}`, `Hide ${appName}`) },
+      { role: "hideOthers", label: t("Sembunyikan yang Lain", "Hide Others") },
+      { role: "unhide", label: t("Tampilkan Semua", "Show All") },
       { type: "separator" },
-      { role: "quit", label: `Keluar dari ${appName}` },
+      { role: "quit", label: t(`Keluar dari ${appName}`, `Quit ${appName}`) },
     ],
   };
 
   const fileMenu: MenuItemConstructorOptions = {
-    label: "Berkas",
-    submenu: mac ? [{ role: "close", label: "Tutup Jendela" }] : [{ role: "quit", label: "Keluar" }],
+    label: t("Berkas", "File"),
+    submenu: mac ? [{ role: "close", label: t("Tutup Jendela", "Close Window") }] : [{ role: "quit", label: t("Keluar", "Quit") }],
   };
 
   // The Edit roles are what make copy/paste/undo shortcuts work inside text fields.
   const editMenu: MenuItemConstructorOptions = {
-    label: "Edit",
+    label: t("Edit", "Edit"),
     submenu: [
-      { role: "undo", label: "Urungkan" },
-      { role: "redo", label: "Ulangi" },
+      { role: "undo", label: t("Urungkan", "Undo") },
+      { role: "redo", label: t("Ulangi", "Redo") },
       { type: "separator" },
-      { role: "cut", label: "Potong" },
-      { role: "copy", label: "Salin" },
-      { role: "paste", label: "Tempel" },
-      ...(mac ? [{ role: "pasteAndMatchStyle", label: "Tempel dan Samakan Gaya" } as const] : []),
-      { role: "selectAll", label: "Pilih Semua" },
+      { role: "cut", label: t("Potong", "Cut") },
+      { role: "copy", label: t("Salin", "Copy") },
+      { role: "paste", label: t("Tempel", "Paste") },
+      ...(mac ? [{ role: "pasteAndMatchStyle", label: t("Tempel dan Samakan Gaya", "Paste and Match Style") } as const] : []),
+      { role: "selectAll", label: t("Pilih Semua", "Select All") },
     ],
   };
 
   const viewMenu: MenuItemConstructorOptions = {
-    label: "Tampilan",
+    label: t("Tampilan", "View"),
     submenu: [
       ...(packaged
         ? []
         : ([
-            { role: "reload", label: "Muat Ulang" },
-            { role: "forceReload", label: "Muat Ulang Paksa" },
-            { role: "toggleDevTools", label: "Alat Pengembang" },
+            { role: "reload", label: t("Muat Ulang", "Reload") },
+            { role: "forceReload", label: t("Muat Ulang Paksa", "Force Reload") },
+            { role: "toggleDevTools", label: t("Alat Pengembang", "Developer Tools") },
             { type: "separator" },
           ] as MenuItemConstructorOptions[])),
-      { role: "resetZoom", label: "Ukuran Asli" },
-      { role: "zoomIn", label: "Perbesar" },
-      { role: "zoomOut", label: "Perkecil" },
+      { role: "resetZoom", label: t("Ukuran Asli", "Actual Size") },
+      { role: "zoomIn", label: t("Perbesar", "Zoom In") },
+      { role: "zoomOut", label: t("Perkecil", "Zoom Out") },
       { type: "separator" },
-      { role: "togglefullscreen", label: "Layar Penuh" },
+      { role: "togglefullscreen", label: t("Layar Penuh", "Toggle Full Screen") },
     ],
   };
 
   const windowMenu: MenuItemConstructorOptions = {
-    label: "Jendela",
+    label: t("Jendela", "Window"),
     role: "window",
     submenu: mac
-      ? [{ role: "minimize", label: "Minimalkan" }, { role: "zoom", label: "Zoom" }, { type: "separator" }, { role: "front", label: "Bawa Semua ke Depan" }]
-      : [{ role: "minimize", label: "Minimalkan" }, { role: "close", label: "Tutup" }],
+      ? [
+          { role: "minimize", label: t("Minimalkan", "Minimize") },
+          { role: "zoom", label: t("Zoom", "Zoom") },
+          { type: "separator" },
+          { role: "front", label: t("Bawa Semua ke Depan", "Bring All to Front") },
+        ]
+      : [{ role: "minimize", label: t("Minimalkan", "Minimize") }, { role: "close", label: t("Tutup", "Close") }],
   };
 
   const helpMenu: MenuItemConstructorOptions = {
-    label: "Bantuan",
+    label: t("Bantuan", "Help"),
     role: "help",
     submenu: [
       { label: aboutLabel, click: actions.openAbout },
-      { label: "Buka Folder Log", click: actions.openLogFolder },
+      { label: t("Buka Folder Log", "Open Log Folder"), click: actions.openLogFolder },
     ],
   };
 

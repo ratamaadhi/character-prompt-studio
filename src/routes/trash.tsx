@@ -7,19 +7,20 @@ import { toast } from "sonner";
 import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog";
 import { MediaBrowser } from "@/components/gallery/media-browser";
 import { Button } from "@/components/ui/button";
+import { useLocale } from "@/lib/locale";
 import { notifyGalleryChanged, trashGalleryItems } from "@/lib/media-trash";
 import { evictUploadFromDrafts } from "@/lib/menu-draft";
 import { deleteUploads } from "@/server/api";
 import type { GalleryItem } from "@/server/contract";
 
 export const Route = createFileRoute("/trash")({
-  head: () => ({ meta: [{ title: "Sampah · Character Prompt Studio" }] }),
   component: TrashPage,
 });
 
 type RejectedNotice = { id: string; name: string; reason: string };
 
 function TrashPage() {
+  const { locale, t, intlLocale } = useLocale();
   const { items, error, load } = useGallery(true);
   const { busy, run } = useGalleryAction();
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
@@ -44,16 +45,32 @@ function TrashPage() {
       if (rejected.length > 0) {
         setRejectedSummary({ deletedCount: result.deleted.length, rejected });
       }
+      const deletedCountText = result.deleted.length.toLocaleString(intlLocale);
+      const rejectedCountText = rejected.length.toLocaleString(intlLocale);
       if (result.deleted.length > 0 && rejected.length === 0) {
         const only = result.deleted.length === 1 ? nameById.get(result.deleted[0]!) : undefined;
-        toast.success(`${only ?? `${result.deleted.length} media`} dihapus permanen.`);
+        toast.success(
+          only
+            ? t(`${only} dihapus permanen.`, `${only} permanently deleted.`)
+            : t(
+                `${deletedCountText} media dihapus permanen.`,
+                result.deleted.length === 1
+                  ? `${deletedCountText} media item permanently deleted.`
+                  : `${deletedCountText} media items permanently deleted.`,
+              ),
+        );
       } else if (result.deleted.length > 0 && rejected.length > 0) {
-        toast.success(`${result.deleted.length} media dihapus permanen, ${rejected.length} dilewati.`);
+        toast.success(
+          t(
+            `${deletedCountText} media dihapus permanen, ${rejectedCountText} dilewati.`,
+            `${deletedCountText} ${result.deleted.length === 1 ? "media item" : "media items"} permanently deleted, ${rejectedCountText} skipped.`,
+          ),
+        );
       } else if (rejected.length > 0) {
-        toast.info("Tidak ada media yang bisa dihapus permanen.");
+        toast.info(t("Tidak ada media yang bisa dihapus permanen.", "No media could be permanently deleted."));
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Media gagal dihapus permanen.");
+      toast.error(e instanceof Error ? e.message : t("Media gagal dihapus permanen.", "Failed to permanently delete media."));
     }
     });
   }
@@ -61,15 +78,27 @@ function TrashPage() {
   /** Confirm, then permanently delete `targets`; media still in use are skipped and listed. */
   function requestDelete(targets: GalleryItem[], emptyAll = false) {
     const ids = targets.map((item) => item.id);
-    const safe = targets.filter((item) => uploadRefReason(item.usedBy) === null);
+    const safe = targets.filter((item) => uploadRefReason(item.usedBy, locale) === null);
     const blocked = targets.length - safe.length;
     // Nothing deletable: skip the confirm and go straight to the "why not" summary.
     if (safe.length === 0) return void runDelete(ids, targets);
-    const what = safe.length === 1 ? `Berkas “${safe[0]!.name}”` : `${emptyAll && blocked === 0 ? "Semua " : ""}${safe.length} media`;
+    const safeCountText = safe.length.toLocaleString(intlLocale);
+    const blockedCountText = blocked.toLocaleString(intlLocale);
+    const what =
+      safe.length === 1
+        ? t(`Berkas “${safe[0]!.name}”`, `File “${safe[0]!.name}”`)
+        : t(
+            `${emptyAll && blocked === 0 ? "Semua " : ""}${safeCountText} media`,
+            `${emptyAll && blocked === 0 ? "All " : ""}${safeCountText} media items`,
+          );
     setConfirm({
-      title: emptyAll ? "Kosongkan Sampah?" : "Hapus permanen?",
-      description: `${what} akan dihapus permanen dari disk dan tidak bisa dikembalikan.${blocked > 0 ? ` ${blocked} media yang masih dipakai akan dilewati.` : ""}`,
-      confirmLabel: emptyAll ? "Kosongkan Sampah" : "Hapus permanen",
+      title: emptyAll ? t("Kosongkan Sampah?", "Empty Trash?") : t("Hapus permanen?", "Delete permanently?"),
+      description: t(
+        `${what} akan dihapus permanen dari disk dan tidak bisa dikembalikan.${blocked > 0 ? ` ${blockedCountText} media yang masih dipakai akan dilewati.` : ""}`,
+        `${what} will be permanently deleted from disk and cannot be undone.${blocked > 0 ? ` ${blockedCountText} ${blocked === 1 ? "item" : "items"} still in use will be skipped.` : ""}`,
+      ),
+      confirmLabel: emptyAll ? t("Kosongkan Sampah", "Empty Trash") : t("Hapus permanen", "Delete permanently"),
+      cancelLabel: t("Batal", "Cancel"),
       tone: "destructive",
       onConfirm: () => void runDelete(ids, targets),
     });
@@ -81,9 +110,19 @@ function TrashPage() {
         <div role="status" className="mx-4 mt-2 flex items-start justify-between gap-3 rounded-[18px] bg-card p-4 lg:mr-6 lg:ml-0">
           <div className="flex flex-col gap-1.5 text-sm">
             <p className="font-bold">
-              {rejectedSummary.deletedCount > 0
-                ? `${rejectedSummary.deletedCount} media dihapus permanen; ${rejectedSummary.rejected.length} media tidak bisa dihapus:`
-                : `${rejectedSummary.rejected.length} media di Sampah tidak bisa dihapus permanen:`}
+              {(() => {
+                const delCount = rejectedSummary.deletedCount.toLocaleString(intlLocale);
+                const rejCount = rejectedSummary.rejected.length.toLocaleString(intlLocale);
+                return rejectedSummary.deletedCount > 0
+                  ? t(
+                      `${delCount} media dihapus permanen; ${rejCount} media tidak bisa dihapus:`,
+                      `${delCount} ${rejectedSummary.deletedCount === 1 ? "media item" : "media items"} permanently deleted; ${rejCount} ${rejectedSummary.rejected.length === 1 ? "item" : "items"} could not be deleted:`,
+                    )
+                  : t(
+                      `${rejCount} media di Sampah tidak bisa dihapus permanen:`,
+                      `${rejCount} ${rejectedSummary.rejected.length === 1 ? "media item" : "media items"} in Trash could not be permanently deleted:`,
+                    );
+              })()}
             </p>
             <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
               {rejectedSummary.rejected.map((r) => (
@@ -97,7 +136,7 @@ function TrashPage() {
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="Tutup pemberitahuan"
+            aria-label={t("Tutup pemberitahuan", "Dismiss notice")}
             onClick={() => setRejectedSummary(null)}
           >
             <XIcon />
@@ -108,17 +147,17 @@ function TrashPage() {
       <MediaBrowser
         renderSelectionActions={(selected, clear) => (
           <>
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(async () => { if ((await trashGalleryItems(selected, false)).length > 0) clear(); })}>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(async () => { if ((await trashGalleryItems(selected, false, locale)).length > 0) clear(); })}>
               <RotateCcwIcon />
-              Pulihkan
+              {t("Pulihkan", "Restore")}
             </Button>
             <Button size="sm" variant="destructive" disabled={busy} onClick={() => requestDelete(selected)}>
               <Trash2Icon />
-              Hapus permanen
+              {t("Hapus permanen", "Delete permanently")}
             </Button>
           </>
         )}
-        title="Sampah"
+        title={t("Sampah", "Trash")}
         items={items}
         error={error}
         onRetry={() => void load()}
@@ -126,26 +165,29 @@ function TrashPage() {
           items && items.length > 0 ? (
             <Button type="button" variant="secondary" disabled={busy} onClick={() => requestDelete(items, true)}>
               <Trash2Icon />
-              Kosongkan Sampah
+              {t("Kosongkan Sampah", "Empty Trash")}
             </Button>
           ) : undefined
         }
         emptyMessage={{
-          title: "Sampah masih kosong",
-          description: "Media yang kamu buang dari Galeri akan muncul di sini sampai dipulihkan atau dihapus permanen.",
+          title: t("Sampah masih kosong", "Trash is empty"),
+          description: t(
+            "Media yang kamu buang dari Galeri akan muncul di sini sampai dipulihkan atau dihapus permanen.",
+            "Media you move to Trash from Gallery will appear here until restored or permanently deleted.",
+          ),
           action: (
             <Button asChild variant="secondary">
-              <Link to="/gallery">Buka Galeri</Link>
+              <Link to="/gallery">{t("Buka Galeri", "Open Gallery")}</Link>
             </Button>
           ),
         }}
         renderActions={(item) => {
-          const reason = uploadRefReason(item.usedBy);
+          const reason = uploadRefReason(item.usedBy, locale);
           return (
             <>
-              <Button type="button" variant="secondary" disabled={busy} onClick={() => void run(async () => { await trashGalleryItems([item], false); })}>
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => void run(async () => { await trashGalleryItems([item], false, locale); })}>
                 <RotateCcwIcon />
-                Pulihkan
+                {t("Pulihkan", "Restore")}
               </Button>
               <Button
                 type="button"
@@ -155,17 +197,18 @@ function TrashPage() {
                 onClick={() => requestDelete([item])}
               >
                 <Trash2Icon />
-                Hapus permanen
+                {t("Hapus permanen", "Delete permanently")}
               </Button>
             </>
           );
         }}
         renderMetaExtra={(item) => {
-          const reason = uploadRefReason(item.usedBy);
+          const reason = uploadRefReason(item.usedBy, locale);
           if (!reason) return null;
           return (
             <p className="text-xs text-muted-foreground">
-              Tidak bisa dihapus permanen: <span className="font-semibold text-foreground">{reason}</span>.
+              {t("Tidak bisa dihapus permanen:", "Cannot be permanently deleted:")}{" "}
+              <span className="font-semibold text-foreground">{reason}</span>.
             </p>
           );
         }}

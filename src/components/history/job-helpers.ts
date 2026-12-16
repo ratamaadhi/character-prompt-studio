@@ -1,3 +1,4 @@
+import { DEFAULT_LOCALE, intlLocale, translate, type Locale } from "@/core/locale";
 import type * as character from "@/core/prompt/character";
 import type * as composer from "@/core/prompt/composer";
 import type * as motion from "@/core/prompt/motion";
@@ -14,6 +15,11 @@ export const MENU_LABELS: Record<Menu, string> = {
   reverse: "Reverse",
 };
 
+export function menuLabel(menu: Menu, locale: Locale = DEFAULT_LOCALE): string {
+  if (menu === "character") return translate(locale, "Karakter", "Character");
+  return MENU_LABELS[menu];
+}
+
 export const REVERSE_KIND_LABELS: Record<reverse.Kind, string> = {
   photo: "Foto",
   poster: "Poster",
@@ -22,16 +28,42 @@ export const REVERSE_KIND_LABELS: Record<reverse.Kind, string> = {
   "character-sheet": "Character sheet",
 };
 
+export function reverseKindLabel(kind: reverse.Kind, locale: Locale = DEFAULT_LOCALE): string {
+  switch (kind) {
+    case "photo": return translate(locale, "Foto", "Photo");
+    case "poster": return "Poster";
+    case "collage": return translate(locale, "Kolase", "Collage");
+    case "storyboard": return "Storyboard";
+    case "character-sheet": return "Character sheet";
+  }
+}
+
 export const REPLACE_LABELS: Record<reverse.Replaceable, string> = {
   outfit: "Outfit",
   scene: "Latar",
   text: "Teks",
 };
 
-/** Replika, Template gaya, then Instruksi edit (when parts changed). No word meters: D17 exempts Reverse from the 80-word block limit. */
-export function reversePanelMeta(panelIndex: number): { title: string; subtitle?: string; blocks: PanelBlock[] } {
-  if (panelIndex === 2) return { title: "INSTRUKSI EDIT", subtitle: "untuk Edit di Flow", blocks: [] };
-  const title = panelIndex === 0 ? "REPLIKA" : "TEMPLATE GAYA";
+export function replaceLabel(key: reverse.Replaceable, locale: Locale = DEFAULT_LOCALE): string {
+  switch (key) {
+    case "outfit": return "Outfit";
+    case "scene": return translate(locale, "Latar", "Scene");
+    case "text": return translate(locale, "Teks", "Text");
+  }
+}
+
+/** Replica, Style template, then Edit instructions (when parts changed). No word meters: D17 exempts Reverse from the 80-word block limit. */
+export function reversePanelMeta(panelIndex: number, locale: Locale = DEFAULT_LOCALE): { title: string; subtitle?: string; blocks: PanelBlock[] } {
+  if (panelIndex === 2) {
+    return {
+      title: translate(locale, "INSTRUKSI EDIT", "EDIT INSTRUCTIONS"),
+      subtitle: translate(locale, "untuk Edit di Flow", "for Edit in Flow"),
+      blocks: [],
+    };
+  }
+  const title = panelIndex === 0
+    ? translate(locale, "REPLIKA", "REPLICA")
+    : translate(locale, "TEMPLATE GAYA", "STYLE TEMPLATE");
   return { title, blocks: [] };
 }
 
@@ -39,6 +71,7 @@ export function reversePanelMeta(panelIndex: number): { title: string; subtitle?
 export function reverseGuideItems(
   items: string[] | undefined,
   panels: ReadonlyArray<{ index: number; text: string }>,
+  locale: Locale = DEFAULT_LOCALE,
 ): string[] | undefined {
   if (!items?.length) return items;
   const hasEditPanel = panels.some((p) => p.index === 2);
@@ -46,17 +79,29 @@ export function reverseGuideItems(
 
   const hasPlaceholderIn02 = panels.some((p) => p.index === 1 && /\[[A-Z][A-Z0-9 ]*\]/.test(p.text));
   const hasPlaceholderIn03 = panels.some((p) => p.index === 2 && /\[[A-Z][A-Z0-9 ]*\]/.test(p.text));
-  const placeholderTarget = hasPlaceholderIn02 ? "di Template gaya dan Instruksi edit" : "di Instruksi edit";
+  const placeholderTarget = hasPlaceholderIn02
+    ? translate(locale, "di Template gaya dan Instruksi edit", "in the Style template and Edit instructions")
+    : translate(locale, "di Instruksi edit", "in Edit instructions");
 
   const out: string[] = [];
   for (const item of items) {
-    if (item.startsWith("Setiap prompt berdiri sendiri")) {
+    if (item.startsWith("Setiap prompt berdiri sendiri") || item.startsWith("Each prompt stands on its own")) {
       out.push(
-        "Replika dan Template gaya berdiri sendiri; tidak perlu melampirkan gambar.",
-        "Instruksi edit: buka gambar asli di Flow, tekan Edit, lalu tempel.",
+        translate(
+          locale,
+          "Replika dan Template gaya berdiri sendiri; tidak perlu melampirkan gambar.",
+          "Replica and Style template stand on their own; no image attachment is needed.",
+        ),
+        translate(
+          locale,
+          "Instruksi edit: buka gambar asli di Flow, tekan Edit, lalu tempel.",
+          "Edit instructions: open the original image in Flow, click Edit, then paste.",
+        ),
       );
     } else if (hasPlaceholderIn03 && item.includes("di Template gaya")) {
       out.push(item.replace("di Template gaya", placeholderTarget));
+    } else if (hasPlaceholderIn03 && item.includes("in the Style template")) {
+      out.push(item.replace("in the Style template", placeholderTarget));
     } else {
       out.push(item);
     }
@@ -71,12 +116,30 @@ export const PRESET_LABELS: Record<composer.Preset, string> = {
   pose: "Ganti Pose",
 };
 
+export function presetLabel(preset: composer.Preset, locale: Locale = DEFAULT_LOCALE): string {
+  switch (preset) {
+    case "matching": return "Matching";
+    case "outfit": return translate(locale, "Ganti Outfit", "Swap Outfit");
+    case "background": return translate(locale, "Ganti Background", "Swap Background");
+    case "pose": return translate(locale, "Ganti Pose", "Swap Pose");
+  }
+}
+
 export const STYLE_LABELS: Record<Style, string> = {
   "raw-mobile": "Raw mobile",
   "studio-clean": "Studio bersih",
   cinematic: "Sinematik",
   editorial: "Editorial",
 };
+
+export function styleLabel(style: Style, locale: Locale = DEFAULT_LOCALE): string {
+  switch (style) {
+    case "raw-mobile": return "Raw mobile";
+    case "studio-clean": return translate(locale, "Studio bersih", "Clean studio");
+    case "cinematic": return translate(locale, "Sinematik", "Cinematic");
+    case "editorial": return "Editorial";
+  }
+}
 
 export const SHEET_LABELS: Record<character.SheetVariant, string> = {
   "4-panel": "4 panel",
@@ -85,11 +148,28 @@ export const SHEET_LABELS: Record<character.SheetVariant, string> = {
   "photo-style": "Gaya foto",
 };
 
+export function sheetLabel(variant: character.SheetVariant, locale: Locale = DEFAULT_LOCALE): string {
+  switch (variant) {
+    case "4-panel": return translate(locale, "4 panel", "4-panel");
+    case "3-panel": return translate(locale, "3 panel", "3-panel");
+    case "2-panel": return translate(locale, "2 panel", "2-panel");
+    case "photo-style": return translate(locale, "Gaya foto", "Photo style");
+  }
+}
+
 export const MOTION_SPEED_LABELS: Record<motion.MotionSpeed, string> = {
   normal: "Normal",
   "slow-motion": "Slow motion",
   "fast-paced": "Cepat",
 };
+
+export function motionSpeedLabel(speed: motion.MotionSpeed, locale: Locale = DEFAULT_LOCALE): string {
+  switch (speed) {
+    case "normal": return "Normal";
+    case "slow-motion": return "Slow motion";
+    case "fast-paced": return translate(locale, "Cepat", "Fast-paced");
+  }
+}
 
 export const COMPOSER_SLOT_LABELS: { key: keyof composer.Mapping; label: string }[] = [
   { key: "identity", label: "Identitas" },
@@ -99,36 +179,46 @@ export const COMPOSER_SLOT_LABELS: { key: keyof composer.Mapping; label: string 
   { key: "light", label: "Cahaya & grade" },
 ];
 
-export function statusLabel(status: JobStatus, refused?: boolean): string {
-  if (status === "running") return "Berjalan";
-  if (status === "cancelled") return "Dibatalkan";
-  if (refused) return "Ditolak";
-  if (status === "done") return "Selesai";
-  return "Gagal";
+export function composerSlotLabels(locale: Locale = DEFAULT_LOCALE): { key: keyof composer.Mapping; label: string }[] {
+  return [
+    { key: "identity", label: translate(locale, "Identitas", "Identity") },
+    { key: "outfit", label: "Outfit" },
+    { key: "pose", label: "Pose" },
+    { key: "background", label: "Background" },
+    { key: "light", label: translate(locale, "Cahaya & grade", "Light & grade") },
+  ];
 }
 
-export function jobMenuSubtitle(job: Job): string {
-  if (job.input.menu === "composer") return PRESET_LABELS[job.input.preset];
-  if (job.input.menu === "character") return SHEET_LABELS[job.input.options.sheetVariant ?? "4-panel"];
+export function statusLabel(status: JobStatus, refused?: boolean, locale: Locale = DEFAULT_LOCALE): string {
+  if (status === "running") return translate(locale, "Berjalan", "Running");
+  if (status === "cancelled") return translate(locale, "Dibatalkan", "Cancelled");
+  if (refused) return translate(locale, "Ditolak", "Refused");
+  if (status === "done") return translate(locale, "Selesai", "Done");
+  return translate(locale, "Gagal", "Failed");
+}
+
+export function jobMenuSubtitle(job: Job, locale: Locale = DEFAULT_LOCALE): string {
+  if (job.input.menu === "composer") return presetLabel(job.input.preset, locale);
+  if (job.input.menu === "character") return sheetLabel(job.input.options.sheetVariant ?? "4-panel", locale);
   if (job.input.menu === "reverse") {
     const kind = (job.analysis as reverse.Analysis | undefined)?.kind;
-    return kind ? REVERSE_KIND_LABELS[kind] : "Gaya";
+    return kind ? reverseKindLabel(kind, locale) : translate(locale, "Gaya", "Style");
   }
-  return MOTION_SPEED_LABELS[job.input.options.motionSpeed ?? "normal"];
+  return motionSpeedLabel(job.input.options.motionSpeed ?? "normal", locale);
 }
 
-export function formatJobTime(iso: string): string {
+export function formatJobTime(iso: string, locale: Locale = DEFAULT_LOCALE): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   const dayDiff = Math.round((startOfToday - startOfDate) / 86_400_000);
-  const time = clockTime(iso);
+  const time = clockTime(iso, locale);
 
-  if (dayDiff === 0) return `Hari ini, ${time}`;
-  if (dayDiff === 1) return `Kemarin, ${time}`;
-  const dayMonth = date.toLocaleDateString("id-ID", {
+  if (dayDiff === 0) return translate(locale, `Hari ini, ${time}`, `Today, ${time}`);
+  if (dayDiff === 1) return translate(locale, `Kemarin, ${time}`, `Yesterday, ${time}`);
+  const dayMonth = date.toLocaleDateString(intlLocale(locale), {
     day: "numeric",
     month: "short",
     ...(date.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
@@ -207,15 +297,15 @@ const CHARACTER_PANELS = [
 ] as const;
 
 /** Base and Sheet blocks, read from the `[Field: …]` lines of the panel text. */
-export function characterPanelMeta(job: Job, panelIndex: number): { title?: string; blocks: PanelBlock[] } {
+export function characterPanelMeta(job: Job, panelIndex: number, locale: Locale = DEFAULT_LOCALE): { title?: string; blocks: PanelBlock[] } {
   const layout = CHARACTER_PANELS[panelIndex];
   const panel = job.panels[panelIndex];
   if (!layout || !panel) return { blocks: [] };
   const neutralSheet = panelIndex === 1 && job.input.menu === "character" && !!job.input.options.sheetAsIdentityAnchor;
   return {
     title: layout.title,
-    blocks: layout.blocks.map(([name, field]) => ({
-      name,
+    blocks: layout.blocks.map(([idName, field]) => ({
+      name: translate(locale, idName, field),
       text: panel.text.match(new RegExp(`^\\[${field}: (.*)\\]$`, "m"))?.[1],
       // The neutral anchor outfit is fixed text, and a hand edit is not the trimmed line.
       assembled: !panel.edited && !(neutralSheet && field === "Clothing"),
@@ -226,6 +316,7 @@ export function characterPanelMeta(job: Job, panelIndex: number): { title?: stri
 export function jobPanelMeta(
   job: Job,
   panelIndex: number,
+  locale: Locale = DEFAULT_LOCALE,
 ): { title?: string; subtitle?: string; camera?: string; blocks: PanelBlock[] } {
   if (job.input.menu === "composer") {
     const analysis = job.analysis as composer.Analysis | undefined;
@@ -233,48 +324,49 @@ export function jobPanelMeta(
     return {
       ...(variant?.camera ? { camera: variant.camera } : {}),
       blocks: [
-        { name: "Identitas", text: job.input.savedIdentity ?? analysis?.identity?.identityString },
+        { name: translate(locale, "Identitas", "Identity"), text: job.input.savedIdentity ?? analysis?.identity?.identityString },
         { name: "Pose", text: variant ? `${variant.poseLead} ${variant.poseDetail}` : undefined },
         { name: "Outfit", text: analysis?.outfit?.join(", ") },
       ],
     };
   }
 
-  if (job.input.menu === "character") return characterPanelMeta(job, panelIndex);
-  if (job.input.menu === "reverse") return reversePanelMeta(panelIndex);
+  if (job.input.menu === "character") return characterPanelMeta(job, panelIndex, locale);
+  if (job.input.menu === "reverse") return reversePanelMeta(panelIndex, locale);
 
   const analysis = job.analysis as motion.Analysis | undefined;
   return {
     title: job.panels.length > 1 ? `MOTION ${panelIndex + 1}` : "MOTION",
     ...(analysis?.camera ? { camera: analysis.camera } : {}),
     blocks: [
-      { name: "Identitas", text: analysis?.identity },
-      { name: "Gerak", text: analysis?.motion },
+      { name: translate(locale, "Identitas", "Identity"), text: analysis?.identity },
+      { name: translate(locale, "Gerak", "Motion"), text: analysis?.motion },
       { name: "Outfit", text: analysis?.outfit },
     ],
   };
 }
 
-export function jobInputChips(job: Job): string[] {
+export function jobInputChips(job: Job, locale: Locale = DEFAULT_LOCALE): string[] {
   if (job.input.menu === "composer") {
+    const variants = job.input.variants ?? 1;
     const chips = [
-      `Preset: ${PRESET_LABELS[job.input.preset]}`,
-      `${job.input.variants ?? 1} varian`,
-      `Gaya: ${STYLE_LABELS[job.input.style ?? "raw-mobile"]}`,
+      `Preset: ${presetLabel(job.input.preset, locale)}`,
+      translate(locale, `${variants} varian`, `${variants} ${variants === 1 ? "variant" : "variants"}`),
+      `${translate(locale, "Gaya:", "Style:")} ${styleLabel(job.input.style ?? "raw-mobile", locale)}`,
     ];
-    if (job.input.savedCharacterId) chips.push("Identitas: Karakter tersimpan");
+    if (job.input.savedCharacterId) chips.push(translate(locale, "Identitas: Karakter tersimpan", "Identity: Saved character"));
     return chips;
   }
 
   if (job.input.menu === "character") {
     const opts = job.input.options;
     const chips = [
-      `Sheet: ${SHEET_LABELS[opts.sheetVariant ?? "4-panel"]}`,
-      `Gaya: ${STYLE_LABELS[opts.style ?? "raw-mobile"]}`,
-      `Intensitas: ${opts.intensity ?? 2}`,
+      `Sheet: ${sheetLabel(opts.sheetVariant ?? "4-panel", locale)}`,
+      `${translate(locale, "Gaya:", "Style:")} ${styleLabel(opts.style ?? "raw-mobile", locale)}`,
+      `${translate(locale, "Intensitas:", "Intensity:")} ${opts.intensity ?? 2}`,
     ];
-    if (opts.sheetAsIdentityAnchor) chips.push("Anchor identitas (outfit netral)");
-    if (opts.applyFilterSwaps) chips.push("Filter kata Flow");
+    if (opts.sheetAsIdentityAnchor) chips.push(translate(locale, "Anchor identitas (outfit netral)", "Identity anchor (neutral outfit)"));
+    if (opts.applyFilterSwaps) chips.push(translate(locale, "Filter kata Flow", "Flow word filter"));
     return chips;
   }
 
@@ -283,24 +375,29 @@ export function jobInputChips(job: Job): string[] {
     const customCount = Object.keys(opts.parts ?? {}).length;
     const chips: string[] = [];
     if (customCount > 0) {
-      chips.push(`${customCount} bagian diubah`);
+      chips.push(translate(locale, `${customCount} bagian diubah`, `${customCount} ${customCount === 1 ? "part" : "parts"} modified`));
     } else if (opts.replace) {
-      chips.push(`Diganti: subjek${opts.replace.map((r) => `, ${REPLACE_LABELS[r].toLowerCase()}`).join("")}`);
+      chips.push(translate(
+        locale,
+        `Diganti: subjek${opts.replace.map((r) => `, ${replaceLabel(r, locale).toLowerCase()}`).join("")}`,
+        `Replaced: subject${opts.replace.map((r) => `, ${replaceLabel(r, locale).toLowerCase()}`).join("")}`,
+      ));
     } else {
-      chips.push("Bagian: default");
+      chips.push(translate(locale, "Bagian: default", "Parts: default"));
     }
-    if (job.input.savedCharacterId) chips.push("Subjek: Karakter tersimpan");
-    if (opts.ownBrand) chips.push("Merek milik saya");
-    if (opts.agentNotes?.trim()) chips.push(`Arahan agent: ${opts.agentNotes.trim()}`);
+    if (job.input.savedCharacterId) chips.push(translate(locale, "Subjek: Karakter tersimpan", "Subject: Saved character"));
+    if (opts.ownBrand) chips.push(translate(locale, "Merek milik saya", "Own brand"));
+    if (opts.agentNotes?.trim()) chips.push(`${translate(locale, "Arahan agent:", "Agent instructions:")} ${opts.agentNotes.trim()}`);
     return chips;
   }
 
   const opts = job.input.options;
+  const variants = opts.variants ?? 1;
   const chips = [
-    `Kecepatan: ${MOTION_SPEED_LABELS[opts.motionSpeed ?? "normal"]}`,
-    `Gaya: ${STYLE_LABELS[opts.style ?? "raw-mobile"]}`,
-    `${opts.variants ?? 1} varian`,
+    `${translate(locale, "Kecepatan:", "Speed:")} ${motionSpeedLabel(opts.motionSpeed ?? "normal", locale)}`,
+    `${translate(locale, "Gaya:", "Style:")} ${styleLabel(opts.style ?? "raw-mobile", locale)}`,
+    translate(locale, `${variants} varian`, `${variants} ${variants === 1 ? "variant" : "variants"}`),
   ];
-  if (opts.scene?.mode === "new-scene") chips.push(`Latar baru: ${opts.scene.description}`);
+  if (opts.scene?.mode === "new-scene") chips.push(`${translate(locale, "Latar baru:", "New scene:")} ${opts.scene.description}`);
   return chips;
 }

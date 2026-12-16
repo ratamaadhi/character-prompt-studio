@@ -1,6 +1,7 @@
 import { FilmIcon, Loader2Icon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 import type { FfmpegStatus } from "@/core/media/frames";
 import { Button } from "@/components/ui/button";
+import { useLocale } from "@/lib/locale";
 import { SectionHeader, StatusPill } from "./shared";
 
 export function SystemSection({
@@ -14,16 +15,20 @@ export function SystemSection({
   error: string | null;
   onRecheck: () => Promise<void>;
 }) {
+  const { t } = useLocale();
   return (
     <section aria-labelledby="system-heading" className="flex flex-col gap-3">
       <SectionHeader
         id="system-heading"
-        title="Sistem"
-        description="Prasyarat sistem untuk mengekstrak grid 9 frame video di menu Motion."
+        title={t("Sistem", "System")}
+        description={t(
+          "Prasyarat sistem untuk mengekstrak grid 9 frame video di menu Motion.",
+          "System prerequisites for extracting 9-frame video grids in the Motion menu.",
+        )}
         action={
           <Button variant="secondary" onClick={() => void onRecheck()} disabled={loading}>
             {loading ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
-            Periksa ulang
+            {t("Periksa ulang", "Recheck")}
           </Button>
         }
       />
@@ -38,7 +43,7 @@ export function SystemSection({
 
             {status && (
               <StatusPill tone={status.available ? "neutral" : "error"}>
-                {status.available ? "Tersedia" : "Belum tersedia"}
+                {status.available ? t("Tersedia", "Available") : t("Belum tersedia", "Unavailable")}
               </StatusPill>
             )}
           </div>
@@ -46,11 +51,13 @@ export function SystemSection({
 
         <div className="px-2.5 pt-3 pb-2">
           {error && (
-            <p className="text-sm text-destructive">Gagal memeriksa status ffmpeg: {error}</p>
+            <p className="text-sm text-destructive">{t("Gagal memeriksa status ffmpeg:", "Failed to check ffmpeg status:")} {error}</p>
           )}
 
           {loading && !status && (
-            <p className="text-sm text-muted-foreground">Memeriksa ketersediaan ffmpeg dan ffprobe…</p>
+            <p className="text-sm text-muted-foreground">
+              {t("Memeriksa ketersediaan ffmpeg dan ffprobe…", "Checking ffmpeg and ffprobe availability…")}
+            </p>
           )}
 
           {status && status.available && (
@@ -74,7 +81,7 @@ export function SystemSection({
                 <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
                 <div>
                   <p className="font-semibold">
-                    ffmpeg dan ffprobe belum terdeteksi di PATH.
+                    {t("ffmpeg dan ffprobe belum terdeteksi di PATH.", "ffmpeg and ffprobe were not detected in PATH.")}
                   </p>
                   {status.error && (
                     <p className="mt-0.5 text-xs opacity-90">{status.error}</p>
@@ -83,7 +90,7 @@ export function SystemSection({
               </div>
 
               <div className="rounded-[14px] bg-frame p-3.5 text-xs">
-                <p className="font-semibold text-foreground">Cara memasang:</p>
+                <p className="font-semibold text-foreground">{t("Cara memasang:", "How to install:")}</p>
                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
                   <div>
                     <p className="text-muted-foreground">macOS (Homebrew)</p>

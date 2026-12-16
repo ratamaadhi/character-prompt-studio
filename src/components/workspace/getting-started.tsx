@@ -1,30 +1,39 @@
 import { ChevronDownIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import type { Locale } from "@/core/locale";
+import { useLocale } from "@/lib/locale";
 import { listJobs } from "@/server/api";
 import type { Menu } from "@/server/contract";
 
-const RUN_AND_PASTE: [string, string][] = [
-  ["/", "cari"],
-  ["⌘/Ctrl+Enter", "analisis"],
-  ["⌘/Ctrl+V", "tempel gambar"],
-];
-
-/** Keyboard shortcuts listed under each workspace's "Petunjuk awal": [keys, action]. */
-const SHORTCUTS: Partial<Record<Menu, [string, string][]>> = {
-  character: RUN_AND_PASTE,
-  reverse: RUN_AND_PASTE,
-  composer: [
-    ["/", "cari"],
-    ["⌘/Ctrl+Enter", "analisis"],
-    ["G", "hasil"],
-    ["C", "salin"],
-    ["Alt+Enter", "pratinjau karakter di daftar Identitas"],
-    ["⌘/Ctrl+V", "tempel gambar"],
-  ],
-};
+function shortcutsFor(menu: Menu, locale: Locale): [string, string][] | undefined {
+  const t = (id: string, en: string) => (locale === "id" ? id : en);
+  const runAndPaste: [string, string][] = [
+    ["/", t("cari", "search")],
+    ["⌘/Ctrl+Enter", t("analisis", "analyze")],
+    ["⌘/Ctrl+V", t("tempel gambar", "paste image")],
+  ];
+  switch (menu) {
+    case "character":
+    case "reverse":
+      return runAndPaste;
+    case "composer":
+      return [
+        ["/", t("cari", "search")],
+        ["⌘/Ctrl+Enter", t("analisis", "analyze")],
+        ["G", t("hasil", "results")],
+        ["C", t("salin", "copy")],
+        ["Alt+Enter", t("pratinjau karakter di daftar Identitas", "preview character in Identity list")],
+        ["⌘/Ctrl+V", t("tempel gambar", "paste image")],
+      ];
+    default:
+      return undefined;
+  }
+}
 
 export function GettingStarted({ children, menu, hasSaved = false }: { children: ReactNode; menu: Menu; hasSaved?: boolean }) {
+  const { locale, t } = useLocale();
   const [hasHistory, setHasHistory] = useState<boolean | null>(null);
+  const shortcuts = shortcutsFor(menu, locale);
 
   useEffect(() => {
     let active = true;
@@ -39,14 +48,14 @@ export function GettingStarted({ children, menu, hasSaved = false }: { children:
   return (
     <details className="group flex flex-col" open={!hasHistory && !hasSaved}>
       <summary className="flex group-open:mb-4 cursor-pointer list-none items-center justify-between rounded-[18px] bg-card px-5 py-3 text-sm font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-        Petunjuk awal
+        {t("Petunjuk awal", "Getting started")}
         <ChevronDownIcon className="size-4 transition-transform group-open:rotate-180" aria-hidden />
       </summary>
       {children}
-      {SHORTCUTS[menu] && (
+      {shortcuts && (
         <p className="mt-4 text-xs leading-5 text-muted-foreground">
-          Pintasan:{" "}
-          {SHORTCUTS[menu].map(([keys, action], i) => (
+          {t("Pintasan:", "Shortcuts:")}{" "}
+          {shortcuts.map(([keys, action], i) => (
             <span key={keys}>
               {i > 0 && " · "}
               <kbd>{keys}</kbd> {action}
