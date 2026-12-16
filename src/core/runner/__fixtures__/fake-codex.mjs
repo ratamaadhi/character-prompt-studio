@@ -61,8 +61,12 @@ const generated = (count) => {
   for (let i = 0; i < count; i++) writeFileSync(join(dir, `call_${i}.png`), `png-${i}`);
 };
 
+// codex-cli 0.178 reports a tool that runs as a tool_call item.
+const toolCall = (tool) => item({ type: "tool_call", tool });
+
 switch (scenario) {
   case "image":
+    toolCall("image_generation");
     generated(1);
     item({ type: "agent_message", text: '{"status":"generated","reason":null}' });
     completed();
@@ -111,6 +115,11 @@ switch (scenario) {
     break;
   case "tool":
     emit({ type: "item.started", item: { id: "item_0", type: "file_change" } });
+    setInterval(() => {}, 1000);
+    break;
+  case "image-call":
+  case "other-call":
+    toolCall(scenario === "image-call" ? "image_generation" : "web_search");
     setInterval(() => {}, 1000);
     break;
   case "hang":

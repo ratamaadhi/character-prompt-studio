@@ -114,6 +114,7 @@ describe("codex adapter", () => {
     ["crash", "runner-failed"],
     ["truncated", "runner-failed"],
     ["tool", "runner-failed"],
+    ["image-call", "runner-failed"],
     ["auth", "auth"],
     ["refusal", "refused"],
     ["policy", "refused"],
