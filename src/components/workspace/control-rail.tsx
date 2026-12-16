@@ -23,7 +23,7 @@ export function ControlRail({ children, footer }: { children: ReactNode; footer:
   return (
     <aside
       ref={railRef}
-      className="flex min-w-0 flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto"
+      className="flex min-w-0 flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky-panel"
     >
       <div ref={contentRef} className="flex min-w-0 shrink-0 flex-col gap-5">
         {children}
@@ -335,5 +335,5 @@ export function ChipSelectTrigger({ className, ...props }: ComponentProps<typeof
 
 /** Textarea in the rail's chip style. */
 export function ChipTextarea({ className, ...props }: ComponentProps<typeof Textarea>) {
-  return <Textarea className={cn(CHIP_FILL, "min-h-20 rounded-[12px]", className)} {...props} />;
+  return <Textarea className={cn(CHIP_FILL, "min-h-16 rounded-[12px]", className)} {...props} />;
 }

@@ -360,7 +360,7 @@ export function MediaBrowser({
               "hidden min-h-0 flex-col gap-4 rounded-[18px] p-4 lg:flex",
               isDialog
                 ? "overflow-y-auto bg-frame"
-                : "self-start bg-card lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto",
+                : "self-start bg-card lg:sticky-panel",
             )}
           >
             {selectedItem ? (

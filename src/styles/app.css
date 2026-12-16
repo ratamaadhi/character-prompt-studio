@@ -130,6 +130,18 @@
   }
 }
 
+/*
+ * A side panel that stays below the header while the page scrolls. 6.5rem is the header (4rem) plus the
+ * page's top (1rem) and bottom (1.5rem) padding: a taller panel makes a page with nothing else to scroll
+ * jiggle by the difference.
+ */
+@utility sticky-panel {
+  position: sticky;
+  top: 5rem;
+  max-height: calc(100dvh - 6.5rem);
+  overflow-y: auto;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/60;

@@ -447,7 +447,7 @@ function ReversePage() {
                 onClearSelection={() => setSelectedPartId(null)}
                 changedPartIds={changedPartIds}
                 focusPart={focusPart}
-                className="self-start @3xl:lg:sticky @3xl:lg:top-20 @3xl:lg:max-h-[calc(100dvh-6rem)] @3xl:lg:overflow-y-auto"
+                className="self-start @3xl:lg:sticky-panel"
               />
             </div>
           </>}

@@ -142,7 +142,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <nav
           ref={navRef}
           aria-label="Menu"
-          className="-mx-4 -my-2 w-[calc(100%+2rem)] overflow-x-auto py-2 pl-4 [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden"
+          className="-mx-4 -my-2 w-[calc(100%+2rem)] overflow-x-auto overflow-y-hidden py-2 pl-4 [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden"
         >
           <div className="w-max pr-4">
             <GooTabs items={stripItems} activeKey={active} />
