@@ -4,13 +4,13 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { CardMenu } from "@/components/history/card-menu";
 import { formatJobTime, statusLabel } from "@/components/history/job-helpers";
 import { RenameJobDialog } from "@/components/history/rename-job-dialog";
-import { SelectionTray } from "@/components/history/selection-tray";
+import { canPickJob, JobSelectionTray } from "@/components/history/job-selection-tray";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import { Button } from "@/components/ui/button";
 import { archiveJobs, useArchiveChanged } from "@/lib/job-archive";
 import { useJobRenamed, withJobName } from "@/lib/job-rename";
 import { jobNumber } from "@/lib/use-job";
-import { useJobSelection } from "@/lib/use-job-selection";
+import { useSelection } from "@/lib/use-selection";
 import { cn } from "@/lib/utils";
 import { listJobs } from "@/server/api";
 import type { JobSummary, Menu } from "@/server/contract";
@@ -36,7 +36,7 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
   useJobRenamed((renamed) => setJobs((rows) => rows && rows.map((row) => withJobName(row, renamed))));
   const [renaming, setRenaming] = useState<JobSummary | null>(null);
   const visible = useMemo(() => jobs ?? [], [jobs]);
-  const selection = useJobSelection(visible, menu);
+  const selection = useSelection(visible, { resetKey: menu, canPick: canPickJob });
   const archive = (picked: JobSummary[]) => {
     selection.clear();
     void archiveJobs(picked, true);
@@ -145,7 +145,7 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
           );
         })}
       </ul>
-      <SelectionTray jobs={selection.selected} archived={false} onRemove={selection.toggle} onClear={selection.clear} onConfirm={() => archive(selection.selected)} />
+      <JobSelectionTray selection={selection} archived={false} onArchive={archive} />
       <RenameJobDialog job={renaming} onClose={() => setRenaming(null)} />
     </section>
   );

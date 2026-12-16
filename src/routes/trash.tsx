@@ -25,7 +25,7 @@ function TrashPage() {
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [rejectedSummary, setRejectedSummary] = useState<{ deletedCount: number; rejected: RejectedNotice[] } | null>(null);
 
-  async function runDelete(targetIds: string[], sourceItems: GalleryItem[], emptyAll: boolean) {
+  async function runDelete(targetIds: string[], sourceItems: GalleryItem[]) {
     if (targetIds.length === 0) return;
     await run(async () => {
     setRejectedSummary(null);
@@ -41,7 +41,7 @@ function TrashPage() {
         name: nameById.get(r.id) ?? r.id,
         reason: r.reason,
       }));
-      if (emptyAll && rejected.length > 0) {
+      if (rejected.length > 0) {
         setRejectedSummary({ deletedCount: result.deleted.length, rejected });
       }
       if (result.deleted.length > 0 && rejected.length === 0) {
@@ -58,45 +58,20 @@ function TrashPage() {
     });
   }
 
-  function requestDeleteOne(item: GalleryItem) {
-    if (uploadRefReason(item.usedBy)) return;
+  /** Confirm, then permanently delete `targets`; media still in use are skipped and listed. */
+  function requestDelete(targets: GalleryItem[], emptyAll = false) {
+    const ids = targets.map((item) => item.id);
+    const safe = targets.filter((item) => uploadRefReason(item.usedBy) === null);
+    const blocked = targets.length - safe.length;
+    // Nothing deletable: skip the confirm and go straight to the "why not" summary.
+    if (safe.length === 0) return void runDelete(ids, targets);
+    const what = safe.length === 1 ? `Berkas “${safe[0]!.name}”` : `${emptyAll && blocked === 0 ? "Semua " : ""}${safe.length} media`;
     setConfirm({
-      title: "Hapus permanen?",
-      description: `Berkas “${item.name}” akan dihapus permanen dari disk dan tidak bisa dikembalikan.`,
-      confirmLabel: "Hapus permanen",
+      title: emptyAll ? "Kosongkan Sampah?" : "Hapus permanen?",
+      description: `${what} akan dihapus permanen dari disk dan tidak bisa dikembalikan.${blocked > 0 ? ` ${blocked} media yang masih dipakai akan dilewati.` : ""}`,
+      confirmLabel: emptyAll ? "Kosongkan Sampah" : "Hapus permanen",
       tone: "destructive",
-      onConfirm: () => void runDelete([item.id], [item], false),
-    });
-  }
-
-  function requestEmptyTrash() {
-    if (!items || items.length === 0) return;
-    const safe = items.filter((item) => uploadRefReason(item.usedBy) === null);
-    const blockedCount = items.length - safe.length;
-
-    if (safe.length === 0) {
-      void runDelete(
-        items.map((item) => item.id),
-        items,
-        true,
-      );
-      return;
-    }
-
-    setConfirm({
-      title: "Kosongkan Sampah?",
-      description:
-        blockedCount > 0
-          ? `${safe.length} media yang tidak dipakai akan dihapus permanen. ${blockedCount} media yang masih dipakai akan dilewati.`
-          : `Semua ${safe.length} media di Sampah akan dihapus permanen dari disk dan tidak bisa dikembalikan.`,
-      confirmLabel: "Kosongkan Sampah",
-      tone: "destructive",
-      onConfirm: () =>
-        void runDelete(
-          items.map((item) => item.id),
-          items,
-          true,
-        ),
+      onConfirm: () => void runDelete(ids, targets),
     });
   }
 
@@ -131,13 +106,25 @@ function TrashPage() {
       )}
 
       <MediaBrowser
+        renderSelectionActions={(selected, clear) => (
+          <>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(async () => { if ((await trashGalleryItems(selected, false)).length > 0) clear(); })}>
+              <RotateCcwIcon />
+              Pulihkan
+            </Button>
+            <Button size="sm" variant="destructive" disabled={busy} onClick={() => requestDelete(selected)}>
+              <Trash2Icon />
+              Hapus permanen
+            </Button>
+          </>
+        )}
         title="Sampah"
         items={items}
         error={error}
         onRetry={() => void load()}
         topAction={
           items && items.length > 0 ? (
-            <Button type="button" variant="secondary" disabled={busy} onClick={requestEmptyTrash}>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => requestDelete(items, true)}>
               <Trash2Icon />
               Kosongkan Sampah
             </Button>
@@ -165,7 +152,7 @@ function TrashPage() {
                 variant="destructive"
                 disabled={busy || !!reason}
                 title={reason ?? undefined}
-                onClick={() => requestDeleteOne(item)}
+                onClick={() => requestDelete([item])}
               >
                 <Trash2Icon />
                 Hapus permanen

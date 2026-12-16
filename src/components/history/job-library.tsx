@@ -12,11 +12,11 @@ import { JobDetail } from "@/components/history/job-detail";
 import { MENU_LABELS } from "@/components/history/job-helpers";
 import { JobListItem } from "@/components/history/job-list-item";
 import { RenameJobDialog } from "@/components/history/rename-job-dialog";
-import { SelectionTray } from "@/components/history/selection-tray";
+import { canPickJob, JobSelectionTray } from "@/components/history/job-selection-tray";
 import { archiveJobs, useArchiveChanged } from "@/lib/job-archive";
 import { jobIsBusy } from "@/lib/imagegen";
 import { useJobRenamed, withJobName } from "@/lib/job-rename";
-import { useJobSelection } from "@/lib/use-job-selection";
+import { useSelection } from "@/lib/use-selection";
 import { cn } from "@/lib/utils";
 
 type MenuFilter = "all" | Menu;
@@ -148,7 +148,7 @@ export function JobLibrary({ archived, search, setSearch }: {
   const archivedJobs = useMemo(() => (summaries ?? []).filter((j) => j.archived), [summaries]);
   const archivedMatches = searchArchive ? archivedJobs.filter((j) => matches(j, query, details[j.id])).length : 0;
 
-  const selection = useJobSelection(filtered, `${filter}|${query}`);
+  const selection = useSelection(filtered, { resetKey: `${filter}|${query}`, canPick: canPickJob });
 
   function archive(jobs: JobSummary[]) {
     selection.clear();
@@ -473,13 +473,7 @@ export function JobLibrary({ archived, search, setSearch }: {
             ))
           )}
         </div>
-        <SelectionTray
-          jobs={selection.selected}
-          archived={archived}
-          onRemove={selection.toggle}
-          onClear={selection.clear}
-          onConfirm={() => archive(selection.selected)}
-        />
+        <JobSelectionTray selection={selection} archived={archived} onArchive={archive} />
         <RenameJobDialog job={renaming} onClose={() => setRenaming(null)} />
       </section>
 

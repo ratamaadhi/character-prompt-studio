@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import { formatDuration, jobNumber } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
-import type { useJobSelection } from "@/lib/use-job-selection";
+import type { useSelection } from "@/lib/use-selection";
 import { CardMenu } from "./card-menu";
 import { formatJobTime, jobMenuSubtitle, MENU_LABELS, statusLabel } from "./job-helpers";
 
@@ -19,7 +19,7 @@ interface JobListItemProps {
   onSelect: () => void;
   onCancel: () => void;
   onDuplicate: () => void;
-  selection: ReturnType<typeof useJobSelection>;
+  selection: ReturnType<typeof useSelection<JobSummary>>;
   onRename: () => void;
   onArchive: () => void;
 }

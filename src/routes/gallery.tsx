@@ -23,6 +23,12 @@ function GalleryPage() {
 
   return (
     <MediaBrowser
+      renderSelectionActions={(selected, clear) => (
+        <Button size="sm" disabled={busy} onClick={() => void run(async () => { if ((await trashGalleryItems(selected, true)).length > 0) clear(); })}>
+          <Trash2Icon />
+          Buang
+        </Button>
+      )}
       title="Galeri"
       items={items}
       error={error}
