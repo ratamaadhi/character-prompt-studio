@@ -487,7 +487,7 @@ export function JobLibrary({ archived, search, setSearch }: {
         ref={detailRef}
         aria-label="Detail job"
         className={cn(
-          "@container min-w-0 flex-col gap-4 self-start lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:rounded-[18px]",
+          "@container min-w-0 flex-col gap-4 self-start lg:sticky-panel lg:rounded-[18px]",
           mobileShowingDetail ? "flex" : "hidden lg:flex",
         )}
       >

@@ -179,7 +179,7 @@ function MotionPage() {
   return (
     <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:pr-6 lg:pl-0 lg:pt-4">
       {overlay}
-      <aside className="flex min-w-0 flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:scroll-pb-28 lg:[@media(max-height:880px)]:gap-3.5">
+      <aside className="flex min-w-0 flex-col gap-5 self-start rounded-[18px] bg-card p-5 lg:sticky-panel lg:scroll-pb-28 lg:[@media(max-height:880px)]:gap-3.5">
         <RailHeader title="Motion" number={job?.number} name={job?.name} />
         {availability === "missing" && <div role="alert" className="rounded-[12px] bg-chip p-3 text-sm"><p className="font-bold">ffmpeg belum tersedia</p><p className="mt-1 text-muted-foreground">Instal ffmpeg dan ffprobe agar Motion dapat membaca video. Di macOS dengan Homebrew: <code>brew install ffmpeg</code>. Pastikan keduanya ada di PATH, lalu periksa lagi.</p><Button size="sm" variant="secondary" onClick={checkAvailability} className="mt-2 bg-card">Periksa lagi</Button></div>}
         {availability === "error" && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] bg-chip p-3 text-sm">Pemeriksaan ffmpeg gagal. <Button size="sm" variant="secondary" onClick={checkAvailability} className="bg-card">Coba lagi</Button></div>}
