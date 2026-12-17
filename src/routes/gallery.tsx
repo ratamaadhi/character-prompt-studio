@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Trash2Icon } from "lucide-react";
+import { ChevronDownIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { MediaBrowser } from "@/components/gallery/media-browser";
 import { UseInMenu } from "@/components/gallery/use-in-menu";
@@ -11,6 +11,12 @@ import { trashGalleryItems } from "@/lib/media-trash";
 import { jobNumber } from "@/lib/use-job";
 import { useGallery, useGalleryAction } from "@/lib/use-gallery";
 import type { GalleryItem } from "@/server/contract";
+
+/** Jobs and characters shown before "Show all" (three rows of the three-column chip grid). */
+const USED_BY_COLLAPSED_COUNT = 9;
+
+const chipLinkClass =
+  "inline-flex items-center justify-center rounded-full bg-chip px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_8%)] focus-visible:ring-2 focus-visible:ring-ring outline-none";
 
 export const Route = createFileRoute("/gallery")({
   component: GalleryPage,
@@ -48,7 +54,7 @@ function GalleryPage() {
       renderMetaExtra={(item) => (
         <>
           <GeneratedFrom item={item} />
-          <UsedByList item={item} />
+          <UsedByList key={item.id} item={item} />
         </>
       )}
     />
@@ -67,7 +73,7 @@ function GeneratedFrom({ item }: { item: GalleryItem }) {
         <Link
           to="/history"
           search={{ job: job.id }}
-          className="inline-flex w-fit items-center gap-1.5 rounded-full bg-chip px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_8%)] focus-visible:ring-2 focus-visible:ring-ring outline-none"
+          className={`${chipLinkClass} w-fit gap-1.5`}
         >
           <span className="font-numeral">JOB {jobNumber(job.number)}</span>
           <span className="font-semibold">· {panelName(job.menu, item.origin.panelIndex, locale)}</span>
@@ -81,8 +87,10 @@ function GeneratedFrom({ item }: { item: GalleryItem }) {
 
 function UsedByList({ item }: { item: GalleryItem }) {
   const { t } = useLocale();
+  const [expanded, setExpanded] = useState(false);
   const { jobs, characters } = item.usedBy;
-  if (jobs.length === 0 && characters.length === 0) {
+  const total = jobs.length + characters.length;
+  if (total === 0) {
     return (
       <p className="text-xs text-muted-foreground">
         {t("Belum dipakai di job atau karakter mana pun.", "Not used in any job or character yet.")}
@@ -90,31 +98,35 @@ function UsedByList({ item }: { item: GalleryItem }) {
     );
   }
 
+  const chips = [
+    ...jobs.map((job) => (
+      <Link key={job.id} to="/history" search={{ job: job.id }} className={`${chipLinkClass} font-numeral`}>
+        JOB {jobNumber(job.number)}
+      </Link>
+    )),
+    ...characters.map((character) => (
+      <Link key={character.id} to="/composer" search={{ character: character.id }} className={`${chipLinkClass} min-w-0 font-semibold`}>
+        <span className="truncate">{character.name}</span>
+      </Link>
+    )),
+  ];
+  const hiddenCount = Math.max(0, total - USED_BY_COLLAPSED_COUNT);
+
   return (
-    <div className="flex flex-col gap-1.5">
-      <p className="text-xs font-bold text-muted-foreground">{t("Dipakai di", "Used in")}</p>
-      <div className="flex flex-wrap gap-1.5">
-        {jobs.map((job) => (
-          <Link
-            key={job.id}
-            to="/history"
-            search={{ job: job.id }}
-            className="font-numeral inline-flex items-center rounded-full bg-chip px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_8%)] focus-visible:ring-2 focus-visible:ring-ring outline-none"
-          >
-            JOB {jobNumber(job.number)}
-          </Link>
-        ))}
-        {characters.map((character) => (
-          <Link
-            key={character.id}
-            to="/composer"
-            search={{ character: character.id }}
-            className="inline-flex items-center rounded-full bg-chip px-2.5 py-1 text-xs font-semibold text-foreground transition-colors hover:bg-[color-mix(in_oklch,var(--chip),var(--foreground)_8%)] focus-visible:ring-2 focus-visible:ring-ring outline-none"
-          >
-            {character.name}
-          </Link>
-        ))}
+    <div className="flex flex-col gap-2.5">
+      <p className="flex items-baseline gap-2 text-xs font-bold text-muted-foreground">
+        {t("Dipakai di", "Used in")}
+        <span className="font-numeral rounded-full bg-chip px-1.5 py-px text-[11px] text-foreground">{total}</span>
+      </p>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
+        {expanded ? chips : chips.slice(0, USED_BY_COLLAPSED_COUNT)}
       </div>
+      {hiddenCount > 0 && (
+        <Button type="button" variant="ghost" size="sm" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)} className="-ml-2.5 w-fit">
+          {expanded ? t("Tampilkan lebih sedikit", "Show less") : t(`Tampilkan semua (${total})`, `Show all (${total})`)}
+          <ChevronDownIcon className={expanded ? "rotate-180" : undefined} />
+        </Button>
+      )}
     </div>
   );
 }
