@@ -239,17 +239,18 @@ export function MediaBrowser({
       className={cn(
         isDialog
           ? "flex min-h-0 flex-1 flex-col gap-3 p-4 pt-2"
-          : "flex min-h-[calc(100dvh-4rem)] flex-col gap-4 px-4 pb-6 lg:pt-2 lg:pr-6 lg:pl-0",
+          : "flex min-h-[calc(100dvh-4rem)] flex-col gap-4 px-4 pb-6 lg:pr-6 lg:pl-0",
         className,
       )}
       style={{ "--toolbar-h": `${toolbarHeight}px` } as CSSProperties}
     >
-      {/* Top toolbar: stays under the header while the grid scrolls (page variant, desktop). */}
+      {/* Top toolbar: stays under the header while the grid scrolls (page variant, desktop). Its top padding lives
+          inside it, so it rests exactly where it sticks and never shifts when scrolling starts. */}
       <div
         ref={toolbarRef}
         className={cn(
           "flex flex-wrap items-center gap-x-3 gap-y-2.5",
-          !isDialog && "lg:sticky lg:top-16 lg:z-30 lg:bg-background lg:py-2",
+          !isDialog && "lg:sticky lg:top-16 lg:z-30 lg:bg-background lg:pt-4 lg:pb-2",
         )}
       >
         {title && <h1 className="text-sm font-bold">{title}</h1>}
@@ -368,7 +369,11 @@ export function MediaBrowser({
                 aria-label={t("Grid media", "Media grid")}
                 aria-multiselectable={renderSelectionActions ? true : undefined}
                 onKeyDown={handleGridKeyDown}
-                className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] content-start gap-3.5 p-1 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]"
+                className={cn(
+                  "grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] content-start gap-3.5 p-1 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]",
+                  // Keyboard scrollIntoView stops below the sticky header and toolbar.
+                  !isDialog && "lg:*:scroll-mt-[calc(5rem+var(--toolbar-h))]",
+                )}
               >
                 {filtered.map((item) => {
                   const selected = item.id === selectedItem?.id;
