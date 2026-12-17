@@ -373,9 +373,9 @@ export function MediaBrowser({
                 aria-multiselectable={renderSelectionActions ? true : undefined}
                 onKeyDown={handleGridKeyDown}
                 className={cn(
-                  "grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] content-start gap-3.5 p-1 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]",
-                  // Keyboard scrollIntoView stops below the sticky header and toolbar.
-                  !isDialog && "lg:*:scroll-mt-[calc(5rem+var(--toolbar-h))]",
+                  "grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] content-start gap-3.5 p-1 *:scroll-my-2 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]",
+                  // Keyboard scrollIntoView leaves room for a tile's ring; on the page it also stops below the sticky header and toolbar.
+                  !isDialog && "lg:*:scroll-mt-[calc(5.5rem+var(--toolbar-h))]",
                 )}
               >
                 {filtered.map((item) => {
