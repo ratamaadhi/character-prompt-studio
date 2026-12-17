@@ -250,7 +250,10 @@ export function MediaBrowser({
         ref={toolbarRef}
         className={cn(
           "flex flex-wrap items-center gap-x-3 gap-y-2.5",
-          !isDialog && "lg:sticky lg:top-16 lg:z-30 lg:bg-background lg:pt-4 lg:pb-2",
+          // The ::after fades the tiles that slide under it, so they and a selected tile's ring don't end in a hard cut.
+          // -ml-2/pl-2 widen the backdrop past the column edge, where a first-column tile's ring pokes out, without moving the content.
+          !isDialog &&
+            "lg:sticky lg:top-16 lg:z-30 lg:-ml-2 lg:bg-background lg:pt-4 lg:pb-2 lg:pl-2 lg:after:pointer-events-none lg:after:absolute lg:after:inset-x-0 lg:after:top-full lg:after:h-4 lg:after:bg-linear-to-b lg:after:from-background lg:after:to-transparent",
         )}
       >
         {title && <h1 className="text-sm font-bold">{title}</h1>}
