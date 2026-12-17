@@ -2,7 +2,7 @@ import { mediaTime } from "@/lib/media/import-ui";
 import { FilterTabs } from "@/components/filter-tabs";
 import { useDesktop } from "@/lib/use-desktop";
 import { CheckIcon, ImageIcon, PlayIcon, RefreshCwIcon, SearchIcon, XIcon, ZoomInIcon } from "lucide-react";
-import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
 import { prefersReducedMotion } from "@/components/goo";
 import { formatJobTime } from "@/components/history/job-helpers";
@@ -23,6 +23,7 @@ import {
 } from "@/lib/gallery";
 import { previewUrl, thumbnailUrl } from "@/lib/media-url";
 import { useLocale } from "@/lib/locale";
+import { useElementHeight } from "@/lib/use-element-height";
 import { useSelection } from "@/lib/use-selection";
 import { cn } from "@/lib/utils";
 import type { GalleryItem } from "@/server/contract";
@@ -208,6 +209,7 @@ export function MediaBrowser({
   }, []);
 
   const isDialog = variant === "dialog";
+  const [toolbarHeight, toolbarRef] = useElementHeight();
 
   if (items === null && !error) {
     return <BrowserSkeleton isDialog={isDialog} title={title} />;
@@ -237,12 +239,23 @@ export function MediaBrowser({
       className={cn(
         isDialog
           ? "flex min-h-0 flex-1 flex-col gap-3 p-4 pt-2"
-          : "flex min-h-[calc(100dvh-4rem)] flex-col gap-4 px-4 pb-6 lg:pt-4 lg:pr-6 lg:pl-0",
+          : "flex min-h-[calc(100dvh-4rem)] flex-col gap-4 px-4 pb-6 lg:pr-6 lg:pl-0",
         className,
       )}
+      style={{ "--toolbar-h": `${toolbarHeight}px` } as CSSProperties}
     >
-      {/* Top toolbar */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
+      {/* Top toolbar: stays under the header while the grid scrolls (page variant, desktop). Its top padding lives
+          inside it, so it rests exactly where it sticks and never shifts when scrolling starts. */}
+      <div
+        ref={toolbarRef}
+        className={cn(
+          "flex flex-wrap items-center gap-x-3 gap-y-2.5",
+          // The ::after fades the tiles that slide under it, so they and a selected tile's ring don't end in a hard cut.
+          // -ml-2/pl-2 widen the backdrop past the column edge, where a first-column tile's ring pokes out, without moving the content.
+          !isDialog &&
+            "lg:sticky lg:top-16 lg:z-30 lg:-ml-2 lg:bg-background lg:pt-4 lg:pb-2 lg:pl-2 lg:after:pointer-events-none lg:after:absolute lg:after:inset-x-0 lg:after:top-full lg:after:h-4 lg:after:bg-linear-to-b lg:after:from-background lg:after:to-transparent",
+        )}
+      >
         {title && <h1 className="text-sm font-bold">{title}</h1>}
 
         <div className="relative min-w-44 flex-1 sm:max-w-72">
@@ -359,7 +372,11 @@ export function MediaBrowser({
                 aria-label={t("Grid media", "Media grid")}
                 aria-multiselectable={renderSelectionActions ? true : undefined}
                 onKeyDown={handleGridKeyDown}
-                className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] content-start gap-3.5 p-1 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]"
+                className={cn(
+                  "grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] content-start gap-3.5 p-1 *:scroll-my-2 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]",
+                  // Keyboard scrollIntoView leaves room for a tile's ring; on the page it also stops below the sticky header and toolbar.
+                  !isDialog && "lg:*:scroll-mt-[calc(5.5rem+var(--toolbar-h))]",
+                )}
               >
                 {filtered.map((item) => {
                   const selected = item.id === selectedItem?.id;
@@ -386,7 +403,7 @@ export function MediaBrowser({
               "hidden min-h-0 flex-col gap-4 rounded-[18px] p-4 lg:flex",
               isDialog
                 ? "overflow-y-auto bg-frame"
-                : "self-start bg-card lg:sticky-panel",
+                : "self-start overflow-hidden bg-card lg:sticky lg:top-[calc(5rem+var(--toolbar-h))] lg:h-[calc(100dvh-6.5rem-var(--toolbar-h))]",
             )}
           >
             {selectedItem ? (
@@ -537,74 +554,82 @@ function PreviewPaneContent({
   const { t } = useLocale();
   const [mediaFailedId, setMediaFailedId] = useState<string | null>(null);
   const failed = mediaFailedId === item.id;
+  // Page pane: the pane has a fixed height, so the preview takes what the details leave and the media scales to it.
+  // Dialog pane: the preview keeps its own height cap and the pane scrolls.
+  const mediaFit = isDialog ? "max-h-[min(46dvh,25rem)] max-w-full" : "max-h-full max-w-full";
+  // Buttons that wrap the media fill the box, so the media inside has a definite size to scale against.
+  const buttonFit = isDialog ? mediaFit : "flex size-full items-center justify-center";
 
   return (
     <>
       <div
         className={cn(
-          "grid min-h-48 place-items-center overflow-hidden rounded-[14px] p-2",
-          isDialog ? "bg-background" : "bg-frame",
+          "overflow-hidden rounded-[14px]",
+          isDialog ? "grid min-h-48 place-items-center bg-background p-2" : "relative min-h-40 flex-1 bg-frame",
         )}
       >
-        {failed ? (
-          <p role="status" className="px-4 py-8 text-center text-sm text-muted-foreground">
-            {item.kind === "video" ? t("Video tidak bisa diputar di browser ini.", "Video cannot be played in this browser.") : t("Pratinjau gambar tidak tersedia.", "Image preview unavailable.")}
-          </p>
-        ) : item.kind === "video" ? (
-          mountVideo ? (
-            <video
-              key={item.id}
-              src={item.url}
-              aria-label={item.name}
-              muted
-              loop
-              controls
-              playsInline
-              autoPlay={!prefersReducedMotion()}
-              preload="auto"
-              className="max-h-[min(46dvh,25rem)] max-w-full rounded-[10px] object-contain"
-              onError={() => setMediaFailedId(item.id)}
-              onLoadedMetadata={(e) => {
-                if (!e.currentTarget.videoWidth) setMediaFailedId(item.id);
-              }}
-            />
-          ) : (
-            <button type="button" onClick={onPlay} aria-label={t(`Putar ${item.name}`, `Play ${item.name}`)} className="relative max-h-[min(46dvh,25rem)] overflow-hidden rounded-[10px] focus-visible:ring-2 focus-visible:ring-ring">
-              <img src={thumbnailUrl(item.url)} alt="" className="max-h-[min(46dvh,25rem)] max-w-full object-contain" />
-              <span className="absolute inset-0 grid place-items-center"><span className="grid size-12 place-items-center rounded-full bg-card/90"><PlayIcon className="size-5" /></span></span>
-            </button>
-          )
-        ) : (
-          <Dialog.Root>
-            <Dialog.Trigger asChild>
-              <button
-                type="button"
-                aria-label={t(`Perbesar ${item.name}`, `Zoom in ${item.name}`)}
-                className="group/zoom relative cursor-zoom-in rounded-[10px] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                <img
-                  key={item.id}
-                  src={previewUrl(item.url)}
-                  alt={item.name}
-                  className="block max-h-[min(46dvh,25rem)] max-w-full rounded-[10px] object-contain"
-                  onError={() => setMediaFailedId(item.id)}
-                />
-                <span aria-hidden className="pointer-events-none absolute right-2 bottom-2 grid size-7 place-items-center rounded-full bg-card/90 text-foreground opacity-0 transition-opacity group-hover/zoom:opacity-100 group-focus-visible/zoom:opacity-100">
-                  <ZoomInIcon className="size-4" />
-                </span>
+        {/* The absolute box gives the media a definite height to scale against; in the dialog it just disappears. */}
+        <div className={isDialog ? "contents" : "absolute inset-2 flex items-center justify-center"}>
+          {failed ? (
+            <p role="status" className="px-4 py-8 text-center text-sm text-muted-foreground">
+              {item.kind === "video" ? t("Video tidak bisa diputar di browser ini.", "Video cannot be played in this browser.") : t("Pratinjau gambar tidak tersedia.", "Image preview unavailable.")}
+            </p>
+          ) : item.kind === "video" ? (
+            mountVideo ? (
+              <video
+                key={item.id}
+                src={item.url}
+                aria-label={item.name}
+                muted
+                loop
+                controls
+                playsInline
+                autoPlay={!prefersReducedMotion()}
+                preload="auto"
+                className={cn(mediaFit, "rounded-[10px] object-contain")}
+                onError={() => setMediaFailedId(item.id)}
+                onLoadedMetadata={(e) => {
+                  if (!e.currentTarget.videoWidth) setMediaFailedId(item.id);
+                }}
+              />
+            ) : (
+              <button type="button" onClick={onPlay} aria-label={t(`Putar ${item.name}`, `Play ${item.name}`)} className={cn(buttonFit, "relative overflow-hidden rounded-[10px] focus-visible:ring-2 focus-visible:ring-ring")}>
+                <img src={thumbnailUrl(item.url)} alt="" className={cn(mediaFit, "object-contain")} />
+                <span className="absolute inset-0 grid place-items-center"><span className="grid size-12 place-items-center rounded-full bg-card/90"><PlayIcon className="size-5" /></span></span>
               </button>
-            </Dialog.Trigger>
-            <ImagePreviewContent src={item.url} name={item.name} />
-          </Dialog.Root>
-        )}
+            )
+          ) : (
+            <Dialog.Root>
+              <Dialog.Trigger asChild>
+                <button
+                  type="button"
+                  aria-label={t(`Perbesar ${item.name}`, `Zoom in ${item.name}`)}
+                  className={cn(!isDialog && buttonFit, "group/zoom relative cursor-zoom-in rounded-[10px] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")}
+                >
+                  <img
+                    key={item.id}
+                    src={previewUrl(item.url)}
+                    alt={item.name}
+                    className={cn(mediaFit, "block rounded-[10px] object-contain")}
+                    onError={() => setMediaFailedId(item.id)}
+                  />
+                  <span aria-hidden className="pointer-events-none absolute right-2 bottom-2 grid size-7 place-items-center rounded-full bg-card/90 text-foreground opacity-0 transition-opacity group-hover/zoom:opacity-100 group-focus-visible/zoom:opacity-100">
+                    <ZoomInIcon className="size-4" />
+                  </span>
+                </button>
+              </Dialog.Trigger>
+              <ImagePreviewContent src={item.url} name={item.name} />
+            </Dialog.Root>
+          )}
+        </div>
       </div>
 
-      <MediaDetails item={item} actions={actions} metaExtra={metaExtra} />
+      <MediaDetails item={item} actions={actions} metaExtra={metaExtra} scrollMeta={!isDialog} />
     </>
   );
 }
 
-function MediaDetails({ item, actions, metaExtra, compact = false }: { item: GalleryItem; actions: ReactNode; metaExtra?: ReactNode; compact?: boolean }) {
+function MediaDetails({ item, actions, metaExtra, compact = false, scrollMeta = false }: { item: GalleryItem; actions: ReactNode; metaExtra?: ReactNode; compact?: boolean; scrollMeta?: boolean }) {
   const { locale, t } = useLocale();
   const resolution = formatResolution(item.width, item.height);
   const duration = formatMediaDuration(item.durationSeconds, locale);
@@ -657,7 +682,10 @@ function MediaDetails({ item, actions, metaExtra, compact = false }: { item: Gal
       {sourceLink}
       <div className="flex flex-wrap items-center gap-2">{actions}</div>
 
-      {metaExtra && <div className="flex flex-col gap-2 pt-1">{metaExtra}</div>}
+      {metaExtra && (
+        // In the fixed-height pane this is the one section that gives way: it scrolls instead of pushing the actions out of view.
+        <div className={cn("flex flex-col gap-4 border-t border-foreground/10 pt-4", scrollMeta && "-mx-1 min-h-0 overflow-y-auto px-1 pb-1")}>{metaExtra}</div>
+      )}
   </>;
 }
 
