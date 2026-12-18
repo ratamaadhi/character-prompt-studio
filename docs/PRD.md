@@ -50,6 +50,7 @@ Persyaratan runner:
 - Output: prompt **Base** (hero shot) + **Sheet** (turnaround 4 panel A–D).
 - Kontrak konsistensi: `[Subject]` dan `[Clothing]` Sheet identik karakter-per-karakter dengan Base.
 - Toggle **"Sheet sebagai anchor identitas (outfit netral)"**, default mati.
+- **Rasio output** Base dan Sheet dipilih terpisah: Tidak disebut (default), 1:1, 4:5, 5:4, 3:4, 4:3, 2:3, 3:2, 9:16, atau 16:9. Rasio ditulis sebagai baris `[Aspect Ratio: …]` di awal prompt dan bisa diubah lewat Edit blok tanpa memanggil runner.
 - Hasil disimpan ke **Karakter Tersimpan** (string identitas beku, foto sumber, kedua prompt).
 
 ### 2. Composer (preset: Matching, Ganti Outfit, Ganti Background, Ganti Pose)
@@ -67,6 +68,7 @@ Persyaratan runner:
 
 - Catatan bebas mendukung `@mention` (mis. "tas dari @image_3").
 - Varian 1–4 (default 1): identitas dibekukan sekali, pose/kamera divariasikan.
+- **Rasio output**: 1:1, 4:5, 5:4, 3:4, 4:3, 2:3, 3:2, 9:16 (default), atau 16:9. Berlaku untuk semua varian, ditulis di slot Frame, dan bisa diubah lewat Edit blok tanpa memanggil runner.
 - Prompt dibangun dari arsitektur 7 slot hasil generalisasi `matching`: Frame, Identitas, Pose, Outfit, Scene, Cahaya & grade, Realism tail. Tiap slot dinyatakan *locked from @image_k* atau *copied from @image_k*.
 
 ### 3. Motion
@@ -136,7 +138,7 @@ Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md).
 - Prompt Karakter (Base, Sheet), Composer (tiap varian), dan Reverse (Replika, Template, Instruksi edit) bisa dibuat menjadi gambar **hasil akhir** lewat Codex `$imagegen` (gpt-image-2) milik user. Motion tidak.
 - **Syarat:** Codex ≥ 0.175.0 dengan login ChatGPT berpaket berbayar. Runner analisis job boleh apa saja.
 - **Pemicu Generate.** Di desktop, tombol **Generate gambar** ada di samping Salin pada tiap kartu prompt. Lewat [MCP untuk Codex](#mcp-untuk-codex), Generate menunggu persetujuan user di dialog lokal. Dialog menunjukkan prompt, rasio, dan urutan lampiran. Analisis dan penyuntingan prompt tidak memicu Generate otomatis.
-- **Rasio:** dipilih di tombol, yaitu Otomatis (default), 1:1, 2:3, 3:2, 9:16, atau 16:9. Selain Otomatis, rasio ditambahkan sebagai satu kalimat di awal prompt yang dikirim; teks prompt untuk Flow tidak berubah.
+- **Rasio (D28):** gambar Karakter dan Composer mengikuti rasio output di prompt, tanpa pilihan di tombol. Untuk Reverse, rasio dipilih di tombol, yaitu Otomatis (default), 1:1, 4:5, 5:4, 3:4, 4:3, 2:3, 3:2, 9:16, atau 16:9. Selain Otomatis, rasio ditambahkan sebagai satu kalimat di awal prompt yang dikirim; teks prompt untuk Flow tidak berubah.
 - **Yang dikirim:** teks panel saat ini (termasuk editan) dan lampiran yang sama dengan panduan lampiran Flow, berurutan. Instruksi edit Reverse dikirim bersama gambar asli.
 - **Hasil:**
   - Satu gambar per permintaan Generate. Generate ulang menambah hasil.

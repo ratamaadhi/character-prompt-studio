@@ -143,7 +143,7 @@ const variants: SheetVariant[] = ["4-panel", "3-panel", "2-panel", "photo-style"
 describe("module and schema", () => {
   it("exposes its identity and the four camera presets", () => {
     expect(character.id).toBe("character");
-    expect(character.version).toBe("2.1.0");
+    expect(character.version).toBe("2.2.0");
     expect(character.styleOptions).toEqual([
       "raw-mobile",
       "studio-clean",
@@ -709,5 +709,27 @@ describe("realism hygiene", () => {
       const clothing = block(run(subject, { sheetAsIdentityAnchor: true }).sheet, "Clothing");
       expect(clothing).toMatch(/smooth cotton(?:-spandex)? jersey/);
     }
+  });
+});
+
+describe("output ratio", () => {
+  it("leaves both prompts untouched by default and on auto", () => {
+    const plain = character.assemble(human, input()).prompts;
+    expect(plain.join("\n")).not.toContain("Aspect Ratio");
+    expect(character.assemble(human, input({ ratio: "auto", sheetRatio: "auto" })).prompts).toEqual(plain);
+  });
+
+  it("states Base and Sheet ratios separately on the first line", () => {
+    const plain = character.assemble(human, input()).prompts;
+    const [base, sheet] = character.assemble(human, input({ ratio: "9:16", sheetRatio: "16:9" })).prompts;
+    expect(base).toBe(`[Aspect Ratio: vertical 9:16.]\n${plain[0]}`);
+    expect(sheet).toBe(`[Aspect Ratio: horizontal 16:9.]\n${plain[1]}`);
+  });
+
+  it("drops the cinematic 2.39:1 frame once a ratio is chosen", () => {
+    expect(character.assemble(human, input({ style: "cinematic" })).prompts[0]).toContain("Anamorphic 2.39:1 framing");
+    const base = character.assemble(human, input({ style: "cinematic", ratio: "1:1" })).prompts[0];
+    expect(base).toContain("Anamorphic lens look, 40mm");
+    expect(base).not.toContain("2.39:1");
   });
 });

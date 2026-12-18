@@ -178,3 +178,14 @@ describe("composer", () => {
     expect(text).toContain("@image_2");
   });
 });
+
+describe("output ratio", () => {
+  it.each(["matching", "outfit"] as const)("replaces the 9:16 default in every style of %s", (preset) => {
+    for (const style of ["raw-mobile", "studio-clean", "cinematic", "editorial"] as const) {
+      const base = assemble(sample, { ...input, preset, style }).prompts[0]!;
+      expect(base).toContain("vertical 9:16");
+      expect(assemble(sample, { ...input, preset, style, ratio: "16:9" }).prompts[0])
+        .toBe(base.replace("vertical 9:16", "horizontal 16:9"));
+    }
+  });
+});

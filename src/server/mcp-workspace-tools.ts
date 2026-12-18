@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { DEFAULT_LOCALE, resolveLocale, type Locale } from "../core/locale.ts";
 import * as composer from "../core/prompt/composer.ts";
+import { frameRatios, IMAGE_RATIOS } from "../core/prompt/ratio.ts";
 import type { FfmpegStatus } from "../core/media/frames.ts";
 import type { ImagegenState } from "../core/runner/codex-imagegen.ts";
 import type { StructuredMode } from "../core/runner/openai-compatible.ts";
@@ -187,6 +188,13 @@ export const editPanelTextInputSchema = z.strictObject({
 export const updateJobAnalysisInputSchema = z.strictObject({
   jobId: nonEmptyString("ID job wajib diisi.").describe("ID job yang analisisnya akan diperbarui."),
   analysis: analysisRecordSchema.describe("Objek JSON analisis sesuai menu job untuk dirakit ulang."),
+  ratios: z
+    .strictObject({
+      ratio: z.enum(IMAGE_RATIOS).optional().describe("Rasio baru untuk Composer atau prompt Base Karakter; auto hanya untuk Karakter."),
+      sheetRatio: z.enum(IMAGE_RATIOS).optional().describe("Rasio baru untuk prompt Sheet Karakter."),
+    })
+    .optional()
+    .describe("Rasio output baru; kosongkan untuk mempertahankan rasio job."),
 });
 
 export const regenerateJobSlotInputSchema = z.strictObject({
@@ -197,6 +205,7 @@ export const regenerateJobSlotInputSchema = z.strictObject({
 export const previewComposerAnalysisInputSchema = z.strictObject({
   jobId: nonEmptyString("ID job wajib diisi.").describe("ID job Composer selesai."),
   analysis: composer.analysisSchema.describe("Draf analisis Composer yang akan dipratinjau perakitannya."),
+  ratio: z.enum(frameRatios).optional().describe("Rasio output untuk pratinjau; bawaan mengikuti job."),
 });
 
 export const regenerateComposerDraftInputSchema = z.strictObject({

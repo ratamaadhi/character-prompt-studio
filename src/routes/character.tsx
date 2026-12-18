@@ -4,8 +4,9 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { toast } from "sonner";
 import { z } from "zod";
 import type { Analysis, Intensity, SheetVariant } from "@/core/prompt/character";
+import type { ImageRatio } from "@/core/prompt/ratio";
 import type { Style } from "@/core/prompt/shared";
-import type { CharacterJobInput, SavedCharacter, Upload } from "@/server/contract";
+import type { CharacterJobInput, Job, SavedCharacter, Upload } from "@/server/contract";
 import { availableUploads, cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
@@ -13,6 +14,7 @@ import { GooSegments, useCopyDrip } from "@/components/goo";
 import { MediaTile } from "@/components/workspace/media-tile";
 import { GettingStarted, GettingStartedSteps } from "@/components/workspace/getting-started";
 import { ChipSelectTrigger, ChipTextarea, ControlRail, RailDisclosure, RailField, RailHeader, RailHint, RailNote, RailRow, RailRunButton, RailToggle } from "@/components/workspace/control-rail";
+import { characterRatioOptions, RatioSelect } from "@/components/workspace/ratio-select";
 import { RecentHistory } from "@/components/workspace/recent-history";
 import { notifySavedCharactersChanged } from "@/lib/saved-characters";
 import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
@@ -69,6 +71,8 @@ function CharacterPage() {
 
   const [upload, setUpload] = useState<Upload>();
   const [style, setStyle] = useState<Style>("raw-mobile");
+  const [ratio, setRatio] = useState<ImageRatio>("auto");
+  const [sheetRatio, setSheetRatio] = useState<ImageRatio>("auto");
   const [sheetVariant, setSheetVariant] = useState<SheetVariant>("4-panel");
   const [intensity, setIntensity] = useState<Intensity>(DEFAULT_LEVEL);
   const [anchor, setAnchor] = useState(false);
@@ -93,10 +97,12 @@ function CharacterPage() {
   const draftReadyRef = useRef(false);
   const draftEditRef = useRef<Upload | null | undefined>(undefined);
   useJobTransition(jobId, seededFrom, () => {
-    setUpload(undefined); setStyle("raw-mobile"); setSheetVariant("4-panel"); setIntensity(DEFAULT_LEVEL);
+    setUpload(undefined); setStyle("raw-mobile"); setRatio("auto"); setSheetRatio("auto"); setSheetVariant("4-panel"); setIntensity(DEFAULT_LEVEL);
     setAnchor(false); setFilterSwaps(false); setTailoring(false); setNotes(""); setAdvancedOpen(false);
   });
   const styleId = useId();
+  const ratioId = useId();
+  const sheetRatioId = useId();
   const layoutId = useId();
   const layoutHelpId = useId();
   const styleHelpId = useId();
@@ -133,6 +139,8 @@ function CharacterPage() {
       setSeededFrom(undefined);
       setUpload(undefined);
       setStyle("raw-mobile");
+      setRatio("auto");
+      setSheetRatio("auto");
       setSheetVariant("4-panel");
       setIntensity(DEFAULT_LEVEL);
       setAnchor(false);
@@ -176,6 +184,8 @@ function CharacterPage() {
     const nextNotes = options.notes ?? "";
     setUpload(job.uploads.find((u) => u.id === uploadId));
     setStyle(options.style ?? "raw-mobile");
+    setRatio(options.ratio ?? "auto");
+    setSheetRatio(options.sheetRatio ?? "auto");
     setSheetVariant(options.sheetVariant ?? "4-panel");
     setIntensity(nextIntensity);
     setAnchor(nextAnchor);
@@ -203,6 +213,8 @@ function CharacterPage() {
       uploadId: upload.id,
       options: {
         style,
+        ratio,
+        sheetRatio,
         ...(!isAnimal ? { sheetVariant } : {}),
         // Left out at the default (or when inapplicable) so animal and male subjects get no "ignored" warning.
         ...(!intensityNotApplicable && intensity !== DEFAULT_LEVEL ? { intensity } : {}),
@@ -223,6 +235,16 @@ function CharacterPage() {
     } finally {
       setStarting(false);
     }
+  }
+
+  /** The rail follows ratios changed in the block editor, so they do not read as unapplied settings. */
+  function applyEditedJob(next: Job) {
+    if (next.input.menu === "character" && characterInput) {
+      const { ratio: base = "auto", sheetRatio: sheet = "auto" } = next.input.options;
+      if (base !== (characterInput.options.ratio ?? "auto")) setRatio(base);
+      if (sheet !== (characterInput.options.sheetRatio ?? "auto")) setSheetRatio(sheet);
+    }
+    setJob(next);
   }
 
   const onLand = useCallback(() => {
@@ -263,6 +285,8 @@ function CharacterPage() {
     seededFrom === job?.id &&
     (
       style !== (characterInput.options.style ?? "raw-mobile") ||
+      ratio !== (characterInput.options.ratio ?? "auto") ||
+      sheetRatio !== (characterInput.options.sheetRatio ?? "auto") ||
       (!isAnimal && sheetVariant !== (characterInput.options.sheetVariant ?? "4-panel")) ||
       (!intensityNotApplicable && (
         intensity !== (characterInput.options.intensity ?? DEFAULT_LEVEL) ||
@@ -418,6 +442,12 @@ function CharacterPage() {
               })()}
             </RailHint>
           )}
+          <RailRow label={t("Rasio Base", "Base ratio")} htmlFor={ratioId}>
+            <RatioSelect id={ratioId} value={ratio} options={characterRatioOptions} onChange={setRatio} />
+          </RailRow>
+          <RailRow label={t("Rasio Sheet", "Sheet ratio")} htmlFor={sheetRatioId}>
+            <RatioSelect id={sheetRatioId} value={sheetRatio} options={characterRatioOptions} onChange={setSheetRatio} />
+          </RailRow>
           <RailRow label={t("Intensitas", "Intensity")}>
             {intensityNotApplicable ? (
               <RailHint>{t("Hanya berlaku untuk subjek perempuan", "Applies only to female subjects")}</RailHint>
@@ -586,7 +616,7 @@ function CharacterPage() {
         />
       </main>
 
-      {job && analysis && editing && <CharacterBlockEditor job={job} analysis={analysis} onClose={() => setEditing(false)} onSaved={setJob} />}
+      {job && analysis && editing && <CharacterBlockEditor job={job} analysis={analysis} onClose={() => setEditing(false)} onSaved={applyEditedJob} />}
     </div>
   );
 }

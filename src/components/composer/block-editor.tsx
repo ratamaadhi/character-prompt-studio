@@ -1,7 +1,8 @@
 import { ChevronDownIcon, Loader2Icon, RefreshCwIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import type { Analysis, Mapping, Slot } from "@/core/prompt/composer";
+import { defaultRatio, type Analysis, type Mapping, type Slot } from "@/core/prompt/composer";
+import type { FrameRatio } from "@/core/prompt/ratio";
 import type { Job } from "@/server/contract";
 import { previewComposerAnalysis, regenerateComposerDraft, updateAnalysis } from "@/server/api";
 import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog";
@@ -10,13 +11,14 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { composerRatioOptions, RatioBlock } from "@/components/workspace/ratio-select";
 import { policySwapWarning } from "@/lib/composer-input";
 import { useLocale } from "@/lib/locale";
 import { BLOCK_WORD_LIMIT, PromptText, wordCount } from "@/lib/prompt-marks";
 import { cn } from "@/lib/utils";
 import { formatBlockEditorError, type BlockEditorError } from "@/lib/runner-error";
 
-type SectionKey = "identity" | "variants" | "outfit" | "scene" | "light" | "direction" | "preview";
+type SectionKey = "ratio" | "identity" | "variants" | "outfit" | "scene" | "light" | "direction" | "preview";
 
 function cleanAnalysisDraft(analysis: Analysis): Analysis {
   const cleanLines = (items: string[]) => items.map((item) => item.trim()).filter(Boolean);
@@ -104,6 +106,9 @@ export function ComposerBlockEditor({
   const frozenText = (job.input.menu === "composer" ? job.input.savedIdentity : undefined) ?? frozenIdentity?.identity;
   const multiPanel = analysis.variants.length > 1;
   const [draft, setDraft] = useState<Analysis>(() => structuredClone(analysis));
+  const jobRatio = (job.input.menu === "composer" ? job.input.ratio : undefined) ?? defaultRatio;
+  const [ratio, setRatio] = useState<FrameRatio>(jobRatio);
+  const ratioDirty = ratio !== jobRatio;
   const [slotBaseline, setSlotBaseline] = useState<Analysis>(() => structuredClone(analysis));
   const [busySlot, setBusySlot] = useState<Slot | null>(null);
   const [saving, setSaving] = useState(false);
@@ -127,11 +132,12 @@ export function ComposerBlockEditor({
   const fieldsetRef = useRef<HTMLFieldSetElement>(null);
   const scrollRafRef = useRef<number | null>(null);
   const [navOffset, setNavOffset] = useState(60);
-  const [activeSection, setActiveSection] = useState<SectionKey>("identity");
+  const [activeSection, setActiveSection] = useState<SectionKey>("ratio");
   const v = draft.variants[variantIndex];
   const hasVariants = Boolean(v);
   const sections = useMemo<Array<{ key: SectionKey; label: string; slot?: Slot }>>(
     () => [
+      { key: "ratio", label: t("Rasio", "Ratio") },
       { key: "identity", label: t("Identitas", "Identity"), slot: "identity" },
       ...(hasVariants ? [{ key: "variants" as const, label: "Pose", slot: "variants" as const }] : []),
       { key: "outfit", label: "Outfit", slot: "outfit" },
@@ -142,7 +148,9 @@ export function ComposerBlockEditor({
     ],
     [hasVariants, locale],
   );
-  const dirty = regenerated || JSON.stringify(draft) !== JSON.stringify(analysis);
+  const isSectionModified = (section: { key: SectionKey; slot?: Slot }) =>
+    section.slot ? isSlotModified(draft, analysis, section.slot, variantIndex) : section.key === "ratio" && ratioDirty;
+  const dirty = regenerated || ratioDirty || JSON.stringify(draft) !== JSON.stringify(analysis);
   // Block edits live only in this sheet; ask the browser to confirm before a reload or tab close drops them.
   useEffect(() => {
     if (!dirty) return;
@@ -150,10 +158,10 @@ export function ComposerBlockEditor({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-  const cleanedDraftKey = JSON.stringify(cleanAnalysisDraft(draft));
-  const prevDraftKey = useRef(cleanedDraftKey);
+  const previewKey = JSON.stringify({ analysis: cleanAnalysisDraft(draft), ratio });
+  const prevPreviewKey = useRef(previewKey);
   const previewHasContent = previewData !== null || previewError !== null;
-  const previewStale = previewLoading || (previewHasContent && previewForKey !== cleanedDraftKey);
+  const previewStale = previewLoading || (previewHasContent && previewForKey !== previewKey);
 
   useEffect(() => {
     if (!previewOpen) {
@@ -165,12 +173,12 @@ export function ComposerBlockEditor({
     const opening = !wasPreviewOpen.current;
     wasPreviewOpen.current = true;
     const reqId = ++previewReqId.current;
-    const draftChanged = prevDraftKey.current !== cleanedDraftKey;
-    prevDraftKey.current = cleanedDraftKey;
+    const draftChanged = prevPreviewKey.current !== previewKey;
+    prevPreviewKey.current = previewKey;
     const delay = !opening && draftChanged && (previewData !== null || previewError !== null) ? 250 : 0;
     const timer = setTimeout(() => {
       setPreviewLoading(true);
-      previewComposerAnalysis({ data: { jobId: job.id, analysis: JSON.parse(cleanedDraftKey) as Analysis } })
+      previewComposerAnalysis({ data: { jobId: job.id, ...(JSON.parse(previewKey) as { analysis: Analysis; ratio: FrameRatio }) } })
         .then((res) => {
           if (previewReqId.current !== reqId) return;
           const swapWarning = policySwapWarning(res.policySwaps, localeRef.current);
@@ -180,7 +188,7 @@ export function ComposerBlockEditor({
             refusal: res.refusal,
           });
           setPreviewError(null);
-          setPreviewForKey(cleanedDraftKey);
+          setPreviewForKey(previewKey);
         })
         .catch((e) => {
           if (previewReqId.current !== reqId) return;
@@ -192,14 +200,14 @@ export function ComposerBlockEditor({
               localeRef.current,
             ),
           );
-          setPreviewForKey(cleanedDraftKey);
+          setPreviewForKey(previewKey);
         })
         .finally(() => {
           if (previewReqId.current === reqId) setPreviewLoading(false);
         });
     }, delay);
     return () => clearTimeout(timer);
-  }, [previewOpen, cleanedDraftKey, previewNonce, job.id, variantIndex]);
+  }, [previewOpen, previewKey, previewNonce, job.id, variantIndex]);
 
   useEffect(() => {
     const navEl = navRef.current;
@@ -224,7 +232,7 @@ export function ComposerBlockEditor({
       return;
     }
     const threshold = container.getBoundingClientRect().top + navOffset + 16;
-    let current: SectionKey = keys[0] ?? "identity";
+    let current: SectionKey = keys[0] ?? "ratio";
     for (const key of keys) {
       const el = sectionRefs.current[key];
       if (!el) continue;
@@ -408,7 +416,7 @@ export function ComposerBlockEditor({
     setSaving(true);
     try {
       const cleaned = cleanAnalysisDraft(draft);
-      onSaved(await updateAnalysis({ data: { jobId: job.id, analysis: cleaned } }));
+      onSaved(await updateAnalysis({ data: { jobId: job.id, analysis: cleaned, ...(ratioDirty ? { ratios: { ratio } } : {}) } }));
       onClose();
     } catch (e) {
       const err = formatBlockEditorError(
@@ -472,7 +480,7 @@ export function ComposerBlockEditor({
           <nav aria-label={t("Navigasi blok", "Block navigation")} className="flex flex-wrap items-center gap-1 rounded-[16px] bg-card p-1">
             {sections.map((section) => {
               const active = activeSection === section.key;
-              const changed = section.slot ? isSlotModified(draft, analysis, section.slot, variantIndex) : false;
+              const changed = isSectionModified(section);
               return (
                 <button
                   key={section.key}
@@ -496,7 +504,7 @@ export function ComposerBlockEditor({
                 </button>
               );
             })}
-            {sections.some((section) => section.slot && isSlotModified(draft, analysis, section.slot, variantIndex)) && (
+            {sections.some(isSectionModified) && (
               <span aria-hidden className="ml-auto inline-flex items-center gap-1 px-2 text-[11px] text-muted-foreground">
                 <span className="size-1.5 rounded-full bg-foreground/70" /> {t("diubah", "modified")}
               </span>
@@ -505,6 +513,14 @@ export function ComposerBlockEditor({
         </div>
 
         <fieldset ref={fieldsetRef} disabled={saving || busySlot !== null} className="flex flex-col gap-3 px-4 pt-1 pb-3">
+          <RatioBlock
+            note={t("Ditulis di kalimat pertama prompt, berlaku untuk semua panel. Tidak memakai runner.", "Written in the first sentence of the prompt, for all panels. Does not use the runner.")}
+            options={composerRatioOptions}
+            disabled={saving || busySlot !== null}
+            sectionRef={setSectionRef("ratio")}
+            scrollMarginTop={navOffset}
+            fields={[{ label: t("Rasio", "Ratio"), value: ratio, onChange: setRatio }]}
+          />
           <Block
             title={t("Identitas", "Identity")}
             slot="identity"

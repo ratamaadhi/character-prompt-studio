@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
+import { IMAGE_RATIOS } from "../core/prompt/ratio.ts";
 import type { CliRunnerId } from "../core/runner/detect.ts";
 import { uploadRefReason } from "../lib/upload-ref-reason.ts";
 import type { ConnectionView } from "./contract.ts";
@@ -569,7 +570,7 @@ function projectImagegenStatus(
       : {}),
     checkedAt: status.checkedAt,
     supportedMenus: ["character", "composer", "reverse"],
-    supportedRatios: ["auto", "1:1", "2:3", "3:2", "9:16", "16:9"],
+    supportedRatios: [...IMAGE_RATIOS],
   });
 }
 

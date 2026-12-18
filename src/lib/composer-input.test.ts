@@ -5,11 +5,11 @@ import { composerRunReason, policySwapWarning, presetMapping, presetSummary, sam
 const input: ComposerJobInput = { menu: "composer", preset: "outfit", mapping: { identity: "@image_1", outfit: "@image_2" }, images: [{ label: "@image_1", uploadId: "a" }, { label: "@image_2", uploadId: "b" }], notes: "hello" };
 describe("sameComposerInput", () => {
   it("normalizes defaults, whitespace, mapping fallbacks and image order", () => {
-    expect(sameComposerInput(input, { ...input, images: [...input.images].reverse(), mapping: { identity: "@image_1", outfit: "@image_2", pose: "@image_1" }, notes: " hello ", variants: 1, style: "raw-mobile" })).toBe(true);
+    expect(sameComposerInput(input, { ...input, images: [...input.images].reverse(), mapping: { identity: "@image_1", outfit: "@image_2", pose: "@image_1" }, notes: " hello ", variants: 1, style: "raw-mobile", ratio: "9:16" })).toBe(true);
   });
   it.each([
     { preset: "pose" }, { mapping: { identity: "@image_2" } }, { images: [{ label: "@image_1", uploadId: "b" }, { label: "@image_2", uploadId: "a" }] },
-    { notes: "other" }, { variants: 2 }, { style: "cinematic" }, { savedCharacterId: "c" },
+    { notes: "other" }, { variants: 2 }, { style: "cinematic" }, { ratio: "1:1" }, { savedCharacterId: "c" },
   ] as Partial<ComposerJobInput>[])("detects changed input %o", (change) => {
     expect(sameComposerInput(input, { ...input, ...change })).toBe(false);
   });

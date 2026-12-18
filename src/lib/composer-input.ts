@@ -1,7 +1,7 @@
 import { DEFAULT_LOCALE, translate, type Locale } from "@/core/locale";
 import type { ComposerJobInput } from "@/server/contract";
 import type { ImageLabel } from "@/core/prompt/shared";
-import { defaultMappings, type Mapping, type Preset } from "@/core/prompt/composer";
+import { defaultMappings, defaultRatio, type Mapping, type Preset } from "@/core/prompt/composer";
 
 const keys = ["identity", "outfit", "pose", "background", "light"] as const;
 
@@ -10,7 +10,7 @@ export function sameComposerInput(a: ComposerJobInput, b: ComposerJobInput): boo
   return a.preset === b.preset && keys.every((key) => (a.mapping[key] ?? a.mapping.identity) === (b.mapping[key] ?? b.mapping.identity)) &&
     a.images.length === b.images.length && a.images.every((image) => b.images.some((other) => image.label === other.label && image.uploadId === other.uploadId)) &&
     (a.notes?.trim() ?? "") === (b.notes?.trim() ?? "") && (a.variants ?? 1) === (b.variants ?? 1) &&
-    (a.style ?? "raw-mobile") === (b.style ?? "raw-mobile") && (a.savedCharacterId ?? "") === (b.savedCharacterId ?? "");
+    (a.style ?? "raw-mobile") === (b.style ?? "raw-mobile") && (a.ratio ?? defaultRatio) === (b.ratio ?? defaultRatio) && (a.savedCharacterId ?? "") === (b.savedCharacterId ?? "");
 }
 
 function slotLabels(locale: Locale): Record<keyof Mapping, string> {

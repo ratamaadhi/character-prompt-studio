@@ -3,7 +3,8 @@ import { Dialog } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { defaultMappings, type Analysis, type Mapping, type Preset } from "@/core/prompt/composer";
+import { defaultMappings, defaultRatio, type Analysis, type Mapping, type Preset } from "@/core/prompt/composer";
+import type { FrameRatio } from "@/core/prompt/ratio";
 import type { ImageLabel, Style, VariantCount } from "@/core/prompt/shared";
 import type { ComposerJobInput, SavedCharacter, Upload } from "@/server/contract";
 import { availableUploads, cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
@@ -12,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/
 import { GooSegments, useCopyDrip } from "@/components/goo";
 import { ImagePreviewContent } from "@/components/workspace/image-preview";
 import { MediaTile } from "@/components/workspace/media-tile";
+import { composerRatioOptions, RatioSelect } from "@/components/workspace/ratio-select";
 import { RecentHistory } from "@/components/workspace/recent-history";
 import { GettingStarted, GettingStartedSteps } from "@/components/workspace/getting-started";
 import { ChipSelectTrigger, ChipTextarea, ControlRail, RailField, RailHeader, RailHint, RailNote, RailRow, RailRunButton } from "@/components/workspace/control-rail";
@@ -81,6 +83,7 @@ function ComposerPage() {
   const [notes, setNotes] = useState("");
   const [variants, setVariants] = useState<VariantCount>(1);
   const [style, setStyle] = useState<Style>("raw-mobile");
+  const [ratio, setRatio] = useState<FrameRatio>(defaultRatio);
   // undefined while loading, so a restored choice is not reported as deleted too early.
   const [saved, setSaved] = useState<SavedCharacter[]>();
   const [savedError, setSavedError] = useState(false);
@@ -114,12 +117,12 @@ function ComposerPage() {
     if (!draft && job && jobId && job.input.menu === "composer") {
       const input = job.input;
       const byId = new Map(job.uploads.map((u) => [u.id, u]));
-      draft = parseComposerDraft(serializeComposerDraft({ version: 1 as const, uploads: LABELS.map((label) => byId.get(input.images.find((i) => i.label === label)?.uploadId ?? "") ?? null).map((u) => u?.kind === "image" ? { ...u, kind: "image" as const } : null), preset: input.preset, mapping: input.mapping, notes: input.notes ?? "", variants: input.variants ?? 1, style: input.style ?? "raw-mobile", ...(input.savedCharacterId ? { savedCharacterId: input.savedCharacterId } : {}) }));
+      draft = parseComposerDraft(serializeComposerDraft({ version: 1 as const, uploads: LABELS.map((label) => byId.get(input.images.find((i) => i.label === label)?.uploadId ?? "") ?? null).map((u) => u?.kind === "image" ? { ...u, kind: "image" as const } : null), preset: input.preset, mapping: input.mapping, notes: input.notes ?? "", variants: input.variants ?? 1, style: input.style ?? "raw-mobile", ratio: input.ratio ?? defaultRatio, ...(input.savedCharacterId ? { savedCharacterId: input.savedCharacterId } : {}) }));
     }
     const initial = draft;
     setUploads(initial ? initial.uploads.map((u) => u ?? undefined) : [undefined, undefined, undefined, undefined]);
     setPreset(initial?.preset ?? "matching"); setMapping(initial?.mapping ?? defaultMappings.matching);
-    setNotes(initial?.notes ?? ""); setVariants(initial?.variants ?? 1); setStyle(initial?.style ?? "raw-mobile");
+    setNotes(initial?.notes ?? ""); setVariants(initial?.variants ?? 1); setStyle(initial?.style ?? "raw-mobile"); setRatio(initial?.ratio ?? defaultRatio);
     setSavedCharacterId(initial?.savedCharacterId); setSeededFrom(jobId);
     const ids = initial?.uploads.flatMap((u) => u ? [u.id] : []) ?? [];
     if (!initial || !ids.length) { setReadyContext(context); return; }
@@ -145,9 +148,9 @@ function ComposerPage() {
 
   useEffect(() => {
     if (!draftReady) return;
-    const current: ComposerJobInput = { menu: "composer", images: LABELS.flatMap((label, i) => uploads[i] ? [{ label, uploadId: uploads[i]!.id }] : []), preset, mapping, notes, variants, style, ...(savedCharacterId ? { savedCharacterId } : {}) };
+    const current: ComposerJobInput = { menu: "composer", images: LABELS.flatMap((label, i) => uploads[i] ? [{ label, uploadId: uploads[i]!.id }] : []), preset, mapping, notes, variants, style, ratio, ...(savedCharacterId ? { savedCharacterId } : {}) };
     try {
-      const value = serializeComposerDraft({ version: 1, uploads: uploads.map((u) => u?.kind === "image" ? u : null), mapping, preset, notes, variants, style, ...(savedCharacterId ? { savedCharacterId } : {}) });
+      const value = serializeComposerDraft({ version: 1, uploads: uploads.map((u) => u?.kind === "image" ? u : null), mapping, preset, notes, variants, style, ratio, ...(savedCharacterId ? { savedCharacterId } : {}) });
       if (!jobId) {
         const key = composerDraftKey(characterParam);
         localStorage.setItem(key, value);
@@ -171,7 +174,7 @@ function ComposerPage() {
     } catch {
       if (!draftSaveWarningShown) { draftSaveWarningShown = true; toast.error(tRef.current("Draf tidak bisa disimpan di browser ini", "Draft cannot be saved in this browser")); }
     }
-  }, [draftReady, jobId, characterParam, job, uploads, mapping, preset, notes, variants, style, savedCharacterId]);
+  }, [draftReady, jobId, characterParam, job, uploads, mapping, preset, notes, variants, style, ratio, savedCharacterId]);
 
   const loadSaved = useCallback(async () => {
     setSavedError(false);
@@ -299,6 +302,7 @@ function ComposerPage() {
       ...(notes.trim() ? { notes: notes.trim() } : {}),
       variants,
       style,
+      ratio,
     };
     setStarting(true);
     try {
@@ -363,7 +367,7 @@ function ComposerPage() {
   const result = job?.status === "done" ? job.result : undefined;
   const analysis = job?.analysis as Analysis | undefined;
   const jobInput = job?.input.menu === "composer" ? job.input : undefined;
-  const currentInput: ComposerJobInput = { menu: "composer", images: LABELS.flatMap((label, i) => uploads[i] ? [{ label, uploadId: uploads[i]!.id }] : []), preset, mapping, notes, variants, style, ...(savedCharacterId ? { savedCharacterId } : {}) };
+  const currentInput: ComposerJobInput = { menu: "composer", images: LABELS.flatMap((label, i) => uploads[i] ? [{ label, uploadId: uploads[i]!.id }] : []), preset, mapping, notes, variants, style, ratio, ...(savedCharacterId ? { savedCharacterId } : {}) };
   const inputChanged = !!jobInput && seededFrom === job?.id && !sameComposerInput(currentInput, jobInput);
   const swapWarning = policySwapWarning(result?.policySwaps ?? [], locale);
   const warningItems = [...new Set([...(result?.warnings ?? []), ...(swapWarning ? [swapWarning] : [])])];
@@ -385,15 +389,15 @@ function ComposerPage() {
   /** Puts the rail back to the opened job's input, with an undo toast. */
   function restoreJobInput() {
     if (!job || !jobInput) return;
-    const before = { uploads, preset, mapping, notes, variants, style, savedCharacterId, unverified };
+    const before = { uploads, preset, mapping, notes, variants, style, ratio, savedCharacterId, unverified };
     const byId = new Map(job.uploads.map((upload) => [upload.id, upload]));
     setUploads(LABELS.map((label) => byId.get(jobInput.images.find((image) => image.label === label)?.uploadId ?? "")));
     setPreset(jobInput.preset); setMapping(jobInput.mapping); setNotes(jobInput.notes ?? "");
-    setVariants(jobInput.variants ?? 1); setStyle(jobInput.style ?? "raw-mobile");
+    setVariants(jobInput.variants ?? 1); setStyle(jobInput.style ?? "raw-mobile"); setRatio(jobInput.ratio ?? defaultRatio);
     setSavedCharacterId(jobInput.savedCharacterId); setUnverified([]);
     toast.info(t("Input dikembalikan ke isi job.", "Inputs restored from the job."), { action: { label: t("Urungkan", "Undo"), onClick: () => {
       setUploads(before.uploads); setPreset(before.preset); setMapping(before.mapping); setNotes(before.notes);
-      setVariants(before.variants); setStyle(before.style); setSavedCharacterId(before.savedCharacterId); setUnverified(before.unverified);
+      setVariants(before.variants); setStyle(before.style); setRatio(before.ratio); setSavedCharacterId(before.savedCharacterId); setUnverified(before.unverified);
     } } });
   }
 
@@ -595,6 +599,10 @@ function ComposerPage() {
           </Select>
         </div>
 
+        <RailRow label={t("Rasio output", "Output ratio")} htmlFor="composer-ratio">
+          <RatioSelect id="composer-ratio" value={ratio} options={composerRatioOptions} onChange={setRatio} />
+        </RailRow>
+
         <RailField label={t("Catatan", "Notes")} htmlFor="notes">
           <ChipTextarea
             ref={notesRef}
@@ -726,7 +734,12 @@ function ComposerPage() {
           variantIndex={editing}
           {...(jobCharacter ? { frozenIdentity: jobCharacter } : {})}
           onClose={() => setEditing(null)}
-          onSaved={(j) => setJob(j)}
+          onSaved={(j) => {
+            // The rail follows a ratio changed in the editor, so it does not read as an unapplied input change.
+            const next = j.input.menu === "composer" ? j.input.ratio : undefined;
+            if (next && next !== jobInput?.ratio) setRatio(next);
+            setJob(j);
+          }}
         />
       )}
     </div>

@@ -25,12 +25,13 @@ import * as composer from '../core/prompt/composer.ts';
 import * as motion from '../core/prompt/motion.ts';
 import * as reverse from '../core/prompt/reverse.ts';
 import { isKnownComputedWarning } from '../core/prompt/computed-warnings.ts';
+import { IMAGE_RATIOS } from '../core/prompt/ratio.ts';
 import { promptTextHash, type LabeledImage } from '../core/prompt/shared.ts';
 import { Store, store, uploadIds } from './store.server.ts';
 import type { MediaFile } from './media-response.server.ts';
 import { Imagegen, defaultImagegenBackend, type ImagegenBackendFactory } from './imagegen.server.ts';
 import { JOB_NAME_MAX } from './contract.ts';
-import type { ConnectionInput, Job, JobInput, JobSummary, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, Upload, UploadOrigin, ReversePartsResult, GalleryItem } from './contract.ts';
+import type { ConnectionInput, FrameRatio, Job, JobInput, JobSummary, RatioEdit, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, Upload, UploadOrigin, ReversePartsResult, GalleryItem } from './contract.ts';
 // libvips keeps recently read files open; on Windows an open file cannot be deleted, so a media
 // folder would survive "Hapus permanen". Nothing here rereads a file often enough to need the cache.
 sharp.cache(false);
@@ -378,10 +379,12 @@ export class Service {
  /** Names or renames a job, running or not; an empty name clears it. Returns the stored name. */
  renameJob(id:string,name:string):string|null { const clean=name.trim().replace(/\s+/g,' '); if(clean.length>JOB_NAME_MAX) throw new Error(this.db.uiText(`Nama job maksimal ${JOB_NAME_MAX} karakter.`, `Job names can use up to ${JOB_NAME_MAX} characters.`)); this.db.job(id); this.db.setJobName(id,clean); return clean || null; }
  list():JobSummary[] {const hidden=this.db.archivedIds(); return this.db.jobs().map(j=>({...(hidden.has(j.id) ? {archived:true} : {}),...(j.name ? {name:j.name} : {}),id:j.id,number:j.number,menu:j.menu,status:j.status,createdAt:j.createdAt,runnerLabel:j.runner.label,thumbnailUrls:j.uploads.map(x=>x.url),firstPromptExcerpt:j.panels[0]?.text.slice(0,160),...generationSummary(j),...(j.result?.refusal || j.error?.kind==='refused' ? {refused:true} : {})}));}
- async update(id:string,analysis:unknown,locale?:Locale) {
+ /** Reassembles the prompts from edited analysis blocks and, for Character and Composer, new output ratios. */
+ async update(id:string,analysis:unknown,locale?:Locale,ratios:RatioEdit={}) {
   const job=this.db.job(id); if(job.status!=='done') throw new Error(this.db.uiText('Job belum selesai.', 'The job has not finished.'));
   const targetLocale = locale ?? assemblyLocaleOf(job);
   const errorLocale = locale ?? this.db.appLocale();
+  job.input=this.withRatios(job.input,ratios);
   const input=await this.input(job.input);
   const parsed=input.menu==='character'?character.analysisSchema.parse(analysis):input.menu==='composer'?composer.analysisSchema.parse(analysis):input.menu==='reverse'?parseReverse(analysis).analysis:motion.analysisSchema.parse(analysis);
   const previousWarnings = previousJobWarnings(input, job);
@@ -416,10 +419,17 @@ export class Service {
   if (locale !== undefined) job.assemblyLocale = locale;
   job.analysis=parsed; job.result=result; job.panels=result.prompts.map((text,index)=>({index,text,edited:false,copiedAt:job.panels[index]?.copiedAt,...(job.panels[index]?.copiedHash?{copiedHash:job.panels[index].copiedHash}:{})})); job.rawEdited=false; this.db.saveJob(job); return job;
  }
- async composerPreview(id:string,analysis:unknown) {
+ private withRatios(input:JobInput,{ratio,sheetRatio}:RatioEdit):JobInput {
+  if(ratio===undefined && sheetRatio===undefined) return input;
+  const valid=[ratio,sheetRatio].every(r=>r===undefined || IMAGE_RATIOS.includes(r));
+  if(valid && input.menu==='character') return {...input,options:{...input.options,...(ratio ? {ratio} : {}),...(sheetRatio ? {sheetRatio} : {})}};
+  if(valid && input.menu==='composer' && ratio && ratio!=='auto' && !sheetRatio) return {...input,ratio};
+  throw new Error(this.db.uiText('Rasio tidak valid.', 'The aspect ratio is invalid.'));
+ }
+ async composerPreview(id:string,analysis:unknown,ratio?:FrameRatio) {
   const locale = this.db.appLocale();
   const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='composer') throw new Error(this.db.uiText('Job Composer belum selesai.', 'The Composer job has not finished.'));
-  const input=await this.input(job.input); if(input.menu!=='composer') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.'));
+  const input=await this.input(this.withRatios(job.input,{ratio})); if(input.menu!=='composer') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.'));
   const parsed=composer.analysisSchema.parse(analysis);
   try {
    const result=composer.assemble(parsed,input.value,locale);

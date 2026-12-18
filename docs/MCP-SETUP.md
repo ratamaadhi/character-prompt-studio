@@ -159,7 +159,7 @@ Sebutkan file dengan path lengkap di komputer Anda.
 - "Composer preset Ganti Outfit: identitas dari `/path/model.jpg`, outfit dari `/path/baju.jpg`."
 - "Impor video dari URL ini, potong 15 detik mulai 0:05, lalu buat prompt Motion dengan foto `/path/karakter.jpg`."
 - "Reverse `/path/poster.png`, lalu ganti subjeknya menjadi kucing oranye."
-- "Generate gambar dari panel Base job terakhir dengan rasio 4:5."
+- "Ubah rasio Base job terakhir menjadi 4:5, lalu generate gambarnya."
 
 Riwayat, Galeri, dan Karakter Tersimpan sama dengan yang ada di aplikasi desktop. Anda bisa mulai dari agent dan melanjutkan di aplikasi, atau sebaliknya.
 

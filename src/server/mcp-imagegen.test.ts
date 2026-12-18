@@ -245,9 +245,9 @@ describe("mcp-imagegen", () => {
 
     try {
       // Create 2 generations via desktop D22 path (still works unchanged without MCP confirm)
-      const g1 = await studio.imagegen.generate("job-1", 0, "9:16");
+      const g1 = await studio.imagegen.generate("job-1", 0, "auto");
       const g2 = await studio.imagegen.generate("job-1", 1, "auto");
-      const g3 = await studio.imagegen.generate("job-1", 0, "1:1");
+      const g3 = await studio.imagegen.generate("job-1", 0, "auto");
       await until(() => calls.length === 2);
 
       // Cancel queued generation via MCP without confirm
@@ -276,9 +276,9 @@ describe("mcp-imagegen", () => {
         jobId: "job-1",
         panelIndex: 0,
         status: "done",
-        ratio: "9:16",
+        ratio: "auto",
         sent: {
-          prompt: "Vertical 9:16 frame.\nbase prompt text",
+          prompt: "base prompt text",
           attachments: [{ order: 1, name: "photo.jpg" }],
         },
         image: {
@@ -328,7 +328,7 @@ describe("mcp-imagegen", () => {
     try {
       const genDenied = await denied.client.callTool({
         name: "generate_image",
-        arguments: { jobId: "job-1", panelIndex: 0, ratio: "9:16" },
+        arguments: { jobId: "job-1", panelIndex: 0, ratio: "auto" },
       });
       expect(genDenied.isError).toBe(true);
       expect(JSON.stringify(genDenied.content)).toContain("tidak disetujui");
@@ -436,7 +436,7 @@ describe("mcp-imagegen", () => {
       handleImagegenMcp(
         studio,
         IMAGEGEN_MCP_PATHS.generate,
-        { jobId: "job-1", panelIndex: 0, ratio: "9:16" },
+        { jobId: "job-1", panelIndex: 0, ratio: "auto" },
         {
           confirm: async (opts) => {
             capturedOptions = opts;
@@ -451,7 +451,7 @@ describe("mcp-imagegen", () => {
     expect(capturedOptions?.detail).toContain("photo.jpg");
     expect(capturedOptions?.detail).toContain("Nama Lampiran: Tidak ada");
     expect(capturedOptions?.detail).not.toMatch(/\nLampiran: Tidak ada|\u202e/u);
-    expect(capturedOptions?.message).toContain("9:16");
+    expect(capturedOptions?.message).toContain("Aspect ratio follows the prompt");
     expect(capturedOptions?.message).toContain("1 attachment");
     expect(capturedOptions?.detail).not.toContain(dir);
     expect(calls).toHaveLength(0);
@@ -591,7 +591,7 @@ describe("mcp-imagegen", () => {
       // Authorized generate submits once
       const genRes = await client.callTool({
         name: "generate_image",
-        arguments: { jobId: "job-comp", panelIndex: 0, ratio: "2:3", requestId: "req-comp-1" },
+        arguments: { jobId: "job-comp", panelIndex: 0, ratio: "auto", requestId: "req-comp-1" },
       });
       expect(genRes.isError).toBeFalsy();
       expect(confirm).toHaveBeenCalledTimes(1);
@@ -599,7 +599,7 @@ describe("mcp-imagegen", () => {
       expect(confirm.mock.calls[0]![0].detail).toContain("2. @image_2 — outfit.jpg");
 
       await until(() => calls.length === 1);
-      expect(calls[0]!.req.ratio).toBe("2:3");
+      expect(calls[0]!.req.ratio).toBe("auto");
       expect(calls[0]!.req.prompt).toBe("composer prompt @image_1 @image_2");
       expect(calls[0]!.req.images.map((i) => i.path)).toEqual([
         join(calls[0]!.req.workDir, "approved-1.jpg"),
@@ -645,13 +645,13 @@ describe("mcp-imagegen", () => {
     const callA = handleImagegenMcp(
       studio,
       IMAGEGEN_MCP_PATHS.generate,
-      { jobId: "job-1", panelIndex: 0, ratio: "9:16", requestId: "req-race" },
+      { jobId: "job-1", panelIndex: 0, ratio: "auto", requestId: "req-race" },
       { confirm },
     );
     const callB = handleImagegenMcp(
       studio,
       IMAGEGEN_MCP_PATHS.generate,
-      { jobId: "job-1", panelIndex: 0, ratio: "9:16", requestId: "req-race" },
+      { jobId: "job-1", panelIndex: 0, ratio: "auto", requestId: "req-race" },
       { confirm },
     );
 
@@ -660,7 +660,7 @@ describe("mcp-imagegen", () => {
       handleImagegenMcp(
         studio,
         IMAGEGEN_MCP_PATHS.generate,
-        { jobId: "job-1", panelIndex: 1, ratio: "9:16", requestId: "req-race" },
+        { jobId: "job-1", panelIndex: 1, ratio: "auto", requestId: "req-race" },
         { confirm },
       ),
     ).rejects.toThrow(/payload berbeda/);
@@ -683,7 +683,7 @@ describe("mcp-imagegen", () => {
     const retryFailed = await handleImagegenMcp(
       studio,
       IMAGEGEN_MCP_PATHS.generate,
-      { jobId: "job-1", panelIndex: 0, ratio: "9:16", requestId: "req-race" },
+      { jobId: "job-1", panelIndex: 0, ratio: "auto", requestId: "req-race" },
       { confirm },
     );
     expect(retryFailed).toMatchObject({ id: genId, status: "failed", error: "Kuota habis." });

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { DEFAULT_LOCALE, translate, type Locale } from "@/core/locale";
-import { defaultMappings } from "@/core/prompt/composer";
+import { defaultMappings, defaultRatio } from "@/core/prompt/composer";
 import { COMPOSER_DRAFT_KEY, parseComposerDraft, serializeComposerDraft, type ComposerDraft } from "@/lib/composer-draft";
 import type { Upload } from "@/server/contract";
 
@@ -181,6 +181,7 @@ export function writeSlotToDraft(
     notes: "",
     variants: 1,
     style: "raw-mobile",
+    ratio: defaultRatio,
   };
   const clean = { ...toCleanUpload(upload), kind: "image" as const };
   const next: ComposerDraft = {

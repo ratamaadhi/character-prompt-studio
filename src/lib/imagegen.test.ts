@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ImagegenStatus } from "@/server/contract";
-import { readiness } from "./imagegen";
+import { readiness, statedRatio } from "./imagegen";
 
 const ready: ImagegenStatus = { enabled: true, state: "ready", version: "0.175.0", checkedAt: "2026-12-13T00:00:00.000Z" };
 
@@ -21,4 +21,14 @@ describe("readiness", () => {
     expect(readiness({ ...ready, state: "api-key" }, "character", "id")).toMatchObject({ ready: false, reason: expect.stringContaining("login ChatGPT berbayar") });
     expect(readiness({ ...ready, test: { passed: false, reason: "Paket Free.", testedAt: "x" } }, "character")).toEqual({ show: true, ready: false, reason: "Paket Free." });
   });
+});
+
+it("reads the ratio each panel's prompt states", () => {
+  const composer = { menu: "composer", images: [], preset: "matching", mapping: { identity: "@image_1" } } as const;
+  expect(statedRatio({ ...composer, images: [] }, 0)).toBe("9:16");
+  expect(statedRatio({ ...composer, images: [], ratio: "1:1" }, 2)).toBe("1:1");
+  const character = { menu: "character", uploadId: "a", options: { ratio: "auto", sheetRatio: "3:2" } } as const;
+  expect(statedRatio(character, 0)).toBeUndefined();
+  expect(statedRatio(character, 1)).toBe("3:2");
+  expect(statedRatio({ menu: "reverse", uploadId: "a", options: {} }, 0)).toBeUndefined();
 });

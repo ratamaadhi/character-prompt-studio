@@ -6,6 +6,7 @@ import type * as reverse from "@/core/prompt/reverse";
 import type { Style } from "@/core/prompt/shared";
 import type { PanelAttachment, PanelBlock } from "@/components/workspace/prompt-panel";
 import type { Job, JobStatus, Menu } from "@/server/contract";
+import { statedRatio } from "@/lib/imagegen";
 import { clockTime } from "@/lib/use-job";
 
 export const MENU_LABELS: Record<Menu, string> = {
@@ -354,6 +355,7 @@ export function jobInputChips(job: Job, locale: Locale = DEFAULT_LOCALE): string
       translate(locale, `${variants} varian`, `${variants} ${variants === 1 ? "variant" : "variants"}`),
       `${translate(locale, "Gaya:", "Style:")} ${styleLabel(job.input.style ?? "raw-mobile", locale)}`,
     ];
+    chips.push(`${translate(locale, "Rasio:", "Ratio:")} ${statedRatio(job.input, 0)}`);
     if (job.input.savedCharacterId) chips.push(translate(locale, "Identitas: Karakter tersimpan", "Identity: Saved character"));
     return chips;
   }
@@ -365,6 +367,10 @@ export function jobInputChips(job: Job, locale: Locale = DEFAULT_LOCALE): string
       `${translate(locale, "Gaya:", "Style:")} ${styleLabel(opts.style ?? "raw-mobile", locale)}`,
       `${translate(locale, "Intensitas:", "Intensity:")} ${opts.intensity ?? 2}`,
     ];
+    for (const [index, name] of ["Base", "Sheet"].entries()) {
+      const ratio = statedRatio(job.input, index);
+      if (ratio) chips.push(`${translate(locale, `Rasio ${name}:`, `${name} ratio:`)} ${ratio}`);
+    }
     if (opts.sheetAsIdentityAnchor) chips.push(translate(locale, "Anchor identitas (outfit netral)", "Identity anchor (neutral outfit)"));
     if (opts.applyFilterSwaps) chips.push(translate(locale, "Filter kata Flow", "Flow word filter"));
     return chips;

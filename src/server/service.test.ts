@@ -419,7 +419,7 @@ describe('worker lifecycle and start idempotency', () => {
    await viWait(() => db.job(jobId).status === 'done');
    expect(s.hasActiveJobs()).toBe(false);
 
-   const gen = await s.imagegen.generate(jobId, 0, '1:1');
+   const gen = await s.imagegen.generate(jobId, 0, 'auto');
    expect(s.hasActiveJobs()).toBe(true);
    await viWait(() => typeof finishGen === 'function');
    expect(s.hasActiveJobs()).toBe(true);
@@ -829,5 +829,33 @@ describe('manual analysis update locale and warning preservation', () => {
    expect(updatedLegacy.result?.warnings).toEqual(['Current model note.', 'Historical model diagnostic kept.']);
    expect(updatedLegacy.warningProvenance).toEqual({ computed: [], analysis: ['Current model note.'] });
   } finally { db.db.close(); rmSync(dir, { recursive: true, force: true }); }
+ });
+});
+
+describe('output ratio edits', () => {
+ const image = {view:{id:'image',kind:'image' as const,name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg' as const}};
+ const animal = {species:'animal',human:null,animal:{breed:'Shorthair cat',coat:'grey',skull:'round',ears:'small',eyes:'copper',build:'stocky',quadruped:true},pose:'sitting',heldItem:null,clothing:'None',wornItems:null,environment:'a sofa',refusal:null};
+ it('changes the ratio of finished jobs without calling the runner, and keeps it afterwards', async () => {
+  const dir=mkdtempSync(join(tmpdir(),'studio-ratio-')); const db=new Store(dir);
+  try {
+   db.putUpload(image); let calls=0, output:unknown=sample;
+   const s=new Service(db,()=>({id:'codex',invoke:async()=>{calls++; return {output};}}));
+   const composer=s.start({runner:{runnerId:'codex'},input:{menu:'composer',images:[{label:'@image_1',uploadId:'image'}],preset:'matching',mapping:{identity:'@image_1'}}}).jobId;
+   await viWait(()=>db.job(composer).status==='done');
+   output=animal;
+   const character=s.start({runner:{runnerId:'codex'},input:{menu:'character',uploadId:'image',options:{ratio:'9:16'}}}).jobId;
+   await viWait(()=>db.job(character).status==='done');
+   expect(calls).toBe(2);
+   const analysis=db.job(composer).analysis;
+   expect((await s.composerPreview(composer,analysis,'1:1')).prompts[0]).toContain('square 1:1');
+   expect(db.job(composer).panels[0]?.text).toContain('vertical 9:16');
+   await s.update(composer,analysis,undefined,{ratio:'16:9'});
+   expect((await s.update(composer,analysis)).panels[0]?.text).toContain('horizontal 16:9');
+   const edited=await s.update(character,db.job(character).analysis,undefined,{ratio:'auto',sheetRatio:'3:2'});
+   expect(edited.panels[0]?.text).not.toContain('Aspect Ratio');
+   expect(edited.panels[1]?.text).toContain('[Aspect Ratio: horizontal 3:2.]');
+   for(const bad of [{ratio:'auto'},{sheetRatio:'1:1'},{ratio:'wide'}]) await expect(s.update(composer,analysis,undefined,bad as never)).rejects.toThrow(/aspect ratio/);
+   expect(calls).toBe(2);
+  } finally { db.db.close(); rmSync(dir,{recursive:true,force:true}); }
  });
 });

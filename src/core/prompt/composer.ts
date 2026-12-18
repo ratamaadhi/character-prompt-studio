@@ -5,12 +5,14 @@ import {
   validateImages, validateNotes,
   type ImageLabel, type LabeledImage, type PromptResult, type Style, type VariantCount,
 } from "./shared.ts";
+import { framePhrase, type FrameRatio } from "./ratio.ts";
 import { avoid, realism } from "./realism.ts";
 import { warningText, type WarningCatalog } from "./warning-text.ts";
 
 export const id = "composer";
-export const version = "2.1.0";
+export const version = "2.2.0";
 export const styleOptions = styles;
+export const defaultRatio: FrameRatio = "9:16";
 export type Preset = "matching" | "outfit" | "background" | "pose";
 export type Mapping = {
   identity: ImageLabel;
@@ -27,6 +29,8 @@ export interface Input {
   notes?: string;
   variants?: VariantCount;
   style?: Style;
+  /** Output frame of every prompt. Default "9:16". */
+  ratio?: FrameRatio;
   variety?: "same-scene" | "mixed";
   fit?: "tailored" | "relaxed" | "snug" | "oversized";
   policySafe?: boolean;
@@ -110,6 +114,7 @@ export function buildAnalysisRequest(input: Input, locale: Locale = "id") {
   const prompt = [
     `Analyze these mapped sources: ${JSON.stringify(mapping)}.`,
     `Return ${n} pose/camera variants; retain identity, outfit, scene and light.`,
+    "In camera, describe angle and distance only; the app states the output orientation and aspect ratio.",
     `Variety: ${input.variety ?? "mixed"}; do not invent scene changes unsupported by references.`,
     input.fit ? `Requested garment fit: ${input.fit}.` : "Use the visible garment fit.",
     input.savedCharacter
@@ -135,17 +140,19 @@ export function buildSlotRequest(slot: Slot, input: Input, currentAnalysis: Anal
   };
 }
 
-const matchingCameras: Record<Style, string> = {
-  "raw-mobile": "A raw vertical 9:16 amateur home photo, shot on iPhone 17 camera, f/2.2.",
-  "studio-clean": "A vertical 9:16 high-resolution studio portrait, shot on full-frame DSLR, 85mm, f/2.8.",
-  cinematic: "A vertical 9:16 cinematic still, anamorphic 40mm, f/2.0.",
-  editorial: "A vertical 9:16 editorial portrait, medium-format look, 80mm, f/2.5.",
+/** Opening sentence per style; `frame` is the output ratio, e.g. "vertical 9:16". */
+type FrameTemplates = Record<Style, (frame: string) => string>;
+const matchingCameras: FrameTemplates = {
+  "raw-mobile": (frame) => `A raw ${frame} amateur home photo, shot on iPhone 17 camera, f/2.2.`,
+  "studio-clean": (frame) => `A ${frame} high-resolution studio portrait, shot on full-frame DSLR, 85mm, f/2.8.`,
+  cinematic: (frame) => `A ${frame} cinematic still, anamorphic 40mm, f/2.0.`,
+  editorial: (frame) => `A ${frame} editorial portrait, medium-format look, 80mm, f/2.5.`,
 };
-const outfitCameras: Record<Style, string> = {
-  "raw-mobile": "A raw vertical 9:16 amateur photo, shot on iPhone 17 camera, f/2.2.",
-  "studio-clean": "A vertical 9:16 high-resolution studio photograph, shot on full-frame DSLR, 85mm, f/2.8.",
-  cinematic: "A vertical 9:16 cinematic portrait still, anamorphic 40mm, f/2.0.",
-  editorial: "A vertical 9:16 high-fashion editorial photo, medium-format 80mm, f/2.5.",
+const outfitCameras: FrameTemplates = {
+  "raw-mobile": (frame) => `A raw ${frame} amateur photo, shot on iPhone 17 camera, f/2.2.`,
+  "studio-clean": (frame) => `A ${frame} high-resolution studio photograph, shot on full-frame DSLR, 85mm, f/2.8.`,
+  cinematic: (frame) => `A ${frame} cinematic portrait still, anamorphic 40mm, f/2.0.`,
+  editorial: (frame) => `A ${frame} high-fashion editorial photo, medium-format 80mm, f/2.5.`,
 };
 
 const swaps: [RegExp, string | ((match: string, ...groups: string[]) => string), string][] = [
@@ -209,7 +216,7 @@ export function assemble(analysis: Analysis, input: Input, locale: Locale = "id"
   const applied = new Set<string>();
   const safe = (text: string) => input.policySafe === false ? text : safeText(text, applied);
   const style = input.style ?? "raw-mobile";
-  const frame = (input.preset === "outfit" ? outfitCameras : matchingCameras)[style];
+  const frame = (input.preset === "outfit" ? outfitCameras : matchingCameras)[style](framePhrase(input.ratio ?? defaultRatio));
   const surface = input.preset === "outfit" ? "fabric" : "skin";
   const tail = `${capitalize(realism(surface, { photo: style }))}. Avoid ${list(avoid(surface, "photo"))}.`;
   const ident = analysis.identity;

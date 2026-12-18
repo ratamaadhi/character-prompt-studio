@@ -1,24 +1,24 @@
 // Image generation through the user's Codex (D22): client state shared by every prompt panel.
 import { useEffect, useSyncExternalStore } from "react";
 import { DEFAULT_LOCALE, translate, type Locale } from "@/core/locale";
+import { defaultRatio } from "@/core/prompt/composer";
+import { IMAGE_RATIOS } from "@/core/prompt/ratio";
 import { availabilityReason } from "@/core/runner/imagegen-availability";
 import { getImagegenStatus } from "@/server/api";
-import type { Generation, ImageRatio, ImagegenStatus, Job, Menu } from "@/server/contract";
+import type { FrameRatio, Generation, ImageRatio, ImagegenStatus, Job, JobInput, Menu } from "@/server/contract";
 
-export { panelName } from "./imagegen-names";
-
-export const RATIO_OPTIONS: { id: ImageRatio; label: string }[] = [
-  { id: "auto", label: "Otomatis" },
-  { id: "1:1", label: "1:1" },
-  { id: "2:3", label: "2:3" },
-  { id: "3:2", label: "3:2" },
-  { id: "9:16", label: "9:16" },
-  { id: "16:9", label: "16:9" },
-];
+export { panelName, picksGenerateRatio } from "./imagegen-names";
 
 export function ratioLabel(id: ImageRatio, locale: Locale = DEFAULT_LOCALE): string {
-  if (id === "auto") return translate(locale, "Otomatis", "Auto");
-  return RATIO_OPTIONS.find((r) => r.id === id)?.label ?? id;
+  return id === "auto" ? translate(locale, "Otomatis", "Auto") : id;
+}
+
+/** The output ratio the job's assembled prompt already states, if any. */
+export function statedRatio(input: JobInput, panelIndex: number): FrameRatio | undefined {
+  if (input.menu === "composer") return input.ratio ?? defaultRatio;
+  if (input.menu !== "character") return undefined;
+  const ratio = panelIndex === 1 ? input.options.sheetRatio : input.options.ratio;
+  return ratio === "auto" ? undefined : ratio;
 }
 
 export function isActiveGeneration(g: Generation) {
@@ -82,7 +82,7 @@ const ratioKey = (menu: Menu) => `prompt-studio:imagegen-ratio:v1:${menu}`;
 export function readRatio(menu: Menu): ImageRatio {
   try {
     const stored = localStorage.getItem(ratioKey(menu));
-    return RATIO_OPTIONS.some((r) => r.id === stored) ? (stored as ImageRatio) : "auto";
+    return IMAGE_RATIOS.some((ratio) => ratio === stored) ? (stored as ImageRatio) : "auto";
   } catch {
     return "auto";
   }
