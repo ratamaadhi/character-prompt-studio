@@ -25,7 +25,7 @@ Nama di bawah adalah usulan kontrak. Gunakan skema input yang eksplisit, respons
 | Job dan Riwayat | Mulai Karakter, Composer dengan semua preset, Motion, atau Reverse. Cek status dan hasil, batalkan, cari di Riwayat, duplikasi, ganti nama, arsipkan, dan pulihkan. Hasil memuat panel prompt, peringatan, dan urutan lampiran. |
 | Penyuntingan | Edit teks prompt dan blok, pratinjau draft Composer, regenerasi slot, serta baca, ubah, dan perhalus bagian Reverse sesuai mode yang didukung aplikasi. |
 | Karakter Tersimpan | Cari, lihat, simpan dari job, ganti nama, gunakan sebagai referensi, dan hapus dengan konfirmasi. |
-| Generate gambar | Lihat kesiapan, uji Generate dengan permintaan eksplisit, buat gambar dari panel Karakter, Composer, atau Reverse, pilih rasio, cek antrean, batalkan, dan ambil hasil dari Galeri. Gunakan teks panel saat ini dan urutan lampiran yang sama dengan desktop. |
+| Generate gambar | Lihat kesiapan, uji Generate dengan permintaan eksplisit, buat gambar dari panel Karakter, Composer, atau Reverse, pilih rasio untuk Reverse, cek antrean, batalkan, dan ambil hasil dari Galeri. Gunakan teks panel saat ini dan urutan lampiran yang sama dengan desktop. |
 | Pengaturan | Lihat runner, model, koneksi tersamarkan, dan kesiapan ffmpeg. Jalankan uji vision. Perubahan jalur runner, koneksi, pengaturan Generate, dan pengaturan update memerlukan konfirmasi. |
 | Operasi desktop | Tampilkan info dan status update, buka hasil atau folder log di aplikasi OS, dan jalankan updater yang sudah ada. Saat proses desktop belum berjalan, mulai penghubung desktop sesuai kebutuhan. Laporkan dukungan platform dan batas instalasi dari updater. |
 

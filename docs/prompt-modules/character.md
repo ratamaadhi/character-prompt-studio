@@ -81,6 +81,10 @@ app), **remove**. "Test" names the `describe` block in the test file; `—` mean
 | 47 | Preset `cinematic` | adapt | D20: lens and light kept; texture and finish from `realism.ts` replace the source tail | `CAMERA_PRESETS`, `baseCamera` | camera presets |
 | 48 | Preset `editorial` | adapt | D20: lens and light kept; texture and finish from `realism.ts` replace the source tail | `CAMERA_PRESETS`, `baseCamera` | camera presets |
 
+App addition, not in the source skill: `Input.ratio` (Base) and `Input.sheetRatio` (Sheet) put an
+`[Aspect Ratio: ...]` line first (`ratioLine`). Both default to `auto`, which adds nothing. With a Base
+ratio, the `cinematic` preset says `Anamorphic lens look` instead of `Anamorphic 2.39:1 framing`.
+
 ## Pitfalls and quality gates
 
 | # | Source item | Class | Reason | Code | Test |

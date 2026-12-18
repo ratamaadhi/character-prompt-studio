@@ -12,9 +12,10 @@ import type * as composer from "../core/prompt/composer.ts";
 import type * as character from "../core/prompt/character.ts";
 import type * as motion from "../core/prompt/motion.ts";
 import type * as reverse from "../core/prompt/reverse.ts";
-import type { ImagegenState, ImageRatio } from "../core/runner/codex-imagegen.ts";
+import type { FrameRatio, ImageRatio } from "../core/prompt/ratio.ts";
+import type { ImagegenState } from "../core/runner/codex-imagegen.ts";
 
-export type { ImageRatio };
+export type { FrameRatio, ImageRatio };
 
 // ---------- Media ----------
 
@@ -133,6 +134,8 @@ export interface ComposerJobInput {
   notes?: string;
   variants?: VariantCount;
   style?: Style;
+  /** Output frame of every prompt; jobs from before this option used 9:16. */
+  ratio?: FrameRatio;
 }
 
 export interface CharacterJobInput {
@@ -168,6 +171,12 @@ export interface ReverseJobInput {
 }
 
 export type JobInput = ComposerJobInput | CharacterJobInput | MotionJobInput | ReverseJobInput;
+
+/** New output ratios for a finished job: `ratio` for Composer and the Character Base, `sheetRatio` for the Character Sheet. */
+export interface RatioEdit {
+  ratio?: ImageRatio;
+  sheetRatio?: ImageRatio;
+}
 
 export interface StartJobRequest {
   runner: RunnerSelection;

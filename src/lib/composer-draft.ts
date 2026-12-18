@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { defaultRatio } from "@/core/prompt/composer";
+import { frameRatios } from "@/core/prompt/ratio";
 import { styles } from "@/core/prompt/shared";
 import type { Upload } from "@/server/contract";
 
@@ -29,6 +31,7 @@ const schema = z.object({
   preset: z.enum(["matching", "outfit", "background", "pose"]),
   notes: z.string(), variants: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   style: z.enum(styles),
+  ratio: z.enum(frameRatios).default(defaultRatio),
   savedCharacterId: z.string().optional(),
 });
 export type ComposerDraft = z.infer<typeof schema>;

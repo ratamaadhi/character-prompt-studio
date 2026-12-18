@@ -80,7 +80,7 @@ describe('image generation', () => {
     job();
     const s = service();
     const ids: string[] = [];
-    for (let i = 0; i < 3; i++) ids.push((await s.imagegen.generate('job', 1, '9:16')).id);
+    for (let i = 0; i < 3; i++) ids.push((await s.imagegen.generate('job', 1, 'auto')).id);
     await until(() => calls.length === 2);
     expect(db.generation(ids[2]!).status).toBe('queued');
     expect(calls[0]!.req.prompt).toBe('sheet prompt');
@@ -91,7 +91,7 @@ describe('image generation', () => {
     await until(() => calls.length === 3);
     await until(() => db.generations('job').some((g) => g.status === 'done'));
     const done = db.job('job').generations!.find((g) => g.status === 'done')!;
-    expect(done).toMatchObject({ status: 'done', durationMs: 1234, codexVersion: '0.175.0', sent: { prompt: 'Vertical 9:16 frame.\nsheet prompt', attachments: [{ order: 1, name: 'photo.jpg' }] } });
+    expect(done).toMatchObject({ status: 'done', durationMs: 1234, codexVersion: '0.175.0', sent: { prompt: 'sheet prompt', attachments: [{ order: 1, name: 'photo.jpg' }] } });
     expect(done.image).toMatchObject({ name: `JOB 001 Sheet 0${ids.indexOf(done.id) + 1}.png`, origin: { kind: 'generated', jobId: 'job', panelIndex: 1 } });
     expect(s.listGallery(false).map((g) => g.id)).toContain(done.uploadId);
 
@@ -142,9 +142,24 @@ describe('image generation', () => {
       input: { menu: 'composer', images: [{ label: '@image_1', uploadId: 'face' }, { label: '@image_2', uploadId: 'outfit' }], preset: 'matching', mapping: { identity: '@image_1', outfit: '@image_2', pose: '@image_2', background: '@image_2', light: '@image_2' } } as Job['input'],
       result: { prompts: ['base prompt', 'sheet prompt'], attachments: [{ order: 2, label: '@image_2', image: { path: prepared('outfit'), mimeType: 'image/jpeg' } }, { order: 1, label: '@image_1', image: stale, name: 'image.png' }], refusal: null },
     });
-    await service().imagegen.generate('job', 0, '9:16');
+    await service().imagegen.generate('job', 0, 'auto');
     await until(() => calls.length === 1);
     expect(calls[0]!.req.images.map((i) => i.path)).toEqual([prepared('face'), prepared('outfit')]);
+  });
+
+  it('takes a ratio for Reverse only; Character and Composer follow their prompt', async () => {
+    job();
+    job({ id: 'comp', menu: 'composer' });
+    job({ id: 'rev', menu: 'reverse', input: { menu: 'reverse', uploadId: 'photo', options: {} } });
+    const s = service();
+    for (const id of ['job', 'comp']) {
+      await expect(s.imagegen.generate(id, 0, '1:1')).rejects.toThrow(/follow the aspect ratio in the prompt/);
+      await expect(s.imagegen.prepareGenerate(id, 0, '1:1')).rejects.toThrow(/follow the aspect ratio in the prompt/);
+    }
+    expect((await s.imagegen.prepareGenerate('rev', 0, '9:16')).sentPrompt).toBe('Vertical 9:16 frame.\nbase prompt');
+    expect((await s.imagegen.generate('rev', 0, '9:16')).ratio).toBe('9:16');
+    await until(() => calls.length === 1);
+    expect(calls[0]!.req).toMatchObject({ prompt: 'base prompt', ratio: '9:16' });
   });
 
   it('refuses with the image label when a reference file is gone', async () => {

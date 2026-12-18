@@ -9,7 +9,7 @@ import { createCodexImageGenerator, imagegenAvailability, promptWithRatio, type 
 import { resolveRunnerCommand } from '../core/runner/detect.ts';
 import { RunnerError, type ImageInput } from '../core/runner/types.ts';
 import type { Store } from './store.server.ts';
-import { panelName } from '../lib/imagegen-names.ts';
+import { panelName, picksGenerateRatio } from '../lib/imagegen-names.ts';
 import type { Generation, ImagegenStatus, Job, Upload, UploadOrigin } from './contract.ts';
 
 /** What the server needs from Codex; tests inject a fake. */
@@ -150,6 +150,11 @@ export class Imagegen {
 
   private recordTest(passed: boolean, reason?: string) { this.saveSettings({ test: { passed, ...(reason ? { reason } : {}), testedAt: new Date().toISOString() } }); }
 
+  private checkRatio(menu: Job['menu'], ratio: ImageRatio) {
+    if (!IMAGE_RATIOS.includes(ratio)) throw new Error(this.db.uiText('Rasio tidak valid.', 'The aspect ratio is invalid.'));
+    if (ratio !== 'auto' && !picksGenerateRatio(menu)) throw new Error(this.db.uiText('Gambar Karakter dan Composer mengikuti rasio di prompt. Ubah rasio di blok job, lalu generate dengan rasio auto.', 'Character and Composer images follow the aspect ratio in the prompt. Change it in the job blocks, then generate with ratio auto.'));
+  }
+
   async prepareGenerate(
     jobId: string,
     panelIndex: number,
@@ -157,7 +162,6 @@ export class Imagegen {
     options: { refreshStatus?: boolean; checkAvailability?: boolean } = {},
   ): Promise<GenerationSnapshot> {
     const locale = this.db.appLocale();
-    if (!IMAGE_RATIOS.includes(ratio)) throw new Error(this.db.uiText('Rasio tidak valid.', 'The aspect ratio is invalid.'));
     if (!Number.isInteger(panelIndex) || panelIndex < 0) throw new Error(this.db.uiText('Prompt tidak ditemukan.', 'Prompt not found.'));
     if (options.checkAvailability !== false) {
       const status = await this.getStatus(options.refreshStatus ?? false);
@@ -167,6 +171,7 @@ export class Imagegen {
     const job = this.db.job(jobId);
     if (job.menu === 'motion') throw new Error(this.db.uiText('Motion menghasilkan prompt video; generate gambar tidak tersedia.', 'Motion creates video prompts. Image generation is unavailable.'));
     if (job.status !== 'done') throw new Error(this.db.uiText('Job belum selesai.', 'The job has not finished.'));
+    this.checkRatio(job.menu, ratio);
     if (job.result?.refusal != null) throw new Error(this.db.uiText('Job ditolak dan tidak memiliki prompt untuk di-generate.', 'The job was refused and has no prompt for image generation.'));
     const panel = job.panels.find((p) => p.index === panelIndex);
     if (!panel) throw new Error(this.db.uiText('Prompt tidak ditemukan.', 'Prompt not found.'));
@@ -283,13 +288,13 @@ export class Imagegen {
 
   async generate(jobId: string, panelIndex: number, ratio: ImageRatio): Promise<Generation> {
     const locale = this.db.appLocale();
-    if (!IMAGE_RATIOS.includes(ratio)) throw new Error(this.db.uiText('Rasio tidak valid.', 'The aspect ratio is invalid.'));
     const status = await this.getStatus();
     if (!status.enabled) throw new Error(this.db.uiText('Generate gambar dimatikan di Pengaturan.', 'Image generation is disabled in Settings.'));
     if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText('Codex belum siap.', 'Codex is not ready.'));
     const job = this.db.job(jobId);
     if (job.menu === 'motion') throw new Error(this.db.uiText('Motion menghasilkan prompt video; generate gambar tidak tersedia.', 'Motion creates video prompts. Image generation is unavailable.'));
     if (job.status !== 'done') throw new Error(this.db.uiText('Job belum selesai.', 'The job has not finished.'));
+    this.checkRatio(job.menu, ratio);
     const panel = job.panels.find((p) => p.index === panelIndex);
     if (!panel) throw new Error(this.db.uiText('Prompt tidak ditemukan.', 'Prompt not found.'));
     const generation: Generation = {

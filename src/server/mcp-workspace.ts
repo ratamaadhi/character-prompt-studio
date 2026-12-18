@@ -127,8 +127,8 @@ export async function handleWorkspaceMcp(studio: Service, path: string, data: un
       }
 
       case WORKSPACE_MCP_PATHS.jobUpdateAnalysis: {
-        const { jobId, analysis } = parseInput(updateJobAnalysisInputSchema, data);
-        return projectJob(await studio.update(jobId, analysis), studio.db.appLocale());
+        const { jobId, analysis, ratios } = parseInput(updateJobAnalysisInputSchema, data);
+        return projectJob(await studio.update(jobId, analysis, undefined, ratios), studio.db.appLocale());
       }
 
       case WORKSPACE_MCP_PATHS.jobRegenerateSlot: {
@@ -137,8 +137,8 @@ export async function handleWorkspaceMcp(studio: Service, path: string, data: un
       }
 
       case WORKSPACE_MCP_PATHS.composerPreview: {
-        const { jobId, analysis } = parseInput(previewComposerAnalysisInputSchema, data);
-        const preview = await studio.composerPreview(jobId, analysis);
+        const { jobId, analysis, ratio } = parseInput(previewComposerAnalysisInputSchema, data);
+        const preview = await studio.composerPreview(jobId, analysis, ratio);
         return mcpComposerPreviewOutputSchema.parse(redactValue(preview));
       }
 

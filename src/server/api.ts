@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start';
-import type { ConnectionInput, RunnerSelection, StartJobRequest, Job, ReversePartId, ReversePartSetting, ImageRatio } from './contract.ts';
+import type { ConnectionInput, RunnerSelection, StartJobRequest, Job, ReversePartId, ReversePartSetting, FrameRatio, ImageRatio, RatioEdit } from './contract.ts';
 import type { CliRunnerId } from '../core/runner/detect.ts';
 import { resolveLocale, type Locale } from '../core/locale.ts';
 
@@ -33,7 +33,7 @@ export const renameJob = createServerFn({method:'POST'}).validator((data:{id:str
 export const cancelJob = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>serializableJob((await import('./service.server.ts')).service().cancel(data.id)));
 export const duplicateJob = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>{const s=(await import('./service.server.ts')).service(); const job=s.db.job(data.id); return s.start({runner:job.runner,input:job.input});});
 export const regenerateSlot = createServerFn({method:'POST'}).validator((data:{jobId:string;slot:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().regenerate(data.jobId,data.slot).then(serializableJob));
-export const updateAnalysis = createServerFn({method:'POST'}).validator((data:{jobId:string;analysis:unknown})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().update(data.jobId,data.analysis).then(serializableJob));
+export const updateAnalysis = createServerFn({method:'POST'}).validator((data:{jobId:string;analysis:unknown;ratios?:RatioEdit})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().update(data.jobId,data.analysis,undefined,data.ratios).then(serializableJob));
 export const setPanelText = createServerFn({method:'POST'}).validator((data:{jobId:string;index:number;text:string})=>data).handler(async ({data})=>serializableJob((await import('./service.server.ts')).service().panel(data.jobId,data.index,data.text)));
 export const markCopied = createServerFn({method:'POST'}).validator((data:{jobId:string;index:number})=>data).handler(async ({data})=>serializableJob((await import('./service.server.ts')).service().panel(data.jobId,data.index)));
 export const listSavedCharacters = createServerFn().handler(async ()=>(await import('./store.server.ts')).store().characters());
@@ -48,7 +48,7 @@ export const setReverseParts = createServerFn({method:'POST'}).validator((data:{
 export const refineReversePart = createServerFn({method:'POST'}).validator((data:{jobId:string;partId:ReversePartId;text:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().refineReversePart(data.jobId,data.partId,data.text));
 
 export const regenerateComposerDraft = createServerFn({method:'POST'}).validator((data:{jobId:string;slot:string;analysis:unknown})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().composerDraftRegenerate(data.jobId,data.slot,data.analysis));
-export const previewComposerAnalysis = createServerFn({method:'POST'}).validator((data:{jobId:string;analysis:unknown})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().composerPreview(data.jobId,data.analysis));
+export const previewComposerAnalysis = createServerFn({method:'POST'}).validator((data:{jobId:string;analysis:unknown;ratio?:FrameRatio})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().composerPreview(data.jobId,data.analysis,data.ratio));
 export const availableUploads = createServerFn({method:'POST'}).validator((data:{ids:string[]})=>({ids:Array.isArray(data?.ids)?data.ids.filter((id):id is string=>typeof id==='string' && id.length>0).slice(0,4):[]})).handler(async ({data})=>(await import('./service.server.ts')).service().availableUploads(data.ids));
 
 export const listGallery = createServerFn().validator((data:{trashed:boolean})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().listGallery(data.trashed));

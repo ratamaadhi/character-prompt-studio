@@ -13,22 +13,14 @@ import { join } from "node:path";
 import { asRunnerError, failureText, runLocked, type Event } from "./codex.ts";
 import { runProcess, type ProcessResult } from "./process.ts";
 import { RunnerError, type ImageInput } from "./types.ts";
+import { promptWithRatio, type ImageRatio } from "../prompt/ratio.ts";
 
 import { IMAGEGEN_MIN_VERSION, availabilityReason, type ImagegenState } from "./imagegen-availability.ts";
 
 export { IMAGEGEN_MIN_VERSION, type ImagegenState } from "./imagegen-availability.ts";
-export const IMAGE_RATIOS = ["auto", "1:1", "2:3", "3:2", "9:16", "16:9"] as const;
-export type ImageRatio = (typeof IMAGE_RATIOS)[number];
+export { IMAGE_RATIOS, promptWithRatio, type ImageRatio } from "../prompt/ratio.ts";
 
 const DEFAULT_TIMEOUT_MS = 6 * 60_000;
-
-const RATIO_SENTENCE: Record<Exclude<ImageRatio, "auto">, string> = {
-  "1:1": "Square 1:1 frame.",
-  "2:3": "Vertical 2:3 frame.",
-  "3:2": "Horizontal 3:2 frame.",
-  "9:16": "Vertical 9:16 frame.",
-  "16:9": "Horizontal 16:9 frame.",
-};
 
 const systemFor = (locale: Locale) => `You are an image generation step inside an app. Call the image_gen.imagegen tool exactly once.
 Pass the user's message, verbatim and complete, as the tool's \`prompt\`. Do not rewrite, shorten or translate it.
@@ -64,11 +56,6 @@ export interface GeneratedImage {
   /** The exact prompt sent, ratio sentence included. */
   sentPrompt: string;
   durationMs: number;
-}
-
-/** Prompt sent to Codex: the ratio sentence, when one is chosen, before the app's prompt. */
-export function promptWithRatio(prompt: string, ratio: ImageRatio): string {
-  return ratio === "auto" ? prompt : `${RATIO_SENTENCE[ratio]}\n${prompt}`;
 }
 
 export interface CodexImageGenerator {

@@ -7,6 +7,7 @@ import {
   type Analysis,
   type Slot,
 } from "@/core/prompt/character";
+import type { ImageRatio } from "@/core/prompt/ratio";
 import type { Job } from "@/server/contract";
 import { regenerateSlot, updateAnalysis } from "@/server/api";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { characterRatioOptions, RatioBlock } from "@/components/workspace/ratio-select";
 import { useLocale } from "@/lib/locale";
 import { BLOCK_WORD_LIMIT } from "@/lib/prompt-marks";
 import { cn } from "@/lib/utils";
@@ -142,11 +144,14 @@ export function CharacterBlockEditor({
   const restoreFocusRef = useRef(false);
   const pronounId = useId();
 
-  const dirty = !deepEqual(draft, analysis);
+  const options = job.input.menu === "character" ? job.input.options : {};
+  const jobRatios = { ratio: options.ratio ?? "auto", sheetRatio: options.sheetRatio ?? "auto" };
+  const [ratios, setRatios] = useState<{ ratio: ImageRatio; sheetRatio: ImageRatio }>(jobRatios);
+  const ratiosDirty = !deepEqual(ratios, jobRatios);
+  const dirty = ratiosDirty || !deepEqual(draft, analysis);
   const canSave = dirty || job.rawEdited;
   const orNull = (key: string, value: string) => (NULLABLE.has(key) && !value.trim() ? null : value);
 
-  const options = job.input.menu === "character" ? job.input.options : {};
   const knob = intensityKnob(draft, options);
   const clothingExtras = [
     knob ? t("Pas atasan", "Top fit") : null,
@@ -203,6 +208,11 @@ export function CharacterBlockEditor({
     setDraft(updater);
   };
 
+  const editRatios = (change: Partial<typeof ratios>) => {
+    setConfirmDiscard(false);
+    setRatios((current) => ({ ...current, ...change }));
+  };
+
   const showDiscardConfirm = () => {
     if (!confirmDiscard) {
       previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -242,7 +252,7 @@ export function CharacterBlockEditor({
     setDraft(nextDraft);
     clearSlotErrors(slot);
     if (slot === "human") setShowMakeup(false);
-    if (deepEqual(nextDraft, analysis)) setConfirmDiscard(false);
+    if (!ratiosDirty && deepEqual(nextDraft, analysis)) setConfirmDiscard(false);
   };
 
   async function regenerate(slot: Slot) {
@@ -296,7 +306,7 @@ export function CharacterBlockEditor({
     setActionError(null);
     setSaving(true);
     try {
-      const j = await updateAnalysis({ data: { jobId: job.id, analysis: draft } });
+      const j = await updateAnalysis({ data: { jobId: job.id, analysis: draft, ...(ratiosDirty ? { ratios } : {}) } });
       onSaved(j);
       if (j.result?.refusal) {
         setSaveRefusal(j.result.refusal);
@@ -401,7 +411,16 @@ export function CharacterBlockEditor({
             </div>
           )}
           <fieldset disabled={saving || busySlot !== null} className="flex min-w-0 flex-col gap-3">
-            <h2 className="-mb-1 px-1 text-xs font-bold text-muted-foreground">Base &amp; Sheet</h2>
+            <RatioBlock
+              note={t("Ditulis di baris pertama prompt. Tidak memakai runner.", "Written on the first line of the prompt. Does not use the runner.")}
+              options={characterRatioOptions}
+              disabled={saving || busySlot !== null}
+              fields={[
+                { label: "Base", value: ratios.ratio, onChange: (ratio) => editRatios({ ratio }) },
+                { label: "Sheet", value: ratios.sheetRatio, onChange: (sheetRatio) => editRatios({ sheetRatio }) },
+              ]}
+            />
+            <h2 className="mt-2 -mb-1 px-1 text-xs font-bold text-muted-foreground">Base &amp; Sheet</h2>
             {draft.species === "human" && draft.human && (
               <Block
                 title={t("Subjek", "Subject")}

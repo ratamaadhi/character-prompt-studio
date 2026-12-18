@@ -19,11 +19,12 @@ import {
   inline,
   TRIMMED_BLOCK_WARNING,
 } from "./shared.ts";
+import { framePhrase, type ImageRatio } from "./ratio.ts";
 import { avoid, realism, type Surface } from "./realism.ts";
 import { warningTemplate, warningText, type WarningCatalog, type WarningText } from "./warning-text.ts";
 
 export const id = "character";
-export const version = "2.1.0";
+export const version = "2.2.0";
 
 /** Camera & Style presets of the Base prompt. */
 export const styleOptions = styles;
@@ -37,6 +38,10 @@ export interface Input {
   notes?: string;
   /** Camera preset of the Base prompt. Default "raw-mobile". */
   style?: Style;
+  /** Output ratio stated in the Base prompt. Default "auto" (not stated). */
+  ratio?: ImageRatio;
+  /** Output ratio stated in the Sheet prompt. Default "auto" (not stated). */
+  sheetRatio?: ImageRatio;
   /** Human sheet layout; animals always get the 4-panel quadruped sheet. Default "4-panel". */
   sheetVariant?: SheetVariant;
   /** Build and fabric tension, humans only. Default 2. */
@@ -203,6 +208,9 @@ const CAMERA_PRESETS: Record<Style, string> = {
   cinematic: "Anamorphic 2.39:1 framing, 40mm, motivated practical lighting, shallow depth of field, filmic contrast",
   editorial: "Medium-format look, 80mm, single beauty dish, clean shadows",
 };
+
+/** The cinematic lens without its own 2.39:1 frame, for when the user picks an output ratio. */
+const CINEMATIC_WITH_RATIO = CAMERA_PRESETS.cinematic.replace("2.39:1 framing", "lens look");
 
 const LAYOUTS = {
   "4-panel": [
@@ -587,9 +595,14 @@ function surfaceOf(subject: Subject): Surface {
   return subject.species === "human" ? "skin" : "animal";
 }
 
-function baseCamera(subject: Subject, style: Style): string {
+function ratioLine(ratio: ImageRatio | undefined): string {
+  return contentLine("Aspect Ratio", framePhrase(ratio) ?? "");
+}
+
+function baseCamera(subject: Subject, style: Style, ratio: ImageRatio | undefined): string {
   const angle = subject.species === "human" ? "" : ", eye-level camera angle";
-  return `${CAMERA_PRESETS[style]}${angle}, ${realism(surfaceOf(subject), { photo: style })}.`;
+  const lens = style === "cinematic" && framePhrase(ratio) ? CINEMATIC_WITH_RATIO : CAMERA_PRESETS[style];
+  return `${lens}${angle}, ${realism(surfaceOf(subject), { photo: style })}.`;
 }
 
 /** Flow has no negative field, so both prompts end with a Negative block. */
@@ -632,16 +645,18 @@ function buildPrompts(analysis: Analysis, input: Input, report: Report): string[
   const pose = poseClauses(analysis, report);
   const environment = environmentClauses(analysis);
   const base = joinLines([
+    ratioLine(input.ratio),
     subjectLine,
     contentLine("Pose", fitToLimit("Pose", pose, report)),
     line("Clothing", clothing),
     contentLine("Environment", fitToLimit("Environment", environment, report)),
-    line("Camera & Style", baseCamera(subject, input.style ?? "raw-mobile")),
+    line("Camera & Style", baseCamera(subject, input.style ?? "raw-mobile", input.ratio)),
     negative,
   ]);
 
   const frame = sheetFrame(subject, input.sheetVariant ?? "4-panel");
   const sheet = joinLines([
+    ratioLine(input.sheetRatio),
     line("Layout", frame.layout),
     subjectLine,
     line("Clothing", `${sheetClothing(subject, clothing, input)} ${CLOSING_PHRASE}`),

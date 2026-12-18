@@ -3,12 +3,12 @@ import { DEFAULT_LOCALE, type Locale } from "../core/locale.ts";
 import { sheetVariants } from "../core/prompt/character.ts";
 import { defaultMappings, type Preset as ComposerPreset } from "../core/prompt/composer.ts";
 import { attachmentGuideFor, motionSpeedOptions, styleOptions as motionStyleOptions } from "../core/prompt/motion.ts";
+import { frameRatios, IMAGE_RATIOS } from "../core/prompt/ratio.ts";
 import { replaceableOptions } from "../core/prompt/reverse.ts";
 import { styles } from "../core/prompt/shared.ts";
 import type { RunnerId } from "../core/runner/types.ts";
 import type {
   GenerationStatus,
-  ImageRatio,
   Job,
   JobError,
   JobInput,
@@ -57,7 +57,6 @@ const jobErrorKinds = [
   "input",
 ] as const satisfies readonly JobError["kind"][];
 const imageMimeTypes = ["image/png", "image/jpeg", "image/webp"] as const;
-const imageRatios = ["auto", "1:1", "2:3", "3:2", "9:16", "16:9"] as const satisfies readonly ImageRatio[];
 const composerSlotKeys = ["identity", "outfit", "pose", "background", "light"] as const;
 
 const nonEmptyString = (message: string) => z.string().trim().min(1, message);
@@ -105,6 +104,8 @@ export const runnerSelectionSchema = z
 export const characterOptionsSchema = z.strictObject({
   notes: z.string().optional().describe("Catatan tambahan untuk analisis karakter."),
   style: z.enum(styles).optional().describe("Preset kamera dan gaya untuk prompt Base."),
+  ratio: z.enum(IMAGE_RATIOS).optional().describe("Rasio output di prompt Base (bawaan auto: tidak disebut)."),
+  sheetRatio: z.enum(IMAGE_RATIOS).optional().describe("Rasio output di prompt Sheet (bawaan auto: tidak disebut)."),
   sheetVariant: z.enum(sheetVariants).optional().describe("Tata letak sheet untuk karakter manusia."),
   intensity: z.literal([0, 1, 2, 3]).optional().describe("Level intensitas siluet dan ketegangan kain (0–3)."),
   sheetAsIdentityAnchor: z
@@ -172,6 +173,7 @@ export const composerJobInputSchema = z
     notes: z.string().optional().describe("Catatan tambahan untuk Composer."),
     variants: z.literal([1, 2, 3, 4]).optional().describe("Jumlah varian prompt (1–4)."),
     style: z.enum(styles).optional().describe("Preset kamera dan gaya."),
+    ratio: z.enum(frameRatios).optional().describe("Rasio output di setiap prompt (bawaan 9:16)."),
   })
   .superRefine((value, ctx) => {
     value.images.forEach((img, index) => {
@@ -354,7 +356,7 @@ export const mcpGenerationSchema = z.object({
   jobId: z.string(),
   panelIndex: z.number(),
   status: z.enum(generationStatuses),
-  ratio: z.enum(imageRatios),
+  ratio: z.enum(IMAGE_RATIOS),
   createdAt: z.string(),
   startedAt: z.string().optional(),
   finishedAt: z.string().optional(),

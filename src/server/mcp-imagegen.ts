@@ -1,5 +1,5 @@
 import { translate, type Locale } from "../core/locale.ts";
-import { panelName } from "../lib/imagegen-names.ts";
+import { panelName, picksGenerateRatio } from "../lib/imagegen-names.ts";
 import { createHash } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
@@ -82,7 +82,7 @@ export const generateImageInputSchema = z.strictObject({
     .enum(IMAGE_RATIOS)
     .optional()
     .default("auto")
-    .describe("Rasio gambar hasil (auto, 1:1, 2:3, 3:2, 9:16, atau 16:9)."),
+    .describe(`Rasio gambar hasil, khusus Reverse (${IMAGE_RATIOS.join(", ")}). Karakter dan Composer harus auto: rasionya mengikuti prompt, ubah lewat ratios di update_job_analysis.`),
   requestId: nonEmptyString("requestId tidak boleh kosong.")
     .optional()
     .describe("ID permintaan opsional untuk idempotensi saat pengulangan panggilan."),
@@ -306,7 +306,7 @@ function buildGenerateConfirmOptions(
   const attachmentsText = snapshot.attachments.length
     ? snapshot.attachments.map(a => `${a.order}. ${a.label} — ${confirmationLabel(redactSensitiveText(a.name, secrets, storeDir))}`).join("\n")
     : t("Tidak ada", "None");
-  const ratio = snapshot.ratio === "auto" ? t("Otomatis", "Automatic") : snapshot.ratio;
+  const ratio = !picksGenerateRatio(snapshot.menu) ? t("mengikuti prompt", "follows the prompt") : snapshot.ratio === "auto" ? t("Otomatis", "Automatic") : snapshot.ratio;
   const menu = { character: t("Karakter", "Character"), composer: "Composer", reverse: "Reverse" }[snapshot.menu];
   const count = snapshot.attachments.length;
   return {

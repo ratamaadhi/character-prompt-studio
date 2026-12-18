@@ -14,9 +14,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ImagePreview } from "@/components/workspace/image-preview";
-import { isActiveGeneration, RATIO_OPTIONS, ratioLabel as formatRatioLabel, readiness, readRatio, useImagegenStatus, writeRatio } from "@/lib/imagegen";
+import { IMAGE_RATIOS } from "@/core/prompt/ratio";
+import { isActiveGeneration, ratioLabel as formatRatioLabel, readiness, picksGenerateRatio, readRatio, useImagegenStatus, writeRatio } from "@/lib/imagegen";
 import { useLocale } from "@/lib/locale";
 import { trashGalleryItems, useGalleryChanged } from "@/lib/media-trash";
+import { cn } from "@/lib/utils";
 import { cancelGeneration, generateImage } from "@/server/api";
 import type { Generation, ImageRatio, Job } from "@/server/contract";
 
@@ -27,14 +29,15 @@ export interface PanelImagegenProps {
   onChange: () => void;
 }
 
-/** "Generate gambar" with its ratio menu, beside "Salin prompt". Hidden when switched off or for Motion. */
+/** "Generate gambar" beside "Salin prompt", with a ratio menu where the prompt has no ratio setting (Reverse). Hidden when switched off or for Motion. */
 export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps) {
   const { locale, t } = useLocale();
   const status = useImagegenStatus();
   const state = readiness(status, job.menu, locale);
   const [ratio, setRatio] = useState<ImageRatio>("auto");
   const [busy, setBusy] = useState(false);
-  useEffect(() => setRatio(readRatio(job.menu)), [job.menu]);
+  const picksRatio = picksGenerateRatio(job.menu);
+  useEffect(() => setRatio(picksRatio ? readRatio(job.menu) : "auto"), [job.menu, picksRatio]);
   if (!state.show) return null;
 
   async function generate() {
@@ -55,7 +58,7 @@ export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps
       <Button
         type="button"
         variant="secondary"
-        className="flex-1 rounded-r-md sm:flex-none"
+        className={cn("flex-1 sm:flex-none", picksRatio && "rounded-r-md")}
         disabled={!state.ready || busy}
         {...(!state.ready ? { title: state.reason } : {})}
         onClick={() => void generate()}
@@ -63,31 +66,33 @@ export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps
         {busy ? <Loader2Icon className="animate-spin" /> : <ImagePlusIcon />}
         {t("Generate gambar", "Generate image")}
       </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" variant="secondary" className="rounded-l-md px-3 tabular-nums" disabled={!state.ready} aria-label={t(`Rasio gambar: ${ratioLabel}`, `Image aspect ratio: ${ratioLabel}`)}>
-            {ratio === "auto" ? null : <span className="text-xs font-semibold">{ratioLabel}</span>}
-            <ChevronDownIcon />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-40">
-          <DropdownMenuLabel className="text-xs text-muted-foreground">{t("Rasio gambar", "Image aspect ratio")}</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={ratio}
-            onValueChange={(value) => {
-              const next = value as ImageRatio;
-              setRatio(next);
-              writeRatio(job.menu, next);
-            }}
-          >
-            {RATIO_OPTIONS.map((r) => (
-              <DropdownMenuRadioItem key={r.id} value={r.id} className="tabular-nums">
-                {formatRatioLabel(r.id, locale)}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {picksRatio && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="secondary" className="rounded-l-md px-3 tabular-nums" disabled={!state.ready} aria-label={t(`Rasio gambar: ${ratioLabel}`, `Image aspect ratio: ${ratioLabel}`)}>
+              {ratio === "auto" ? null : <span className="text-xs font-semibold">{ratioLabel}</span>}
+              <ChevronDownIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-40">
+            <DropdownMenuLabel className="text-xs text-muted-foreground">{t("Rasio gambar", "Image aspect ratio")}</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={ratio}
+              onValueChange={(value) => {
+                const next = value as ImageRatio;
+                setRatio(next);
+                writeRatio(job.menu, next);
+              }}
+            >
+              {IMAGE_RATIOS.map((value) => (
+                <DropdownMenuRadioItem key={value} value={value} className="tabular-nums">
+                  {formatRatioLabel(value, locale)}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   );
 }
