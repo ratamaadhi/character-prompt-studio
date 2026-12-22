@@ -51,7 +51,7 @@ Tidak ada media, prompt, atau job di server.
 ```
 
 - Ditandatangani Ed25519. `kid` memilih kunci dari daftar kunci publik tepercaya di app (`primary`, `standby`).
-- `exp` = 30 hari sejak diterbitkan, atau `trialEndsAt` untuk plan `trial`, mana yang lebih dulu.
+- `exp` = 30 hari sejak diterbitkan, untuk semua plan. Lewat `trialEndsAt` dengan plan `trial`, app masuk mode baca saja; token yang masih berlaku tidak mengubah itu.
 - App me-refresh diam-diam saat online. Tanpa token sah, app menampilkan layar login.
 - Sebelum login pertama, updater memakai batas bawaan `2.0.0`, sama dengan isi token.
 
