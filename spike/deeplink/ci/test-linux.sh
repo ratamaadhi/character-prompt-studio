@@ -9,7 +9,8 @@ Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 & export DISPLAY=:99; sleep 2
 rm -f "$log"
 
 # Without a desktop environment xdg-open runs the handler in the foreground, so it is detached and capped.
-open_url() { timeout 30 xdg-open "$1" >/dev/null 2>&1 & }
+# The AppImage is stopped by killing its FUSE runtime, so bash reports a harmless "Bus error" for it.
+open_url() { timeout 30 xdg-open "$1" >>/tmp/xdg-open.out 2>&1 & }
 
 stop() { pkill -f "$appimage" || true; pkill -f promptstudio-spike || true; sleep 3; }
 
@@ -26,5 +27,6 @@ open_url "promptstudio-spike://callback?code=linux-b-warm"; sleep 5; check "AppI
 stop
 open_url "promptstudio-spike://callback?code=linux-b-cold"; sleep 10; check "AppImage B (own .desktop file) cold start" linux-b-cold
 stop
+echo "--- xdg-open output"; cat /tmp/xdg-open.out 2>/dev/null; cat "$HOME/.local/share/applications/promptstudio-spike.desktop" 2>/dev/null
 echo "--- app stderr A"; tail -20 /tmp/spike-a.out; echo "--- app stderr B"; tail -20 /tmp/spike-b.out
 finish

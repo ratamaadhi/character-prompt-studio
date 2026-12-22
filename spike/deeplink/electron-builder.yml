@@ -2,6 +2,8 @@
 appId: dev.tama.promptstudio.deeplinkspike
 electronVersion: 45.6.1
 npmRebuild: false
+# Same no-space naming as the real installers (root electron-builder.yml); xdg-open mis-parses quoted Exec paths.
+artifactName: PromptStudio-Deeplink-Spike-${version}-${os}-${arch}.${ext}
 directories:
   output: dist
 files:
