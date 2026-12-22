@@ -9,7 +9,7 @@ import type { FeedRelease } from "./release-feed.ts";
 const version = "0.2.0";
 const names = ["mac-arm64.zip", "mac-x64.zip", "win-x64-setup.exe", "linux-x64.AppImage"].map((suffix) => `Character-Prompt-Studio-${version}-${suffix}`);
 const manifest = buildManifest(version, names.map((name) => ({ name, ...classify(name, version)!, size: 100, sha256: "a".repeat(64) })));
-const release: FeedRelease = { tag: `v${version}`, version, prerelease: false, htmlUrl: "https://example.com", assets: manifest.files.map((f) => ({ name: f.name, size: f.size, url: "https://example.com/asset" })) };
+const release: FeedRelease = { tag: `v${version}`, version, prerelease: false, notes: "", assets: manifest.files.map((f) => ({ name: f.name, size: f.size, url: "https://example.com/asset" })) };
 const target: UpdateTarget = { platform: "darwin", arch: "arm64", kind: "zip" };
 const key = createKey();
 function input(text = serializeManifest(manifest)) {

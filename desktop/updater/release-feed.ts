@@ -3,13 +3,16 @@ import { MANIFEST_FILE, SIGNATURE_FILE } from "./manifest.ts";
 import { compareVersions, isNewer, parseVersion } from "./version.ts";
 
 export interface FeedAsset { name: string; url: string; size: number }
-export interface FeedRelease { tag: string; version: string; prerelease: boolean; htmlUrl: string; assets: FeedAsset[] }
+/** `notes` is the release body (Markdown), capped. The app shows it instead of linking to the release (D30). */
+export interface FeedRelease { tag: string; version: string; prerelease: boolean; notes: string; assets: FeedAsset[] }
+
+const MAX_NOTES = 20_000;
 
 export function parseReleases(json: unknown): FeedRelease[] {
   if (!Array.isArray(json)) return [];
   const releases: FeedRelease[] = [];
   for (const item of json) {
-    if (!item || typeof item !== "object" || item.draft !== false || typeof item.tag_name !== "string" || !item.tag_name.startsWith("v") || typeof item.html_url !== "string" || !item.html_url || !Array.isArray(item.assets)) continue;
+    if (!item || typeof item !== "object" || item.draft !== false || typeof item.tag_name !== "string" || !item.tag_name.startsWith("v") || !Array.isArray(item.assets)) continue;
     const version = item.tag_name.slice(1);
     const parsed = parseVersion(version);
     if (!parsed || version.startsWith("v")) continue;
@@ -19,7 +22,8 @@ export function parseReleases(json: unknown): FeedRelease[] {
         assets.push({ name: asset.name, url: asset.browser_download_url, size: asset.size });
       }
     }
-    releases.push({ tag: item.tag_name, version, prerelease: item.prerelease === true || parsed.prerelease.length > 0, htmlUrl: item.html_url, assets });
+    const notes = typeof item.body === "string" ? item.body.slice(0, MAX_NOTES) : "";
+    releases.push({ tag: item.tag_name, version, prerelease: item.prerelease === true || parsed.prerelease.length > 0, notes, assets });
   }
   return releases;
 }

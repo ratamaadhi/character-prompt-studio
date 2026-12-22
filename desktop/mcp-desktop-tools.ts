@@ -38,7 +38,6 @@ export type DesktopAuthorizationTarget =
       operation: "install_update";
       version: string;
       current: string;
-      notesUrl: string;
     }
   | {
       operation: "set_update_prerelease";
@@ -143,8 +142,8 @@ export const mcpUpdateStatusSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("idle"), lastChecked: z.string().nullable() }),
   z.object({ state: z.literal("checking") }),
   z.object({ state: z.literal("downloading"), version: z.string(), percent: z.number() }),
-  z.object({ state: z.literal("ready"), version: z.string(), notesUrl: z.string() }),
-  z.object({ state: z.literal("manual"), version: z.string(), url: z.string(), reason: z.string() }),
+  z.object({ state: z.literal("ready"), version: z.string() }),
+  z.object({ state: z.literal("manual"), version: z.string(), downloadUrl: z.string().nullable(), reason: z.string() }),
   z.object({ state: z.literal("error"), message: z.string(), lastChecked: z.string().nullable() }),
 ]);
 
@@ -269,7 +268,10 @@ function projectDesktopInfo(raw: unknown): McpDesktopInfoView {
   return mcpDesktopInfoOutputSchema.parse(redacted);
 }
 
-function sanitizeUpdateStatus(status: UpdateStatus): UpdateStatus {
+type McpUpdateStatus = z.infer<typeof mcpUpdateStatusSchema>;
+
+/** The status an agent sees: no release notes (they stay in the app). */
+function sanitizeUpdateStatus(status: McpUpdateStatus): McpUpdateStatus {
   switch (status.state) {
     case "unsupported":
       return { state: "unsupported", reason: sanitizeDiagnosticText(status.reason) };
@@ -283,13 +285,12 @@ function sanitizeUpdateStatus(status: UpdateStatus): UpdateStatus {
       return {
         state: "ready",
         version: redactSensitiveText(status.version),
-        notesUrl: redactSensitiveText(status.notesUrl),
       };
     case "manual":
       return {
         state: "manual",
         version: redactSensitiveText(status.version),
-        url: redactSensitiveText(status.url),
+        downloadUrl: status.downloadUrl ? redactSensitiveText(status.downloadUrl) : null,
         reason: sanitizeDiagnosticText(status.reason),
       };
     case "error":
@@ -462,7 +463,6 @@ export function createDesktopBridgeHandler(deps: DesktopBridgeDeps): DesktopBrid
             throw new Error(describeInstallNotReady(initial.status));
           }
           const preparedVersion = initial.status.version;
-          const notesUrl = initial.status.notesUrl;
           const currentVersion = initial.current;
 
           if (version !== undefined && normalizeVersion(version) !== normalizeVersion(preparedVersion)) {
@@ -490,7 +490,6 @@ export function createDesktopBridgeHandler(deps: DesktopBridgeDeps): DesktopBrid
                 operation: "install_update",
                 version: preparedVersion,
                 current: currentVersion,
-                notesUrl,
               },
             },
             signal,

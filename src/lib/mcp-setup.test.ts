@@ -42,4 +42,13 @@ describe("mcpInstallPrompt", () => {
   it("tells the agent where the app is", () => {
     expect(mcpInstallPrompt(mac)).toContain(`Program: ${mac.command}\nServer MCP: ${mac.entry}`);
   });
+
+  it("carries every agent's setup and no link", () => {
+    const prompt = mcpInstallPrompt(mac, "en");
+    for (const agent of ["codex", "claude", "antigravity", "opencode"] as const) {
+      expect(prompt).toContain(mcpAgentSetup(agent, mac, "en").command);
+    }
+    expect(prompt).toContain("get_backend_status");
+    expect(prompt).not.toMatch(/https?:\/\//);
+  });
 });

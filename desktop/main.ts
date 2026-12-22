@@ -345,6 +345,7 @@ const updater = new UpdaterController({
   dataDir,
   pid: process.pid,
   packaged: app.isPackaged,
+  downloadPage: accountUrl(),
   fetch: (url) =>
     net.fetch(url, url.startsWith("https://api.github.com/") ? { headers: { Accept: "application/vnd.github+json" } } : undefined),
   run: async (cmd, args) => ({ stdout: (await execFileAsync(cmd, args)).stdout }),

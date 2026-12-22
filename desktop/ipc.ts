@@ -31,16 +31,15 @@ export const IPC = {
   accountChanged: "account:changed",
 } as const;
 
-/** Where every release and its notes live; shown in Settings › Updates. */
-export const RELEASES_PAGE = "https://github.com/ratamaadhi/character-prompt-studio/releases";
-
 export type UpdateStatus =
   | { state: "unsupported"; reason: string }
   | { state: "idle"; lastChecked: string | null }
   | { state: "checking" }
   | { state: "downloading"; version: string; percent: number }
-  | { state: "ready"; version: string; notesUrl: string }
-  | { state: "manual"; version: string; url: string; reason: string }
+  /** `notes` is the release's own text, shown in the app (D30: the app links to no repository). */
+  | { state: "ready"; version: string; notes: string }
+  /** `downloadUrl` is the product website once it exists, otherwise null. */
+  | { state: "manual"; version: string; notes: string; downloadUrl: string | null; reason: string }
   | { state: "error"; message: string; lastChecked: string | null };
 
 export interface UpdateState {

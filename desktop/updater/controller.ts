@@ -20,7 +20,6 @@ import { UpdateRejected, verifyRelease, type UpdateTarget, type VerifiedUpdate }
 import type { UpdateState, UpdateStatus } from "../ipc.ts";
 
 export const RELEASES_URL = "https://api.github.com/repos/ratamaadhi/character-prompt-studio/releases?per_page=30";
-export { RELEASES_PAGE } from "../ipc.ts";
 const FIRST_CHECK_MS = 30_000;
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const STAGING_PREFIX = ".cps-update-";
@@ -58,8 +57,8 @@ const NATIVE_CHANGED_TEXT = bilingual(
   "Update installer changed after downloading; update was not installed.",
 );
 const TARGET_UNSUPPORTED_TEXT = bilingual(
-  "Sistem ini belum didukung pembaruan otomatis. Unduh versi baru dari halaman rilis.",
-  "Automatic updates are not supported on this system yet. Download the new version from the releases page.",
+  "Sistem ini belum didukung pembaruan otomatis. Unduh versi baru dari situs Character Prompt Studio.",
+  "Automatic updates are not supported on this system yet. Download the new version from the Character Prompt Studio website.",
 );
 const CHECK_FAILED_TEXT = bilingual(
   "Gagal memeriksa pembaruan. Coba lagi nanti.",
@@ -70,12 +69,12 @@ const INCOMPLETE_RELEASE_TEXT = bilingual(
   "Update release is incomplete.",
 );
 const DEB_MANUAL_TEXT = bilingual(
-  "Paket .deb tidak bisa memperbarui dirinya sendiri. Unduh versi baru dari halaman rilis.",
-  "The .deb package cannot update itself. Download the new version from the releases page.",
+  "Paket .deb tidak bisa memperbarui dirinya sendiri. Unduh versi baru dari situs Character Prompt Studio.",
+  "The .deb package cannot update itself. Download the new version from the Character Prompt Studio website.",
 );
 const APPIMAGE_NOT_WRITABLE_MANUAL_TEXT = bilingual(
-  "Folder AppImage tidak bisa ditulis oleh akun ini. Unduh versi baru dari halaman rilis.",
-  "The AppImage folder is not writable by this account. Download the new version from the releases page.",
+  "Folder AppImage tidak bisa ditulis oleh akun ini. Unduh versi baru dari situs Character Prompt Studio.",
+  "The AppImage folder is not writable by this account. Download the new version from the Character Prompt Studio website.",
 );
 const NATIVE_HASH_MISMATCH_TEXT = bilingual(
   "Installer yang diunduh tidak cocok dengan manifest bertanda tangan; tidak dipasang.",
@@ -116,6 +115,8 @@ export interface UpdaterDeps {
   /** Runs once when this version starts after its own update was installed. */
   afterInstalled?: (version: string) => Promise<void>;
   now?: () => Date;
+  /** Where to download by hand (D30: the product website, never the repository); null until it exists. */
+  downloadPage?: string | null;
   /** D29: releases at or above this version are never installed. Read at every check (it comes from the entitlement token). */
   updatesBelow?: () => string;
   /** Tests only: other trusted keys, and a stand-in for starting the swap helper. */
@@ -416,7 +417,8 @@ export class UpdaterController {
           {
             state: "manual",
             version: release.version,
-            url: release.htmlUrl,
+            notes: release.notes,
+            downloadUrl: this.deps.downloadPage ?? null,
             reason: formatBilingual(TARGET_UNSUPPORTED_TEXT, this.currentLocale()),
           },
           TARGET_UNSUPPORTED_TEXT,
@@ -480,25 +482,25 @@ export class UpdaterController {
     return verified;
   }
 
-  private offerManual(version: string, url: string, text: BilingualText, prerelease: boolean, checkedAt: string): void {
+  private offerManual(version: string, notes: string, text: BilingualText, prerelease: boolean, checkedAt: string): void {
     if (this.prereleaseDisallowed(prerelease)) {
       this.set({ state: "idle", lastChecked: checkedAt });
       return;
     }
     this.offerPrerelease = prerelease;
-    this.set({ state: "manual", version, url, reason: formatBilingual(text, this.currentLocale()) }, text);
+    this.set({ state: "manual", version, notes, downloadUrl: this.deps.downloadPage ?? null, reason: formatBilingual(text, this.currentLocale()) }, text);
   }
 
   private async prepare(release: FeedRelease, v: VerifiedUpdate, checkedAt: string): Promise<void> {
     const kind = v.file.kind;
     if (kind === "deb") {
-      this.offerManual(v.version, release.htmlUrl, DEB_MANUAL_TEXT, release.prerelease, checkedAt);
+      this.offerManual(v.version, release.notes, DEB_MANUAL_TEXT, release.prerelease, checkedAt);
       return;
     }
     if (kind === "zip") {
       const location = checkMacBundleLocationDetail(this.deps.exePath, { isWritable: this.deps.isWritable });
       if (!location.ok) {
-        this.offerManual(v.version, release.htmlUrl, location.text, release.prerelease, checkedAt);
+        this.offerManual(v.version, release.notes, location.text, release.prerelease, checkedAt);
         return;
       }
       this.set({ state: "downloading", version: v.version, percent: 0 });
@@ -533,7 +535,7 @@ export class UpdaterController {
       if (kind === "appimage") {
         const appImage = this.deps.env.APPIMAGE ?? "";
         if (!this.deps.isWritable(dirname(appImage))) {
-          this.offerManual(v.version, release.htmlUrl, APPIMAGE_NOT_WRITABLE_MANUAL_TEXT, release.prerelease, checkedAt);
+          this.offerManual(v.version, release.notes, APPIMAGE_NOT_WRITABLE_MANUAL_TEXT, release.prerelease, checkedAt);
           return;
         }
       }
@@ -557,7 +559,7 @@ export class UpdaterController {
     }
     this.offerPrerelease = release.prerelease;
     this.deps.log.info(`updater: ${v.version} ready (checked ${checkedAt})`);
-    this.set({ state: "ready", version: v.version, notesUrl: release.htmlUrl });
+    this.set({ state: "ready", version: v.version, notes: release.notes });
   }
 
   /** Removes staging folders left next to the bundle by an earlier run that quit before installing. */

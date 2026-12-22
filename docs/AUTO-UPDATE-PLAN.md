@@ -110,7 +110,7 @@ Semua di `desktop/updater/`, dengan test untuk tiap modul:
   - Versi yang ditawarkan feed harus sama dengan versi bertanda tangan.
   - SHA-256 file hasil unduhan dicocokkan dengan manifest setelah unduh, lalu sekali lagi tepat sebelum `quitAndInstall`.
   - AppImage hanya diperbarui otomatis bila foldernya bisa ditulis; selain itu `manual`.
-- **`.deb` dan lokasi yang tidak bisa diperbarui:** status `manual` berisi tautan ke halaman rilis dan alasannya.
+- **`.deb` dan lokasi yang tidak bisa diperbarui:** status `manual` berisi alasannya dan, bila domain sudah ada, tautan ke situs produk (D30).
 - **`controller.ts`:**
   - cek pertama 30 detik setelah app dibuka, lalu tiap 24 jam;
   - pemanggilan cek yang bersamaan digabung jadi satu; klik pasang kedua saat pemasangan berjalan diabaikan;

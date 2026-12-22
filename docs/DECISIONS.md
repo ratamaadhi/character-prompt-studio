@@ -134,3 +134,13 @@ Repo app tetap publik. Login adalah gerbang bagi pengguna biasa, bukan proteksi 
 **Update (memperluas D18).** Sumber rilis, manifest bertanda tangan, dan kunci rilis D18 tidak berubah. Updater tidak memasang versi yang sama dengan atau lebih tinggi dari `updatesBelow` di token.
 
 Ditunda: payment gateway (Midtrans atau Xendit) sebagai sumber baris `purchases` berikutnya; login email OTP; harga; domain. Ditolak: Supabase (Edge Function berjalan di Deno, alur login desktop harus dirakit sendiri, email bawaan hanya untuk anggota tim dengan batas 2 email per jam); magic link sebagai login pertama (butuh SMTP sendiri); Postgres di Dokploy (backup diurus sendiri); menjadikan repo app private dan mengunci unduhan (mengubah sumber rilis D18 tanpa menambah perlindungan berarti); trial berbasis kuota job (app harus melapor setiap job ke server); JWT sesi auth sebagai token hak akses (umurnya pendek, tidak cocok untuk masa tenggang offline); fingerprint hardware; pencabutan perangkat hanya oleh admin; mengunci seluruh app setelah trial habis (data pengguna terasa disandera); memakai kunci rilis D18 untuk token (VPS yang dibobol bisa menyusupkan update palsu). Rencana: [MONETIZATION-PLAN.md](MONETIZATION-PLAN.md).
+
+## D30 — App tidak menautkan ke repo; catatan rilis dan panduan tampil di dalam app (mengubah D18 dan D26)
+
+Diminta pemilik 2026-12-22. Antarmuka app, prompt yang disalin pengguna, dan respons MCP tidak memuat tautan atau nama repo app. Tujuannya agar pengguna biasa tidak diarahkan ke source; ini kosmetik, bukan kerahasiaan, karena repo tetap publik dan updater tetap menghubungi GitHub di latar belakang (D18).
+
+- **Pembaruan.** Catatan rilis diambil dari isi rilis dan ditampilkan sebagai teks di Pengaturan › Pembaruan, dengan tautan Markdown diganti teksnya dan URL dibuang. Status `manual` mengarahkan ke situs Character Prompt Studio dan hanya menampilkan tombol unduh bila domain server akun (D29) sudah ditanam; sebelum itu hanya alasannya. Status untuk agent MCP tidak memuat catatan rilis maupun URL.
+- **MCP (mengubah D26).** Prompt pemasangan yang disalin memuat perintah setiap agent dan langkah cek `get_backend_status`, sehingga tidak perlu membuka `docs/MCP-SETUP.md` di repo. Tombol "Panduan lengkap" dihapus. `docs/MCP-SETUP.md` tetap ada untuk pengembang.
+- **FFmpeg.** Skrip build FFmpeg (`ffmpeg-source.env`, `ffmpeg-build-common.sh`, `build-ffmpeg-macos.sh`, `build-ffmpeg-portable.sh`) dibundel dan ditampilkan di halaman Tentang, menggantikan tautan ke folder `scripts/`. Ini menjaga kewajiban LGPL atas skrip build tanpa menautkan repo. Tautan ke ffmpeg.org dan sumber zlib tetap ada.
+
+Tautan ke proyek pihak ketiga (FFmpeg, zlib, yt-dlp) tetap boleh.

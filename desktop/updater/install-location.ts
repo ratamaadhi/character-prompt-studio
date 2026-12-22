@@ -7,8 +7,8 @@ export type LocationCheck = { ok: true; bundlePath: string } | { ok: false; reas
 export type LocationCheckDetail = { ok: true; bundlePath: string } | { ok: false; text: BilingualText };
 
 const BUNDLE_NOT_FOUND = bilingual(
-  "Bundle aplikasi tidak ditemukan. Perbarui secara manual dari halaman rilis.",
-  "App bundle not found. Update manually from the releases page.",
+  "Bundle aplikasi tidak ditemukan. Perbarui secara manual dari situs Character Prompt Studio.",
+  "App bundle not found. Update manually from the Character Prompt Studio website.",
 );
 const MOVE_FROM_DMG = bilingual(
   "Pindahkan aplikasi dari disk image ke folder Applications untuk memperbarui.",
@@ -19,8 +19,8 @@ const MOVE_TRANSLOCATED = bilingual(
   "Move the app to the Applications folder and reopen it to update.",
 );
 const FOLDER_NOT_WRITABLE = bilingual(
-  "Folder aplikasi tidak dapat ditulis. Perbarui secara manual dari halaman rilis.",
-  "App folder is not writable. Update manually from the releases page.",
+  "Folder aplikasi tidak dapat ditulis. Perbarui secara manual dari situs Character Prompt Studio.",
+  "App folder is not writable. Update manually from the Character Prompt Studio website.",
 );
 
 export function checkMacBundleLocationDetail(
