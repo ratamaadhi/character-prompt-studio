@@ -3,7 +3,7 @@
 set -u
 dist="$1"; log="$HOME/promptstudio-spike.log"; app="$HOME/Applications/PromptStudio Deeplink Spike.app"
 . "$(dirname "$0")/check.sh"
-mkdir -p "$HOME/Applications"; ditto -x -k "$dist"/*-mac.zip "$HOME/Applications/"; rm -f "$log"
+mkdir -p "$HOME/Applications"; ditto -x -k "$dist"/*.zip "$HOME/Applications/"; rm -f "$log"
 open "$app"; sleep 6
 open "promptstudio-spike://callback?code=mac-warm"; sleep 4; check "macOS running app" mac-warm
 osascript -e 'quit app "PromptStudio Deeplink Spike"'; sleep 4

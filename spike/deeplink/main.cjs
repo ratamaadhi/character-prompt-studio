@@ -26,6 +26,12 @@ function show(url) {
   win.focus();
 }
 
+// xdg-open in generic mode (xdg-utils 1.1.3, Ubuntu 22.04) reads a quoted Exec path as an empty command,
+// so the path is quoted only when it holds characters that require it.
+function execPath(file) {
+  return /[\s"'\\$`]/.test(file) ? `"${file.replace(/(["`$\\])/g, "\\$1")}"` : file;
+}
+
 // Linux AppImage: the embedded .desktop file is never installed, so the OS cannot find a handler.
 // Variant B writes one that points at $APPIMAGE and registers it for the scheme.
 function registerAppImageHandler() {
@@ -38,7 +44,7 @@ function registerAppImageHandler() {
     "[Desktop Entry]",
     "Type=Application",
     "Name=PromptStudio Deeplink Spike",
-    `Exec="${appImage}" --no-sandbox %u`,
+    `Exec=${execPath(appImage)} --no-sandbox %u`,
     "Terminal=false",
     "NoDisplay=true",
     `MimeType=x-scheme-handler/${SCHEME};`,
