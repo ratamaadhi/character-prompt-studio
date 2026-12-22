@@ -1,0 +1,80 @@
+name: website downloads
+
+# D31: when a release is published (pre-releases too, since every 0.x release is one), copy its five
+# website installers and latest.json to the R2 bucket behind the website's download page. Only files
+# listed in the owner-signed update manifest, with matching SHA-256, are uploaded; the bucket keeps the
+# newest release only. Run it by hand with a tag to repeat a failed upload.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish, for example v0.8.0
+        required: true
+
+# One upload at a time, never cancelled halfway: a later release waits for the earlier one.
+concurrency:
+  group: website-downloads
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: ubuntu-24.04
+    # Holds the R2 secrets, so no other workflow or job can read them.
+    environment: downloads
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      BUCKET: ${{ vars.R2_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      AWS_ENDPOINT_URL: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Check settings
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::Not a release tag: $TAG"; exit 1; }
+          [ -n "$BUCKET" ] && [ -n "$AWS_ACCESS_KEY_ID" ] && [ -n "$AWS_SECRET_ACCESS_KEY" ] \
+            || { echo "::error::Set the R2_BUCKET variable and the R2 secrets in the downloads environment"; exit 1; }
+      - name: Download the release
+        run: |
+          gh release view "$TAG" --json tagName,body,publishedAt > release.json
+          gh release download "$TAG" --dir release \
+            -p 'update-manifest.json' -p 'update-manifest.json.sig' \
+            -p '*.dmg' -p '*-setup.exe' -p '*.AppImage' -p '*.deb'
+      - name: Read the bucket's current version
+        run: aws s3 cp "s3://$BUCKET/latest.json" current.json || echo "No latest.json yet"
+      - name: Check the signature and plan the upload
+        id: plan
+        run: node scripts/publish-downloads.ts --dir release --release release.json --current current.json --out out
+      # Installers first, then latest.json, then the old files: the site never points at a missing file.
+      - name: Upload
+        if: steps.plan.outputs.publish == 'true'
+        run: |
+          while read -r name; do
+            aws s3 cp "release/$name" "s3://$BUCKET/$name" --only-show-errors \
+              --cache-control "public, max-age=31536000, immutable" --content-type application/octet-stream
+          done < out/upload.txt
+          aws s3 cp out/latest.json "s3://$BUCKET/latest.json" --only-show-errors \
+            --cache-control "public, max-age=60" --content-type application/json
+      - name: Remove older installers
+        if: steps.plan.outputs.publish == 'true'
+        run: |
+          aws s3api list-objects-v2 --bucket "$BUCKET" --query 'Contents[].Key' --output text | tr '\t' '\n' |
+            while read -r key; do
+              case "$key" in
+                Character-Prompt-Studio-*) grep -qxF "$key" out/upload.txt || aws s3 rm "s3://$BUCKET/$key" --only-show-errors ;;
+              esac
+            done

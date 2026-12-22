@@ -159,10 +159,10 @@ File `.zip` macOS, `.blockmap`, dan `latest*.yml` milik updater tidak diunggah. 
 **Unggahan.** Workflow GitHub Actions di repo app berjalan saat rilis dipublikasikan, termasuk pra-rilis, karena seluruh rilis 0.x adalah pra-rilis. Urutannya:
 1. Unduh aset rilis.
 2. Periksa `update-manifest.json.sig` dengan kunci publik rilis yang ditanam di app, lalu cocokkan SHA-256 setiap installer dengan manifest. Bucket hanya menerima file yang sudah ditandatangani pemilik.
-3. Lewati rilis yang versinya tidak lebih tinggi dari `version` di `latest.json` yang ada, misalnya patch untuk versi lama.
+3. Lewati rilis yang versinya lebih rendah dari `version` di `latest.json` yang ada, misalnya patch untuk versi lama. Versi yang sama diunggah ulang, sehingga unggahan yang gagal bisa diulang lewat `workflow_dispatch` (diperjelas 2026-12-22 saat workflow ditulis).
 4. Unggah installer, lalu `latest.json`, lalu hapus file versi sebelumnya. Dengan urutan ini, tautan situs tidak pernah menunjuk ke file yang belum ada.
 
-Installer diberi cache panjang karena namanya memuat versi. `latest.json` diberi cache pendek. Kredensial R2 disimpan di GitHub Secrets sebagai token API yang hanya bisa menulis ke bucket ini. Kunci rilis D18 tetap tidak masuk GitHub Secrets. Token R2 yang bocor hanya bisa mengganti file unduhan pertama, sama seperti akun GitHub yang dibobol bisa mengganti aset rilis. Update berikutnya tetap ditolak tanpa manifest bertanda tangan sah.
+Installer diberi cache panjang karena namanya memuat versi. `latest.json` diberi cache pendek. Kredensial R2 disimpan sebagai secret di environment GitHub `downloads`, hanya terbaca oleh job unggah, berupa token API yang hanya bisa menulis ke bucket ini. Kunci rilis D18 tetap tidak masuk GitHub Secrets. Token R2 yang bocor hanya bisa mengganti file unduhan pertama, sama seperti akun GitHub yang dibobol bisa mengganti aset rilis. Update berikutnya tetap ditolak tanpa manifest bertanda tangan sah.
 
 **Akses publik.** Bucket dilayani lewat custom domain di zona Cloudflare milik domain situs, misalnya `downloads.<domain>`, setelah domain ditetapkan. Sebelum itu, URL `r2.dev` hanya dipakai untuk uji. Cloudflare membatasi laju `r2.dev` dan tidak menganjurkannya untuk produksi.
 
