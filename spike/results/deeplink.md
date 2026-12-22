@@ -4,8 +4,8 @@
 
 - Run 2026-12-22. macOS arm64 on the owner's Mac and on CI. Windows and Linux only on CI: `windows-2025`, and `ubuntu-22.04` under Xvfb with no desktop environment.
 - Electron 45.6.1 and electron-builder 26.18.1, the same versions as the app. The test app is `spike/deeplink/main.cjs` with the scheme `promptstudio-spike://`.
-- CI: `.github/workflows/spike-deeplink.yml`. The passing run is `51028648154` (commit "spike: unquoted Exec path for xdg-open and any-name mac zip").
-- Not covered: Better Auth and Google login. The OS hands the callback to the app the same way whatever the server is, so they come later.
+- CI: `.github/workflows/spike-deeplink.yml`. The passing run is `51028648154` (commit "spike: unquoted Exec path for xdg-open and any-name mac zip"), with `callback?code=` URLs. Run `51054356521` repeats it with the Better Auth form `auth/callback#token=`: Windows and AppImage B pass, and the fragment arrives intact. On macOS the real sign-in in [auth.md](auth.md) covered the fragment form.
+- Better Auth and Google login are covered in [auth.md](auth.md).
 
 ## Results
 
@@ -18,7 +18,7 @@
 
 ## Findings for the real implementation
 
-1. **Parse the callback as a URL.** Windows rewrites `promptstudio-spike://callback?code=x` to `promptstudio-spike://callback/?code=x`, and Chromium adds flags such as `--allow-file-access-from-files` to the forwarded argv. Find the argument that starts with the scheme, parse it with `new URL`, and read `searchParams`.
+1. **Parse the callback as a URL.** Windows rewrites `promptstudio-spike://callback?code=x` to `promptstudio-spike://callback/?code=x` (the fragment form `auth/callback#token=x` arrived unchanged), and Chromium adds flags such as `--allow-file-access-from-files` to the forwarded argv. Find the argument that starts with the scheme, parse it with `new URL`, and read `searchParams`.
 2. **macOS needs the scheme in Info.plist.** electron-builder `protocols` writes it, and `setAsDefaultProtocolClient` then returns `true`. Windows registers fine either way.
 3. **Linux AppImage needs a self-written handler.** On first run, the app writes `~/.local/share/applications/<app>.desktop` with `Exec=<$APPIMAGE> %u` and `MimeType=x-scheme-handler/<scheme>;`, then runs `xdg-mime default` and `update-desktop-database`. The Exec path must change when the AppImage file moves or is renamed (each update renames it), so the app rewrites the file at every start.
 4. **Do not quote the Exec path unless it must be quoted.** `xdg-open` from xdg-utils 1.1.3 (Ubuntu 22.04), in generic mode, turns `Exec="/path/App.AppImage" %u` into an empty command (`xdg-open: 811: : Permission denied`). An unquoted path works. Paths with spaces still need quotes and remain untested in generic mode. Desktop environments that use `gio` or `kde-open` follow the spec and should cope, but that was not tested here.

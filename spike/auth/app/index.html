@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>PromptStudio Auth Spike</title>
+<body style="font:14px system-ui;padding:16px;line-height:1.5">
+  <h1 style="font-size:17px;margin:0 0 12px">Auth spike</h1>
+  <p id="user">Checking session…</p>
+  <p>
+    <button id="google">Sign in with Google</button>
+    <button id="browser">Sign in via browser page</button>
+    <button id="out">Sign out</button>
+  </p>
+  <p>Manual code: <input id="code" size="34"> <button id="paste">Use code</button></p>
+  <p id="error" style="color:#b00"></p>
+  <script>
+    const $ = id => document.getElementById(id);
+    spike.onUser(user => { $("user").textContent = user ? `Signed in as ${user.name} <${user.email}>` : "Not signed in"; });
+    spike.onError(message => { $("error").textContent = message; });
+    $("google").onclick = () => spike.signIn("google");
+    $("browser").onclick = () => spike.signIn();
+    $("out").onclick = () => spike.signOut();
+    $("paste").onclick = () => spike.enterCode($("code").value);
+  </script>
+</body>
