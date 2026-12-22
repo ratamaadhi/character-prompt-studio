@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  currentGate, ensureDeviceId, gateOf, readDeviceId, readToken, verifyEntitlement, workBlock, writeToken,
+  currentGate, currentUpdatesBelow, ensureDeviceId, gateOf, readDeviceId, readToken, verifyEntitlement, workBlock, writeToken,
   type EntitlementClaims,
 } from "./entitlement";
 
@@ -89,7 +89,14 @@ describe("account files", () => {
     expect(currentGate(dir, now, keys).state).toBe("trial");
     if (process.platform !== "win32") expect(statSync(join(dir, "account", "entitlement")).mode & 0o777).toBe(0o600);
 
+    expect(currentUpdatesBelow(dir, now, keys)).toBe("2.0.0");
+    writeToken(dir, token(claims({ did: id, updatesBelow: "3.0.0" })));
+    expect(currentUpdatesBelow(dir, now, keys)).toBe("3.0.0");
+    writeToken(dir, token(claims({ did: id, updatesBelow: "next" })));
+    expect(currentUpdatesBelow(dir, now, keys)).toBe("2.0.0");
+
     writeToken(dir, null);
     expect(readToken(dir)).toBeNull();
+    expect(currentUpdatesBelow(dir, now, keys)).toBe("2.0.0");
   });
 });

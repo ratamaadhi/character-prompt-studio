@@ -1,7 +1,7 @@
 // Tests for the pure updater release-feed module.
 import { describe, expect, it } from "vitest";
 import { MANIFEST_FILE, SIGNATURE_FILE } from "./manifest.ts";
-import { parseReleases, pickUpdate } from "./release-feed.ts";
+import { parseReleases, pickUpdate, withinUpdates } from "./release-feed.ts";
 
 const asset = (name: string) => ({ name, browser_download_url: `https://example.com/${name}`, size: 12 });
 const entry = (tag: string, extra = {}) => ({ tag_name: tag, draft: false, prerelease: false, html_url: "https://example.com", assets: [asset(MANIFEST_FILE), asset(SIGNATURE_FILE)], ...extra });
@@ -18,5 +18,15 @@ describe("release feed", () => {
     expect(pickUpdate(releases, { current: "1.0.0", allowPrerelease: true })?.version).toBe("1.3.0-beta.1");
     expect(pickUpdate(releases, { current: "1.0.0", allowPrerelease: true, skipVersions: ["1.3.0-beta.1", "1.2.0"] })?.version).toBe("1.1.0");
     expect(pickUpdate(releases, { current: "2.0.0", allowPrerelease: true })).toBeNull();
+  });
+  it("stops before updatesBelow, prereleases of that version included (D29)", () => {
+    expect(withinUpdates("1.99.99", "2.0.0")).toBe(true);
+    expect(withinUpdates("2.0.0", "2.0.0")).toBe(false);
+    expect(withinUpdates("2.0.0-beta.1", "2.0.0")).toBe(false);
+    expect(withinUpdates("2.0.1", "2.0.0")).toBe(false);
+    const releases = parseReleases([entry("v1.9.0"), entry("v2.0.0-beta.1"), entry("v2.0.0"), entry("v2.1.0")]);
+    expect(pickUpdate(releases, { current: "1.0.0", allowPrerelease: true, updatesBelow: "2.0.0" })?.version).toBe("1.9.0");
+    expect(pickUpdate(releases, { current: "1.9.0", allowPrerelease: true, updatesBelow: "2.0.0" })).toBeNull();
+    expect(pickUpdate(releases, { current: "1.0.0", allowPrerelease: false, updatesBelow: "3.0.0" })?.version).toBe("2.1.0");
   });
 });
