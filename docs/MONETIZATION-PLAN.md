@@ -1,6 +1,6 @@
 # Rencana monetisasi dan login — Character Prompt Studio
 
-Status: disetujui pemilik 2026-12-22, dicatat sebagai **D29** di [DECISIONS.md](DECISIONS.md). Belum ada tahap yang dimulai. Harga dan domain masih menunggu pemilik.
+Status: disetujui pemilik 2026-12-22, dicatat sebagai **D29** di [DECISIONS.md](DECISIONS.md). Tahap 0 (spike login) selesai 2026-12-22; hasilnya di [spike/results/deeplink.md](../spike/results/deeplink.md) dan [spike/results/auth.md](../spike/results/auth.md). Harga dan domain masih menunggu pemilik.
 
 ## Tujuan
 
@@ -57,7 +57,9 @@ Tidak ada media, prompt, atau job di server.
 
 ## Tahap
 
-0. **Spike protocol login.** Better Auth plugin Electron dengan `promptstudio://` di macOS, Windows (NSIS), dan Linux AppImage, termasuk app yang sedang terbuka menerima callback. Catat hasil di `spike/results/`. Kalau AppImage gagal, pastikan salin kode manual cukup.
+0. **Spike login.**
+   - **0a. Callback protocol — selesai.** Callback sampai ke app di macOS, Windows NSIS, dan Linux AppImage, baik saat app terbuka maupun cold start. AppImage butuh file `.desktop` buatan app sendiri dengan path `Exec` tanpa tanda kutip; `setAsDefaultProtocolClient` saja gagal. Detail dan temuan untuk implementasi: [spike/results/deeplink.md](../spike/results/deeplink.md).
+   - **0b. Better Auth end-to-end — selesai.** Login Google lewat Better Auth dan plugin Electron berhasil di app macOS yang dipaketkan, lewat kedua jalur (langsung ke Google dan lewat halaman `/sign-in`), sesi bertahan setelah restart, dan sign out berfungsi. App **tidak** memakai `setupMain()` (bentrok dengan single-instance lock dan helper di `desktop/main.ts`); callback ditangani sendiri lalu memanggil `authenticate`. Fragment `#token=` terbukti utuh di Windows dan Linux AppImage lewat CI. Detail: [spike/results/auth.md](../spike/results/auth.md).
 1. **Kerangka repo server.** TanStack Start, Better Auth (Google, Electron, admin), Drizzle + Turso, deploy Dokploy di belakang Cloudflare Tunnel. Buat kunci utama dan kunci cadangan siaga; simpan kunci privat di env Dokploy dan password manager.
 2. **Hak akses dan perangkat.** Endpoint token, pendaftaran perangkat, batas 3 perangkat, pelepasan oleh pengguna (3 kali per 30 hari), pelepasan otomatis setelah 60 hari tidak aktif. Uji logika batas dan perhitungan `exp`.
 3. **Admin.** Allowlist email admin di env, pemeriksaan role di server, dan fitur admin v1 dari D29. Setiap aksi pembelian menulis `purchases`.
@@ -76,7 +78,7 @@ Tidak ada media, prompt, atau job di server.
 
 | Risiko | Penanganan |
 |---|---|
-| Custom protocol tidak terdaftar di Linux AppImage | Spike tahap 0; salin kode manual sebagai cadangan |
+| Custom protocol tidak terdaftar di Linux AppImage | Terbukti di spike 0a: app menulis file `.desktop` sendiri di setiap start; salin kode manual sebagai cadangan |
 | VPS atau Turso mati | Pengguna yang sudah login tetap jalan selama masa tenggang 30 hari; hanya login baru dan aktivasi yang terhambat |
 | Kunci hak akses hilang atau bocor | Pulihkan dari password manager, atau beralih ke kunci cadangan siaga yang sudah ditanam di app |
 | Gate dihapus dari build source | Diterima; gate ditujukan bagi pengguna biasa yang memakai installer |

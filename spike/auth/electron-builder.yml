@@ -1,0 +1,24 @@
+# D29 stage 0b spike. Packaged from a copy outside the workspace (see spike/results/auth.md).
+appId: dev.tama.promptstudio.authspike
+electronVersion: 45.6.1
+npmRebuild: false
+artifactName: PromptStudio-Auth-Spike-${version}-${os}-${arch}.${ext}
+directories:
+  output: dist
+files:
+  - build/**
+  - app/index.html
+  - package.json
+  - "!node_modules/**"
+protocols:
+  - name: PromptStudio Auth Spike
+    schemes: [promptstudio-spike]
+mac:
+  identity: "-"
+  hardenedRuntime: false
+  target: [zip]
+win:
+  target: [nsis]
+linux:
+  executableName: promptstudio-auth-spike
+  target: [AppImage]

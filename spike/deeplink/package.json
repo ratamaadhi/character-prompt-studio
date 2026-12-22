@@ -1,0 +1,9 @@
+{
+  "name": "promptstudio-deeplink-spike",
+  "productName": "PromptStudio Deeplink Spike",
+  "version": "0.0.1",
+  "description": "D29 stage 0 spike: custom protocol callback on macOS, Windows and Linux AppImage",
+  "author": "Prompt Studio",
+  "main": "main.cjs",
+  "private": true
+}
