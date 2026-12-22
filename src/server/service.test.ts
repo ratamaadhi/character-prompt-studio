@@ -859,3 +859,23 @@ describe('output ratio edits', () => {
   } finally { db.db.close(); rmSync(dir,{recursive:true,force:true}); }
  });
 });
+it('refuses new work while the desktop gate blocks it, and keeps reading, copying and editing',async()=>{
+ const { setWorkGate } = await import('./work-gate.server.ts');
+ const dir=mkdtempSync(join(tmpdir(),'studio-gate-'));
+ const db=new Store(dir);
+ try {
+  db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}});
+  const s=new Service(db,()=>({id:'codex',invoke:async()=>({output:sample})}));
+  const request={runner:{runnerId:'codex' as const},input:{menu:'composer' as const,images:[{label:'@image_1' as const,uploadId:'image'}],preset:'matching' as const,mapping:{identity:'@image_1' as const}}};
+  const {jobId}=s.start(request);
+  await viWait(()=>db.job(jobId).status!=='running');
+  setWorkGate(()=>'trial_ended');
+  expect(()=>s.start(request)).toThrow('Your trial has ended.');
+  await expect(s.regenerate(jobId,'light')).rejects.toThrow('Your trial has ended.');
+  await expect(s.imagegen.generate(jobId,0,'1:1')).rejects.toThrow('Your trial has ended.');
+  expect(s.panel(jobId,0,'edited').panels[0]?.text).toBe('edited');
+  expect(s.panel(jobId,0).panels[0]?.copiedAt).toBeTruthy();
+  setWorkGate(()=>'signed_out');
+  expect(()=>s.start(request)).toThrow('Sign in to your account');
+ } finally { setWorkGate(()=>null); db.db.close(); rmSync(dir,{recursive:true,force:true}); }
+});

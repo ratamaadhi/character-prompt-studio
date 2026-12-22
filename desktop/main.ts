@@ -8,7 +8,7 @@ import { accessSync, constants as fsConstants, existsSync, readFileSync } from "
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdir, realpath, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, hostname } from "node:os";
 import { delimiter, dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { IPC, type DesktopInfo } from "./ipc.ts";
@@ -26,6 +26,10 @@ import { mcpServices } from "./backend-helpers.ts";
 import { mcpLocation } from "./mcp-location.ts";
 import { desktopRequestFlag, respondToDesktopOperation } from "./desktop-bridge.ts";
 import { createDesktopBridgeHandler, DESKTOP_BRIDGE_OPERATIONS, type DesktopBridgeOperation } from "./mcp-desktop-tools.ts";
+import { createAuthPort } from "./account/auth.ts";
+import { accountUrl, DESKTOP_SCHEME } from "./account/config.ts";
+import { AccountController } from "./account/controller.ts";
+import { deepLinkFrom, registerProtocol } from "./account/protocol.ts";
 
 const SCHEME = "app";
 const ORIGIN = `${SCHEME}://local`;
@@ -44,6 +48,8 @@ let quitAfterReply = false;
 let idleDesktop: ReturnType<typeof setTimeout> | undefined;
 let backend: BackendClient | undefined;
 let currentLocale: Locale = DEFAULT_LOCALE;
+// D29 account and gate. Undefined until the build has an account server (see account/config.ts).
+let account: AccountController | undefined;
 
 app.setName("Character Prompt Studio");
 
@@ -95,14 +101,21 @@ if (helperMode) {
     console.error(err);
     app.exit(1);
   });
-  app.on("second-instance", (_event, _args, _directory, additional) => {
+  // macOS delivers the sign-in callback here, also on a cold start, so it is attached before ready.
+  app.on("open-url", (event, url) => {
+    event.preventDefault();
+    void initialized.then(() => openDeepLink(url)).catch(reportDesktopError);
+  });
+  app.on("second-instance", (_event, args, _directory, additional) => {
     if (additional && typeof additional === 'object' && 'promptStudioRequest' in additional &&
         typeof additional.promptStudioRequest === 'string') {
       const path = additional.promptStudioRequest;
       void initialized.then(() => serveDesktopRequest(path)).catch(reportDesktopError);
       return;
     }
-    void initialized.then(showDesktop).catch(reportDesktopError);
+    // Windows and Linux pass the sign-in callback to the running app as an argument.
+    const link = deepLinkFrom(args, DESKTOP_SCHEME);
+    void initialized.then(() => (link ? openDeepLink(link) : showDesktop())).catch(reportDesktopError);
   });
 }
 
@@ -111,6 +124,7 @@ async function start() {
   configureBundledFfmpeg();
   await logStartup(pathSource);
   registerIpc();
+  startAccount();
   applyApplicationMenu();
   if (desktopRequest) {
     void app.dock?.hide();
@@ -120,6 +134,8 @@ async function start() {
   } else {
     if (await recoverInterruptedUpdate(await backendAddress(dataDir))) log.warn("updater: recovered an interrupted install");
     await showDesktop();
+    const link = deepLinkFrom(process.argv, DESKTOP_SCHEME);
+    if (link) await openDeepLink(link);
   }
   app.on("activate", () => {
     if (!activeDesktopRequests && BrowserWindow.getAllWindows().length === 0) void showDesktop().catch(reportDesktopError);
@@ -161,6 +177,41 @@ async function syncLocaleFromWorker(connect = true): Promise<Locale> {
 }
 
 function reportDesktopError(error: unknown) { log.error(`desktop: ${describeError(error)}`); }
+
+function startAccount() {
+  const baseUrl = accountUrl();
+  if (!baseUrl) return;
+  account = new AccountController({
+    dataDir,
+    baseUrl,
+    scheme: DESKTOP_SCHEME,
+    auth: createAuthPort(baseUrl, DESKTOP_SCHEME, dataDir),
+    // Node's fetch, like the Better Auth client: Chromium's net.fetch refuses a hand-set cookie header.
+    fetch: (url, init) => fetch(url, init),
+    device: { hostname: hostname(), os: process.platform },
+    log,
+  });
+  account.onChange((state) => {
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.accountChanged, state);
+  });
+  void registerProtocol(DESKTOP_SCHEME, {
+    platform: process.platform,
+    packaged: app.isPackaged,
+    appImage: process.env.APPIMAGE,
+    execPath: process.execPath,
+    appPath: app.getAppPath(),
+    setAsDefaultProtocolClient: (scheme, path, args) =>
+      path ? app.setAsDefaultProtocolClient(scheme, path, args) : app.setAsDefaultProtocolClient(scheme),
+    log,
+  }).catch(reportDesktopError);
+  void account.start().catch(reportDesktopError);
+}
+
+/** The browser handed sign-in back to the app: finish it and bring the window forward. */
+async function openDeepLink(url: string) {
+  await showDesktop();
+  if (account && !(await account.handleDeepLink(url))) log.warn("account: ignored a link that is not a sign-in callback");
+}
 
 async function showDesktop() {
   const wasHeadless = headless;
@@ -380,6 +431,18 @@ function registerIpc() {
   ipcMain.handle(IPC.updateInstall, (event) => (trusted(event) ? updater.install() : false));
   ipcMain.handle(IPC.updateSetPrerelease, (event, value: unknown) =>
     trusted(event) && typeof value === "boolean" ? updater.setAllowPrerelease(value) : null,
+  );
+  ipcMain.handle(IPC.accountState, (event) => (trusted(event) ? account?.state() ?? null : null));
+  ipcMain.handle(IPC.accountSignIn, (event) => (trusted(event) ? account?.signIn() : undefined));
+  ipcMain.handle(IPC.accountCancelSignIn, (event) => (trusted(event) ? account?.cancelSignIn() : undefined));
+  ipcMain.handle(IPC.accountEnterCode, (event, code: unknown) =>
+    trusted(event) && typeof code === "string" && code.trim() ? account?.completeSignIn(code) : undefined,
+  );
+  ipcMain.handle(IPC.accountSignOut, (event) => (trusted(event) ? account?.signOut() : undefined));
+  ipcMain.handle(IPC.accountRefresh, (event) => (trusted(event) ? account?.refresh() : undefined));
+  ipcMain.handle(IPC.accountDevices, (event) => (trusted(event) ? account?.loadDevices() : undefined));
+  ipcMain.handle(IPC.accountRelease, (event, deviceId: unknown) =>
+    trusted(event) && typeof deviceId === "string" && deviceId ? account?.releaseDevice(deviceId) : undefined,
   );
   ipcMain.handle(IPC.ffmpegLicense, (event) => {
     const dir = process.env.PROMPT_STUDIO_FFMPEG_DIR;

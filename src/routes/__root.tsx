@@ -5,6 +5,7 @@ import { AppShell, themeBootScript } from "@/components/app-shell";
 import { RunnerProvider } from "@/lib/runner-context";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { DesktopBridge } from "@/components/about/desktop-bridge";
+import { SignInScreen } from "@/components/account/sign-in-screen";
 import { Toaster } from "@/components/ui/sonner";
 import { LocaleProvider, useLocale } from "@/lib/locale";
 import { getAppLocale } from "@/server/api";
@@ -20,6 +21,7 @@ const pageTitles: Record<string, [string, string]> = {
   "/gallery": ["Galeri", "Gallery"],
   "/trash": ["Sampah", "Trash"],
   "/settings": ["Pengaturan", "Settings"],
+  "/account": ["Akun", "Account"],
   "/about": ["Tentang", "About"],
 };
 
@@ -63,6 +65,7 @@ function RootLayout() {
           </AppShell>
         </RunnerProvider>
         <DesktopBridge />
+        <SignInScreen />
         <Toaster position="bottom-right" />
       </TooltipProvider>
     </RootDocument>

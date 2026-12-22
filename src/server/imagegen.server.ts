@@ -9,6 +9,7 @@ import { createCodexImageGenerator, imagegenAvailability, promptWithRatio, type 
 import { resolveRunnerCommand } from '../core/runner/detect.ts';
 import { RunnerError, type ImageInput } from '../core/runner/types.ts';
 import type { Store } from './store.server.ts';
+import { assertWorkAllowed } from './work-gate.server.ts';
 import { panelName, picksGenerateRatio } from '../lib/imagegen-names.ts';
 import type { Generation, ImagegenStatus, Job, Upload, UploadOrigin } from './contract.ts';
 
@@ -287,6 +288,7 @@ export class Imagegen {
   }
 
   async generate(jobId: string, panelIndex: number, ratio: ImageRatio): Promise<Generation> {
+    assertWorkAllowed(this.db);
     const locale = this.db.appLocale();
     const status = await this.getStatus();
     if (!status.enabled) throw new Error(this.db.uiText('Generate gambar dimatikan di Pengaturan.', 'Image generation is disabled in Settings.'));
