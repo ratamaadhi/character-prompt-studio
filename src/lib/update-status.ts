@@ -2,7 +2,6 @@ import { intlLocale, translate, type Locale } from "../core/locale.ts";
 import type { UpdateStatus } from "../../desktop/ipc.ts";
 
 export type { UpdateState, UpdateStatus } from "../../desktop/ipc.ts";
-export { RELEASES_PAGE } from "../../desktop/ipc.ts";
 
 export interface UpdateSummary {
   /** Short label for the status pill. */
@@ -30,7 +29,7 @@ export function describeUpdate(status: UpdateStatus, locale: Locale = "id"): Upd
     case "idle":
       return { label: t("Versi terbaru", "Up to date"), tone: "neutral", busy: false, detail: formatChecked(status.lastChecked, locale) };
     case "checking":
-      return { label: t("Memeriksa", "Checking"), tone: "muted", busy: true, detail: t("Mencari versi baru di GitHub…", "Checking GitHub for a new version…") };
+      return { label: t("Memeriksa", "Checking"), tone: "muted", busy: true, detail: t("Mencari versi baru…", "Looking for a new version…") };
     case "downloading": {
       const percent = new Intl.NumberFormat(intlLocale(locale), { style: "percent" }).format(status.percent / 100);
       return {
@@ -57,4 +56,22 @@ export function describeUpdate(status: UpdateStatus, locale: Locale = "id"): Upd
 /** A check can start only when nothing is in progress or waiting to be installed. */
 export function canCheck(status: UpdateStatus): boolean {
   return status.state === "idle" || status.state === "error" || status.state === "manual";
+}
+
+/**
+ * Release notes as plain text for the app: Markdown links keep only their text, bare URLs and
+ * lines left empty by them (such as "Full Changelog: <url>") are dropped, so nothing in the app
+ * points at where releases are hosted.
+ */
+export function releaseNotesText(markdown: string): string {
+  return markdown
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/<?https?:\/\/[^\s>)]+>?/g, "")
+    .split("\n")
+    .filter((line) => !/^\s*(\*\*)?full changelog(\*\*)?\s*:?\s*$/i.test(line))
+    .map((line) => line.trimEnd())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }

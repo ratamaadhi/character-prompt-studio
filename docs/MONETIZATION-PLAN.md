@@ -14,7 +14,7 @@ Teks final ada di **D29** [DECISIONS.md](DECISIONS.md). Dokumen ini hanya membag
 
 ```
 prompt-studio-web (repo private, TanStack Start, Dokploy + Cloudflare Tunnel)
- ├─ /                    landing: penjelasan, harga, unduh (GitHub Releases), tombol WhatsApp
+ ├─ /                    landing: penjelasan, harga, unduh, tombol WhatsApp (app menautkan ke sini untuk unduh manual, D30)
  ├─ /privacy, /terms     Kebijakan Privasi dan Syarat Penggunaan
  ├─ /api/auth/*          Better Auth: Google OAuth, plugin Electron, plugin admin
  ├─ /api/entitlement     terbitkan token Ed25519, daftarkan/lepas perangkat
@@ -65,13 +65,13 @@ Tidak ada media, prompt, atau job di server.
 2. **Hak akses dan perangkat.** Endpoint token, pendaftaran perangkat, batas 3 perangkat, pelepasan oleh pengguna (3 kali per 30 hari), pelepasan otomatis setelah 60 hari tidak aktif. Uji logika batas dan perhitungan `exp`.
 3. **Admin.** Allowlist email admin di env, pemeriksaan role di server, dan fitur admin v1 dari D29. Setiap aksi pembelian menulis `purchases`.
 4. **Klien di app — selesai di macOS dev; app terpaket diuji saat 0.8.0.** Layar login, penyimpanan dan verifikasi token, gate di UI dan MCP desktop, mode baca saja setelah trial habis, halaman Akun (status, perangkat, "Periksa status", "Beli via WhatsApp"), dan layar batas perangkat. Semua teks dalam English dan Bahasa Indonesia.
-   - **Sakelar.** Sign-in dan gate hanya aktif bila `desktop/account/config.ts` punya URL server akun. Sampai domain ada nilainya `null`, jadi rilis sebelum 0.8.0 tetap tanpa login. Untuk dev: `PROMPT_STUDIO_ACCOUNT_URL=http://127.0.0.1:4000`. Nomor WhatsApp juga di file itu; tanpa nomor, tombol "Beli via WhatsApp" tidak tampil.
+   - **Sakelar.** Sign-in dan gate hanya aktif bila `desktop/account/config.ts` punya URL server akun. Sampai domain ada nilainya `null`, jadi rilis sebelum 0.8.0 tetap tanpa login. Untuk dev: `PROMPT_STUDIO_ACCOUNT_URL=http://localhost:4000` (harus sama dengan `BETTER_AUTH_URL` server, atau login gagal dengan `state_mismatch`). Nomor WhatsApp juga di file itu; tanpa nomor, tombol "Beli via WhatsApp" tidak tampil.
    - **Letak gate.** Backend worker desktop memasang pemeriksaan di `src/server/work-gate.server.ts`, jadi UI dan MCP lewat satu pintu. Mode web lokal tidak memasangnya. Yang dikunci: job baru (termasuk duplikat), regenerasi slot, perapian Reverse, dan Generate gambar. Riwayat, Galeri, menyalin, dan menyunting teks hasil lama tetap terbuka.
    - **Main process.** `desktop/account/` berisi verifikasi token offline dengan kunci `primary` dan `standby`, ID perangkat acak, klien Better Auth tanpa `setupMain()`, pendaftaran `promptstudio://` (file `.desktop` sendiri untuk AppImage), dan controller yang me-refresh token saat start, setiap 6 jam, dan lewat "Periksa status".
    - **Terbukti.** Uji unit untuk token, gate, controller, dan teks. Kontrak dengan `prompt-studio-web` lokal yang memakai kunci primary produksi: token lolos verifikasi dengan kunci yang ditanam, lalu trial → trial habis (baca saja) → pembelian aktif → perangkat ke-4 ditolak → lepas satu → diterima. Di app dev macOS dengan login Google pemilik (2026-12-22): login lewat link `promptstudio://` dan lewat tempel kode, sesi bertahan setelah restart, halaman Akun, keluar lalu masuk lagi tanpa trial baru. Uji pertama menemukan bahwa `net.fetch` Chromium menolak header `cookie` buatan sendiri (`net::ERR_FAILED`); permintaan akun kini memakai `fetch` Node.
    - **Belum.** Callback otomatis di app terpaket (di mode dev macOS memilih salah satu `Electron.app` yang ada, jadi link bisa membuka salinan lain), dan login di Windows dan Linux. Sesi di Linux tanpa keyring hanya bertahan di memori (keterbatasan `safeStorage`), jadi pengguna itu login ulang setiap app dibuka. Bila hanya MCP yang berjalan tanpa jendela app, token tidak di-refresh sampai app dibuka.
 5. **Updater — selesai.** `pickUpdate` melewati rilis yang versi intinya sama dengan atau di atas `updatesBelow`, jadi `2.0.0` dan `2.0.0-beta.1` sama-sama tidak dipasang di bawah batas `2.0.0`. Nilainya dibaca dari token yang sah untuk perangkat ini setiap kali updater memeriksa; tanpa token, atau bila nilainya bukan versi, batasnya `2.0.0`. Batas ini berlaku di semua build desktop, juga sebelum server akun diisi. Uji mencakup versi tepat di batas, prerelease 2.0, nilai dari token, dan controller yang tetap idle.
-6. **Landing dan legal.** Landing page, Kebijakan Privasi, dan Syarat Penggunaan. Menunggu harga dan domain.
+6. **Landing dan legal.** Landing page, Kebijakan Privasi, dan Syarat Penggunaan. Landing juga menjadi tempat unduh manual dan catatan rilis, karena app tidak lagi menautkan ke repo (D30). Menunggu harga dan domain.
 7. **Rilis 0.8.0.** Catatan rilis menjelaskan login dan trial untuk pengguna lama. Aktifkan manual pengguna yang dikenal pemilik.
 
 ## Menunggu pemilik

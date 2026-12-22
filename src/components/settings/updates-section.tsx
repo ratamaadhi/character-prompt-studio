@@ -1,9 +1,9 @@
-import { DownloadIcon, ExternalLinkIcon, Loader2Icon, RefreshCwIcon, RotateCwIcon } from "lucide-react";
+import { DownloadIcon, Loader2Icon, RefreshCwIcon, RotateCwIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useLocale } from "@/lib/locale";
-import { RELEASES_PAGE, canCheck, describeUpdate } from "@/lib/update-status";
+import { canCheck, describeUpdate, releaseNotesText } from "@/lib/update-status";
 import { useUpdateState } from "@/lib/use-update-state";
 import { SectionHeader, StatusPill } from "./shared";
 
@@ -17,7 +17,8 @@ export function UpdatesSection() {
   const { status } = state;
   const summary = describeUpdate(status, locale);
   const unsupported = status.state === "unsupported";
-  const notesUrl = status.state === "ready" ? status.notesUrl : status.state === "manual" ? status.url : RELEASES_PAGE;
+  const release = status.state === "ready" || status.state === "manual" ? status : null;
+  const notes = release ? releaseNotesText(release.notes) : "";
 
   async function install() {
     setInstalling(true);
@@ -31,8 +32,8 @@ export function UpdatesSection() {
         id="updates-heading"
         title={t("Pembaruan", "Updates")}
         description={t(
-          "App memeriksa versi baru di GitHub saat dibuka lalu sehari sekali, dan hanya memasang rilis yang tanda tangannya cocok.",
-          "The app checks GitHub for new versions on launch and once a day, and only installs releases with a matching signature.",
+          "App memeriksa versi baru saat dibuka lalu sehari sekali, dan hanya memasang rilis yang tanda tangannya cocok.",
+          "The app checks for new versions on launch and once a day, and only installs releases with a matching signature.",
         )}
         action={
           <Button variant="secondary" onClick={() => void api.checkForUpdates()} disabled={!canCheck(status)}>
@@ -66,14 +67,25 @@ export function UpdatesSection() {
                     : t(`Mulai ulang & perbarui ke ${status.version}`, `Restart & update to ${status.version}`)}
                 </Button>
               ) : (
-                <Button asChild>
-                  <a href={status.url} target="_blank" rel="noreferrer">
-                    <DownloadIcon />
-                    {t(`Unduh versi ${status.version}`, `Download version ${status.version}`)}
-                  </a>
-                </Button>
+                status.downloadUrl && (
+                  <Button asChild>
+                    <a href={status.downloadUrl} target="_blank" rel="noreferrer">
+                      <DownloadIcon />
+                      {t(`Unduh versi ${status.version}`, `Download version ${status.version}`)}
+                    </a>
+                  </Button>
+                )
               )}
             </div>
+          )}
+
+          {release && notes && (
+            <details className="mt-3">
+              <summary className="w-fit cursor-pointer text-sm font-semibold underline-offset-4 hover:underline">
+                {t(`Catatan rilis ${release.version}`, `Release notes ${release.version}`)}
+              </summary>
+              <p className="mt-2 max-h-72 overflow-y-auto text-sm whitespace-pre-wrap text-pretty text-muted-foreground">{notes}</p>
+            </details>
           )}
         </div>
 
@@ -94,17 +106,6 @@ export function UpdatesSection() {
               onCheckedChange={(value) => void api.setAllowPrerelease(value)}
             />
           </label>
-          <a
-            href={notesUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex w-fit items-center gap-1 text-sm font-semibold underline underline-offset-4"
-          >
-            {status.state === "ready" || status.state === "manual"
-              ? t(`Catatan rilis ${status.version}`, `Release notes ${status.version}`)
-              : t("Semua catatan rilis", "All release notes")}
-            <ExternalLinkIcon className="size-3.5" />
-          </a>
         </div>
       </div>
     </section>

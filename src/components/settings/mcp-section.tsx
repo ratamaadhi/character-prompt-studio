@@ -1,11 +1,11 @@
-import { CopyIcon, ExternalLinkIcon } from "lucide-react";
+import { CopyIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { FilterTabs, filterTabId } from "@/components/filter-tabs";
 import { Button } from "@/components/ui/button";
 import { getDesktopApi, type McpLocation } from "@/lib/desktop";
 import { useLocale } from "@/lib/locale";
-import { MCP_AGENTS, MCP_GUIDE_URL, mcpAgentSetup, mcpInstallPrompt, type McpAgentId } from "@/lib/mcp-setup";
+import { MCP_AGENTS, mcpAgentSetup, mcpInstallPrompt, type McpAgentId } from "@/lib/mcp-setup";
 import { SectionHeader } from "./shared";
 
 /** Pengaturan › MCP. Only in the desktop app, which knows where an agent can start its server. */
@@ -31,14 +31,6 @@ export function McpSection() {
           "Biarkan agent Anda menjalankan aplikasi ini dari percakapan: membuat prompt, memakai Galeri, dan membuka Riwayat. Cukup dipasang sekali per agent.",
           "Let your agent run this app from a conversation: create prompts, use Gallery, and open History. Only needs to be installed once per agent.",
         )}
-        action={
-          <Button variant="secondary" asChild>
-            <a href={MCP_GUIDE_URL} target="_blank" rel="noreferrer">
-              <ExternalLinkIcon />
-              {t("Panduan lengkap", "Full guide")}
-            </a>
-          </Button>
-        }
       />
 
       <div className="rounded-[18px] bg-card p-2">

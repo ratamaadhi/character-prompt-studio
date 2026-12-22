@@ -40,12 +40,14 @@ export function UpdateBanner() {
           {installing ? t("Memulai ulang…", "Restarting…") : t("Mulai ulang & perbarui", "Restart & update")}
         </Button>
       ) : (
+        status.downloadUrl && (
         <Button size="sm" asChild>
-          <a href={status.url} target="_blank" rel="noreferrer">
+          <a href={status.downloadUrl} target="_blank" rel="noreferrer">
             <DownloadIcon />
             {t("Unduh", "Download")}
           </a>
         </Button>
+        )
       )}
       <Button variant="ghost" size="icon-sm" aria-label={t("Tutup pemberitahuan pembaruan", "Dismiss update notice")} onClick={() => setDismissed(status.version)}>
         <XIcon />

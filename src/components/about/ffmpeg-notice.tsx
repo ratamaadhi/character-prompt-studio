@@ -1,12 +1,23 @@
 import { useEffect, useState } from "react";
 import { getDesktopApi } from "@/lib/desktop";
 import { useLocale } from "@/lib/locale";
+import buildCommon from "../../../scripts/ffmpeg-build-common.sh?raw";
+import buildMacos from "../../../scripts/build-ffmpeg-macos.sh?raw";
+import buildPortable from "../../../scripts/build-ffmpeg-portable.sh?raw";
+import sourceEnv from "../../../scripts/ffmpeg-source.env?raw";
 import { loadLicenses, type LicenseData } from "./licenses";
 
-const REPO_SCRIPTS = "https://github.com/ratamaadhi/character-prompt-studio/tree/main/scripts";
+// The scripts that build the bundled FFmpeg, shipped in the app so the LGPL's "scripts used to
+// control compilation and installation" stay available without pointing anywhere (D30).
+const BUILD_SCRIPTS = [
+  { name: "ffmpeg-source.env", text: sourceEnv },
+  { name: "ffmpeg-build-common.sh", text: buildCommon },
+  { name: "build-ffmpeg-macos.sh", text: buildMacos },
+  { name: "build-ffmpeg-portable.sh", text: buildPortable },
+];
 
 // Configure line shared by every target (scripts/ffmpeg-build-common.sh); the full per-platform
-// lines are in the repository scripts linked below.
+// lines are in the build scripts shown below.
 const CONFIGURE_PREFIX =
   "--disable-gpl --disable-nonfree --disable-version3 --disable-autodetect --disable-doc --disable-debug " +
   "--disable-ffplay --disable-network --enable-static --disable-shared --enable-zlib --disable-everything ";
@@ -72,8 +83,7 @@ export function FfmpegNotice() {
               )}
               <li>
                 {t("Skrip build dan baris", "Build scripts and exact")} <span className="font-mono">configure</span>{" "}
-                {t("persisnya:", "line:")}{" "}
-                <ExternalLink href={REPO_SCRIPTS}>{t("folder scripts/ di repositori", "scripts/ folder in the repository")}</ExternalLink>
+                {t("persisnya ada di bawah.", "line are below.")}
               </li>
             </ul>
           </div>
@@ -96,19 +106,22 @@ export function FfmpegNotice() {
                 )
               : t(". Mode web memakai ffmpeg dari PATH.", ". Web mode uses ffmpeg from PATH.")}
           </p>
-          {licenseText && (
-            <details className="rounded-[10px] bg-card p-3">
-              <summary className="cursor-pointer text-xs font-bold">
-                {t("Teks lisensi yang menyertai binary", "License text bundled with the binary")}
-              </summary>
-              <pre className="mt-2 max-h-80 overflow-auto font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-muted-foreground">
-                {licenseText}
-              </pre>
-            </details>
-          )}
+          {BUILD_SCRIPTS.map((script) => (
+            <CodeDetails key={script.name} summary={t(`Skrip build: ${script.name}`, `Build script: ${script.name}`)} text={script.text} />
+          ))}
+          {licenseText && <CodeDetails summary={t("Teks lisensi yang menyertai binary", "License text bundled with the binary")} text={licenseText} />}
         </div>
       </div>
     </section>
+  );
+}
+
+function CodeDetails({ summary, text }: { summary: string; text: string }) {
+  return (
+    <details className="rounded-[10px] bg-card p-3">
+      <summary className="cursor-pointer text-xs font-bold">{summary}</summary>
+      <pre className="mt-2 max-h-80 overflow-auto font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-muted-foreground">{text}</pre>
+    </details>
   );
 }
 

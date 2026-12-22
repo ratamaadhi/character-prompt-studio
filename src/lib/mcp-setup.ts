@@ -1,9 +1,6 @@
-// What Pengaturan › MCP offers to copy. Mirrors docs/MCP-SETUP.md (D26).
+// What Pengaturan › MCP offers to copy. Mirrors docs/MCP-SETUP.md (D26, D30).
 import { translate, type Locale } from "../core/locale.ts";
 import type { McpLocation } from "../../desktop/ipc.ts";
-
-export const MCP_GUIDE_URL = "https://github.com/ratamaadhi/character-prompt-studio/blob/main/docs/MCP-SETUP.md";
-const MCP_GUIDE_RAW_URL = "https://raw.githubusercontent.com/ratamaadhi/character-prompt-studio/main/docs/MCP-SETUP.md";
 
 export const MCP_AGENTS = [
   { id: "codex", label: "Codex" },
@@ -24,14 +21,31 @@ export interface McpAgentSetup {
 
 type Location = Extract<McpLocation, { ok: true }>;
 
-export function mcpInstallPrompt({ command, entry }: Location, locale: Locale = "id"): string {
+/** A message the user pastes into any agent. Self-contained: it carries every agent's setup. */
+export function mcpInstallPrompt(location: Location, locale: Locale = "id"): string {
+  const t = (id: string, en: string) => translate(locale, id, en);
+  const agents = MCP_AGENTS.flatMap(({ id, label }) => {
+    const setup = mcpAgentSetup(id, location, locale);
+    return [
+      "",
+      `## ${label} (${setup.shell})`,
+      setup.command,
+      ...(setup.extra ? [setup.extra.instruction, setup.extra.snippet] : []),
+    ];
+  });
   return [
-    translate(locale, "Pasang MCP Character Prompt Studio di agent ini. Ikuti panduan di", "Install the Character Prompt Studio MCP server for this agent. Follow the guide at"),
-    MCP_GUIDE_RAW_URL,
-    translate(locale, "untuk sistem operasi saya, lalu beri tahu cara mengeceknya.", "for my operating system, then tell me how to verify the setup."),
+    t(
+      "Pasang server MCP Character Prompt Studio untuk agent ini. Pilih bagian yang sesuai dengan agent Anda di bawah, jalankan perintahnya, lalu mulai ulang agent.",
+      "Install the Character Prompt Studio MCP server for this agent. Pick the section below that matches you, run its command, then restart the agent.",
+    ),
+    t(
+      'Setelah itu, cek dengan memanggil tool "get_backend_status" dari server prompt_studio dan beri tahu saya hasilnya.',
+      'Then verify it by calling the "get_backend_status" tool of the prompt_studio server and tell me the result.',
+    ),
     "",
-    `Program: ${command}`,
-    translate(locale, `Server MCP: ${entry}`, `MCP server: ${entry}`),
+    `Program: ${location.command}`,
+    t(`Server MCP: ${location.entry}`, `MCP server: ${location.entry}`),
+    ...agents,
   ].join("\n");
 }
 

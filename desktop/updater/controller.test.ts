@@ -48,7 +48,7 @@ function fakeGitHub(opts: { version?: string; signWith?: string; prerelease?: bo
     tag_name: `v${version}`,
     draft: false,
     prerelease: opts.prerelease ?? true,
-    html_url: `https://example.test/releases/v${version}`,
+    body: `Notes for ${version}`,
     assets: [...files].map(([name, bytes]) => ({ name, size: bytes.length, browser_download_url: `https://dl.test/${name}` })),
   };
   const requested: string[] = [];
@@ -132,7 +132,7 @@ describe("UpdaterController", () => {
     const seen: string[] = [];
     s.controller.onChange((st) => seen.push(st.status.state));
     const state = await s.controller.check();
-    expect(state.status).toEqual({ state: "ready", version: V, notesUrl: `https://example.test/releases/v${V}` });
+    expect(state.status).toEqual({ state: "ready", version: V, notes: `Notes for ${V}` });
     expect(seen).toEqual(expect.arrayContaining(["checking", "downloading", "ready"]));
     expect(s.gh.requested).toContain(`https://dl.test/Character-Prompt-Studio-${V}-mac-arm64.zip`);
     const staging = readdirSync(s.apps).filter((n) => n.startsWith(".cps-update-"));
@@ -200,19 +200,19 @@ describe("UpdaterController", () => {
     await deb.controller.check();
     expect(deb.controller.state().status).toMatchObject({
       state: "manual",
-      reason: "The .deb package cannot update itself. Download the new version from the releases page.",
+      reason: "The .deb package cannot update itself. Download the new version from the Character Prompt Studio website.",
     });
     deb.controller.setLocale("id");
     expect(deb.controller.state().status).toMatchObject({
       state: "manual",
-      reason: "Paket .deb tidak bisa memperbarui dirinya sendiri. Unduh versi baru dari halaman rilis.",
+      reason: "Paket .deb tidak bisa memperbarui dirinya sendiri. Unduh versi baru dari situs Character Prompt Studio.",
     });
   });
 
   it.runIf(posix)("macOS: falls back to manual when the app folder is not writable", async () => {
     const s = setup({ isWritable: () => false });
     const state = await s.controller.check();
-    expect(state.status).toMatchObject({ state: "manual", version: V, url: `https://example.test/releases/v${V}` });
+    expect(state.status).toMatchObject({ state: "manual", version: V, downloadUrl: null });
     expect(s.gh.requested.some((u) => u.endsWith(".zip"))).toBe(false);
   });
 
@@ -407,7 +407,7 @@ describe("UpdaterController", () => {
       expect(s.launch).not.toHaveBeenCalled();
       expect(s.quit).not.toHaveBeenCalled();
       expect(loadSettings(s.dataDir).pending).toBeNull();
-      expect(s.controller.state().status).toEqual({ state: "ready", version: V, notesUrl: `https://example.test/releases/v${V}` });
+      expect(s.controller.state().status).toEqual({ state: "ready", version: V, notes: `Notes for ${V}` });
 
       // GUI no-arg install() remains fully compatible.
       expect(await s.controller.install()).toBe(true);

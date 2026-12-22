@@ -58,7 +58,7 @@ async function createToolHarness(
         case "check_for_updates":
           return makeUpdateState();
         case "install_update":
-          return { started: true, version: "0.5.0", status: { state: "ready", version: "0.5.0", notesUrl: "https://github.com/ratamaadhi/character-prompt-studio/releases/tag/v0.5.0" } };
+          return { started: true, version: "0.5.0", status: { state: "ready", version: "0.5.0", notes: "Release notes" } };
         case "set_update_prerelease":
           return makeUpdateState({ allowPrerelease: Boolean(data.allowPrerelease) });
       }
@@ -197,6 +197,9 @@ describe("registerDesktopTools", () => {
 
       expect(services).not.toHaveBeenCalled();
 
+      const installed = await client.callTool({ name: "install_update", arguments: { version: "0.5.0" } });
+      expect(installed.structuredContent).toEqual({ started: true, version: "0.5.0", status: { state: "ready", version: "0.5.0" } });
+
       const validMedia = await client.callTool({
         name: "open_media",
         arguments: { uploadId: "  550e8400-e29b-41d4-a716-446655440000  " },
@@ -310,7 +313,7 @@ describe("createDesktopBridgeHandler", () => {
       status: {
         state: "ready",
         version: "0.5.0",
-        notesUrl: "https://github.com/ratamaadhi/character-prompt-studio/releases/tag/v0.5.0",
+        notes: "Release notes",
       },
     });
     const { deps, updater, setState } = createMockBridgeDeps();
@@ -341,7 +344,6 @@ describe("createDesktopBridgeHandler", () => {
             operation: "install_update",
             version: "0.5.0",
             current: "0.4.0",
-            notesUrl: "https://github.com/ratamaadhi/character-prompt-studio/releases/tag/v0.5.0",
           },
         }),
         expect.any(AbortSignal),
@@ -364,7 +366,7 @@ describe("createDesktopBridgeHandler", () => {
     // Ready but user declines
     setState(
       makeUpdateState({
-        status: { state: "ready", version: "0.5.0", notesUrl: "https://example.test/0.5.0" },
+        status: { state: "ready", version: "0.5.0", notes: "Release notes" },
       }),
     );
     vi.mocked(deps.authorize).mockResolvedValueOnce(false);
@@ -375,7 +377,7 @@ describe("createDesktopBridgeHandler", () => {
     vi.mocked(deps.authorize).mockImplementationOnce(async () => {
       setState(
         makeUpdateState({
-          status: { state: "ready", version: "0.6.0", notesUrl: "https://example.test/0.6.0" },
+          status: { state: "ready", version: "0.6.0", notes: "Release notes" },
         }),
       );
       return true;
@@ -394,7 +396,7 @@ describe("createDesktopBridgeHandler", () => {
     let scheduled: (() => Promise<boolean>) | undefined;
     setState(
       makeUpdateState({
-        status: { state: "ready", version: "0.5.0", notesUrl: "https://example.test/0.5.0" },
+        status: { state: "ready", version: "0.5.0", notes: "Release notes" },
       }),
     );
     const handler = createDesktopBridgeHandler(deps);
@@ -408,7 +410,7 @@ describe("createDesktopBridgeHandler", () => {
     // If state changed before scheduled drain runs, install is skipped safely.
     setState(
       makeUpdateState({
-        status: { state: "ready", version: "0.5.1", notesUrl: "https://example.test/0.5.1" },
+        status: { state: "ready", version: "0.5.1", notes: "Release notes" },
       }),
     );
     expect(await scheduled!()).toBe(false);
@@ -417,7 +419,7 @@ describe("createDesktopBridgeHandler", () => {
     // Restore matching prepared version and execute scheduled install.
     setState(
       makeUpdateState({
-        status: { state: "ready", version: "0.5.0", notesUrl: "https://example.test/0.5.0" },
+        status: { state: "ready", version: "0.5.0", notes: "Release notes" },
       }),
     );
     expect(await scheduled!()).toBe(true);
@@ -429,7 +431,7 @@ describe("createDesktopBridgeHandler", () => {
     setState(
       makeUpdateState({
         allowPrerelease: true,
-        status: { state: "ready", version: "0.5.0-rc.1", notesUrl: "https://example.test/rc1" },
+        status: { state: "ready", version: "0.5.0-rc.1", notes: "Release notes" },
       }),
     );
     const handler = createDesktopBridgeHandler(deps);
@@ -551,7 +553,7 @@ describe("createDesktopBridgeHandler", () => {
         status: {
           state: "ready",
           version: "0.5.0",
-          notesUrl: "https://github.com/ratamaadhi/character-prompt-studio/releases/tag/v0.5.0",
+          notes: "Release notes",
         },
       }),
     );
