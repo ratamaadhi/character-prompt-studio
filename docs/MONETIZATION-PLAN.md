@@ -1,6 +1,6 @@
 # Rencana monetisasi dan login — Character Prompt Studio
 
-Status: disetujui pemilik 2026-12-22, dicatat sebagai **D29** di [DECISIONS.md](DECISIONS.md). Tahap 0 (spike login) selesai 2026-12-22; hasilnya di [spike/results/deeplink.md](../spike/results/deeplink.md) dan [spike/results/auth.md](../spike/results/auth.md). Harga dan domain masih menunggu pemilik.
+Status: disetujui pemilik 2026-12-22, dicatat sebagai **D29** di [DECISIONS.md](DECISIONS.md). Tahap 0 (spike login) selesai 2026-12-22, tahap 1 selesai kecuali deploy; hasilnya di [spike/results/deeplink.md](../spike/results/deeplink.md) dan [spike/results/auth.md](../spike/results/auth.md). Harga dan domain masih menunggu pemilik.
 
 ## Tujuan
 
@@ -60,7 +60,8 @@ Tidak ada media, prompt, atau job di server.
 0. **Spike login.**
    - **0a. Callback protocol — selesai.** Callback sampai ke app di macOS, Windows NSIS, dan Linux AppImage, baik saat app terbuka maupun cold start. AppImage butuh file `.desktop` buatan app sendiri dengan path `Exec` tanpa tanda kutip; `setAsDefaultProtocolClient` saja gagal. Detail dan temuan untuk implementasi: [spike/results/deeplink.md](../spike/results/deeplink.md).
    - **0b. Better Auth end-to-end — selesai.** Login Google lewat Better Auth dan plugin Electron berhasil di app macOS yang dipaketkan, lewat kedua jalur (langsung ke Google dan lewat halaman `/sign-in`), sesi bertahan setelah restart, dan sign out berfungsi. App **tidak** memakai `setupMain()` (bentrok dengan single-instance lock dan helper di `desktop/main.ts`); callback ditangani sendiri lalu memanggil `authenticate`. Fragment `#token=` terbukti utuh di Windows dan Linux AppImage lewat CI. Detail: [spike/results/auth.md](../spike/results/auth.md).
-1. **Kerangka repo server.** TanStack Start, Better Auth (Google, Electron, admin), Drizzle + Turso, deploy Dokploy di belakang Cloudflare Tunnel. Buat kunci utama dan kunci cadangan siaga; simpan kunci privat di env Dokploy dan password manager.
+1. **Kerangka repo server — selesai kecuali deploy.** Repo private `ratamaadhi/prompt-studio-web`: TanStack Start + Nitro, Better Auth (Google, Electron, admin; role admin hanya untuk email di `ADMIN_EMAILS`), Drizzle + libSQL (file lokal saat dev, database Turso `prompt-studio` di produksi, migrasi awal sudah diterapkan), halaman `/sign-in` dan `/auth/done` untuk app desktop, `/api/health`, dan Dockerfile yang menjalankan migrasi setiap start. Login Google dan role admin terbukti di dev (port 4000, karena 3000 dipakai app). Sisa: deploy ke Dokploy menunggu domain, dan CI di repo private menunggu billing GitHub Actions.
+   - Kunci utama dan kunci cadangan siaga dipindah ke tahap 2, bersama endpoint yang memakainya.
 2. **Hak akses dan perangkat.** Endpoint token, pendaftaran perangkat, batas 3 perangkat, pelepasan oleh pengguna (3 kali per 30 hari), pelepasan otomatis setelah 60 hari tidak aktif. Uji logika batas dan perhitungan `exp`.
 3. **Admin.** Allowlist email admin di env, pemeriksaan role di server, dan fitur admin v1 dari D29. Setiap aksi pembelian menulis `purchases`.
 4. **Klien di app.** Layar login, penyimpanan dan verifikasi token, gate di UI dan MCP desktop, mode baca saja setelah trial habis, halaman Akun (status, perangkat, "Periksa status", "Beli via WhatsApp"), dan layar batas perangkat. Semua teks dalam English dan Bahasa Indonesia.
