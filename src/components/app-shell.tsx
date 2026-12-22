@@ -29,6 +29,7 @@ import { SAVED_CHARACTERS_EVENT } from "@/lib/saved-characters";
 import { cn } from "@/lib/utils";
 import { listSavedCharacters } from "@/server/api";
 import { UpdateBanner } from "@/components/update-banner";
+import { AccountBanner } from "@/components/account/account-banner";
 import type { SavedCharacter } from "@/server/contract";
 
 const NAV_DEFS = [
@@ -136,7 +137,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       className="flex min-w-0 flex-1 items-center justify-end gap-2 lg:order-3 lg:justify-self-end"
     >
       <RunnerPicker showTooltip={isDesktop} />
-      <HeaderMenu showTooltip={isDesktop} isSettings={pathname.startsWith("/settings")} />
+      <HeaderMenu showTooltip={isDesktop} pathname={pathname} />
     </div>
   );
   const search = <HeaderSearch key="search" />;
@@ -158,6 +159,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
       </header>
       <UpdateBanner />
+      <AccountBanner />
       <div className="lg:flex">
         <Sidebar open={open} active={active} navItems={navItems} bottomNavItems={bottomNavItems} onToggle={() => setOverride(!open)} />
         <div className="min-w-0 flex-1">{children}</div>

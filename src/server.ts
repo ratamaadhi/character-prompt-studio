@@ -12,6 +12,10 @@ export default {
   async initializeWorker() {
     (await import('./server/service.server.ts')).service().reconcileInterrupted();
   },
+  /** Desktop only (D29): the worker passes the entitlement check for new work. */
+  async setWorkGate(check: () => 'signed_out' | 'trial_ended' | null) {
+    (await import('./server/work-gate.server.ts')).setWorkGate(check);
+  },
   async hasActiveJobs() {
     return (await import('./server/service.server.ts')).service().hasActiveJobs();
   },

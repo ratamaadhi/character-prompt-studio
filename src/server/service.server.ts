@@ -29,6 +29,7 @@ import { IMAGE_RATIOS } from '../core/prompt/ratio.ts';
 import { promptTextHash, type LabeledImage } from '../core/prompt/shared.ts';
 import { Store, store, uploadIds } from './store.server.ts';
 import type { MediaFile } from './media-response.server.ts';
+import { assertWorkAllowed } from './work-gate.server.ts';
 import { Imagegen, defaultImagegenBackend, type ImagegenBackendFactory } from './imagegen.server.ts';
 import { JOB_NAME_MAX } from './contract.ts';
 import type { ConnectionInput, FrameRatio, Job, JobInput, JobSummary, RatioEdit, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, Upload, UploadOrigin, ReversePartsResult, GalleryItem } from './contract.ts';
@@ -267,6 +268,7 @@ export class Service {
   return reconciled;
  }
  start(req:StartJobRequest,requestId?:string) {
+  assertWorkAllowed(this.db);
   let idempotency: { requestId: string; payloadHash: string } | undefined;
   if (requestId !== undefined) {
    if (typeof requestId !== 'string' || !requestId.trim()) throw new Error(this.db.uiText('ID permintaan tidak valid.', 'The request ID is invalid.'));
@@ -467,6 +469,7 @@ export class Service {
   return merged;
  }
  private async runEdit<S extends z.ZodType>(job: Job, request: StructuredRequest<S>, locale: Locale) {
+  assertWorkAllowed(this.db);
   try {
    return await runStructured(await this.adapter(job.runner, this.db), { ...request, model: job.runner.model || undefined });
   } catch (error) {

@@ -1,6 +1,10 @@
 // Contract between the Electron main process and the sandboxed renderer (via preload.ts).
 // Only read-only facts and harmless actions cross the bridge; the renderer gets no Node access.
 import type { Locale } from "../src/core/locale.ts";
+import type { AccountState } from "./account/controller.ts";
+
+export type { AccountError, AccountState, DeviceList, DeviceView } from "./account/controller.ts";
+export type { Gate } from "./account/entitlement.ts";
 
 export const IPC = {
   info: "desktop:info",
@@ -15,6 +19,16 @@ export const IPC = {
   updateSetPrerelease: "desktop:update-set-prerelease",
   /** main -> renderer: the update state changed. */
   updateChanged: "desktop:update-changed",
+  accountState: "account:state",
+  accountSignIn: "account:sign-in",
+  accountCancelSignIn: "account:cancel-sign-in",
+  accountEnterCode: "account:enter-code",
+  accountSignOut: "account:sign-out",
+  accountRefresh: "account:refresh",
+  accountDevices: "account:devices",
+  accountRelease: "account:release",
+  /** main -> renderer: the account state changed. */
+  accountChanged: "account:changed",
 } as const;
 
 /** Where every release and its notes live; shown in Settings › Updates. */
@@ -71,4 +85,17 @@ export interface DesktopApi {
   installUpdate(): Promise<boolean>;
   setAllowPrerelease(value: boolean): Promise<UpdateState | null>;
   onUpdateState(listener: (state: UpdateState) => void): () => void;
+  /** Account and gate (D29). Null while the build has no account server (before 0.8.0). */
+  getAccountState(): Promise<AccountState | null>;
+  /** Opens the browser for Google sign-in. */
+  signIn(): Promise<void>;
+  cancelSignIn(): Promise<void>;
+  /** Finishes sign-in with the code shown in the browser, when the link did not open the app. */
+  enterSignInCode(code: string): Promise<void>;
+  signOut(): Promise<void>;
+  /** "Check status": asks the server for a fresh token. */
+  refreshAccount(): Promise<void>;
+  loadDevices(): Promise<void>;
+  releaseDevice(deviceId: string): Promise<void>;
+  onAccountState(listener: (state: AccountState) => void): () => void;
 }

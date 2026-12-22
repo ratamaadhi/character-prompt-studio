@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { MoonIcon, SettingsIcon, SunIcon, SunMoonIcon } from "lucide-react";
+import { CircleUserRoundIcon, MoonIcon, SettingsIcon, SunIcon, SunMoonIcon } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useEffect, useState } from "react";
 import { GooSegments } from "@/components/goo";
 import { usePickerTooltip } from "@/components/model-picker";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useAccount } from "@/lib/use-account";
 import { useLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
 
@@ -13,12 +14,15 @@ type ThemePref = "system" | "light" | "dark";
 
 export const THEME_STORAGE_KEY = "prompt-studio.theme";
 
-/** Combined header menu for theme selection and navigating to Pengaturan. */
-export function HeaderMenu({ showTooltip, isSettings }: { showTooltip: boolean; isSettings: boolean }) {
+/** Combined header menu for theme selection and navigating to Akun and Pengaturan. */
+export function HeaderMenu({ showTooltip, pathname }: { showTooltip: boolean; pathname: string }) {
+  const isSettings = pathname.startsWith("/settings");
+  const isAccount = pathname.startsWith("/account");
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const { onMenuOpenChange, tooltipProps, triggerProps } = usePickerTooltip(open, showTooltip);
   const [pref, setPref] = useState<ThemePref>("system");
+  const { state: account } = useAccount();
 
   const themeOptions: ReadonlyArray<{ id: ThemePref; label: string; icon: typeof SunMoonIcon }> = [
     { id: "system", label: t("Sistem", "System"), icon: SunMoonIcon },
@@ -57,7 +61,7 @@ export function HeaderMenu({ showTooltip, isSettings }: { showTooltip: boolean; 
               variant="ghost"
               size="icon"
               aria-label={t("Pengaturan & tema", "Settings & theme")}
-              className={cn(isSettings && "bg-chip")}
+              className={cn((isSettings || isAccount) && "bg-chip")}
               {...triggerProps}
             >
               <SettingsIcon />
@@ -100,19 +104,38 @@ export function HeaderMenu({ showTooltip, isSettings }: { showTooltip: boolean; 
             })}
           </GooSegments>
           <div role="separator" className="my-1.5 h-px bg-chip" />
-          <Link
-            to="/settings"
-            onClick={() => toggle(false)}
-            className={cn(
-              "flex min-h-9 items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-sm font-medium transition-[background-color] outline-none hover:bg-chip focus-visible:ring-3 focus-visible:ring-ring/50",
-              isSettings && "bg-chip font-semibold",
-            )}
-          >
-            <SettingsIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span>{t("Buka Pengaturan", "Open Settings")}</span>
-          </Link>
+          {account && (
+            <MenuLink to="/account" icon={CircleUserRoundIcon} active={isAccount} onClick={() => toggle(false)}>
+              {t("Akun", "Account")}
+            </MenuLink>
+          )}
+          <MenuLink to="/settings" icon={SettingsIcon} active={isSettings} onClick={() => toggle(false)}>
+            {t("Buka Pengaturan", "Open Settings")}
+          </MenuLink>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+  );
+}
+
+function MenuLink({ to, icon: Icon, active = false, onClick, children }: {
+  to: "/account" | "/settings";
+  icon: typeof SettingsIcon;
+  active?: boolean;
+  onClick: () => void;
+  children: string;
+}) {
+  return (
+    <Link
+      to={to}
+      onClick={onClick}
+      className={cn(
+        "flex min-h-9 items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-sm font-medium transition-[background-color] outline-none hover:bg-chip focus-visible:ring-3 focus-visible:ring-ring/50",
+        active && "bg-chip font-semibold",
+      )}
+    >
+      <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <span>{children}</span>
+    </Link>
   );
 }

@@ -30,8 +30,10 @@
     "check:webcodecs": "electron scripts/webcodecs-check/main.cjs"
   },
   "dependencies": {
+    "@better-auth/electron": "1.7.31",
     "@modelcontextprotocol/server": "2.4.0",
     "@tanstack/react-router": "^1.171.0",
+    "better-auth": "1.7.31",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "cross-spawn": "7.1.2",
