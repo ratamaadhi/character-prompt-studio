@@ -120,6 +120,13 @@ describe("UpdaterController", () => {
     expect(state.status).toMatchObject({ state: "idle" });
   });
 
+  it("does not offer a release at or above the entitlement's updatesBelow (D29)", async () => {
+    const { controller, gh } = setup({ updatesBelow: () => V });
+    const state = await controller.check();
+    expect(state.status).toMatchObject({ state: "idle" });
+    expect(gh.requested.some((url) => url.endsWith(".zip"))).toBe(false);
+  });
+
   it.runIf(posix)("macOS: downloads, verifies and stages the zip next to the bundle, then installs on request", async () => {
     const s = setup();
     const seen: string[] = [];

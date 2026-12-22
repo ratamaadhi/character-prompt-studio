@@ -29,6 +29,7 @@ import { createDesktopBridgeHandler, DESKTOP_BRIDGE_OPERATIONS, type DesktopBrid
 import { createAuthPort } from "./account/auth.ts";
 import { accountUrl, DESKTOP_SCHEME } from "./account/config.ts";
 import { AccountController } from "./account/controller.ts";
+import { currentUpdatesBelow } from "./account/entitlement.ts";
 import { deepLinkFrom, registerProtocol } from "./account/protocol.ts";
 
 const SCHEME = "app";
@@ -351,6 +352,7 @@ const updater = new UpdaterController({
   log,
   native: () => createNativeUpdater(log, () => currentLocale),
   getLocale: () => currentLocale,
+  updatesBelow: () => currentUpdatesBelow(dataDir),
   async beforeInstall() {
     try { return await (backend ??= new BackendClient(dataDir)).pauseForUpdate(true, currentLocale); }
     catch (error) {

@@ -24,11 +24,21 @@ export function parseReleases(json: unknown): FeedRelease[] {
   return releases;
 }
 
-export function pickUpdate(releases: readonly FeedRelease[], opts: { current: string; allowPrerelease: boolean; skipVersions?: readonly string[] }): FeedRelease | null {
+/**
+ * Whether a release is covered by the purchase (D29: updates stop before `updatesBelow`, "2.0.0").
+ * Prereleases count by their core version, so 2.0.0-beta.1 is outside a "2.0.0" limit.
+ */
+export function withinUpdates(version: string, updatesBelow: string): boolean {
+  const core = version.replace(/^v/, "").split(/[-+]/)[0]!;
+  return compareVersions(core, updatesBelow) < 0;
+}
+
+export function pickUpdate(releases: readonly FeedRelease[], opts: { current: string; allowPrerelease: boolean; skipVersions?: readonly string[]; updatesBelow?: string }): FeedRelease | null {
   let best: FeedRelease | null = null;
   for (const release of releases) {
     const version = parseVersion(release.version);
     if (!version || (!opts.allowPrerelease && (release.prerelease || version.prerelease.length > 0)) || opts.skipVersions?.includes(release.version)) continue;
+    if (opts.updatesBelow && !withinUpdates(release.version, opts.updatesBelow)) continue;
     if (!release.assets.some((a) => a.name === MANIFEST_FILE) || !release.assets.some((a) => a.name === SIGNATURE_FILE)) continue;
     if (isNewer(release.version, opts.current) && (!best || compareVersions(release.version, best.version) > 0)) best = release;
   }

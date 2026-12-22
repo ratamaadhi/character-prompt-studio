@@ -116,6 +116,8 @@ export interface UpdaterDeps {
   /** Runs once when this version starts after its own update was installed. */
   afterInstalled?: (version: string) => Promise<void>;
   now?: () => Date;
+  /** D29: releases at or above this version are never installed. Read at every check (it comes from the entitlement token). */
+  updatesBelow?: () => string;
   /** Tests only: other trusted keys, and a stand-in for starting the swap helper. */
   keys?: readonly TrustedKey[];
   launch?: typeof launchSwap;
@@ -440,6 +442,7 @@ export class UpdaterController {
       current: this.deps.current,
       allowPrerelease: effectiveAllowPrerelease(this.settings, this.deps.current),
       skipVersions: this.settings.failedVersions,
+      updatesBelow: this.deps.updatesBelow?.(),
     });
   }
 

@@ -132,6 +132,18 @@ export function ensureDeviceId(dataDir: string): string {
   return id;
 }
 
+/** D29: the updater's limit before the first sign-in, the same value the server signs. */
+export const DEFAULT_UPDATES_BELOW = "2.0.0";
+const VERSION = /^\d+\.\d+\.\d+$/;
+
+/** `updatesBelow` from a valid token for this device, or the default. */
+export function currentUpdatesBelow(dataDir: string, now = new Date(), keys = ENTITLEMENT_KEYS): string {
+  const token = readToken(dataDir);
+  const claims = token ? verifyEntitlement(token, keys, now) : null;
+  const usable = claims && claims.did === readDeviceId(dataDir) && VERSION.test(claims.updatesBelow);
+  return usable ? claims.updatesBelow : DEFAULT_UPDATES_BELOW;
+}
+
 /** The gate from the files on disk, as the backend worker and the main process both see it. */
 export function currentGate(dataDir: string, now = new Date(), keys = ENTITLEMENT_KEYS): Gate {
   const token = readToken(dataDir);
