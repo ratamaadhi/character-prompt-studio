@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Usage: test-linux.sh <dist dir>. Runs the AppImage under Xvfb and opens callbacks with xdg-open, first
+# relying on app.setAsDefaultProtocolClient alone (variant A), then with a self-written .desktop file (B).
+set -u
+dist="$1"; log="$HOME/promptstudio-spike.log"
+. "$(dirname "$0")/check.sh"
+appimage="$(ls "$dist"/*.AppImage)"; chmod +x "$appimage"
+Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 & export DISPLAY=:99; sleep 2
+rm -f "$log"
+
+stop() { pkill -f "$appimage" || true; pkill -f promptstudio-spike || true; sleep 3; }
+
+"$appimage" --no-sandbox >/tmp/spike-a.out 2>&1 & sleep 8
+xdg-open "promptstudio-spike://callback?code=linux-a-warm"; sleep 5; check "AppImage A (setAsDefaultProtocolClient) running app" linux-a-warm
+stop
+xdg-open "promptstudio-spike://callback?code=linux-a-cold"; sleep 10; check "AppImage A (setAsDefaultProtocolClient) cold start" linux-a-cold
+stop
+echo "xdg-mime default after A: $(xdg-mime query default x-scheme-handler/promptstudio-spike)"
+
+SPIKE_APPIMAGE_DESKTOP=1 "$appimage" --no-sandbox >/tmp/spike-b.out 2>&1 & sleep 8
+echo "xdg-mime default after B: $(xdg-mime query default x-scheme-handler/promptstudio-spike)"
+xdg-open "promptstudio-spike://callback?code=linux-b-warm"; sleep 5; check "AppImage B (own .desktop file) running app" linux-b-warm
+stop
+xdg-open "promptstudio-spike://callback?code=linux-b-cold"; sleep 10; check "AppImage B (own .desktop file) cold start" linux-b-cold
+stop
+echo "--- app stderr A"; tail -20 /tmp/spike-a.out; echo "--- app stderr B"; tail -20 /tmp/spike-b.out
+finish

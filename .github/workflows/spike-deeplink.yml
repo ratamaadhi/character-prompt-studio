@@ -1,0 +1,60 @@
+# D29 stage 0 spike (docs/MONETIZATION-PLAN.md): builds the throwaway app in spike/deeplink and checks
+# that a promptstudio-spike:// callback reaches it on macOS, Windows NSIS and Linux AppImage, both while
+# it runs and from a cold start. Runs on pushes to spike/deeplink, or by hand from Actions once merged.
+# Results land in each job's summary; findings are written up in spike/results/deeplink.md.
+name: spike-deeplink
+
+on:
+  push:
+    branches: [spike/deeplink]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deeplink:
+    name: deeplink ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64
+            runner: macos-15
+            builder: --mac --arm64
+          - name: Windows x64
+            runner: windows-2025
+            builder: --win --x64
+          - name: Linux x64 AppImage
+            runner: ubuntu-22.04
+            builder: --linux --x64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      # Built from a copy outside the workspace so electron-builder does not bundle the root node_modules.
+      - name: Build spike app
+        shell: bash
+        run: |
+          work="$RUNNER_TEMP/deeplink"
+          mkdir -p "$work"
+          cp spike/deeplink/main.cjs spike/deeplink/package.json spike/deeplink/electron-builder.yml "$work/"
+          npx --yes electron-builder@26.18.1 --projectDir "$work" ${{ matrix.builder }} --publish never
+      - name: Install Linux test tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfuse2 xvfb xdg-utils desktop-file-utils
+      - name: Test callbacks (macOS)
+        if: runner.os == 'macOS'
+        run: bash spike/deeplink/ci/test-mac.sh "$RUNNER_TEMP/deeplink/dist"
+      - name: Test callbacks (Linux)
+        if: runner.os == 'Linux'
+        run: bash spike/deeplink/ci/test-linux.sh "$RUNNER_TEMP/deeplink/dist"
+      - name: Test callbacks (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./spike/deeplink/ci/test-windows.ps1 -Dist "$env:RUNNER_TEMP\deeplink\dist"

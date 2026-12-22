@@ -1,0 +1,24 @@
+# D29 stage 0 spike, built separately from the real app (see spike/results/deeplink.md).
+appId: dev.tama.promptstudio.deeplinkspike
+electronVersion: 45.6.1
+npmRebuild: false
+directories:
+  output: dist
+files:
+  - main.cjs
+  - package.json
+protocols:
+  - name: PromptStudio Deeplink Spike
+    schemes: [promptstudio-spike]
+mac:
+  identity: "-"
+  hardenedRuntime: false
+  target: [zip]
+win:
+  target: [nsis]
+nsis:
+  oneClick: true
+  perMachine: false
+linux:
+  executableName: promptstudio-spike
+  target: [AppImage]
