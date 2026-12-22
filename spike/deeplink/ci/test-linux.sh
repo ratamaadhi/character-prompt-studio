@@ -15,17 +15,17 @@ open_url() { timeout 30 xdg-open "$1" >>/tmp/xdg-open.out 2>&1 & }
 stop() { pkill -f "$appimage" || true; pkill -f promptstudio-spike || true; sleep 3; }
 
 "$appimage" --no-sandbox >/tmp/spike-a.out 2>&1 & sleep 8
-open_url "promptstudio-spike://callback?code=linux-a-warm"; sleep 5; check "AppImage A (setAsDefaultProtocolClient) running app" linux-a-warm
+open_url "promptstudio-spike://auth/callback#token=linux-a-warm"; sleep 5; check "AppImage A (setAsDefaultProtocolClient) running app" linux-a-warm
 stop
-open_url "promptstudio-spike://callback?code=linux-a-cold"; sleep 10; check "AppImage A (setAsDefaultProtocolClient) cold start" linux-a-cold
+open_url "promptstudio-spike://auth/callback#token=linux-a-cold"; sleep 10; check "AppImage A (setAsDefaultProtocolClient) cold start" linux-a-cold
 stop
 echo "xdg-mime default after A: $(xdg-mime query default x-scheme-handler/promptstudio-spike)"
 
 SPIKE_APPIMAGE_DESKTOP=1 "$appimage" --no-sandbox >/tmp/spike-b.out 2>&1 & sleep 8
 echo "xdg-mime default after B: $(xdg-mime query default x-scheme-handler/promptstudio-spike)"
-open_url "promptstudio-spike://callback?code=linux-b-warm"; sleep 5; check "AppImage B (own .desktop file) running app" linux-b-warm
+open_url "promptstudio-spike://auth/callback#token=linux-b-warm"; sleep 5; check "AppImage B (own .desktop file) running app" linux-b-warm
 stop
-open_url "promptstudio-spike://callback?code=linux-b-cold"; sleep 10; check "AppImage B (own .desktop file) cold start" linux-b-cold
+open_url "promptstudio-spike://auth/callback#token=linux-b-cold"; sleep 10; check "AppImage B (own .desktop file) cold start" linux-b-cold
 stop
 echo "--- xdg-open output"; cat /tmp/xdg-open.out 2>/dev/null; cat "$HOME/.local/share/applications/promptstudio-spike.desktop" 2>/dev/null
 echo "--- app stderr A"; tail -20 /tmp/spike-a.out; echo "--- app stderr B"; tail -20 /tmp/spike-b.out

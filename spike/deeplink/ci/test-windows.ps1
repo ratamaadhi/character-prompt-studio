@@ -3,7 +3,7 @@ param([string]$Dist)
 $log = Join-Path $HOME "promptstudio-spike.log"
 $failures = 0
 function Check($label, $code) {
-  $found = (Test-Path $log) -and (Select-String -Path $log -SimpleMatch "code=$code`"" -Quiet)
+  $found = (Test-Path $log) -and (Select-String -Path $log -SimpleMatch "#token=$code`"" -Quiet)
   $line = if ($found) { "PASS  $label" } else { $script:failures++; "FAIL  $label" }
   Write-Output $line; if ($env:GITHUB_STEP_SUMMARY) { Add-Content $env:GITHUB_STEP_SUMMARY "- $line" }
 }
@@ -18,9 +18,9 @@ Write-Output "registry: $((Get-ItemProperty 'HKCU:\Software\Classes\promptstudio
 Remove-Item $log -ErrorAction SilentlyContinue
 
 Start-Process $exe.FullName; Start-Sleep 8
-Start-Process "promptstudio-spike://callback?code=win-warm"; Start-Sleep 5; Check "Windows NSIS running app" "win-warm"
+Start-Process "promptstudio-spike://auth/callback#token=win-warm"; Start-Sleep 5; Check "Windows NSIS running app" "win-warm"
 Stop-Spike
-Start-Process "promptstudio-spike://callback?code=win-cold"; Start-Sleep 10; Check "Windows NSIS cold start" "win-cold"
+Start-Process "promptstudio-spike://auth/callback#token=win-cold"; Start-Sleep 10; Check "Windows NSIS cold start" "win-cold"
 Stop-Spike
 
 Write-Output "--- spike log"; Get-Content $log -ErrorAction SilentlyContinue
