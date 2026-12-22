@@ -144,3 +144,30 @@ Diminta pemilik 2026-12-22. Antarmuka app, prompt yang disalin pengguna, dan res
 - **FFmpeg.** Skrip build FFmpeg (`ffmpeg-source.env`, `ffmpeg-build-common.sh`, `build-ffmpeg-macos.sh`, `build-ffmpeg-portable.sh`) dibundel dan ditampilkan di halaman Tentang, menggantikan tautan ke folder `scripts/`. Ini menjaga kewajiban LGPL atas skrip build tanpa menautkan repo. Tautan ke ffmpeg.org dan sumber zlib tetap ada.
 
 Tautan ke proyek pihak ketiga (FFmpeg, zlib, yt-dlp) tetap boleh.
+
+## D31 — Unduhan situs dari Cloudflare R2, hanya versi terbaru (memperluas D18, D29, dan D30)
+
+Disetujui pemilik 2026-12-22. Halaman unduh di situs (D29) mengambil installer dari bucket Cloudflare R2, bukan dari GitHub Releases, supaya situs tidak menautkan ke repo (D30). Bucket hanya berisi installer rilis terbaru dan `latest.json`. GitHub Releases tetap menjadi sumber rilis, arsip semua versi, dan sumber auto-update. D18 tidak berubah: updater, `update-manifest.json`, dan kunci rilis tetap seperti sekarang.
+
+**Isi bucket.** Ada lima installer, yaitu `.dmg` arm64 dan x64, `-setup.exe`, `.AppImage`, dan `.deb`, dengan nama file sama persis seperti di rilis. Bucket juga memuat `latest.json`:
+- `version` dan `publishedAt`.
+- `notes`: isi rilis yang dibersihkan seperti di app (D30). Teks tautan dipertahankan, URL dibuang, atribusi `by @user in` dan baris `Full Changelog` dihapus.
+- `files`: kunci `mac-arm64`, `mac-x64`, `win-x64`, `linux-appimage`, dan `linux-deb`, masing-masing berisi `name` dan `size`.
+
+File `.zip` macOS, `.blockmap`, dan `latest*.yml` milik updater tidak diunggah. Situs membaca `latest.json` lewat `DOWNLOADS_URL`, lalu `/download/{platform}` mengalihkan ke file di bucket.
+
+**Unggahan.** Workflow GitHub Actions di repo app berjalan saat rilis dipublikasikan, termasuk pra-rilis, karena seluruh rilis 0.x adalah pra-rilis. Urutannya:
+1. Unduh aset rilis.
+2. Periksa `update-manifest.json.sig` dengan kunci publik rilis yang ditanam di app, lalu cocokkan SHA-256 setiap installer dengan manifest. Bucket hanya menerima file yang sudah ditandatangani pemilik.
+3. Lewati rilis yang versinya tidak lebih tinggi dari `version` di `latest.json` yang ada, misalnya patch untuk versi lama.
+4. Unggah installer, lalu `latest.json`, lalu hapus file versi sebelumnya. Dengan urutan ini, tautan situs tidak pernah menunjuk ke file yang belum ada.
+
+Installer diberi cache panjang karena namanya memuat versi. `latest.json` diberi cache pendek. Kredensial R2 disimpan di GitHub Secrets sebagai token API yang hanya bisa menulis ke bucket ini. Kunci rilis D18 tetap tidak masuk GitHub Secrets. Token R2 yang bocor hanya bisa mengganti file unduhan pertama, sama seperti akun GitHub yang dibobol bisa mengganti aset rilis. Update berikutnya tetap ditolak tanpa manifest bertanda tangan sah.
+
+**Akses publik.** Bucket dilayani lewat custom domain di zona Cloudflare milik domain situs, misalnya `downloads.<domain>`, setelah domain ditetapkan. Sebelum itu, URL `r2.dev` hanya dipakai untuk uji. Cloudflare membatasi laju `r2.dev` dan tidak menganjurkannya untuk produksi.
+
+Ditolak:
+- Situs menautkan langsung ke aset GitHub Releases, karena membuka nama repo (D30).
+- Unduhan dilayani oleh server di VPS, karena semua bandwidth installer akan lewat Cloudflare Tunnel dan Dokploy.
+- Menyimpan semua versi di R2, karena versi lama sudah diarsipkan di GitHub Releases.
+- Mengunggah dari Mac pemilik saat menandatangani, karena menambah langkah manual di setiap rilis, padahal workflow bisa memeriksa tanda tangan yang sama.
