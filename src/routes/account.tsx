@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Loader2Icon, LogOutIcon, MessageCircleIcon, RefreshCwIcon } from "lucide-react";
+import { Loader2Icon, LogOutIcon, RefreshCwIcon } from "lucide-react";
 import { useEffect } from "react";
 import { DeviceListView } from "@/components/account/device-list";
-import { CardSkeleton, SectionHeader, StatusPill } from "@/components/settings/shared";
+import { AccountStatusCard } from "@/components/account/status-card";
+import { CardSkeleton, SectionHeader } from "@/components/settings/shared";
 import { Button } from "@/components/ui/button";
-import { accountErrorText, describeGate } from "@/lib/account-status";
+import { accountErrorText } from "@/lib/account-status";
 import { useAccount } from "@/lib/use-account";
 import { useLocale } from "@/lib/locale";
 
@@ -29,7 +30,6 @@ function AccountPage() {
     );
   }
 
-  const summary = describeGate(state.gate, locale);
   const devices = state.deviceLimit ?? state.devices;
 
   return (
@@ -62,23 +62,7 @@ function AccountPage() {
             )
           }
         />
-        <div className="rounded-[18px] bg-card p-2">
-          <div className="rounded-[14px] bg-frame p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-[15px] font-bold">{state.user?.email ?? t("Sesi berakhir", "Session ended")}</h3>
-              <StatusPill tone={summary.tone} busy={state.checking}>{summary.label}</StatusPill>
-            </div>
-            <p className="mt-1.5 text-sm text-pretty text-muted-foreground" role="status">{summary.detail}</p>
-            {state.gate.state !== "purchased" && state.purchaseUrl && (
-              <Button className="mt-3" asChild>
-                <a href={state.purchaseUrl} target="_blank" rel="noreferrer">
-                  <MessageCircleIcon />
-                  {t("Beli via WhatsApp", "Buy via WhatsApp")}
-                </a>
-              </Button>
-            )}
-          </div>
-        </div>
+        <AccountStatusCard state={state} />
       </section>
 
       {state.user && (
