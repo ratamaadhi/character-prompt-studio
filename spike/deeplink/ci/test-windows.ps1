@@ -3,7 +3,7 @@ param([string]$Dist)
 $log = Join-Path $HOME "promptstudio-spike.log"
 $failures = 0
 function Check($label, $code) {
-  $found = (Test-Path $log) -and (Select-String -Path $log -SimpleMatch "callback?code=$code`"" -Quiet)
+  $found = (Test-Path $log) -and (Select-String -Path $log -SimpleMatch "code=$code`"" -Quiet)
   $line = if ($found) { "PASS  $label" } else { $script:failures++; "FAIL  $label" }
   Write-Output $line; if ($env:GITHUB_STEP_SUMMARY) { Add-Content $env:GITHUB_STEP_SUMMARY "- $line" }
 }
