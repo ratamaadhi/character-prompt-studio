@@ -186,7 +186,8 @@ function startAccount() {
     baseUrl,
     scheme: DESKTOP_SCHEME,
     auth: createAuthPort(baseUrl, DESKTOP_SCHEME, dataDir),
-    fetch: (url, init) => net.fetch(url, init),
+    // Node's fetch, like the Better Auth client: Chromium's net.fetch refuses a hand-set cookie header.
+    fetch: (url, init) => fetch(url, init),
     device: { hostname: hostname(), os: process.platform },
     log,
   });

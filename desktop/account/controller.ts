@@ -65,6 +65,8 @@ export interface AccountDeps {
   log?: { info(message: string): void; warn(message: string): void };
 }
 
+const describe = (error: unknown): string => (error instanceof Error ? `${error.message}${error.cause ? ` (${describe(error.cause)})` : ""}` : String(error));
+
 const REFRESH_EVERY_MS = 6 * 60 * 60_000;
 const TICK_MS = 60_000;
 
@@ -135,7 +137,7 @@ export class AccountController {
       this.user = await this.deps.auth.getUser();
     } catch (error) {
       // Offline: keep whatever the token allows; the next refresh tries again.
-      this.deps.log?.warn(`account: session check failed: ${error instanceof Error ? error.message : String(error)}`);
+      this.deps.log?.warn(`account: session check failed: ${describe(error)}`);
     }
     this.emit();
   }
@@ -179,7 +181,7 @@ export class AccountController {
       this.user = await this.deps.auth.getUser();
       if (!this.user) throw new Error("no session after sign-in");
     } catch (error) {
-      this.deps.log?.warn(`account: sign-in failed: ${error instanceof Error ? error.message : String(error)}`);
+      this.deps.log?.warn(`account: sign-in failed: ${describe(error)}`);
       this.error = "sign_in_failed";
       this.emit();
       return;
@@ -238,9 +240,11 @@ export class AccountController {
         this.user = null;
         this.error = "session_expired";
       } else {
+        this.deps.log?.warn(`account: entitlement HTTP ${response.status}`);
         this.error = "server";
       }
-    } catch {
+    } catch (error) {
+      this.deps.log?.warn(`account: entitlement request failed: ${describe(error)}`);
       this.error = "offline";
     } finally {
       this.checking = false;
@@ -258,7 +262,8 @@ export class AccountController {
       } else if (response.ok) {
         this.devices = (await response.json()) as DeviceList;
       } else this.error = "server";
-    } catch {
+    } catch (error) {
+      this.deps.log?.warn(`account: device list failed: ${describe(error)}`);
       this.error = "offline";
     }
     this.emit();
@@ -275,7 +280,8 @@ export class AccountController {
         this.error = "session_expired";
       } else if (!response.ok && response.status !== 404) this.error = "server";
       else this.error = null;
-    } catch {
+    } catch (error) {
+      this.deps.log?.warn(`account: device release failed: ${describe(error)}`);
       this.error = "offline";
     }
     this.emit();
