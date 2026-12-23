@@ -45,7 +45,7 @@ describe("fileStorage", () => {
     expect(safeStorage.encryptString).not.toHaveBeenCalled();
     expect(safeStorage.decryptString).not.toHaveBeenCalled();
     expect(JSON.parse(readFileSync(file, "utf8"))[COOKIE].plain).toContain("abc");
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
   });
 
   it("still encrypts with safeStorage when not plain", async () => {
