@@ -79,6 +79,22 @@ describe("AccountController", () => {
     expect(JSON.parse(String(call?.init.body))).toEqual({ deviceId: readDeviceId(dataDir), hostname: "laptop", os: "darwin" });
   });
 
+  it("builds the buy link from the number the server sends, and keeps it while offline", async () => {
+    responses.push(init => Response.json({ token: tokenFor(init.body), whatsappNumber: "6281234567890" }));
+    const account = controller();
+    await account.completeSignIn("good-code");
+    const url = account.state().purchaseUrl;
+    expect(url).toMatch(/^https:\/\/wa\.me\/6281234567890\?text=/);
+    expect(decodeURIComponent(url!.split("text=")[1]!)).toContain(USER.email);
+
+    await account.refresh();
+    expect(account.state()).toMatchObject({ error: "offline", purchaseUrl: url });
+
+    responses.push(init => Response.json({ token: tokenFor(init.body), whatsappNumber: null }));
+    await account.refresh();
+    expect(account.state().purchaseUrl).toBeNull();
+  });
+
   it("ignores other links and reports a code that does not work", async () => {
     const account = controller();
     expect(await account.handleDeepLink("https://example.com/#token=good-code")).toBe(false);
