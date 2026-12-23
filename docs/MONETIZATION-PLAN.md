@@ -74,8 +74,8 @@ Tidak ada media, prompt, atau job di server.
 6. **Landing dan legal — selesai di repo web, menunggu isian pemilik.** Landing page, Kebijakan Privasi, Syarat Penggunaan, dan halaman masuk dengan gaya yang sama (`prompt-studio-web` PR #3 dan #4). Situs menjadi tempat unduh manual dan catatan rilis, karena app tidak lagi menautkan ke repo (D30).
    - **Isian.** Harga, nomor WhatsApp, serta nama dan email pengelola diisi di `src/lib/site.ts` repo web. Selama kosong, halaman menampilkan "Diumumkan segera" dan tanda kurung kosong. Teks legal masih draf dan perlu ditinjau sebelum rilis.
    - **Unduhan (D31).** Situs membaca `latest.json` dari R2 lewat `DOWNLOADS_URL`. Sisa pekerjaan:
-     - Workflow unggah di repo app, yang memeriksa manifest bertanda tangan sebelum mengunggah.
-     - Bucket dan token R2.
+     - Workflow unggah: `.github/workflows/downloads.yml` dengan `scripts/publish-downloads.ts`, sudah dibuat. Belum diuji ke bucket sungguhan.
+     - Bucket R2, token, dan environment GitHub `downloads` berisi secret `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` dan variabel `R2_BUCKET`.
      - Custom domain setelah domain ditetapkan.
 7. **Rilis 0.8.0.** Catatan rilis menjelaskan login dan trial untuk pengguna lama. Aktifkan manual pengguna yang dikenal pemilik.
 
