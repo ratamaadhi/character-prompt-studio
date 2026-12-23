@@ -88,6 +88,7 @@ export function workBlock(gate: Gate): WorkBlock | null {
 const accountDir = (dataDir: string) => join(dataDir, "account");
 const tokenFile = (dataDir: string) => join(accountDir(dataDir), "entitlement");
 const deviceFile = (dataDir: string) => join(accountDir(dataDir), "device-id");
+const whatsappFile = (dataDir: string) => join(accountDir(dataDir), "whatsapp");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function readText(file: string): string | null {
@@ -115,6 +116,20 @@ export const readToken = (dataDir: string) => readText(tokenFile(dataDir));
 export function writeToken(dataDir: string, token: string | null) {
   if (token) writePrivate(tokenFile(dataDir), token);
   else rmSync(tokenFile(dataDir), { force: true });
+}
+
+const WHATSAPP = /^62\d{8,13}$/;
+
+/** The purchase WhatsApp number from the last entitlement response (62…), kept so it works offline. */
+export function readWhatsappNumber(dataDir: string): string | null {
+  const number = readText(whatsappFile(dataDir));
+  return number && WHATSAPP.test(number) ? number : null;
+}
+
+/** Stores the number the server sent; anything else (null, missing, malformed) removes it. */
+export function writeWhatsappNumber(dataDir: string, number: unknown) {
+  if (typeof number === "string" && WHATSAPP.test(number)) writePrivate(whatsappFile(dataDir), number);
+  else rmSync(whatsappFile(dataDir), { force: true });
 }
 
 /** This installation's random id (D29: no hardware fingerprint). Read only; null before the first sign-in. */

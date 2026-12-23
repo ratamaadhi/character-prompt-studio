@@ -2,7 +2,9 @@
 // that the backend worker checks, and the user's devices. Electron and Better Auth come in through
 // AccountDeps, so this file runs in tests without either.
 import { purchaseUrl } from "./config.ts";
-import { currentGate, ENTITLEMENT_KEYS, ensureDeviceId, readDeviceId, writeToken, type Gate } from "./entitlement.ts";
+import {
+  currentGate, ENTITLEMENT_KEYS, ensureDeviceId, readDeviceId, readWhatsappNumber, writeToken, writeWhatsappNumber, type Gate,
+} from "./entitlement.ts";
 
 export interface AccountUser {
   email: string;
@@ -101,7 +103,7 @@ export class AccountController {
       deviceLimit: this.deviceLimit,
       devices: this.devices,
       error: this.error,
-      purchaseUrl: this.user ? purchaseUrl(this.user.email) : null,
+      purchaseUrl: this.user ? purchaseUrl(this.user.email, readWhatsappNumber(this.deps.dataDir)) : null,
     };
   }
 
@@ -229,8 +231,9 @@ export class AccountController {
         body: { deviceId: ensureDeviceId(this.deps.dataDir), ...this.deps.device },
       });
       if (response.ok) {
-        const { token } = (await response.json()) as { token: string };
+        const { token, whatsappNumber } = (await response.json()) as { token: string; whatsappNumber?: unknown };
         writeToken(this.deps.dataDir, token);
+        writeWhatsappNumber(this.deps.dataDir, whatsappNumber);
         this.deviceLimit = null;
         this.error = null;
       } else if (response.status === 409) {
