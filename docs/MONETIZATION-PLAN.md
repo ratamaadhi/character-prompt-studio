@@ -73,10 +73,11 @@ Tidak ada media, prompt, atau job di server.
 5. **Updater — selesai.** `pickUpdate` melewati rilis yang versi intinya sama dengan atau di atas `updatesBelow`, jadi `2.0.0` dan `2.0.0-beta.1` sama-sama tidak dipasang di bawah batas `2.0.0`. Nilainya dibaca dari token yang sah untuk perangkat ini setiap kali updater memeriksa; tanpa token, atau bila nilainya bukan versi, batasnya `2.0.0`. Batas ini berlaku di semua build desktop, juga sebelum server akun diisi. Uji mencakup versi tepat di batas, prerelease 2.0, nilai dari token, dan controller yang tetap idle.
 6. **Landing dan legal — selesai di repo web, menunggu isian pemilik.** Landing page, Kebijakan Privasi, Syarat Penggunaan, dan halaman masuk dengan gaya yang sama (`prompt-studio-web` PR #3 dan #4). Situs menjadi tempat unduh manual dan catatan rilis, karena app tidak lagi menautkan ke repo (D30).
    - **Isian.** Harga, nomor WhatsApp, serta nama dan email pengelola diisi di `src/lib/site.ts` repo web. Selama kosong, halaman menampilkan "Diumumkan segera" dan tanda kurung kosong. Teks legal masih draf dan perlu ditinjau sebelum rilis.
-   - **Unduhan (D31).** Situs membaca `latest.json` dari R2 lewat `DOWNLOADS_URL`. Sisa pekerjaan:
-     - Workflow unggah: `.github/workflows/downloads.yml` dengan `scripts/publish-downloads.ts`, sudah dibuat. Belum diuji ke bucket sungguhan.
-     - Bucket R2, token, dan environment GitHub `downloads` berisi secret `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` dan variabel `R2_BUCKET`.
-     - Custom domain setelah domain ditetapkan.
+   - **Unduhan (D31) — berjalan, menunggu domain.**
+     - **Setup.** Bucket R2 `prompt-studio-downloads` (Asia-Pacific). Token API hanya Object Read & Write untuk bucket itu. Environment GitHub `downloads` berisi secret `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` dan variabel `R2_BUCKET`.
+     - **Workflow.** `.github/workflows/downloads.yml` dengan `scripts/publish-downloads.ts`. Uji pertama 2026-12-23 dijalankan manual untuk `v0.7.1`. Tanda tangan manifest dan hash kelima installer lolos, lalu installer dan `latest.json` terunggah.
+     - **Terbukti di situs lokal.** `DOWNLOADS_URL` mengarah ke alamat `r2.dev` bucket. `latest.json` terbaca publik, dan halaman unduh menampilkan versi, ukuran, dan tombol Unduh. `/download/{platform}` mengalihkan ke file di R2.
+     - **Sisa.** Pasang custom domain di bucket setelah domain ditetapkan, lalu isi `DOWNLOADS_URL` dengan alamat itu di env Dokploy. Alamat `r2.dev` hanya untuk uji.
 7. **Rilis 0.8.0.** Catatan rilis menjelaskan login dan trial untuk pengguna lama. Aktifkan manual pengguna yang dikenal pemilik.
 
 ## Menunggu pemilik
