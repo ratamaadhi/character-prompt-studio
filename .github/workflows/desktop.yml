@@ -420,23 +420,35 @@ jobs:
           retention-days: 7
 
   # Only on a tag push: attach every installer to a draft release for the owner to review and publish.
-  # Waits for every smoke leg, so an installer that does not start never reaches a release.
+  # Waits for every smoke leg, so an installer that does not start never reaches a release. The one
+  # exception: GitHub often has no macOS arm64 runner, and that leg is then cancelled before its first
+  # step. The release goes ahead without it (the owner tests that installer by hand). A leg that ran and
+  # failed always blocks.
   release:
     name: draft GitHub Release
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: >-
+      always() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+      && needs.version-check.result == 'success' && needs.build.result == 'success' && needs.smoke.result != 'skipped'
     needs: [version-check, build, smoke]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: |
             .github/release-notes.md
+            .github/smoke-results.sh
             scripts/update-manifest.ts
             desktop/updater/manifest.ts
           sparse-checkout-cone-mode: false
+      - name: Check smoke results
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?filter=latest&per_page=100
+        run: bash .github/smoke-results.sh "$JOBS"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}

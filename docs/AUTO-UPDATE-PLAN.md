@@ -38,7 +38,7 @@ Kode updater ada di `desktop/`, bukan `src/core`, karena memakai API Electron. L
 ## Alur rilis (setelah selesai)
 
 1. PR naik versi `package.json` → merge.
-2. Push tag `vX.Y.Z` → CI membangun, menguji, smoke test, lalu membuat draft rilis. Isinya installer, `.zip` macOS, berkas `latest*.yml` untuk electron-updater, dan `update-manifest.json` **tanpa** `.sig`.
+2. Push tag `vX.Y.Z` → CI membangun, menguji, smoke test, lalu membuat draft rilis. Draft hanya dibuat bila semua smoke lolos. Satu pengecualian: smoke macOS arm64 boleh terlewat kalau GitHub tidak memberinya runner (dibatalkan sebelum langkah pertama, sering terjadi karena kapasitas). Draft tetap dibuat dengan peringatan, dan installer itu diuji manual. Smoke yang sempat berjalan lalu gagal selalu memblokir (`.github/smoke-results.sh`). Isinya installer, `.zip` macOS, berkas `latest*.yml` untuk electron-updater, dan `update-manifest.json` **tanpa** `.sig`.
 3. Di Mac pemilik: `pnpm release:sign vX.Y.Z`. Skrip ini:
    - membaca manifest dari draft;
    - mencocokkan ukuran dan SHA-256 tiap file dengan digest yang dilaporkan GitHub untuk aset rilis, jadi tidak perlu mengunduh installer; aset tanpa digest diunduh dan di-hash;
