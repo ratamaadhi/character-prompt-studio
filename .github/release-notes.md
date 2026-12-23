@@ -1,7 +1,15 @@
 <!-- Template for the desktop release notes. The release job in .github/workflows/desktop.yml replaces
      {{VERSION}} with the tag's version and puts the result on top of GitHub's generated change list.
-     File names must match artifactName in electron-builder.yml. -->
+     File names must match artifactName in electron-builder.yml.
+     Rewrite "Yang baru di X.Y.Z" for every release: 3-5 points in Indonesian, written for users, no code
+     names. The website shows only that section, and the release job fails if it names another version. -->
 Character Prompt Studio {{VERSION}} untuk macOS, Windows, dan Linux.
+
+## Yang baru di 0.8.1
+
+- **Mac:** setelah update ini, aplikasi tidak lagi meminta password Mac untuk membuka "Character Prompt Studio Safe Storage" setiap kali diperbarui.
+- **Mac, jika Anda sudah masuk di versi 0.8.0:** Anda akan diminta masuk dengan akun Google sekali lagi. Trial, pembelian, Riwayat, dan Galeri Anda tidak berubah.
+- **Windows dan Linux:** tidak ada perubahan di versi ini.
 
 ## Unduh
 

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildManifest, classify, serializeManifest, type ManifestFile } from "../desktop/updater/manifest.ts";
 import { planDownloads, websiteNotes } from "./publish-downloads.ts";
@@ -96,5 +97,19 @@ describe("websiteNotes", () => {
     const notes = websiteNotes(body);
     expect(notes).toBe("## What's Changed\n* Keep repository links out of the app (D30)\n* See the guide");
     expect(notes).not.toMatch(/github|@someone/);
+  });
+
+  it("keeps only the user-facing section when the release has one", () => {
+    const body = "Intro\r\n\r\n## Yang baru di 0.8.1\r\n\r\n- **Mac:** satu\r\n- Dua\r\n\r\n## Unduh\r\n\r\nTabel\r\n\r\n## What's Changed\r\n* PR";
+    expect(websiteNotes(body)).toBe("- **Mac:** satu\n- Dua");
+    expect(websiteNotes("## Yang baru di 0.8.1\n\n- Satu")).toBe("- Satu");
+  });
+
+  it("finds the section for the current version in the release notes template", () => {
+    const template = readFileSync(".github/release-notes.md", "utf8");
+    const { version } = JSON.parse(readFileSync("package.json", "utf8"));
+    expect(template).toContain(`\n## Yang baru di ${version}\n`);
+    expect(websiteNotes(template)).toMatch(/^- /);
+    expect(websiteNotes(template)).not.toMatch(/## |Unduh/);
   });
 });
