@@ -13,6 +13,9 @@ import { BackendClient } from './backend-client.ts';
 import { requestDesktopOperation } from './desktop-bridge.ts';
 import { registerDesktopTools } from './mcp-desktop-tools.ts';
 import { transferLocalMedia, uploadLocalMedia } from './mcp-local-media.ts';
+import { gateWriteTools } from './mcp-gate.ts';
+import { accountUrl } from './account/config.ts';
+import { currentGate, workBlock } from './account/entitlement.ts';
 
 const backend = new BackendClient();
 const address = await backendAddress(dataDirectory());
@@ -64,6 +67,8 @@ async function transferMedia(_operation: string, input: { uploadId: string; vari
 }
 
 const server = new McpServer({ name: 'prompt-studio', version: appVersion });
+// Same switch as the backend worker: no account server, no gate (D29).
+if (accountUrl()) gateWriteTools(server, () => workBlock(currentGate(dataDirectory())), () => backend.locale());
 registerJobTools(server, {
   upload: (path: string) =>
     uploadLocalMedia(path, {

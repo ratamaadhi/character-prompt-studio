@@ -1,7 +1,8 @@
 // Desktop gate for new work (D29). The backend worker of the desktop app installs a check that reads the
 // entitlement token; the local web mode never does, so it keeps every feature. Only operations that
 // start an agent are gated: new jobs, slot regeneration, Reverse refinement and image generation.
-// Reading, copying and editing existing results stay open in read-only mode.
+// Reading, copying and editing existing results stay open in read-only mode. The desktop MCP server
+// also refuses its other write tools (desktop/mcp-gate.ts).
 import type { Store } from './store.server.ts';
 
 export type WorkBlock = 'signed_out' | 'trial_ended';
