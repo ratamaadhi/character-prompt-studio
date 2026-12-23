@@ -160,7 +160,7 @@ File `.zip` macOS, `.blockmap`, dan `latest*.yml` milik updater tidak diunggah. 
 1. Unduh aset rilis.
 2. Periksa `update-manifest.json.sig` dengan kunci publik rilis yang ditanam di app, lalu cocokkan SHA-256 setiap installer dengan manifest. Bucket hanya menerima file yang sudah ditandatangani pemilik.
 3. Lewati rilis yang versinya lebih rendah dari `version` di `latest.json` yang ada, misalnya patch untuk versi lama. Versi yang sama diunggah ulang, sehingga unggahan yang gagal bisa diulang lewat `workflow_dispatch` (diperjelas 2026-12-22 saat workflow ditulis).
-4. Unggah installer, lalu `latest.json`, lalu hapus file versi sebelumnya. Dengan urutan ini, tautan situs tidak pernah menunjuk ke file yang belum ada.
+4. Unggah installer, lalu `latest.json`, lalu hapus file versi sebelumnya. Dengan urutan ini, tautan situs tidak pernah menunjuk ke file yang belum ada. File versi sebelumnya baru dihapus 7 menit setelah `latest.json` baru, karena situs menyimpan `latest.json` selama 5 menit dan masih menautkan ke installer lama sampai cache itu habis (diperjelas 2026-12-23: rilis 0.8.0 menghapusnya seketika dan tombol unduh menjawab 404 selama sekitar 5 menit).
 
 Installer diberi cache panjang karena namanya memuat versi. `latest.json` diberi cache pendek. Kredensial R2 disimpan sebagai secret di environment GitHub `downloads`, hanya terbaca oleh job unggah, berupa token API yang hanya bisa menulis ke bucket ini. Kunci rilis D18 tetap tidak masuk GitHub Secrets. Token R2 yang bocor hanya bisa mengganti file unduhan pertama, sama seperti akun GitHub yang dibobol bisa mengganti aset rilis. Update berikutnya tetap ditolak tanpa manifest bertanda tangan sah.
 

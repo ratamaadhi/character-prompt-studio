@@ -59,7 +59,8 @@ jobs:
       - name: Check the signature and plan the upload
         id: plan
         run: node scripts/publish-downloads.ts --dir release --release release.json --current current.json --out out
-      # Installers first, then latest.json, then the old files: the site never points at a missing file.
+      # Installers first, then latest.json, then (after a wait) the old files, so the site never points at a
+      # missing file.
       - name: Upload
         if: steps.plan.outputs.publish == 'true'
         run: |
@@ -69,6 +70,12 @@ jobs:
           done < out/upload.txt
           aws s3 cp out/latest.json "s3://$BUCKET/latest.json" --only-show-errors \
             --cache-control "public, max-age=60" --content-type application/json
+      # The site keeps latest.json for 5 minutes (FRESH_MS in prompt-studio-web src/server/downloads.ts) on
+      # top of its 60-second cache here. Until both expire it still links to the previous installers, so
+      # those stay 7 minutes longer. The 0.8.0 release, deleted at once, gave 404s for about 5 minutes.
+      - name: Wait for the site to read the new latest.json
+        if: steps.plan.outputs.publish == 'true'
+        run: sleep 420
       - name: Remove older installers
         if: steps.plan.outputs.publish == 'true'
         run: |
