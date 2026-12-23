@@ -108,12 +108,12 @@ export function RecentHistory({ menu, fallback, currentId, refreshKey }: {
             >
               <CardMenu job={job} selected={picked} onSelect={() => selection.toggle(job.id)} onRename={() => setRenaming(job)} onArchive={() => archive([job])} className="top-3 right-3" />
               <div className={cn("flex h-24 gap-1.5 overflow-hidden rounded-[14px] p-2 pr-11", current ? "bg-card" : "bg-frame")}>
-                {job.thumbnailUrls.slice(0, 4).map((url, index) => (
+                {job.thumbnails.slice(0, 4).map(({ url, deleted }, index) => (
                   <div key={`${url}-${index}`} className="relative z-10 aspect-[3/4] h-full shrink-0 overflow-hidden rounded-[8px] bg-chip">
                     {menu === "motion" && index === 1 ? (
-                      <VideoPreview src={url} name={t("Video referensi", "Reference video")} label={`JOB ${jobNumber(job.number)} · video`} />
+                      <VideoPreview src={url} name={t("Video referensi", "Reference video")} label={`JOB ${jobNumber(job.number)} · video`} deleted={deleted} />
                     ) : (
-                      <ImagePreview src={url} name={t(`Gambar ${index + 1}`, `Image ${index + 1}`)} label={`JOB ${jobNumber(job.number)} · ${t("gambar", "image")} ${index + 1}`} loading="lazy" />
+                      <ImagePreview src={url} name={t(`Gambar ${index + 1}`, `Image ${index + 1}`)} label={`JOB ${jobNumber(job.number)} · ${t("gambar", "image")} ${index + 1}`} loading="lazy" deleted={deleted} />
                     )}
                   </div>
                 ))}

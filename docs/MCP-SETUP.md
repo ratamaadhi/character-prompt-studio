@@ -168,7 +168,7 @@ Riwayat, Galeri, dan Karakter Tersimpan sama dengan yang ada di aplikasi desktop
 | Kelompok | Tool |
 |---|---|
 | Job inti | `upload_media`, `start_job`, `get_job`, `cancel_job` |
-| Riwayat dan Arsip | `list_jobs`, `rename_job`, `archive_jobs`, `duplicate_job` |
+| Riwayat dan Arsip | `list_jobs`, `rename_job`, `archive_jobs`, `duplicate_job`, `delete_archived_jobs`, `empty_archive` |
 | Penyuntingan hasil | `get_job_analysis`, `edit_panel_text`, `update_job_analysis`, `regenerate_job_slot`, `preview_composer_analysis`, `regenerate_composer_draft`, `get_reverse_parts`, `set_reverse_parts`, `refine_reverse_part` |
 | Galeri dan Sampah | `list_gallery`, `get_media_item`, `preview_media`, `export_media`, `trash_media`, `delete_trash_items`, `empty_trash` |
 | Karakter Tersimpan | `list_saved_characters`, `get_saved_character`, `save_character`, `rename_saved_character`, `delete_saved_character` |
@@ -182,7 +182,7 @@ Riwayat, Galeri, dan Karakter Tersimpan sama dengan yang ada di aplikasi desktop
 Tool berikut menampilkan dialog di komputer Anda dan baru berjalan setelah Anda setujui, juga saat jendela utama tertutup:
 
 - Memakai kuota gambar: `generate_image`, `test_imagegen`.
-- Menghapus permanen: `delete_saved_character`, `delete_trash_items`, `empty_trash`, `delete_api_connection`.
+- Menghapus permanen: `delete_saved_character`, `delete_archived_jobs`, `empty_archive`, `delete_trash_items`, `empty_trash`, `delete_api_connection`.
 - Mengubah pengaturan: `set_runner_path`, `reset_runner_path`, `create_api_connection`, `update_api_connection`, `set_imagegen_enabled`, `set_update_prerelease`.
 - Mengubah program terpasang: `update_ytdlp`, `remove_ytdlp`, `install_update`.
 

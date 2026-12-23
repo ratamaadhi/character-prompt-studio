@@ -225,7 +225,7 @@ export async function handleWorkspaceMcp(studio: Service, path: string, data: un
       case WORKSPACE_MCP_PATHS.galleryItem: {
         const { uploadId } = parseInput(getMediaItemInputSchema, data);
         const stored = studio.db.upload(uploadId);
-        const usedBy = studio.db.uploadReferences().get(uploadId) ?? { jobs: [], characters: [] };
+        const usedBy = studio.uploadReferences().get(uploadId) ?? { jobs: [], characters: [] };
         let originJob: { id: string; number: number; menu: "character" | "composer" | "motion" | "reverse" } | undefined;
         if (stored.view.origin?.kind === "generated") {
           try {

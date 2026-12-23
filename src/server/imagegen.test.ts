@@ -218,7 +218,8 @@ describe('image generation', () => {
     expect(s.list()[0]!.latestGenerationUrl).toBeUndefined();
     expect((await s.deleteUploads([uploadId])).deleted).toEqual([uploadId]);
     expect(db.job('job').generations![0]).toMatchObject({ status: 'done', uploadId });
-    expect(db.job('job').generations![0]!.image).toBeUndefined();
+    expect(db.job('job').generations![0]!.image?.deletedAt).toBeTruthy();
+    expect(s.list()[0]).toMatchObject({ generationCount: 1 });
   });
 
   it('ends generations left queued or running by a previous run', () => {

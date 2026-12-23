@@ -26,6 +26,7 @@ import { CharacterRoster } from "@/components/character/roster";
 import { SaveBar } from "@/components/character/save-bar";
 import { useRunner } from "@/lib/runner-context";
 import { readCharacterDraft, writeCharacterDraft } from "@/lib/menu-draft";
+import { attachmentMedia, usableUpload } from "@/lib/job-media";
 import { useJob } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 
@@ -182,7 +183,7 @@ function CharacterPage() {
     const nextFilterSwaps = options.applyFilterSwaps ?? false;
     const nextTailoring = options.tailoringWording ?? false;
     const nextNotes = options.notes ?? "";
-    setUpload(job.uploads.find((u) => u.id === uploadId));
+    setUpload(usableUpload(job, uploadId));
     setStyle(options.style ?? "raw-mobile");
     setRatio(options.ratio ?? "auto");
     setSheetRatio(options.sheetRatio ?? "auto");
@@ -333,9 +334,7 @@ function CharacterPage() {
             ? t("Unggah foto karakter terlebih dulu.", "Upload a character photo first.")
             : undefined;
   const attachments: PanelAttachment[] = (result?.attachments ?? []).map((a) => {
-    const url = job?.uploads[0]?.url;
-    const name = a.name ?? job?.uploads[0]?.name;
-    return { order: a.order, label: a.label, ...(url ? { url } : {}), ...(name ? { name } : {}) };
+    return { order: a.order, label: a.label, ...attachmentMedia(job?.uploads[0]), ...(a.name ? { name: a.name } : {}) };
   });
 
   return (

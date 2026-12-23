@@ -5,8 +5,12 @@ import { jobNumber } from "@/lib/use-job";
 import { setJobsArchived } from "@/server/api";
 import type { JobSummary } from "@/server/contract";
 
-/** Fired after jobs are archived or restored, so every list on screen reloads, including after "Urungkan". */
+/** Fired after jobs are archived, restored or deleted, so every list on screen reloads, including after "Urungkan". */
 const EVENT = "prompt-studio:job-archive";
+
+export function notifyArchiveChanged() {
+  window.dispatchEvent(new Event(EVENT));
+}
 
 export function useArchiveChanged(reload: () => void) {
   useEffect(() => {
@@ -22,7 +26,7 @@ export async function archiveJobs(jobs: JobSummary[], archived: boolean, locale:
     : translate(locale, "dikembalikan", "restored");
   const apply = async (ids: string[], value: boolean) => {
     const changed = await setJobsArchived({ data: { ids, archived: value } });
-    window.dispatchEvent(new Event(EVENT));
+    notifyArchiveChanged();
     return changed;
   };
   try {

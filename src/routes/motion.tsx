@@ -20,6 +20,7 @@ import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/works
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { useRunner } from "@/lib/runner-context";
 import { readMotionDraft, reconcileMotionDraft, writeMotionDraft } from "@/lib/menu-draft";
+import { attachmentMedia, usableUpload } from "@/lib/job-media";
 import { useJob } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 
@@ -121,8 +122,8 @@ function MotionPage() {
   useEffect(() => {
     if (!job || job.input.menu !== "motion" || seededFrom === job.id) return;
     const { input } = job;
-    setPhoto(job.uploads.find((u) => u.id === input.photoUploadId));
-    setVideo(job.uploads.find((u) => u.id === input.videoUploadId));
+    setPhoto(usableUpload(job, input.photoUploadId));
+    setVideo(usableUpload(job, input.videoUploadId));
     setNotes(input.options.notes ?? "");
     setVariants(input.options.variants ?? 1);
     setStyle(input.options.style ?? "raw-mobile");
@@ -182,8 +183,8 @@ function MotionPage() {
   const jobPhoto = job?.uploads.find((u) => u.id === motionInput?.photoUploadId);
   const jobVideo = job?.uploads.find((u) => u.id === motionInput?.videoUploadId);
   const attachments: PanelAttachment[] = [
-    { order: 1, label: "@image_1", ...(jobPhoto ? { url: jobPhoto.url, name: jobPhoto.name } : {}) },
-    { order: 2, label: "@video_1", kind: "video", ...(jobVideo ? { url: jobVideo.url, name: jobVideo.name } : {}) },
+    { order: 1, label: "@image_1", ...attachmentMedia(jobPhoto) },
+    { order: 2, label: "@video_1", kind: "video", ...attachmentMedia(jobVideo) },
   ];
 
   return (

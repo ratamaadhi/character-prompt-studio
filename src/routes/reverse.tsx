@@ -20,6 +20,7 @@ import { PartsPanel } from "@/components/reverse/parts-panel";
 import { isPartChanged, useReverseParts } from "@/components/reverse/use-reverse-parts";
 import { useRunner } from "@/lib/runner-context";
 import { readReverseDraft, writeReverseDraft } from "@/lib/menu-draft";
+import { usableUpload } from "@/lib/job-media";
 import { useJob } from "@/lib/use-job";
 import { useLocale } from "@/lib/locale";
 
@@ -111,7 +112,7 @@ function ReversePage() {
   useEffect(() => {
     if (!job || job.input.menu !== "reverse" || seededFrom === job.id) return;
     const { input } = job;
-    setImage(job.uploads.find((u) => u.id === input.uploadId));
+    setImage(usableUpload(job, input.uploadId));
     setOwnBrand(input.options.ownBrand ?? false);
     setAgentNotes(input.options.agentNotes ?? "");
     setNotes(input.options.notes ?? "");

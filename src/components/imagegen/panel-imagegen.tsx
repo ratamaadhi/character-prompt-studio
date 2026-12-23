@@ -14,8 +14,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ImagePreview } from "@/components/workspace/image-preview";
+import type { Locale } from "@/core/locale";
 import { IMAGE_RATIOS } from "@/core/prompt/ratio";
 import { isActiveGeneration, ratioLabel as formatRatioLabel, readiness, picksGenerateRatio, readRatio, useImagegenStatus, writeRatio } from "@/lib/imagegen";
+import { deletedMediaReason } from "@/lib/job-media";
 import { useLocale } from "@/lib/locale";
 import { trashGalleryItems, useGalleryChanged } from "@/lib/media-trash";
 import { cn } from "@/lib/utils";
@@ -29,6 +31,11 @@ export interface PanelImagegenProps {
   onChange: () => void;
 }
 
+/** Why this prompt's images can no longer be sent. Of the Reverse prompts, only the edit instruction is sent with one. */
+function missingMedia(job: Job, panelIndex: number, locale: Locale): string | null {
+  return job.menu === "reverse" && panelIndex !== 2 ? null : deletedMediaReason(job, locale);
+}
+
 /** "Generate gambar" beside "Salin prompt", with a ratio menu where the prompt has no ratio setting (Reverse). Hidden when switched off or for Motion. */
 export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps) {
   const { locale, t } = useLocale();
@@ -39,6 +46,7 @@ export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps
   const picksRatio = picksGenerateRatio(job.menu);
   useEffect(() => setRatio(picksRatio ? readRatio(job.menu) : "auto"), [job.menu, picksRatio]);
   if (!state.show) return null;
+  const blocked = state.ready ? missingMedia(job, panelIndex, locale) : state.reason;
 
   async function generate() {
     setBusy(true);
@@ -59,8 +67,8 @@ export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps
         type="button"
         variant="secondary"
         className={cn("flex-1 sm:flex-none", picksRatio && "rounded-r-md")}
-        disabled={!state.ready || busy}
-        {...(!state.ready ? { title: state.reason } : {})}
+        disabled={!!blocked || busy}
+        title={blocked ?? undefined}
         onClick={() => void generate()}
       >
         {busy ? <Loader2Icon className="animate-spin" /> : <ImagePlusIcon />}
@@ -69,7 +77,7 @@ export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps
       {picksRatio && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="secondary" className="rounded-l-md px-3 tabular-nums" disabled={!state.ready} aria-label={t(`Rasio gambar: ${ratioLabel}`, `Image aspect ratio: ${ratioLabel}`)}>
+            <Button type="button" variant="secondary" className="rounded-l-md px-3 tabular-nums" disabled={!!blocked} aria-label={t(`Rasio gambar: ${ratioLabel}`, `Image aspect ratio: ${ratioLabel}`)}>
               {ratio === "auto" ? null : <span className="text-xs font-semibold">{ratioLabel}</span>}
               <ChevronDownIcon />
             </Button>
@@ -110,7 +118,8 @@ export function GenerationStrip({ job, panelIndex, onChange }: PanelImagegenProp
   const now = useClock(generations.some((g) => g.status === "running"));
 
   if (!state.show) return null;
-  if (!tiles.length && !failure && state.ready) return null;
+  const mediaReason = state.ready ? missingMedia(job, panelIndex, locale) : null;
+  if (!tiles.length && !failure && !mediaReason && state.ready) return null;
 
   return (
     <section aria-label={t("Hasil generate gambar", "Generated images")} className="flex flex-col gap-3 px-5 pb-5">
@@ -120,6 +129,7 @@ export function GenerationStrip({ job, panelIndex, onChange }: PanelImagegenProp
           <Link to="/settings" className="font-semibold text-foreground underline underline-offset-4">{t("Buka Pengaturan", "Open Settings")}</Link>
         </p>
       )}
+      {mediaReason && <p className="text-xs text-muted-foreground">{t("Generate gambar tidak tersedia:", "Image generation unavailable:")} {mediaReason}</p>}
       {tiles.length > 0 && (
         <ul className="flex flex-wrap gap-3">
           {tiles.map((g) => (
@@ -142,8 +152,8 @@ export function GenerationStrip({ job, panelIndex, onChange }: PanelImagegenProp
 function ResultTile({ generation: g, onChange }: { generation: Generation; onChange: () => void }) {
   const { locale, t } = useLocale();
   const image = g.image;
-  if (!image || image.trashedAt) {
-    return <span className="grid size-full place-items-center px-2 text-center text-[11px] font-semibold text-muted-foreground">{image ? t("Di Sampah", "In Trash") : t("Hasil dihapus", "Result deleted")}</span>;
+  if (!image || image.trashedAt || image.deletedAt) {
+    return <span className="grid size-full place-items-center px-2 text-center text-[11px] font-semibold text-muted-foreground">{image?.trashedAt ? t("Di Sampah", "In Trash") : t("Hasil dihapus", "Result deleted")}</span>;
   }
   return (
     <ImagePreview

@@ -1,4 +1,4 @@
-import { ArchiveIcon, ArchiveRestoreIcon, CircleCheckIcon, CircleXIcon, EllipsisVerticalIcon, PencilIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, CircleCheckIcon, CircleXIcon, EllipsisVerticalIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useLocale } from "@/lib/locale";
@@ -7,12 +7,13 @@ import { cn } from "@/lib/utils";
 import type { JobSummary } from "@/server/contract";
 
 /** The three-dot menu in the top right corner of a job card. */
-export function CardMenu({ job, selected, onSelect, onRename, onArchive, className }: {
+export function CardMenu({ job, selected, onSelect, onRename, onArchive, onDelete, className }: {
   job: JobSummary;
   selected: boolean;
   onSelect: () => void;
   onRename: () => void;
   onArchive: () => void;
+  onDelete?: (() => void) | undefined;
   className?: string;
 }) {
   const { t } = useLocale();
@@ -39,6 +40,12 @@ export function CardMenu({ job, selected, onSelect, onRename, onArchive, classNa
             {job.archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
             {job.archived ? t("Kembalikan", "Restore") : t("Arsipkan", "Archive")}
           </DropdownMenuItem>
+          {onDelete && (
+            <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+              <Trash2Icon />
+              {t("Hapus permanen", "Delete permanently")}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

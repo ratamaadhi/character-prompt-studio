@@ -299,6 +299,7 @@ export const mcpUploadOutputSchema = z.object({
   createdAt: z.string().optional(),
   lastUsedAt: z.string().optional(),
   trashedAt: z.string().optional(),
+  deletedAt: z.string().optional(),
   width: z.number().optional(),
   height: z.number().optional(),
   durationSeconds: z.number().optional(),

@@ -7,6 +7,7 @@ import type { Style } from "@/core/prompt/shared";
 import type { PanelAttachment, PanelBlock } from "@/components/workspace/prompt-panel";
 import type { Job, JobStatus, Menu } from "@/server/contract";
 import { statedRatio } from "@/lib/imagegen";
+import { attachmentMedia } from "@/lib/job-media";
 import { clockTime } from "@/lib/use-job";
 
 export const MENU_LABELS: Record<Menu, string> = {
@@ -233,7 +234,7 @@ export function jobAttachments(job: Job): PanelAttachment[] {
   // attached second in Flow, so show it in the panel and strip too.
   if (job.input.menu === "motion" && !list.some((a) => a.label === "@video_1")) {
     const video = job.uploads.find((u) => u.id === (job.input as { videoUploadId: string }).videoUploadId);
-    list.push({ order: list.length + 1, label: "@video_1", kind: "video", ...(video ? { url: video.url, name: video.name } : {}) });
+    list.push({ order: list.length + 1, label: "@video_1", kind: "video", ...attachmentMedia(video) });
   }
   return list;
 }
@@ -259,7 +260,7 @@ function baseAttachments(job: Job): PanelAttachment[] {
       return {
         order: a.order,
         label: a.label,
-        ...(upload?.url ? { url: upload.url } : {}),
+        ...attachmentMedia(upload),
         ...(name ? { name } : {}),
       };
     });
@@ -271,8 +272,7 @@ function baseAttachments(job: Job): PanelAttachment[] {
       return {
         order: i + 1,
         label: img.label,
-        ...(upload?.url ? { url: upload.url } : {}),
-        ...(upload?.name ? { name: upload.name } : {}),
+        ...attachmentMedia(upload),
       };
     });
   }
@@ -280,15 +280,15 @@ function baseAttachments(job: Job): PanelAttachment[] {
   if (job.input.menu === "character") {
     const upload = uploadById.get(job.input.uploadId);
     return upload
-      ? [{ order: 1, label: "@image_1", url: upload.url, name: upload.name }]
+      ? [{ order: 1, label: "@image_1", ...attachmentMedia(upload) }]
       : [];
   }
 
   const photo = uploadById.get(job.input.photoUploadId);
   const video = uploadById.get(job.input.videoUploadId);
   return [
-    { order: 1, label: "@image_1", ...(photo ? { url: photo.url, name: photo.name } : {}) },
-    { order: 2, label: "@video_1", kind: "video" as const, ...(video ? { url: video.url, name: video.name } : {}) },
+    { order: 1, label: "@image_1", ...attachmentMedia(photo) },
+    { order: 2, label: "@video_1", kind: "video" as const, ...attachmentMedia(video) },
   ];
 }
 

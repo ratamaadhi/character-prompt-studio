@@ -103,6 +103,7 @@ Di luar v1: Cinematic Narrative (input naskah, bukan foto).
 - Panduan **urutan lampiran di Flow** dengan thumbnail ("Lampirkan di Flow dengan urutan: 1. …, 2. …"). Tombol salin hanya menyalin prompt.
 - Riwayat job: input, pemetaan slot, runner+model, output asli, hasil editan; bisa dibuka lagi dan diduplikasi.
 - Arsip: menyembunyikan job dari Riwayat dan grid tiap menu tanpa menghapus apa pun, lalu bisa dikembalikan dari halaman Arsip (`/archive`). Satu job lewat menu titik tiga di kartunya, atau banyak lewat Cmd/Ctrl+klik dan Shift+klik; tiap aksi bisa diurungkan. Job yang masih berjalan tidak bisa diarsipkan.
+- Hapus permanen job (D32): hanya di halaman Arsip, lewat menu titik tiga, pilihan banyak, atau `Kosongkan Arsip`. Selalu dikonfirmasi dan tidak bisa diurungkan. Hasil generate-nya pindah ke Sampah; media input tetap di Galeri. Job yang masih memproses atau membuat gambar dilewati dengan alasan.
 
 ## Galeri
 
@@ -117,7 +118,9 @@ Ditambahkan 2026-12-12 (D21).
 - Grid: thumbnail persegi (WebP 480px), nama file hanya di tooltip, badge durasi untuk video, jarak lega. Pratinjau: gambar utuh dengan rasio asli dari WebP 1280px; video asli diputar tanpa suara dan berulang setelah dipilih; nama, resolusi, durasi, tanggal terakhir dipakai.
 - Klik memilih, klik ganda atau Enter memakai, panah berpindah, Esc menutup, kolom cari langsung fokus. Di jendela sempit pratinjau disembunyikan dan aksi pindah ke bar bawah.
 - Media tile: "Pilih dari galeri" saat kosong, "Ganti dari galeri" saat berisi, tombol `G` saat tile fokus. Picker tidak mengunggah; unggah tetap lewat tile.
-- Buang memindahkan ke Sampah dengan toast "Urungkan". Hapus permanen dan Kosongkan Sampah hanya untuk media yang tidak dipakai job atau Karakter Tersimpan; sisanya diberi alasan "Dipakai di JOB 012". Tanpa pengosongan otomatis.
+- Buang memindahkan ke Sampah dengan toast "Urungkan". Tanpa pengosongan otomatis.
+- Hapus permanen dan Kosongkan Sampah (D32) juga berlaku untuk media yang dipakai job; dialognya menyebut job yang terdampak. Media Karakter Tersimpan dan media yang sedang dipakai job berjalan dilewati dengan alasan, misalnya "Sedang dipakai JOB 012".
+- Di job yang medianya dihapus, slot input kosong dan gambarnya ditandai "Dihapus". Menyalin dan menyunting tetap bisa; buat ulang blok dan Generate gambar tidak. Mengunggah file yang sama memulihkannya.
 - Pesan kosong: belum ada unggahan, dan tidak ada yang cocok dengan pencarian.
 
 ## Impor dari URL
