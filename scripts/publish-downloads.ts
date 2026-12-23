@@ -39,12 +39,18 @@ export interface ReleaseInfo {
   publishedAt: string;
 }
 
+/** The body of the "## Yang baru di X.Y.Z" section, or null for releases before 0.8.1, which have none. */
+function whatsNew(body: string): string | null {
+  return /^## Yang baru di .*\n([\s\S]*?)(?=^## |$(?![\s\S]))/m.exec(body.replace(/\r\n/g, "\n"))?.[1] ?? null;
+}
+
 /**
- * Release notes for the website: the app's plain text (D30), without GitHub's contributor credits
+ * Release notes for the website (D31): the "Yang baru" section, since the page has its own download and
+ * install guide. Like the app's text (D30) it has no links, and no GitHub contributor credits
  * ("by @user in", "made their first contribution"), so no account or repository is named.
  */
 export function websiteNotes(body: string): string {
-  return releaseNotesText(body)
+  return releaseNotesText(whatsNew(body) ?? body)
     .split("\n")
     .filter((line) => !/^#+\s*new contributors\s*$/i.test(line) && !/made their first contribution/i.test(line))
     .map((line) => line.replace(/\s+by @[\w-]+(?:\s+in)?\s*$/, ""))

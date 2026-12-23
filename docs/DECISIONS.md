@@ -151,7 +151,7 @@ Disetujui pemilik 2026-12-22. Halaman unduh di situs (D29) mengambil installer d
 
 **Isi bucket.** Ada lima installer, yaitu `.dmg` arm64 dan x64, `-setup.exe`, `.AppImage`, dan `.deb`, dengan nama file sama persis seperti di rilis. Bucket juga memuat `latest.json`:
 - `version` dan `publishedAt`.
-- `notes`: isi rilis yang dibersihkan seperti di app (D30). Teks tautan dipertahankan, URL dibuang, atribusi `by @user in` dan baris `Full Changelog` dihapus.
+- `notes`: isi rilis yang dibersihkan seperti di app (D30). Teks tautan dipertahankan, URL dibuang, atribusi `by @user in` dan baris `Full Changelog` dihapus. Mulai 0.8.1 hanya bagian "Yang baru di X.Y.Z", yang ditulis untuk pengguna; panduan pasang dan daftar PR tetap ada di rilis GitHub (diperjelas 2026-12-23).
 - `files`: kunci `mac-arm64`, `mac-x64`, `win-x64`, `linux-appimage`, dan `linux-deb`, masing-masing berisi `name` dan `size`.
 
 File `.zip` macOS, `.blockmap`, dan `latest*.yml` milik updater tidak diunggah. Situs membaca `latest.json` lewat `DOWNLOADS_URL`, lalu `/download/{platform}` mengalihkan ke file di bucket.

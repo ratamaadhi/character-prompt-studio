@@ -464,6 +464,7 @@ jobs:
         run: |
           version="${TAG#v}"
           sed -e '/^<!--/,/-->$/d' -e "s/{{VERSION}}/${version}/g" .github/release-notes.md > release-notes.md
+          grep -qxF "## Yang baru di ${version}" .github/release-notes.md || { echo "::error::.github/release-notes.md has no \"## Yang baru di ${version}\" section"; exit 1; }
           if grep -q '{{' release-notes.md; then echo "::error::Unfilled placeholder in release notes"; exit 1; fi
           for f in $(grep -oE 'Character-Prompt-Studio-[^`]+' release-notes.md | sort -u); do
             [ -f "installers/$f" ] || { echo "::error::Release notes name $f but no such installer was built"; exit 1; }
