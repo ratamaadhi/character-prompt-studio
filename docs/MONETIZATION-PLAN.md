@@ -79,7 +79,9 @@ Tidak ada media, prompt, atau job di server.
      - **Workflow.** `.github/workflows/downloads.yml` dengan `scripts/publish-downloads.ts`. Uji pertama 2026-12-23 dijalankan manual untuk `v0.7.1`. Tanda tangan manifest dan hash kelima installer lolos, lalu installer dan `latest.json` terunggah.
      - **Domain.** Custom domain bucket `https://cps-dl.tamaspace.web.id`, dilayani langsung oleh Cloudflare tanpa lewat tunnel. `DOWNLOADS_URL` di env Dokploy memakai alamat itu. URL `r2.dev` hanya dipakai saat uji dan boleh dimatikan.
      - **Terbukti di produksi (2026-12-23).** `latest.json` terbaca dengan cache 60 detik. Kelima installer menjawab 200 dengan cache `immutable` dan mendukung unduhan sebagian. Situs menampilkan versi 0.7.1, dan kelima `/download/{platform}` mengalihkan ke domain itu.
-7. **Rilis 0.8.0.** Catatan rilis menjelaskan login dan trial untuk pengguna lama. Aktifkan manual pengguna yang dikenal pemilik.
+7. **Rilis 0.8.0 — disiapkan.** `desktop/account/config.ts` berisi `https://cps.tamaspace.web.id`, versi naik ke 0.8.0, dan catatan rilis (`.github/release-notes.md`) serta README menjelaskan login, trial, dan data yang diterima server akun. Smoke test CI memakai token dari kunci `ci` (D33). Untuk dev, `PROMPT_STUDIO_ACCOUNT_URL` tetap menimpa URL bawaan.
+   - **Sebelum tag.** Build `workflow_dispatch` dari branch rilis harus lolos semua smoke test. Pemilik menguji app terpaket macOS: login lewat browser, trial, aktivasi dari `/admin`, tombol WhatsApp, mode baca saja (akun uji yang `trialEndsAt`-nya dimundurkan di database), dan batas 3 perangkat.
+   - **Sesudah rilis.** Aktifkan manual pengguna yang dikenal pemilik.
 
 ## Menunggu pemilik
 

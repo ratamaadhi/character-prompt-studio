@@ -1,8 +1,8 @@
-// Where the account server lives and how to buy (D29). Until ACCOUNT_URL is set the desktop app has no
-// sign-in and no gate, so a release cut before 0.8.0 keeps working as before.
+// Where the account server lives and how to buy (D29). Built in from 0.8.0: with it the desktop app
+// asks for sign-in and applies the gate. Releases before 0.8.0 had null here, so no sign-in and no gate.
 // PROMPT_STUDIO_ACCOUNT_URL overrides it for development (prompt-studio-web runs on port 4000).
 
-const BUILT_IN_ACCOUNT_URL: string | null = null;
+const BUILT_IN_ACCOUNT_URL: string | null = "https://cps.tamaspace.web.id";
 
 /** The custom protocol the browser opens after Google sign-in (registered by protocol.ts). */
 export const DESKTOP_SCHEME = "promptstudio";

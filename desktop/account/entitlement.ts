@@ -5,11 +5,20 @@ import { createPublicKey, randomUUID, verify } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** Base64 SPKI DER. "standby" is for a key rotation; its private key stays offline until then. */
+/**
+ * Base64 SPKI DER. "standby" is for a key rotation; its private key stays offline until then. "ci" signs
+ * the smoke tests' trial token (D33); its private key is the ENTITLEMENT_CI_KEY GitHub secret, and its
+ * tokens must be short-lived.
+ */
 export const ENTITLEMENT_KEYS: Readonly<Record<string, string>> = {
   primary: "MCowBQYDK2VwAyEAwCoCCJIqod1W9lPSbQuwPS/qYXvLtqujzMd3WIvAbPg=",
   standby: "MCowBQYDK2VwAyEAMBmwrSg5xPDDz2Y3N9/aGoD126cUNghVZvUZN43nsvc=",
+  ci: "MCowBQYDK2VwAyEAe7P04ZAkn7PKVPB5WLXLNF67lLt9GiYc3J6Uyrq557Q=",
 };
+
+const CI_KID = "ci";
+/** A CI token lives at most this long, so one taken from a CI run is useless soon after. */
+const CI_TOKEN_MAX_SECONDS = 6 * 60 * 60;
 
 export type Plan = "trial" | "purchased";
 
@@ -54,7 +63,8 @@ export function verifyEntitlement(token: string, keys: Readonly<Record<string, s
   const key = createPublicKey({ key: Buffer.from(publicKey, "base64"), format: "der", type: "spki" });
   if (!verify(null, Buffer.from(`${header}.${payload}`), key, Buffer.from(signature, "base64url"))) return null;
   const claims = decodeJson(payload);
-  return isClaims(claims) && claims.exp * 1000 > now.getTime() ? claims : null;
+  if (!isClaims(claims) || claims.exp * 1000 <= now.getTime()) return null;
+  return head.kid === CI_KID && claims.exp - claims.iat > CI_TOKEN_MAX_SECONDS ? null : claims;
 }
 
 /**

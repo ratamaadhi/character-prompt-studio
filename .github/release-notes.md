@@ -21,6 +21,16 @@ Aplikasi ini memakai agent AI yang sudah terpasang dan login di komputer Anda: C
 
 Jika agent Anda tidak terdeteksi, buka **Pengaturan**, bagian **Runner & tes vision**, lalu isi path ke file agent-nya secara manual.
 
+## Akun dan trial
+
+Mulai versi 0.8.0, aplikasi meminta masuk dengan akun Google. Akun dibuat otomatis saat pertama kali masuk, dan trial 7 hari dengan semua fitur langsung dimulai. Ini juga berlaku untuk pengguna versi sebelumnya.
+
+Setelah trial habis, aplikasi menjadi baca saja. Riwayat, Galeri, dan prompt lama tetap bisa dibuka dan disalin. Job baru, Generate, dan alat MCP yang mengubah data terkunci sampai Anda membeli lewat tombol **Beli via WhatsApp** di halaman **Akun**.
+
+- Sekali bayar, tanpa langganan. Semua versi 0.x dan 1.x sudah termasuk.
+- Satu akun untuk 3 komputer. Komputer lama bisa Anda lepas sendiri dari halaman **Akun**.
+- Harga dan cara membeli ada di [cps.tamaspace.web.id](https://cps.tamaspace.web.id/#harga).
+
 ## Cara memasang
 
 Installer versi ini belum ditandatangani secara digital. Karena itu sistem operasi akan menampilkan peringatan saat pertama kali aplikasi dibuka. Ini wajar dan cukup dilakukan sekali.
@@ -62,7 +72,9 @@ Mulai versi 0.2.0, aplikasi memeriksa versi baru saat dibuka lalu sehari sekali,
 
 ## Data Anda
 
-Riwayat, karakter, dan media disimpan di komputer Anda di folder `~/.prompt-studio` (Windows: `C:\Users\<nama>\.prompt-studio`). Folder ini sama dengan yang dipakai versi web, jadi riwayat lama Anda tetap terbaca. Tidak ada data yang dikirim ke server kami. Gambar dan video hanya dikirim ke agent AI yang Anda pilih.
+Riwayat, karakter, dan media disimpan di komputer Anda di folder `~/.prompt-studio` (Windows: `C:\Users\<nama>\.prompt-studio`). Folder ini sama dengan yang dipakai versi web, jadi riwayat lama Anda tetap terbaca. Foto, video, prompt, Riwayat, dan Galeri tidak pernah dikirim ke server kami. Gambar dan video hanya dikirim ke agent AI yang Anda pilih.
+
+Server akun hanya menerima data akun Google Anda (nama dan email) serta nama dan sistem operasi komputer, untuk trial dan batas perangkat. Rinciannya ada di [Kebijakan Privasi](https://cps.tamaspace.web.id/privacy).
 
 ## Keterbatasan yang diketahui
 

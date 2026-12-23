@@ -208,6 +208,9 @@ jobs:
     needs: build
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    # The CI entitlement key (D33) signs a short trial token so the packaged app accepts new work.
+    env:
+      ENTITLEMENT_CI_KEY: ${{ secrets.ENTITLEMENT_CI_KEY }}
     strategy:
       fail-fast: false
       matrix:
