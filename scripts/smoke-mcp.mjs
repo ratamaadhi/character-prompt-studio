@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { writeFakeYtdlp } from '../src/core/media/__fixtures__/fake-ytdlp.ts';
 import { createFakeCliBin, startMockOpenAIServer, TEST_CLIP_MP4_BASE64 } from './mcp-smoke/fixtures.mjs';
+import { seedEntitlement } from './smoke-entitlement.mjs';
 
 const limit = 15_000;
 const serverName = 'prompt_studio_smoke';
@@ -184,6 +185,7 @@ let codex;
 let backend;
 async function run() {
   await mkdir(data);
+  await seedEntitlement(data);
   const codexHome = join(root, 'codex-home');
   await mkdir(codexHome);
   const fakeBin = await createFakeCliBin(join(root, 'bin'));

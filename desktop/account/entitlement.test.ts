@@ -44,6 +44,14 @@ describe("verifyEntitlement", () => {
     expect(verifyEntitlement(token(claims(), { alg: "EdDSA", typ: "ps-entitlement+jwt", kid: "toString" }), keys, now)).toBeNull();
   });
 
+  it("accepts a CI-key token only when it is short-lived (D33)", () => {
+    const ci = { ci: keys.primary };
+    const header = { alg: "EdDSA", typ: "ps-entitlement+jwt", kid: "ci" };
+    const short = claims({ iat: seconds(now) - 60, exp: seconds(now) + 2 * 60 * 60 });
+    expect(verifyEntitlement(token(short, header), ci, now)).toEqual(short);
+    expect(verifyEntitlement(token(claims(), header), ci, now)).toBeNull();
+  });
+
   it("rejects a signed token without the expected claims", () => {
     expect(verifyEntitlement(token({ ...claims(), plan: "free" }), keys, now)).toBeNull();
   });

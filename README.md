@@ -74,7 +74,9 @@ Mulai versi 0.5.1, pesan ini dan perintah per agent juga ada di **Pengaturan ›
 
 ## Data dan privasi
 
-Riwayat, karakter, dan media disimpan di `~/.prompt-studio` (Windows: `C:\Users\<nama>\.prompt-studio`). Tidak ada akun dan tidak ada server kami. Gambar dan video referensi hanya dikirim ke agent atau API yang Anda pilih.
+Riwayat, karakter, dan media disimpan di `~/.prompt-studio` (Windows: `C:\Users\<nama>\.prompt-studio`). Foto, video, prompt, Riwayat, dan Galeri tidak pernah dikirim ke server kami. Gambar dan video referensi hanya dikirim ke agent atau API yang Anda pilih.
+
+Mulai 0.8.0, app desktop meminta masuk dengan akun Google untuk trial 7 hari dan lisensi sekali beli. Server akun hanya menerima nama, email, serta nama dan sistem operasi komputer ([Kebijakan Privasi](https://cps.tamaspace.web.id/privacy)). Mode web lokal dari source tidak memakai akun.
 
 ## Untuk pengembang
 

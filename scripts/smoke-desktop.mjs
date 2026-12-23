@@ -10,6 +10,7 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { deflateSync } from "node:zlib";
+import { seedEntitlement } from "./smoke-entitlement.mjs";
 
 // 2-second 64x64 1fps MPEG-4 testsrc clip (3,485 bytes). Kept inline so the smoke test does not
 // depend on system ffmpeg or encoders omitted from the minimal LGPL bundled ffmpeg.
@@ -322,6 +323,7 @@ async function main() {
   const mediaDir = join(tempRoot, "media");
   await mkdir(dataDir, { recursive: true });
   await mkdir(mediaDir, { recursive: true });
+  await seedEntitlement(dataDir);
 
   const env = { ...process.env, PROMPT_STUDIO_DATA_DIR: dataDir };
   delete env.ELECTRON_RUN_AS_NODE;

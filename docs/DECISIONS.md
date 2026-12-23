@@ -187,3 +187,13 @@ Disetujui pemilik 2026-12-23 setelah sesi grilling. D21 melarang hapus permanen 
 **MCP.** `delete_archived_jobs` dan `empty_archive` memakai konfirmasi lokal yang sama dengan `delete_trash_items` dan `empty_trash`.
 
 Ditolak: menghapus job langsung dari Riwayat (Arsip menjadi langkah pengaman), menghapus hasil generate bersama jobnya (hasil bisa saja masih dibutuhkan), dan pengosongan otomatis.
+
+## D33 — Kunci token khusus CI untuk smoke test (memperluas D29)
+
+Disetujui pemilik 2026-12-23. Mulai 0.8.0, app terpaket menolak pekerjaan baru tanpa token hak akses. Smoke test CI menjalankan job lewat MCP di app terpaket, jadi butuh token. App memercayai kunci publik ketiga, `ci`, di samping `primary` dan `standby`. Kunci privatnya disimpan sebagai repo secret GitHub `ENTITLEMENT_CI_KEY` dan tidak ada salinan lain. Sebelum app dijalankan, smoke test menandatangani token trial untuk ID perangkat baru dan menaruhnya di folder data.
+
+**Batas.** App menolak token dari kunci `ci` yang masa berlakunya (`exp - iat`) lebih dari 6 jam. Smoke test membuat token 2 jam.
+
+**Risiko yang diterima.** Siapa pun yang bisa mengubah workflow atau membaca secret repo bisa menandatangani token, dan lisensi palsu dari kunci ini cukup ditandatangani ulang. Saat ini hanya pemilik yang bisa push ke repo. Gerbang D29 memang bukan proteksi anti-crack, dan kerugian terburuknya hanya lisensi palsu, bukan pembaruan palsu. Karena itu alasan D18 menolak GitHub Secrets untuk kunci rilis tidak berlaku di sini. Kalau secret bocor, kunci `ci` diganti di rilis berikutnya (rotasi lewat `kid`).
+
+Ditolak: variabel env yang mematikan gate (satu baris perintah untuk semua pengguna), smoke test yang hanya memeriksa penolakan (alur job di app terpaket tidak lagi teruji otomatis), dan menaruh kunci `primary` atau `standby` di CI.
