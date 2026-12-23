@@ -1,0 +1,37 @@
+diff --git a/dist/client-DscuLZHA.d.mts b/dist/client-DscuLZHA.d.mts
+index 1f66bb13376ee6090926bf34cf4ba1c62be02c25..2dfeab6256fa2e9234bb9e178407be75dda06fe4 100644
+--- a/dist/client-DscuLZHA.d.mts
++++ b/dist/client-DscuLZHA.d.mts
+@@ -93,6 +93,10 @@ declare function normalizeUserOutput<U extends User & Record<string, any>>(user:
+ interface Storage {
+   getItem: (name: string) => unknown | null;
+   setItem: (name: string, value: unknown) => void;
++  /** Patched in Character Prompt Studio: replaces the safeStorage-encrypted read of a session value. */
++  getDecrypted?: (name: string) => string | null;
++  /** Patched in Character Prompt Studio: replaces the safeStorage-encrypted write of a session value. */
++  setEncrypted?: (name: string, value: string) => void;
+ }
+ interface ElectronSharedClientOptions extends ElectronSharedOptions {
+   /**
+diff --git a/dist/client.mjs b/dist/client.mjs
+index 0f5e4b0a9203f24b654806cba2709266fa8c8748..63c0f2f45ae475b71b8acd5490d75a5380ecc760 100644
+--- a/dist/client.mjs
++++ b/dist/client.mjs
+@@ -525,7 +525,6 @@ const { app, safeStorage, webContents } = electron;
+ const storageAdapter = (storage, sessionKeys) => {
+ 	const memory = /* @__PURE__ */ new Map();
+ 	return {
+-		...storage,
+ 		getDecrypted: (name) => {
+ 			if (sessionKeys.has(name) && memory.has(name)) return memory.get(name) ?? null;
+ 			if (!safeStorage.isEncryptionAvailable()) return null;
+@@ -547,7 +546,8 @@ const storageAdapter = (storage, sessionKeys) => {
+ 			} catch {
+ 				return;
+ 			}
+-		}
++		},
++		...storage
+ 	};
+ };
+ const electronClient = (options) => {

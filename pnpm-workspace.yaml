@@ -1,3 +1,5 @@
 allowBuilds:
   electron: true
   electron-winstaller: false
+patchedDependencies:
+  '@better-auth/electron@1.7.31': patches/@better-auth__electron@1.7.31.patch

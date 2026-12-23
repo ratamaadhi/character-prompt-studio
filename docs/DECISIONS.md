@@ -197,3 +197,13 @@ Disetujui pemilik 2026-12-23. Mulai 0.8.0, app terpaket menolak pekerjaan baru t
 **Risiko yang diterima.** Siapa pun yang bisa mengubah workflow atau membaca secret repo bisa menandatangani token, dan lisensi palsu dari kunci ini cukup ditandatangani ulang. Saat ini hanya pemilik yang bisa push ke repo. Gerbang D29 memang bukan proteksi anti-crack, dan kerugian terburuknya hanya lisensi palsu, bukan pembaruan palsu. Karena itu alasan D18 menolak GitHub Secrets untuk kunci rilis tidak berlaku di sini. Kalau secret bocor, kunci `ci` diganti di rilis berikutnya (rotasi lewat `kid`).
 
 Ditolak: variabel env yang mematikan gate (satu baris perintah untuk semua pengguna), smoke test yang hanya memeriksa penolakan (alur job di app terpaket tidak lagi teruji otomatis), dan menaruh kunci `primary` atau `standby` di CI.
+
+## D34 — Sesi akun di macOS tanpa Keychain (memperluas D29)
+
+Disetujui pemilik 2026-12-23. Plugin Electron Better Auth mengenkripsi cookie sesi dengan `safeStorage`. Di macOS kuncinya disimpan di Keychain, dan Keychain mengenali app lewat tanda tangannya. App ditandatangani ad-hoc (D18), jadi identitasnya berupa hash program yang berubah di setiap build. Akibatnya setiap pembaruan meminta password Mac pengguna, dan bila pengguna menolak, sesi gagal dibaca dan disimpan tanpa pesan.
+
+Mulai 0.8.1, di macOS cookie sesi disimpan tanpa enkripsi di `<data>/account/session.json` (izin `0600`, folder `0700`), sama seperti token hak akses. Plugin tidak punya opsi untuk ini, jadi `patches/@better-auth__electron@1.7.31.patch` membiarkan storage app menggantikan baca dan tulis terenkripsinya. Windows dan Linux tetap memakai `safeStorage`. Nilai terenkripsi dari 0.8.0 dibaca sebagai kosong dan tidak didekripsi, jadi pengguna Mac masuk sekali lagi setelah memperbarui dari 0.8.0. Patch harus diperiksa ulang setiap kali `@better-auth/electron` diperbarui; `desktop/account/session-storage.test.ts` gagal bila patch tidak berlaku.
+
+**Risiko yang diterima.** Program lain yang berjalan di akun macOS yang sama bisa membaca sesi. Sesi hanya membuka lisensi dan daftar perangkat akun itu, bukan data pembayaran, dan bisa dicabut dengan keluar atau melepas perangkat.
+
+Ditolak: tetap memakai Keychain (dialog password di setiap pembaruan), Apple Developer ID sekarang (biaya tahunan; tetap ditunda seperti di D18), dan memindahkan nilai lama dengan mendekripsinya (memicu dialog yang sama sekali lagi).

@@ -14,5 +14,9 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   plugins: [tanstackStart(), viteReact(), tailwindcss()],
   // A developer's .env must not add the env API connection to tests that expect only their own.
-  test: { env: { PROMPT_STUDIO_API_BASE_URL: "", PROMPT_STUDIO_API_MODEL: "", PROMPT_STUDIO_API_KEY: "" } },
+  test: {
+    env: { PROMPT_STUDIO_API_BASE_URL: "", PROMPT_STUDIO_API_MODEL: "", PROMPT_STUDIO_API_KEY: "" },
+    // Inlined so session-storage.test.ts can mock the electron module the patched plugin imports.
+    server: { deps: { inline: ["@better-auth/electron"] } },
+  },
 });
