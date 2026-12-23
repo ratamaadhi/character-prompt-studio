@@ -1,7 +1,9 @@
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { DeleteRejectionsNotice } from "@/components/delete-rejections";
 import { FilterTabs, filterTabId } from "@/components/filter-tabs";
 import { useDesktop } from "@/lib/use-desktop";
-import { Link } from "@tanstack/react-router";
-import { ArchiveIcon, ArrowLeftIcon, HistoryIcon, Loader2Icon, RefreshCwIcon, XIcon } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { ArchiveIcon, ArrowLeftIcon, HistoryIcon, Loader2Icon, RefreshCwIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Job, JobSummary, Menu } from "@/server/contract";
@@ -13,6 +15,7 @@ import { menuLabel } from "@/components/history/job-helpers";
 import { JobListItem } from "@/components/history/job-list-item";
 import { RenameJobDialog } from "@/components/history/rename-job-dialog";
 import { canPickJob, JobSelectionTray } from "@/components/history/job-selection-tray";
+import { useDeleteJobs } from "@/components/history/use-delete-jobs";
 import { archiveJobs, useArchiveChanged } from "@/lib/job-archive";
 import { jobIsBusy } from "@/lib/imagegen";
 import { useJobRenamed, withJobName } from "@/lib/job-rename";
@@ -45,6 +48,7 @@ export function JobLibrary({ archived, search, setSearch }: {
   setSearch: (patch: LibrarySearch) => Promise<void>;
 }) {
   const { locale, t } = useLocale();
+  const navigate = useNavigate();
   const tRef = useRef(t);
   tRef.current = t;
   const filters: { id: MenuFilter; label: string }[] = [
@@ -161,6 +165,11 @@ export function JobLibrary({ archived, search, setSearch }: {
     if (jobs.some((j) => j.id === searchJobId)) void setSearch({ job: undefined });
     void archiveJobs(jobs, !archived, locale);
   }
+
+  const deletion = useDeleteJobs((ids) => {
+    selection.clear();
+    if (searchJobId && ids.includes(searchJobId)) void setSearch({ job: undefined });
+  });
 
   const missingRequestedJob = useMemo(
     () => summaries !== null && !!searchJobId && !ordered.some((j) => j.id === searchJobId),
@@ -303,6 +312,13 @@ export function JobLibrary({ archived, search, setSearch }: {
 
   async function handleDuplicate(id: string) {
     if (duplicatingId) return;
+    const source = summaries?.find((j) => j.id === id);
+    // Deleted media cannot be analysed again: open the menu with the job's settings and an empty slot to fill.
+    if (source?.thumbnails.some((media) => media.deleted)) {
+      await navigate({ to: FILTER_ROUTES[source.menu], search: { job: id } });
+      toast.info(t("Sebagian media job ini sudah dihapus. Isi slot yang kosong, lalu analisis ulang untuk membuat job baru.", "Some of this job's media was deleted. Fill the empty slot, then re-analyze to create a new job."));
+      return;
+    }
     setDuplicatingId(id);
     try {
       const { jobId } = await duplicateJob({ data: { id } });
@@ -429,13 +445,21 @@ export function JobLibrary({ archived, search, setSearch }: {
               </button>
             </span>
           )}
-          <span className="ml-auto text-xs font-semibold text-muted-foreground tabular-nums">
-            {filtered.length}{" "}
-            {filter === "all"
-              ? t("job", filtered.length === 1 ? "job" : "jobs")
-              : t(`job ${menuLabel(filter, locale)}`, `${menuLabel(filter, locale)} ${filtered.length === 1 ? "job" : "jobs"}`)}
-          </span>
+          <div className="ml-auto flex items-center gap-4">
+            <span className="text-xs font-semibold text-muted-foreground tabular-nums">
+              {filtered.length}{" "}
+              {filter === "all"
+                ? t("job", filtered.length === 1 ? "job" : "jobs")
+                : t(`job ${menuLabel(filter, locale)}`, `${menuLabel(filter, locale)} ${filtered.length === 1 ? "job" : "jobs"}`)}
+            </span>
+            {archived && (
+              <Button variant="secondary" size="sm" disabled={deletion.busy} onClick={() => deletion.requestDelete(ordered, true)}>
+                <Trash2Icon /> {t("Kosongkan Arsip", "Empty Archive")}
+              </Button>
+            )}
+          </div>
         </div>
+        {deletion.rejections && <DeleteRejectionsNotice rejections={deletion.rejections} onDismiss={deletion.dismissRejections} />}
 
         <div ref={listRef} id="history-filtered-list" role="tabpanel" aria-labelledby={filterTabId("history-filtered-list", filter)} className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] content-start gap-3">
           {filtered.length === 0 ? (
@@ -477,12 +501,14 @@ export function JobLibrary({ archived, search, setSearch }: {
                 selection={selection}
                 onRename={() => setRenaming(summary)}
                 onArchive={() => archive([summary])}
+                onDelete={archived ? () => deletion.requestDelete([summary]) : undefined}
               />
             ))
           )}
         </div>
-        <JobSelectionTray selection={selection} archived={archived} onArchive={archive} />
+        <JobSelectionTray selection={selection} archived={archived} onArchive={archive} onDelete={archived ? deletion.requestDelete : undefined} />
         <RenameJobDialog job={renaming} onClose={() => setRenaming(null)} />
+        <ConfirmDialog request={deletion.confirm} onCancel={deletion.closeConfirm} />
       </section>
 
       <main
@@ -580,7 +606,7 @@ function EmptyArchive() {
         <h1 className="text-base font-bold">{t("Arsip masih kosong", "Archive is empty")}</h1>
       </div>
       <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-        {t("Job yang kamu arsipkan disembunyikan dari Riwayat dan disimpan di sini sampai dikembalikan.", "Archived jobs are hidden from History and kept here until restored.")}
+        {t("Job yang kamu arsipkan disembunyikan dari Riwayat dan disimpan di sini sampai dikembalikan atau dihapus permanen.", "Archived jobs are hidden from History and kept here until restored or permanently deleted.")}
       </p>
       <Button asChild variant="secondary">
         <Link to="/history">{t("Buka Riwayat", "Open History")}</Link>

@@ -6,12 +6,13 @@ import { isAbsolute, join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { loadEnvFile } from 'node:process';
 try { loadEnvFile(); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+import { inputMedia } from '../lib/job-media.ts';
 import type { ConnectionInput, ConnectionView, Generation, Job, JobInput, SavedCharacter, Upload, VisionStatus } from './contract.ts';
 import type { StructuredMode } from '../core/runner/openai-compatible.ts';
 import type { CliRunnerId, RunnerOverrides } from '../core/runner/detect.ts';
 
 export interface StoredUpload { view: Upload; original: string; mime: string; prepared?: { path: string; mimeType: 'image/png'|'image/jpeg'|'image/webp' } }
-export function uploadIds(input: JobInput): string[] { return input.menu==='character' || input.menu==='reverse' ? [input.uploadId] : input.menu==='composer' ? input.images.map(x=>x.uploadId) : [input.photoUploadId,input.videoUploadId]; }
+export function uploadIds(input: JobInput): string[] { return inputMedia(input).map(x=>x.uploadId); }
 export interface UploadReferences { jobs: {id:string;number:number}[]; characters: {id:string;name:string}[] }
 export interface Connection { id: string; name: string; baseUrl: string; defaultModel: string; apiKey: string; structuredMode?: StructuredMode; env?: boolean }
 export function maskKey(key: string): string { return key ? (key.length <= 4 ? '…' : `${key.startsWith('sk-') ? 'sk-' : ''}…${key.slice(-4)}`) : 'Tidak ada key'; }
@@ -75,6 +76,32 @@ export class Store {
   uploads(): StoredUpload[] { return this.db.prepare('SELECT data FROM uploads').all().map(r=>JSON.parse(r.data as string)); }
   saveUpload(v:StoredUpload) { this.db.prepare('UPDATE uploads SET data=? WHERE id=?').run(JSON.stringify(v),v.view.id); }
   uploadByHash(hash:string) { return this.uploads().find(u=>u.view.sha256===hash); }
+  /** Uploads deleted for good while something still refers to them (D32), with the time of deletion. */
+  private deletedUploads(): Map<string,string> { return new Map(this.db.prepare("SELECT id, json_extract(data,'$.view.deletedAt') AS at FROM uploads WHERE json_extract(data,'$.view.deletedAt') IS NOT NULL").all().map(r=>[r.id as string,r.at as string])); }
+  /** Every upload a job (as input or generated image) or a saved character refers to. */
+  private referencedUploadIds(): Set<string> { return new Set([...this.uploadReferences().keys(),...this.generations().flatMap(g=>g.uploadId ? [g.uploadId] : [])]); }
+  /** Forgets uploads for good. One that is still referred to keeps its entry as a marker, without its file. */
+  removeUploads(ids:string[]) {
+    const referenced=this.referencedUploadIds(), deletedAt=new Date().toISOString();
+    for(const id of ids) {
+      if(!referenced.has(id)) { this.deleteUpload(id); continue; }
+      const upload=this.upload(id); delete upload.view.trashedAt; upload.view.deletedAt=deletedAt; this.saveUpload(upload);
+    }
+  }
+  /** Removes jobs and everything kept about them, then the deletion markers nothing refers to any more. */
+  deleteJobs(ids:string[]) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for(const id of ids) {
+        this.db.prepare('DELETE FROM generation_requests WHERE generation_id IN (SELECT id FROM generations WHERE job_id=?)').run(id);
+        for(const table of ['generations','start_requests','panels','job_names','archived']) this.db.prepare(`DELETE FROM ${table} WHERE job_id=?`).run(id);
+        this.db.prepare('DELETE FROM jobs WHERE id=?').run(id);
+      }
+      const referenced=this.referencedUploadIds();
+      for(const id of this.deletedUploads().keys()) if(!referenced.has(id)) this.deleteUpload(id);
+      this.db.exec('COMMIT');
+    } catch(e) { this.db.exec('ROLLBACK'); throw e; }
+  }
   deleteUpload(id:string) { this.db.prepare('DELETE FROM uploads WHERE id=?').run(id); }
   uploadReferences(): Map<string,UploadReferences> {
     const refs=new Map<string,UploadReferences>();
@@ -134,10 +161,11 @@ export class Store {
     }
   }
   private redact(value: unknown): unknown { const secrets=this.connections().map(c=>c.apiKey).filter(Boolean); const visit=(v:unknown):unknown=> typeof v==='string' ? secrets.reduce((s,key)=>s.replaceAll(key,'[REDACTED]'),v) : Array.isArray(v) ? v.map(visit) : v && typeof v==='object' ? Object.fromEntries(Object.entries(v).map(([k,x])=>[k,visit(x)])) : v; return visit(value); }
-  saveJob(job: Job, raw?: unknown) { const {name:_, generations:__, ...record}=job; job=this.redact(record) as Job; raw=this.redact(raw); this.db.prepare('UPDATE jobs SET data=?, raw=COALESCE(?,raw) WHERE id=?').run(JSON.stringify(job), raw === undefined ? null : JSON.stringify(raw), job.id); const del = this.db.prepare('DELETE FROM panels WHERE job_id=?'); del.run(job.id); const ins = this.db.prepare('INSERT INTO panels VALUES (?,?,?)'); for (const p of job.panels) ins.run(job.id,p.index,JSON.stringify(p)); }
-  job(id: string): Job { const row = this.db.prepare('SELECT j.data, n.name FROM jobs j LEFT JOIN job_names n ON n.job_id=j.id WHERE j.id=?').get(id); if (!row) throw new Error(this.uiText('Job tidak ditemukan.', 'Job not found.')); return this.withName(row); }
-  jobs(): Job[] { return this.db.prepare('SELECT j.data, n.name FROM jobs j LEFT JOIN job_names n ON n.job_id=j.id ORDER BY j.number DESC').all().map(r => this.withName(r)); }
-  private withName(row: Record<string, unknown>): Job { const job=JSON.parse(row.data as string) as Job; const generations=this.generations(job.id); return {...job,...(typeof row.name==='string' ? {name:row.name} : {}),...(generations.length ? {generations} : {})}; }
+  saveJob(job: Job, raw?: unknown) { const {name:_, generations:__, ...record}=job; job=this.redact(record) as Job; raw=this.redact(raw); const {changes}=this.db.prepare('UPDATE jobs SET data=?, raw=COALESCE(?,raw) WHERE id=?').run(JSON.stringify(job), raw === undefined ? null : JSON.stringify(raw), job.id); if(!changes) return; /* deleted meanwhile: leave no panels behind */ const del = this.db.prepare('DELETE FROM panels WHERE job_id=?'); del.run(job.id); const ins = this.db.prepare('INSERT INTO panels VALUES (?,?,?)'); for (const p of job.panels) ins.run(job.id,p.index,JSON.stringify(p)); }
+  job(id: string): Job { const row = this.db.prepare('SELECT j.data, n.name FROM jobs j LEFT JOIN job_names n ON n.job_id=j.id WHERE j.id=?').get(id); if (!row) throw new Error(this.uiText('Job tidak ditemukan.', 'Job not found.')); return this.withDetails(row,this.deletedUploads()); }
+  jobs(): Job[] { const deleted=this.deletedUploads(); return this.db.prepare('SELECT j.data, n.name FROM jobs j LEFT JOIN job_names n ON n.job_id=j.id ORDER BY j.number DESC').all().map(r => this.withDetails(r,deleted)); }
+  /** The job record plus what is kept apart from it: its name, its generations, and which of its uploads are deleted. */
+  private withDetails(row: Record<string, unknown>, deleted: Map<string,string>): Job { const job=JSON.parse(row.data as string) as Job; job.uploads=job.uploads.map(({deletedAt:_,...upload})=>{ const deletedAt=deleted.get(upload.id); return deletedAt ? {...upload,deletedAt} : upload; }); const generations=this.generations(job.id); return {...job,...(typeof row.name==='string' ? {name:row.name} : {}),...(generations.length ? {generations} : {})}; }
   // Kept apart from the job record, so a save already in flight (panel edit, regenerate) cannot drop a generation.
   saveGeneration(g: Generation) { const {image:_, ...record}=g; this.db.prepare('INSERT INTO generations VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(g.id,g.jobId,JSON.stringify(record)); }
   private withGenerationImage(g: Generation): Generation {
@@ -181,11 +209,9 @@ export class Store {
       throw e;
     }
   }
-  hasActiveGenerations(): boolean {
-    return this.db.prepare('SELECT data FROM generations').all().some(r => {
-      const status = (JSON.parse(r.data as string) as Generation).status;
-      return status === 'queued' || status === 'running';
-    });
+  /** Jobs with an image queued or generating. */
+  generatingJobIds(): Set<string> {
+    return new Set(this.db.prepare("SELECT job_id FROM generations WHERE json_extract(data,'$.status') IN ('queued','running')").all().map(r => r.job_id as string));
   }
   setting<T>(key: string): T | undefined { const row=this.db.prepare('SELECT data FROM settings WHERE key=?').get(key); return row ? JSON.parse(row.data as string) as T : undefined; }
   setSetting(key: string, value: unknown) { this.db.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').run(key,JSON.stringify(value)); }

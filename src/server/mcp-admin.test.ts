@@ -93,7 +93,7 @@ afterEach(() => {
 });
 
 describe("mcp-admin", () => {
-  it("mendaftarkan 11 tool admin pada rute /admin/* tanpa field apiKey atau flag persetujuan di skema", async () => {
+  it("mendaftarkan 13 tool admin pada rute /admin/* tanpa field apiKey atau flag persetujuan di skema", async () => {
     const confirm = vi.fn(async () => false);
     const { client, close } = await createAdminHarness({ confirm });
     try {
@@ -108,6 +108,8 @@ describe("mcp-admin", () => {
         "update_ytdlp",
         "remove_ytdlp",
         "delete_saved_character",
+        "delete_archived_jobs",
+        "empty_archive",
         "delete_trash_items",
         "empty_trash",
       ]);
@@ -126,6 +128,8 @@ describe("mcp-admin", () => {
       expect(tools.find((t) => t.name === "delete_api_connection")?.annotations?.destructiveHint).toBe(true);
       expect(tools.find((t) => t.name === "remove_ytdlp")?.annotations?.destructiveHint).toBe(true);
       expect(tools.find((t) => t.name === "delete_saved_character")?.annotations?.destructiveHint).toBe(true);
+      expect(tools.find((t) => t.name === "delete_archived_jobs")?.annotations?.destructiveHint).toBe(true);
+      expect(tools.find((t) => t.name === "empty_archive")?.annotations?.destructiveHint).toBe(true);
       expect(tools.find((t) => t.name === "delete_trash_items")?.annotations?.destructiveHint).toBe(true);
       expect(tools.find((t) => t.name === "empty_trash")?.annotations?.destructiveHint).toBe(true);
       expect(tools.find((t) => t.name === "update_ytdlp")?.annotations?.openWorldHint).toBe(true);
@@ -297,7 +301,7 @@ describe("mcp-admin", () => {
     }
   });
 
-  it("mengatur Generate gambar, memperbarui/menghapus yt-dlp, menghapus karakter, dan menghapus sampah dengan perlindungan D21", async () => {
+  it("mengatur Generate gambar, memperbarui/menghapus yt-dlp, menghapus karakter, dan menghapus sampah dengan perlindungan D32", async () => {
     // Seed yt-dlp lokal via UrlImport stub
     const fakeStatus = { installed: true, system: false, version: "2026.12.01", checkedAt: "2026-12-14T00:00:00.000Z", path: "/secret/bin/yt-dlp" };
     let ytdlpInstalled = true;
@@ -318,7 +322,7 @@ describe("mcp-admin", () => {
     } as unknown as UrlImport;
     (studio as { urlImport: UrlImport }).urlImport = mockUrlImport;
 
-    // Seed uploads & D21 references
+    // Seed uploads & references
     const freeTrash = await createImageUpload("bebas.png", "#112233", true);
     const jobTrash = await createImageUpload("dipakai-job.png", "#445566", true);
     const charTrash = await createImageUpload("dipakai-karakter.png", "#778899", true);
@@ -376,34 +380,29 @@ describe("mcp-admin", () => {
         status: { hosted: false, installed: false },
       });
 
-      // Delete selected trash with D21 protection + active upload protection
+      // Delete selected trash including one a job used; media outside Sampah stays
       const delTrash = await client.callTool({
         name: "delete_trash_items",
         arguments: { uploadIds: [freeTrash.id, jobTrash.id, activeUpload.id] },
       });
       expect(delTrash.isError).toBeFalsy();
       expect(delTrash.structuredContent).toEqual({
-        deleted: [freeTrash.id],
-        rejected: expect.arrayContaining([
-          { id: activeUpload.id, name: "aktif.png", reason: "Move this media to Trash before deleting it." },
-          { id: jobTrash.id, name: "dipakai-job.png", reason: "Used in JOB 001" },
-        ]),
+        deleted: expect.arrayContaining([freeTrash.id, jobTrash.id]),
+        rejected: [{ id: activeUpload.id, name: "aktif.png", reason: "Move this media to Trash before deleting it." }],
       });
+      expect(confirm).toHaveBeenLastCalledWith(expect.objectContaining({ detail: expect.stringContaining("is used in JOB 001 and will be marked as deleted there") }), expect.anything());
       expect(existsSync(join(dir, "media", freeTrash.id))).toBe(false);
-      expect(existsSync(join(dir, "media", jobTrash.id))).toBe(true);
+      expect(existsSync(join(dir, "media", jobTrash.id))).toBe(false);
 
-      // Empty trash when remaining trash item is still referenced by Saved Character -> protected by D21
+      // Empty trash when remaining trash item is still referenced by Saved Character -> protected
       const emptyProtected = await client.callTool({ name: "empty_trash", arguments: {} });
       expect(emptyProtected.isError).toBeFalsy();
       expect(emptyProtected.structuredContent).toEqual({
         deleted: [],
-        rejected: expect.arrayContaining([
-          { id: jobTrash.id, name: "dipakai-job.png", reason: "Used in JOB 001" },
-          { id: charTrash.id, name: "dipakai-karakter.png", reason: "Used by saved character Nala" },
-        ]),
+        rejected: [{ id: charTrash.id, name: "dipakai-karakter.png", reason: "Used by saved character Nala" }],
       });
 
-      // Delete saved character -> now charTrash is no longer referenced, so empty_trash deletes charTrash while keeping jobTrash!
+      // Delete saved character -> now charTrash is no longer referenced, so empty_trash deletes it
       const delChar = await client.callTool({ name: "delete_saved_character", arguments: { characterId: "char-1" } });
       expect(delChar.isError).toBeFalsy();
       expect(delChar.structuredContent).toEqual({ deleted: true, characterId: "char-1", name: "Nala" });
@@ -413,10 +412,43 @@ describe("mcp-admin", () => {
       expect(emptyAfter.isError).toBeFalsy();
       expect(emptyAfter.structuredContent).toEqual({
         deleted: [charTrash.id],
-        rejected: [{ id: jobTrash.id, name: "dipakai-job.png", reason: "Used in JOB 001" }],
+        rejected: [],
       });
       expect(existsSync(join(dir, "media", charTrash.id))).toBe(false);
-      expect(existsSync(join(dir, "media", jobTrash.id))).toBe(true);
+    } finally {
+      await close();
+    }
+  });
+
+  it("menghapus permanen job Arsip hanya setelah dikonfirmasi", async () => {
+    const photo = await createImageUpload("foto.png", "#112233");
+    for (const id of ["one", "two", "active"]) {
+      db.createJob({
+        id, menu: "character", status: "done", createdAt: "2026-12-23T00:00:00.000Z", runner: { runnerId: "codex", label: "Codex" },
+        input: { menu: "character", uploadId: photo.id, options: {} }, uploads: [photo], panels: [], rawEdited: false,
+      });
+    }
+    studio.setArchived(["one", "two"], true);
+    const confirm = vi.fn(async () => false);
+    const { client, close } = await createAdminHarness({ confirm });
+    const jobIds = () => db.jobs().map((job) => job.id).sort();
+    try {
+      expect((await client.callTool({ name: "delete_archived_jobs", arguments: { jobIds: ["one"] } })).isError).toBe(true);
+      expect(jobIds()).toEqual(["active", "one", "two"]);
+
+      // Nothing deletable: the reason comes back without asking.
+      confirm.mockClear();
+      const outside = await client.callTool({ name: "delete_archived_jobs", arguments: { jobIds: ["active"] } });
+      expect(outside.structuredContent).toEqual({ deleted: [], rejected: [{ id: "active", number: 3, reason: "Move this job to Archive before deleting it." }], trashedUploadIds: [] });
+      expect(confirm).not.toHaveBeenCalled();
+
+      confirm.mockResolvedValue(true);
+      const one = await client.callTool({ name: "delete_archived_jobs", arguments: { jobIds: ["one"] } });
+      expect(one.structuredContent).toEqual({ deleted: ["one"], rejected: [], trashedUploadIds: [] });
+      const rest = await client.callTool({ name: "empty_archive", arguments: {} });
+      expect(rest.structuredContent).toEqual({ deleted: ["two"], rejected: [], trashedUploadIds: [] });
+      expect(jobIds()).toEqual(["active"]);
+      expect(existsSync(join(dir, "media", photo.id))).toBe(true);
     } finally {
       await close();
     }

@@ -23,6 +23,8 @@ interface JobListItemProps {
   selection: ReturnType<typeof useSelection<JobSummary>>;
   onRename: () => void;
   onArchive: () => void;
+  /** Only in Arsip: delete the job for good. */
+  onDelete?: (() => void) | undefined;
 }
 
 export function JobListItem({
@@ -38,6 +40,7 @@ export function JobListItem({
   selection,
   onRename,
   onArchive,
+  onDelete,
 }: JobListItemProps) {
   const { locale, intlLocale, t } = useLocale();
   const status = detail?.status ?? summary.status;
@@ -49,7 +52,7 @@ export function JobListItem({
   const excerpt = detail?.panels[0]?.text ?? summary.firstPromptExcerpt;
   const duration = detail?.durationMs ? formatDuration(detail.durationMs, locale) : undefined;
   const number = jobNumber(summary.number);
-  const hasSummary = summary.thumbnailUrls.length > 0 || !!summary.latestGenerationUrl || !!excerpt || status === "running" || !!detail?.error?.message || !!refusalText;
+  const hasSummary = summary.thumbnails.length > 0 || !!summary.latestGenerationUrl || !!excerpt || status === "running" || !!detail?.error?.message || !!refusalText;
   const summaryId = `job-summary-${summary.id}`;
 
   // Secondary pills and buttons use bg-chip on bg-card, and switch to bg-card when sitting
@@ -77,7 +80,7 @@ export function JobListItem({
         selection.active && (picked ? "ring-2 ring-foreground ring-inset lg:ring-foreground" : "opacity-50"),
       )}
     >
-      <CardMenu job={current} selected={picked} onSelect={() => selection.toggle(summary.id)} onRename={onRename} onArchive={onArchive} className="top-2.5 right-2.5" />
+      <CardMenu job={current} selected={picked} onSelect={() => selection.toggle(summary.id)} onRename={onRename} onArchive={onArchive} onDelete={onDelete} className="top-2.5 right-2.5" />
       <button
         type="button"
         data-history-select
@@ -100,17 +103,17 @@ export function JobListItem({
 
       {hasSummary && (
         <div className="flex items-start gap-2.5">
-          {(summary.thumbnailUrls.length > 0 || summary.latestGenerationUrl) && (
+          {(summary.thumbnails.length > 0 || summary.latestGenerationUrl) && (
             <div className="flex shrink-0 gap-1.5">
-              {summary.thumbnailUrls.slice(0, 4).map((url, idx) => {
+              {summary.thumbnails.slice(0, 4).map(({ url, deleted }, idx) => {
                 const upload = detail?.uploads.find((media) => media.url === url);
                 const isVideo = upload ? upload.kind === "video" : summary.menu === "motion" && idx === 1;
                 return (
                   <div key={`${url}-${idx}`} className="relative z-20 h-12 w-9 overflow-hidden rounded-[8px] bg-frame">
                     {isVideo ? (
-                      <VideoPreview src={url} name={upload?.name ?? t("Video referensi", "Reference video")} label={`JOB ${number} · video`} />
+                      <VideoPreview src={url} name={upload?.name ?? t("Video referensi", "Reference video")} label={`JOB ${number} · video`} deleted={deleted} />
                     ) : (
-                      <ImagePreview src={url} name={upload?.name ?? t(`Gambar ${idx + 1}`, `Image ${idx + 1}`)} label={`JOB ${number} · ${t("gambar", "image")} ${idx + 1}`} loading="lazy" />
+                      <ImagePreview src={url} name={upload?.name ?? t(`Gambar ${idx + 1}`, `Image ${idx + 1}`)} label={`JOB ${number} · ${t("gambar", "image")} ${idx + 1}`} loading="lazy" deleted={deleted} />
                     )}
                   </div>
                 );

@@ -1,5 +1,6 @@
 import { translate, type Locale } from '../core/locale.ts';
 import { uploadRefReason } from '../lib/upload-ref-reason.ts';
+import { deletedMediaReason } from '../lib/job-media.ts';
 import { randomUUID, createHash } from 'node:crypto';
 import sharp from 'sharp';
 import type * as z from 'zod';
@@ -27,12 +28,12 @@ import * as reverse from '../core/prompt/reverse.ts';
 import { isKnownComputedWarning } from '../core/prompt/computed-warnings.ts';
 import { IMAGE_RATIOS } from '../core/prompt/ratio.ts';
 import { promptTextHash, type LabeledImage } from '../core/prompt/shared.ts';
-import { Store, store, uploadIds } from './store.server.ts';
+import { Store, store, uploadIds, type StoredUpload, type UploadReferences } from './store.server.ts';
 import type { MediaFile } from './media-response.server.ts';
 import { assertWorkAllowed } from './work-gate.server.ts';
 import { Imagegen, defaultImagegenBackend, type ImagegenBackendFactory } from './imagegen.server.ts';
 import { JOB_NAME_MAX } from './contract.ts';
-import type { ConnectionInput, FrameRatio, Job, JobInput, JobSummary, RatioEdit, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, Upload, UploadOrigin, ReversePartsResult, GalleryItem } from './contract.ts';
+import type { ConnectionInput, FrameRatio, Job, JobInput, JobSummary, RatioEdit, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, Upload, UploadOrigin, ReversePartsResult, GalleryItem, DeleteResult, DeleteJobsResult } from './contract.ts';
 // libvips keeps recently read files open; on Windows an open file cannot be deleted, so a media
 // folder would survive "Hapus permanen". Nothing here rereads a file often enough to need the cache.
 sharp.cache(false);
@@ -161,6 +162,8 @@ function previousJobWarnings(input: PreparedInput, job: Job): { system: Set<stri
 }
 export class Service {
  private running = new Map<string, AbortController>();
+ /** Jobs whose runner is regenerating or refining a part, with the number of requests in flight. */
+ private editing = new Map<string, number>();
  // Listing spawns CLIs and calls APIs, so keep it until the user asks to detect again. The key
  // includes the connection's URL and API key, so editing a connection lists it afresh.
  private modelLists = new Map<string, Promise<ListedModel[]>>();
@@ -175,47 +178,65 @@ export class Service {
   return list;
  }
  private uploadQueue: Promise<void> = Promise.resolve();
+ /** One change to the media folder at a time, so a deletion cannot remove a file being stored again. */
+ private async withMediaLock<T>(work: () => Promise<T>): Promise<T> {
+  const previous=this.uploadQueue; let release!:()=>void; this.uploadQueue=new Promise<void>(resolve=>{release=resolve;});
+  await previous;
+  try { return await work(); } finally { release(); }
+ }
  async upload(form: FormData): Promise<Upload> {
   const file=form.get('file'); if (!(file instanceof File)) throw new Error(this.db.uiText('Pilih file untuk diunggah.', 'Choose a file to upload.'));
   const raw=form.get('origin'); let origin: UploadOrigin | undefined; if(raw!==null) { if(isHosted()) throw new Error(this.db.uiText('Impor URL tidak tersedia dalam mode hosted.', 'URL import is unavailable in hosted mode.')); if(typeof raw!=='string') throw new Error(this.db.uiText('Sumber URL tidak valid.', 'The source URL is invalid.')); try { origin=parseUrlOrigin(JSON.parse(raw), this.db.appLocale()); } catch { throw new Error(this.db.uiText('Sumber URL tidak valid.', 'The source URL is invalid.')); } }
   return this.ingest(Buffer.from(await file.arrayBuffer()),file.name,origin);
  }
- /** Stores media once per content hash. A known hash returns the existing entry, used again and out of Sampah. */
+ /** Stores media once per content hash. A known hash returns the existing entry, used again and out of Sampah;
+  * one deleted for good gets its file back under the same id, so the jobs that used it are whole again (D32). */
  async ingest(buffer: Buffer, name: string, origin?: UploadOrigin): Promise<Upload> {
   let type: string; try { type=sniffMediaBytes(buffer); } catch { type=''; }
   const ext=MEDIA_EXTENSIONS[type]; if(!ext) throw new Error(this.db.uiText('Format file harus PNG, JPEG, WebP, MP4, atau MOV.', 'Choose a PNG, JPEG, WebP, MP4, or MOV file.'));
   const hash=createHash('sha256').update(buffer).digest('hex');
-  const previous=this.uploadQueue; let release!:()=>void; this.uploadQueue=new Promise<void>(resolve=>{release=resolve;});
-  await previous;
-  try {
+  return this.withMediaLock(async () => {
    const existing=this.db.uploadByHash(hash), now=new Date().toISOString();
-   if(existing) { existing.view.lastUsedAt=now; delete existing.view.trashedAt; this.db.saveUpload(existing); return existing.view; }
-   const id=randomUUID(), dir=join(this.db.dir,'media',id); await mkdir(dir,{recursive:true,mode:0o700}); const original=join(dir,`original.${ext}`);
+   if(existing && !existing.view.deletedAt) { existing.view.lastUsedAt=now; delete existing.view.trashedAt; this.db.saveUpload(existing); return existing.view; }
+   const id=existing?.view.id ?? randomUUID(), dir=join(this.db.dir,'media',id); await mkdir(dir,{recursive:true,mode:0o700}); const original=join(dir,`original.${ext}`);
+   const put=(upload:StoredUpload)=>{ if(existing) this.db.saveUpload(upload); else this.db.putUpload(upload); return upload.view; };
    try {
-    await writeFile(original,buffer,{mode:0o600}); let view: Upload;
-    const fields={id,name,url:`/api/media/${id}`,sha256:hash,createdAt:now,lastUsedAt:now,...(origin ? {origin} : {})};
-    if(type.startsWith('image/')) { const prepared=await prepareImage(original,dir); view={...fields,kind:'image',width:prepared.width,height:prepared.height}; this.db.putUpload({view,original,mime:type,prepared}); }
-    else { const probe=await probeVideo(original); if(probe.duration>15) throw new Error(this.db.uiText('Video maksimal 15 detik. Potong video terlebih dahulu.', 'Videos are limited to 15 seconds. Trim the video first.')); view={...fields,kind:'video',width:probe.width,height:probe.height,durationSeconds:probe.duration}; this.db.putUpload({view,original,mime:type}); }
-    return view;
+    await writeFile(original,buffer,{mode:0o600});
+    const {deletedAt:_,...kept}: Omit<Upload,'kind'>=existing?.view ?? {id,name,url:`/api/media/${id}`,sha256:hash,createdAt:now,...(origin ? {origin} : {})};
+    const fields={...kept,lastUsedAt:now};
+    if(type.startsWith('image/')) { const prepared=await prepareImage(original,dir); return put({view:{...fields,kind:'image',width:prepared.width,height:prepared.height},original,mime:type,prepared}); }
+    const probe=await probeVideo(original); if(probe.duration>15) throw new Error(this.db.uiText('Video maksimal 15 detik. Potong video terlebih dahulu.', 'Videos are limited to 15 seconds. Trim the video first.'));
+    return put({view:{...fields,kind:'video',width:probe.width,height:probe.height,durationSeconds:probe.duration},original,mime:type});
    } catch(e) { await rm(dir,{recursive:true,force:true}); throw e; }
-  } finally { release(); }
+  });
  }
  async preview(id:string,side:number): Promise<MediaFile> {
   const u=this.db.upload(id); if(u.view.kind!=='image') throw new Error(this.db.uiText('Pratinjau hanya tersedia untuk gambar.', 'Previews are available for images only.'));
   const t=await ensureThumbnail(u.original,join(this.db.dir,'media',id,`preview-${side}.webp`),side,'inside'); return {path:t.path,mime:t.mimeType,size:t.size};
  }
+ /** What uses each upload, marking the jobs that are working with it right now. */
+ uploadReferences(): Map<string,UploadReferences> {
+  const refs=this.db.uploadReferences(), busy=this.busyJobIds();
+  for(const ref of refs.values()) ref.jobs=ref.jobs.map(job=>busy.has(job.id) ? {...job,busy:true} : job);
+  return refs;
+ }
  /** Uploads without a hash lost their file before the gallery migration: nothing to show or reuse. */
- listGallery(trashed:boolean) { const refs=this.db.uploadReferences(); return this.db.uploads().filter(u=>u.view.sha256 && !!u.view.trashedAt===trashed).map(u=>({...u.view,usedBy:refs.get(u.view.id) ?? {jobs:[],characters:[]},...this.originJob(u.view)})).sort((a,b)=>(b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '')); }
+ listGallery(trashed:boolean) { const refs=this.uploadReferences(); return this.db.uploads().filter(u=>u.view.sha256 && !u.view.deletedAt && !!u.view.trashedAt===trashed).map(u=>({...u.view,usedBy:refs.get(u.view.id) ?? {jobs:[],characters:[]},...this.originJob(u.view)})).sort((a,b)=>(b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '')); }
  private originJob(view:Upload): Pick<GalleryItem,'originJob'> { if(view.origin?.kind!=='generated') return {}; try { const job=this.db.job(view.origin.jobId); return {originJob:{id:job.id,number:job.number,menu:job.menu}}; } catch { return {}; } }
- setUploadsTrashed(ids:string[],trashed:boolean) { const changed:string[]=[]; for(const id of new Set(ids)) { const u=this.db.upload(id); if(!!u.view.trashedAt===trashed) continue; if(trashed) u.view.trashedAt=new Date().toISOString(); else delete u.view.trashedAt; this.db.saveUpload(u); changed.push(id); } return changed; }
- async deleteUploads(ids:string[]) {
-  const refs=this.db.uploadReferences(), deleted:string[]=[], rejected:{id:string;reason:string}[]=[];
-  for(const id of new Set(ids)) { const u=this.db.upload(id), used=refs.get(id); let reason:string|undefined;
-   reason=used ? uploadRefReason(used, this.db.appLocale()) ?? undefined : undefined;
-   if(!reason && !u.view.trashedAt) reason=this.db.uiText('Media belum berada di Sampah.', 'Move this media to Trash before deleting it.');
-   if(reason) { rejected.push({id,reason}); continue; }
-   this.db.deleteUpload(id); await rm(join(this.db.dir,'media',id),{recursive:true,force:true}); deleted.push(id);
-  } return {deleted,rejected};
+ setUploadsTrashed(ids:string[],trashed:boolean) { const changed:string[]=[]; for(const id of new Set(ids)) { const u=this.db.upload(id); if(u.view.deletedAt || !!u.view.trashedAt===trashed) continue; if(trashed) u.view.trashedAt=new Date().toISOString(); else delete u.view.trashedAt; this.db.saveUpload(u); changed.push(id); } return changed; }
+ /** Deletes media in Sampah for good. Jobs that used it show it as deleted; saved characters and working jobs keep theirs (D32). */
+ deleteUploads(ids:string[]): Promise<DeleteResult> {
+  return this.withMediaLock(async () => {
+   const refs=this.uploadReferences(), deleted:string[]=[], rejected:DeleteResult['rejected']=[];
+   for(const id of new Set(ids)) {
+    const used=refs.get(id);
+    const reason=(used && uploadRefReason(used,this.db.appLocale())) ?? (this.db.upload(id).view.trashedAt ? null : this.db.uiText('Media belum berada di Sampah.', 'Move this media to Trash before deleting it.'));
+    if(reason) rejected.push({id,reason}); else deleted.push(id);
+   }
+   this.db.removeUploads(deleted);
+   for(const id of deleted) await rm(join(this.db.dir,'media',id),{recursive:true,force:true});
+   return {deleted,rejected};
+  });
  }
  /** The file behind /api/media/<id>. `thumbnail` (px) asks for a small WebP copy: of the image, or of an
   * early frame of a video. An image sharp cannot read is served as the original. */
@@ -250,12 +271,17 @@ export class Service {
  }
  async vision(s:RunnerSelection) { const locale=this.db.appLocale(); const adapter=await this.adapter(s,this.db); const tracking: RunnerAdapter={id:adapter.id,invoke:async req=>{const result=await adapter.invoke(req); const mode=result.meta?.structuredMode; if(s.connectionId && ['json_schema','json_object','prompt'].includes(String(mode))) this.db.setMode(s.connectionId,mode as StructuredMode); return result;}}; const result=await testVision(tracking,s.model || undefined); const status={passed:result.passed,...(!result.passed ? {reason:translate(locale, 'Tes vision gagal. Pastikan model dapat membaca gambar.', 'The vision test failed. Choose a model that can read images.')} : {}),testedAt:new Date().toISOString()}; this.db.setVision(selectionKey(s),status); return status; }
  private image(id:string,label:`@image_${number}`): LabeledImage { const u=this.db.upload(id); if(!u.prepared) throw new Error(this.db.uiText('Gambar referensi tidak valid.', 'The reference image is invalid.')); return {label,image:u.prepared,name:u.view.name}; }
- private async input(input:JobInput) { if(input.menu==='character') return {menu:'character' as const, value:{...input.options,image:this.image(input.uploadId,'@image_1')}}; if(input.menu==='reverse') { const identity=input.savedIdentity ?? (input.savedCharacterId ? this.db.character(input.savedCharacterId).identity : undefined); return {menu:'reverse' as const, value:{...input.options,image:this.image(input.uploadId,'@image_1'),...(identity ? {savedCharacter:{identity}} : {})}}; } if(input.menu==='composer') { const {savedCharacterId,savedIdentity,menu:_,...rest}=input; const identity=savedIdentity ?? (savedCharacterId ? this.db.character(savedCharacterId).identity : undefined); return {menu:'composer' as const,value:{...rest,images:input.images.map(x=>this.image(x.uploadId,x.label)),...(identity ? {savedCharacter:{identity}} : {})}}; } const video=this.db.upload(input.videoUploadId); if(video.view.kind!=='video') throw new Error(this.db.uiText('Video referensi tidak valid.', 'The reference video is invalid.')); const grid=await extractFrameGrid(video.original,join(this.db.dir,'media',video.view.id)); return {menu:'motion' as const,value:{...input.options,photo:this.image(input.photoUploadId,'@image_1'),frameGrid:{label:'@image_2' as const,image:grid},videoName:video.view.name}}; }
+ private async input(input:JobInput) { if(input.menu==='character') return {menu:'character' as const, value:{...input.options,image:this.image(input.uploadId,'@image_1')}}; if(input.menu==='reverse') { const identity=input.savedIdentity ?? (input.savedCharacterId ? this.db.character(input.savedCharacterId).identity : undefined); return {menu:'reverse' as const, value:{...input.options,image:this.image(input.uploadId,'@image_1'),...(identity ? {savedCharacter:{identity}} : {})}}; } if(input.menu==='composer') { const {savedCharacterId,savedIdentity,menu:_,...rest}=input; const identity=savedIdentity ?? (savedCharacterId ? this.db.character(savedCharacterId).identity : undefined); return {menu:'composer' as const,value:{...rest,images:input.images.map(x=>this.image(x.uploadId,x.label)),...(identity ? {savedCharacter:{identity}} : {})}}; } const video=this.db.upload(input.videoUploadId); if(video.view.kind!=='video') throw new Error(this.db.uiText('Video referensi tidak valid.', 'The reference video is invalid.'));
+  // Prompts are assembled from the analysis alone, so editing a job survives a deleted video.
+  const grid=video.view.deletedAt ? {path:'',mimeType:'image/jpeg' as const} : await extractFrameGrid(video.original,join(this.db.dir,'media',video.view.id)); return {menu:'motion' as const,value:{...input.options,photo:this.image(input.photoUploadId,'@image_1'),frameGrid:{label:'@image_2' as const,image:grid},videoName:video.view.name}}; }
  /** Current saved identity; a duplicated job keeps its frozen copy if the character is gone. */
  private frozenIdentity(id:string,fallback?:string) { try { return this.db.character(id).identity; } catch(e) { if(fallback) return fallback; throw e; } }
  private uploads(input:JobInput) { return uploadIds(input).map(id=>this.db.upload(id).view); }
  /** Reports whether this service still owns running analysis jobs or queued/running image generations. */
- hasActiveJobs(): boolean { return this.running.size > 0 || this.db.hasActiveGenerations(); }
+ hasActiveJobs(): boolean { return this.running.size > 0 || this.db.generatingJobIds().size > 0; }
+ private busyJobIds(): Set<string> { return new Set([...this.running.keys(),...this.editing.keys(),...this.db.generatingJobIds()]); }
+ /** Runners read the original files, so work that needs a deleted one is refused before it starts. */
+ private assertMedia(job:Pick<Job,'input'|'uploads'>) { const reason=deletedMediaReason(job,this.db.appLocale()); if(reason) throw new Error(reason); }
  /** Marks orphaned running jobs (not owned by this process) as failed; invoke only at worker startup. */
  reconcileInterrupted(): string[] {
   const reconciled: string[] = [];
@@ -280,7 +306,7 @@ export class Service {
    }
    idempotency = { requestId, payloadHash };
   }
-  if(this.db.vision(selectionKey(req.runner))?.passed===false) throw new Error(this.db.uiText('Model ini tidak lolos tes vision.', 'This model did not pass the vision test.')); const uploads=this.uploads(req.input); const label=req.runner.runnerId==='openai-compatible'?this.db.connection(req.runner.connectionId ?? '').name:labels[req.runner.runnerId]; if(!label) throw new Error(this.db.uiText('Runner tidak valid.', 'The runner is invalid.')); // Freeze the saved identity on the job so later block edits survive the character being renamed or deleted.
+  if(this.db.vision(selectionKey(req.runner))?.passed===false) throw new Error(this.db.uiText('Model ini tidak lolos tes vision.', 'This model did not pass the vision test.')); const uploads=this.uploads(req.input); this.assertMedia({input:req.input,uploads}); const label=req.runner.runnerId==='openai-compatible'?this.db.connection(req.runner.connectionId ?? '').name:labels[req.runner.runnerId]; if(!label) throw new Error(this.db.uiText('Runner tidak valid.', 'The runner is invalid.')); // Freeze the saved identity on the job so later block edits survive the character being renamed or deleted.
   const input:JobInput=(req.input.menu==='composer' || req.input.menu==='reverse') && req.input.savedCharacterId ? {...req.input,savedIdentity:this.frozenIdentity(req.input.savedCharacterId,req.input.savedIdentity)} : req.input;
   const now=new Date().toISOString();
   const { job, created } = this.db.createJobWithRequest({id:randomUUID(),menu:req.input.menu,status:'running',createdAt:now,runner:{...req.runner,label},input,uploads,panels:[],rawEdited:false,locale:this.db.appLocale()},idempotency,uploadIds(input));
@@ -378,9 +404,21 @@ export class Service {
  }
  /** Hides or restores jobs; returns the ids that actually changed. Running jobs stay visible. */
  setArchived(ids:string[],archived:boolean) { const hidden=this.db.archivedIds(); const changed=[...new Set(ids)].filter(id=>hidden.has(id)!==archived && !(archived && this.db.job(id).status==='running')); for(const id of changed) this.db.setArchived(id,archived); return changed; }
+ /** Deletes archived jobs for good (D32). Their generated images move to Sampah; the media they used stays. */
+ deleteJobs(ids:string[]): DeleteJobsResult {
+  const archived=this.db.archivedIds(), busy=this.busyJobIds(), deleted:string[]=[], rejected:DeleteResult['rejected']=[];
+  for(const id of new Set(ids)) {
+   if(!archived.has(id)) rejected.push({id,reason:this.db.uiText('Job belum berada di Arsip.', 'Move this job to Archive before deleting it.')});
+   else if(busy.has(id)) rejected.push({id,reason:this.db.uiText('Job masih memproses atau membuat gambar.', 'This job is still processing or generating an image.')});
+   else deleted.push(id);
+  }
+  const trashedUploadIds=this.setUploadsTrashed(deleted.flatMap(id=>galleryImages(this.db.job(id)).map(image=>image.id)),true);
+  this.db.deleteJobs(deleted);
+  return {deleted,rejected,trashedUploadIds};
+ }
  /** Names or renames a job, running or not; an empty name clears it. Returns the stored name. */
  renameJob(id:string,name:string):string|null { const clean=name.trim().replace(/\s+/g,' '); if(clean.length>JOB_NAME_MAX) throw new Error(this.db.uiText(`Nama job maksimal ${JOB_NAME_MAX} karakter.`, `Job names can use up to ${JOB_NAME_MAX} characters.`)); this.db.job(id); this.db.setJobName(id,clean); return clean || null; }
- list():JobSummary[] {const hidden=this.db.archivedIds(); return this.db.jobs().map(j=>({...(hidden.has(j.id) ? {archived:true} : {}),...(j.name ? {name:j.name} : {}),id:j.id,number:j.number,menu:j.menu,status:j.status,createdAt:j.createdAt,runnerLabel:j.runner.label,thumbnailUrls:j.uploads.map(x=>x.url),firstPromptExcerpt:j.panels[0]?.text.slice(0,160),...generationSummary(j),...(j.result?.refusal || j.error?.kind==='refused' ? {refused:true} : {})}));}
+ list():JobSummary[] {const hidden=this.db.archivedIds(); return this.db.jobs().map(j=>({...(hidden.has(j.id) ? {archived:true} : {}),...(j.name ? {name:j.name} : {}),id:j.id,number:j.number,menu:j.menu,status:j.status,createdAt:j.createdAt,runnerLabel:j.runner.label,thumbnails:j.uploads.map(x=>({url:x.url,...(x.deletedAt ? {deleted:true} : {})})),firstPromptExcerpt:j.panels[0]?.text.slice(0,160),...generationSummary(j),...(j.result?.refusal || j.error?.kind==='refused' ? {refused:true} : {})}));}
  /** Reassembles the prompts from edited analysis blocks and, for Character and Composer, new output ratios. */
  async update(id:string,analysis:unknown,locale?:Locale,ratios:RatioEdit={}) {
   const job=this.db.job(id); if(job.status!=='done') throw new Error(this.db.uiText('Job belum selesai.', 'The job has not finished.'));
@@ -470,6 +508,8 @@ export class Service {
  }
  private async runEdit<S extends z.ZodType>(job: Job, request: StructuredRequest<S>, locale: Locale) {
   assertWorkAllowed(this.db);
+  if(request.images.length) this.assertMedia(job);
+  this.editing.set(job.id,(this.editing.get(job.id) ?? 0)+1);
   try {
    return await runStructured(await this.adapter(job.runner, this.db), { ...request, model: job.runner.model || undefined });
   } catch (error) {
@@ -477,6 +517,8 @@ export class Service {
    if (error.kind === 'refused') throw new Error(refusedEditMessage(locale, error.messageFor(locale)), { cause: error });
    const message = jobFailureMessage(locale, error.kind);
    throw new Error(error.kind === 'runner-failed' ? `${message} ${error.messageFor(locale)}` : message, { cause: error });
+  } finally {
+   const left=this.editing.get(job.id)!-1; if(left) this.editing.set(job.id,left); else this.editing.delete(job.id);
   }
  }
  async availableUploads(ids:string[]):Promise<Upload[]> {
@@ -532,7 +574,7 @@ export class Service {
  }
  async refineReversePart(id:string,partId:reverse.PartId,text:string) {const locale=this.db.appLocale(); const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='reverse') throw new Error(this.db.uiText('Job Reverse belum selesai.', 'The Reverse job has not finished.')); const analysis=parseReverse(job.analysis).analysis; const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.')); const part=reverse.parts(analysis,input.value).find(p=>p.id===partId); if(!part) throw new Error(this.db.uiText('Bagian tidak dikenal.', 'Unknown part.')); if(part.group==='text') throw new Error(this.db.uiText('Teks tidak memerlukan perapian.', 'This text does not need refinement.')); if(!text.trim()) throw new Error(this.db.uiText('Teks wajib diisi.', 'Enter some text.')); const request=reverse.buildRefineRequest(part,text,analysis,input.value.agentNotes,locale); const output=await this.runEdit(job,request,locale); return output.data; }
  panel(id:string,index:number,text?:string) {const job=this.db.job(id); const panel=job.panels[index]; if(!panel) throw new Error(this.db.uiText('Panel tidak ditemukan.', 'Panel not found.')); if(text===undefined) {panel.copiedAt=new Date().toISOString(); panel.copiedHash=promptTextHash(panel.text);} else {panel.text=text;panel.edited=true;job.rawEdited=true;} this.db.saveJob(job); return job;}
- async saveCharacter(id:string,name:string):Promise<SavedCharacter> { const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='character') throw new Error(this.db.uiText('Job karakter belum selesai.', 'The Character job has not finished.')); const input=await this.input(job.input); if(input.menu!=='character') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.')); const identity=character.identityString(character.analysisSchema.parse(job.analysis),input.value); if(!identity || !job.panels[0] || !job.panels[1]) throw new Error(this.db.uiText('Identitas karakter tidak tersedia.', 'Character identity is unavailable.')); const saved={id:randomUUID(),name:name.trim() || this.db.uiText('Karakter', 'Character'),identity,sourceUpload:this.db.upload(job.input.uploadId).view,basePrompt:job.panels[0].text,sheetPrompt:job.panels[1].text,createdAt:new Date().toISOString()}; this.db.saveCharacter(saved); return saved; }
+ async saveCharacter(id:string,name:string):Promise<SavedCharacter> { const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='character') throw new Error(this.db.uiText('Job karakter belum selesai.', 'The Character job has not finished.')); this.assertMedia(job); const input=await this.input(job.input); if(input.menu!=='character') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.')); const identity=character.identityString(character.analysisSchema.parse(job.analysis),input.value); if(!identity || !job.panels[0] || !job.panels[1]) throw new Error(this.db.uiText('Identitas karakter tidak tersedia.', 'Character identity is unavailable.')); const saved={id:randomUUID(),name:name.trim() || this.db.uiText('Karakter', 'Character'),identity,sourceUpload:this.db.upload(job.input.uploadId).view,basePrompt:job.panels[0].text,sheetPrompt:job.panels[1].text,createdAt:new Date().toISOString()}; this.db.saveCharacter(saved); return saved; }
 }
 function refusedEditMessage(locale: Locale, reason: string): string {
  return translate(locale, `Permintaan ditolak: ${reason}`, `Request refused: ${reason}`);
@@ -569,6 +611,11 @@ function requestPayloadHash(req: StartJobRequest): string {
 }
 function parseReverse(value:unknown): {analysis:reverse.Analysis;upgraded:boolean} {const parsed=reverse.analysisSchema.safeParse(value); return parsed.success ? {analysis:parsed.data,upgraded:false} : {analysis:reverse.upgradeAnalysis(reverse.analysisSchemaV1.parse(value)),upgraded:true};}
 /** Latest generated image that still exists and is not in Sampah, and how many images the job has made. */
-function generationSummary(job:Job): Pick<JobSummary,'latestGenerationUrl'|'generationCount'> { const done=(job.generations ?? []).filter(g=>g.status==='done'); const latest=done.findLast(g=>g.image && !g.image.trashedAt); return done.length ? {generationCount:done.length,...(latest ? {latestGenerationUrl:latest.image!.url} : {})} : {}; }
+function generationSummary(job:Job): Pick<JobSummary,'latestGenerationUrl'|'generationCount'|'galleryGenerationCount'> {
+ const count=(job.generations ?? []).filter(g=>g.status==='done').length, images=galleryImages(job), latest=images.at(-1);
+ return count ? {generationCount:count,...(images.length ? {galleryGenerationCount:images.length} : {}),...(latest ? {latestGenerationUrl:latest.url} : {})} : {};
+}
+/** The job's generated images that are still in Galeri, oldest first. */
+function galleryImages(job:Job): Upload[] { return (job.generations ?? []).flatMap(g=>g.status==='done' && g.image && !g.image.trashedAt && !g.image.deletedAt ? [g.image] : []); }
 let singleton:Service|undefined; export function service() { if(!singleton) { singleton=new Service(store()); void singleton.imagegen.getStatus(true).catch(()=>{}); } return singleton; }
 export {checkFfmpeg};

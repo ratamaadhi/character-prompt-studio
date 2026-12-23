@@ -10,6 +10,7 @@ import { JobProblem, JobStatusLine, RunningPanel, Warnings } from "@/components/
 import { FlowStrip, PromptPanel, ReverseGuide } from "@/components/workspace/prompt-panel";
 import { policySwapWarning } from "@/lib/composer-input";
 import { useLocale } from "@/lib/locale";
+import { inputMedia } from "@/lib/job-media";
 import { cn } from "@/lib/utils";
 
 const MENU_ROUTE: Record<Job["menu"], "/composer" | "/character" | "/motion" | "/reverse"> = {
@@ -192,21 +193,10 @@ function JobInputSummary({
 }) {
   const { locale, t } = useLocale();
   const uploadById = useMemo(() => new Map(job.uploads.map((u) => [u.id, u])), [job.uploads]);
-  const mediaItems = useMemo(() => {
-    if (job.input.menu === "composer") {
-      return job.input.images.map((item) => ({
-        label: item.label,
-        upload: uploadById.get(item.uploadId),
-      }));
-    }
-    if (job.input.menu === "character" || job.input.menu === "reverse") {
-      return [{ label: "@image_1", upload: uploadById.get(job.input.uploadId) }];
-    }
-    return [
-      { label: "@image_1", upload: uploadById.get(job.input.photoUploadId) },
-      { label: "@video_1", upload: uploadById.get(job.input.videoUploadId) },
-    ];
-  }, [job.input, uploadById]);
+  const mediaItems = useMemo(
+    () => inputMedia(job.input).map(({ label, uploadId }) => ({ label, upload: uploadById.get(uploadId) })),
+    [job.input, uploadById],
+  );
 
   return (
     <div className="flex flex-col gap-3 rounded-[14px] bg-frame p-3.5">
@@ -225,9 +215,9 @@ function JobInputSummary({
               >
                 <div className="relative aspect-[3/4] overflow-hidden bg-chip">
                   {m.upload?.kind === "video" ? (
-                    <VideoPreview src={m.upload.url} name={m.upload.name} label={m.label} durationSeconds={m.upload.durationSeconds} />
+                    <VideoPreview src={m.upload.url} name={m.upload.name} label={m.label} durationSeconds={m.upload.durationSeconds} deleted={!!m.upload.deletedAt} />
                   ) : m.upload?.url ? (
-                    <ImagePreview src={m.upload.url} name={m.upload.name} label={m.label} />
+                    <ImagePreview src={m.upload.url} name={m.upload.name} label={m.label} deleted={!!m.upload.deletedAt} />
                   ) : (
                     <div className="flex size-full items-center justify-center text-muted-foreground">
                       {m.label === "@video_1" ? <FilmIcon className="size-4" /> : <ImageIcon className="size-4" />}

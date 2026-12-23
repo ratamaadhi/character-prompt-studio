@@ -27,9 +27,9 @@ describe('gallery',()=>{
    const u=db.upload(first.id); u.view.lastUsedAt='2000-01-01T00:00:00.000Z'; db.saveUpload(u);
    const {jobId}=s.start({runner:{runnerId:'codex'},input:{menu:'character',uploadId:first.id,options:{}}});
    expect(db.upload(first.id).view.lastUsedAt! > '2000').toBe(true);
-   expect(s.listGallery(false)[0]?.usedBy.jobs).toEqual([{id:jobId,number:1}]);
+   expect(s.listGallery(false)[0]?.usedBy.jobs).toEqual([{id:jobId,number:1,busy:true}]);
    s.setUploadsTrashed([first.id],true);
-   expect(await s.deleteUploads([first.id])).toEqual({deleted:[],rejected:[{id:first.id,reason:'Used in JOB 001'}]});
+   expect(await s.deleteUploads([first.id])).toEqual({deleted:[],rejected:[{id:first.id,reason:'In use by JOB 001'}]});
    const preview=await s.preview(first.id,PREVIEW_SIDE); const metadata=await sharp(preview.path).metadata();
    expect([metadata.format,metadata.width,metadata.height]).toEqual(['webp',1280,640]);
    expect(await s.preview(first.id,PREVIEW_SIDE)).toEqual(preview); expect(previewUrl(first.url)).toBe(`${first.url}?preview=1280`);

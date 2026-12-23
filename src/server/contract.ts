@@ -27,6 +27,8 @@ export interface Upload {
   createdAt?: string;
   lastUsedAt?: string;
   trashedAt?: string;
+  /** Deleted for good while a job still used it (D32): the file is gone, the entry marks the gap. */
+  deletedAt?: string;
   kind: "image" | "video";
   /** Original file name, for display. */
   name: string;
@@ -45,7 +47,8 @@ export type UploadOrigin =
   | { kind: "url"; url: string; startSeconds?: number; frameSeconds?: number };
 
 export type GalleryItem = Upload & {
-  usedBy: { jobs: {id:string;number:number}[]; characters: {id:string;name:string}[] };
+  /** `busy`: that job is analysing or generating right now, so its media cannot be deleted yet. */
+  usedBy: { jobs: {id:string;number:number;busy?:boolean}[]; characters: {id:string;name:string}[] };
   /** For a generated image: the job it came from, when that job still exists. */
   originJob?: { id: string; number: number; menu: Menu };
 };
@@ -293,7 +296,8 @@ export interface JobSummary {
   status: JobStatus;
   createdAt: string;
   runnerLabel: string;
-  thumbnailUrls: string[];
+  /** The input media in order; `deleted` ones have no file any more. */
+  thumbnails: { url: string; deleted?: boolean }[];
   firstPromptExcerpt?: string;
   /** The model or runner declined the request. */
   refused?: boolean;
@@ -302,6 +306,19 @@ export interface JobSummary {
   /** Latest generated image still available, and how many generated images the job has. */
   latestGenerationUrl?: string;
   generationCount?: number;
+  /** Generated images still in Galeri; they move to Sampah when the job is deleted for good. */
+  galleryGenerationCount?: number;
+}
+
+/** Outcome of a permanent delete: what went, and why the rest stayed. */
+export interface DeleteResult {
+  deleted: string[];
+  rejected: { id: string; reason: string }[];
+}
+
+export interface DeleteJobsResult extends DeleteResult {
+  /** Generated images of the deleted jobs, now in Sampah. */
+  trashedUploadIds: string[];
 }
 
 // ---------- Saved characters ----------

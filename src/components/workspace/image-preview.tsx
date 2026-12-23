@@ -1,4 +1,4 @@
-import { ArrowUpRightIcon, PlayIcon, XIcon, ZoomInIcon } from "lucide-react";
+import { ArrowUpRightIcon, ImageOffIcon, PlayIcon, XIcon, ZoomInIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
 import { prefersReducedMotion } from "@/components/goo";
@@ -16,14 +16,32 @@ interface ImagePreviewDetails {
   busy?: boolean;
   /** Defaults to "image". A video gets a player in the preview. */
   kind?: "image" | "video";
+  /** The media was deleted for good (D32): show a marker instead of a broken preview. */
+  deleted?: boolean | undefined;
+}
+
+/** Stands in for deleted media. Tiles too narrow for the word show only the icon. */
+function DeletedMedia({ name, label }: { name: string; label?: string | undefined }) {
+  const { t } = useLocale();
+  const text = t("Dihapus", "Deleted");
+  const title = `${label ?? name} · ${text}`;
+  return (
+    <span role="img" aria-label={title} title={title} className="@container grid size-full place-items-center overflow-hidden rounded-[inherit] bg-chip text-muted-foreground inset-ring inset-ring-muted-foreground/30">
+      <span className="flex flex-col items-center gap-1">
+        <ImageOffIcon className="size-4" />
+        <span className="hidden text-[11px] font-semibold @min-[3.25rem]:block">{text}</span>
+      </span>
+    </span>
+  );
 }
 
 /** The video counterpart of ImagePreview: first frame as the thumbnail, a player in the same modal. */
-export function VideoPreview({ durationSeconds, ...details }: ImagePreviewDetails & { durationSeconds?: number | undefined }) {
+export function VideoPreview({ durationSeconds, deleted, ...details }: ImagePreviewDetails & { durationSeconds?: number | undefined }) {
   const { locale, t } = useLocale();
   const { src, name, label } = details;
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const formattedDuration = formatMediaDuration(durationSeconds, locale);
+  if (deleted) return <DeletedMedia name={name} label={label} />;
   return (
     <Dialog.Root>
       <Dialog.Trigger asChild>
@@ -44,12 +62,13 @@ export function VideoPreview({ durationSeconds, ...details }: ImagePreviewDetail
   );
 }
 
-export function ImagePreview({ loading, actions, ...details }: ImagePreviewDetails & {
+export function ImagePreview({ loading, actions, deleted, ...details }: ImagePreviewDetails & {
   loading?: "lazy";
   actions?: ReactNode;
 }) {
   const { t } = useLocale();
   const { src, name, label } = details;
+  if (deleted) return <DeletedMedia name={name} label={label} />;
   return (
     <Dialog.Root>
       <Dialog.Trigger asChild>
@@ -70,7 +89,7 @@ export function ImagePreview({ loading, actions, ...details }: ImagePreviewDetai
   );
 }
 
-export function ImagePreviewContent({ src, name, label, replaceable = false, busy = false, kind = "image", onCloseAutoFocus, actions }: ImagePreviewDetails & {
+export function ImagePreviewContent({ src, name, label, replaceable = false, busy = false, kind = "image", onCloseAutoFocus, actions }: Omit<ImagePreviewDetails, "deleted"> & {
   onCloseAutoFocus?: (event: Event) => void;
   /** Extra buttons before "Open original size", e.g. Download and Use in… for a generated image. */
   actions?: ReactNode;

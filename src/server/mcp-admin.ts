@@ -5,8 +5,8 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { IMAGE_RATIOS } from "../core/prompt/ratio.ts";
 import type { CliRunnerId } from "../core/runner/detect.ts";
-import { uploadRefReason } from "../lib/upload-ref-reason.ts";
-import type { ConnectionView } from "./contract.ts";
+import { affectedJobsText, uploadRefReason } from "../lib/upload-ref-reason.ts";
+import type { ConnectionView, DeleteResult, GalleryItem, JobSummary, Upload } from "./contract.ts";
 import { mcpImagegenStatusOutputSchema, type McpImagegenStatusView } from "./mcp-imagegen.ts";
 import { isAbsoluteLocalPath } from "./mcp-operations.ts";
 import { confirmationLabel, isConfirmationBusy } from "./mcp-services.ts";
@@ -30,6 +30,8 @@ export const ADMIN_MCP_PATHS = {
   ytdlpUpdate: "/admin/ytdlp/update",
   ytdlpRemove: "/admin/ytdlp/remove",
   characterDelete: "/admin/characters/delete",
+  jobsDelete: "/admin/jobs/delete",
+  archiveEmpty: "/admin/archive/empty",
   trashDelete: "/admin/trash/delete",
   trashEmpty: "/admin/trash/empty",
 } as const;
@@ -76,7 +78,7 @@ export interface RegisterAdminToolsOptions {
   callTimeoutMs?: number;
 }
 
-export type AdminMcpStudio = Pick<Service, "db" | "imagegen" | "urlImport" | "deleteUploads" | "listGallery">;
+export type AdminMcpStudio = Pick<Service, "db" | "imagegen" | "urlImport" | "deleteUploads" | "deleteJobs" | "list" | "listGallery" | "uploadReferences">;
 
 const nonEmptyString = (message: string) => z.string().trim().min(1, message);
 
@@ -144,12 +146,20 @@ export const deleteSavedCharacterInputSchema = z.strictObject({
   characterId: nonEmptyString("ID karakter wajib diisi.").describe("ID Karakter Tersimpan yang akan dihapus permanen."),
 });
 
+export const deleteArchivedJobsInputSchema = z.strictObject({
+  jobIds: z
+    .array(nonEmptyString("Setiap jobId wajib diisi."))
+    .min(1, "Minimal satu jobId wajib diisi.")
+    .max(200, "Maksimal 200 job per operasi.")
+    .describe("Daftar ID job di Arsip yang akan dihapus permanen. / IDs of the archived jobs to delete permanently."),
+});
+
 export const deleteTrashItemsInputSchema = z.strictObject({
   uploadIds: z
     .array(nonEmptyString("Setiap uploadId wajib diisi."))
     .min(1, "Minimal satu uploadId wajib diisi.")
     .max(200, "Maksimal 200 media per operasi.")
-    .describe("Daftar ID media di Sampah yang akan dihapus permanen (media yang masih dipakai tetap dilindungi D21)."),
+    .describe("Daftar ID media di Sampah yang akan dihapus permanen (media Karakter Tersimpan dan job yang sedang berjalan tetap dilindungi, D32)."),
 });
 
 // ---------- Output schemas (safe projections only) ----------
@@ -182,6 +192,12 @@ export const mcpDeleteCharacterOutputSchema = z.object({
   name: z.string(),
 });
 
+export const mcpDeleteJobsOutputSchema = z.object({
+  deleted: z.array(z.string()),
+  rejected: z.array(z.object({ id: z.string(), number: z.number().optional(), reason: z.string() })),
+  trashedUploadIds: z.array(z.string()),
+});
+
 export const mcpTrashRejectedItemSchema = z.object({
   id: z.string(),
   name: z.string().optional(),
@@ -199,6 +215,7 @@ export type McpDeleteConnectionView = z.infer<typeof mcpDeleteConnectionOutputSc
 export type McpYtdlpUpdateView = z.infer<typeof mcpYtdlpUpdateOutputSchema>;
 export type McpYtdlpRemoveView = z.infer<typeof mcpYtdlpRemoveOutputSchema>;
 export type McpDeleteCharacterView = z.infer<typeof mcpDeleteCharacterOutputSchema>;
+export type McpDeleteJobsView = z.infer<typeof mcpDeleteJobsOutputSchema>;
 export type McpTrashDeleteView = z.infer<typeof mcpTrashDeleteOutputSchema>;
 
 // ---------- Redaction, validation & timeout helpers ----------
@@ -603,6 +620,7 @@ interface TrashCandidate {
   sha256: string | null;
   trashedAt: string | null;
   refReason: string | null;
+  usedBy: GalleryItem["usedBy"];
 }
 
 function buildTrashDeleteConfirmOptions(
@@ -616,6 +634,7 @@ function buildTrashDeleteConfirmOptions(
   const t = (id: string, en: string) => translate(locale, id, en);
   const deletable = candidates.filter((c) => c.refReason === null);
   const blocked = candidates.filter((c) => c.refReason !== null);
+  const affected = affectedJobsText(deletable, locale);
   const previewNames = deletable
     .slice(0, 10)
     .map((c) => `- ${confirmationLabel(sanitizeText(c.name, secrets, storeDir))} (${c.id})`)
@@ -623,7 +642,7 @@ function buildTrashDeleteConfirmOptions(
   const extraCount = deletable.length > 10 ? t(`\n… dan ${deletable.length - 10} media lainnya.`, `\n… and ${deletable.length - 10} more files.`) : "";
   const blockedText =
     blocked.length > 0
-      ? t(`\n\nDilewati karena masih dipakai atau belum di Sampah (${blocked.length}):\n`, `\n\nSkipped because the files are still in use or outside Trash (${blocked.length}):\n`) +
+      ? t(`\n\nDilewati karena sedang dipakai atau belum di Sampah (${blocked.length}):\n`, `\n\nSkipped because the files are in use or outside Trash (${blocked.length}):\n`) +
         blocked
           .slice(0, 5)
           .map((c) => `- ${confirmationLabel(sanitizeText(c.name, secrets, storeDir))}: ${confirmationLabel(sanitizeText(c.refReason!, secrets, storeDir))}`)
@@ -634,7 +653,7 @@ function buildTrashDeleteConfirmOptions(
     message,
     detail: [
       t(`Media yang akan dihapus permanen (${deletable.length}):`, `Files to permanently delete (${deletable.length}):`),
-      previewNames + extraCount + blockedText,
+      previewNames + extraCount + (affected ? `\n\n${affected}` : "") + blockedText,
       t("\nBerkas akan dihapus permanen dari disk dan tidak dapat dikembalikan.", "\nThese files will be permanently removed from disk."),
     ].join("\n"),
   };
@@ -1061,76 +1080,14 @@ async function handleDeleteTrashItems(
   data: unknown,
   services: AdminMcpServices,
 ): Promise<McpTrashDeleteView> {
-  assertConfirmAvailable(services);
-  services.signal?.throwIfAborted();
   const { uploadIds } = parseInput(deleteTrashItemsInputSchema, data);
   const uniqueIds = [...new Set(uploadIds)].sort((a, b) => a.localeCompare(b));
-  const { secrets, storeDir } = collectSecrets(studio);
-  const locale = studio.db.appLocale();
-
-  const readCandidates = (): TrashCandidate[] => {
-    const refs = studio.db.uploadReferences();
-    return uniqueIds.map((id) => {
-      const upload = studio.db.upload(id);
-      const used = refs.get(id);
-      const refReason =
-        (used ? uploadRefReason(used, locale) : null) ??
-        (!upload.view.trashedAt ? translate(locale, "Media belum berada di Sampah.", "Move this media to Trash before deleting it.") : null);
-      return {
-        id,
-        name: upload.view.name,
-        sha256: upload.view.sha256 ?? null,
-        trashedAt: upload.view.trashedAt ?? null,
-        refReason,
-      };
-    });
-  };
-
-  const initial = readCandidates();
-  const deletable = initial.filter((c) => c.refReason === null);
-  if (deletable.length === 0) {
-    return mcpTrashDeleteOutputSchema.parse({
-      deleted: [],
-      rejected: initial.map((c) => ({
-        id: c.id,
-        name: sanitizeText(c.name, secrets, storeDir),
-        reason: sanitizeText(c.refReason ?? translate(locale, "Tidak dapat dihapus.", "Cannot be deleted."), secrets, storeDir),
-      })),
-    });
-  }
-
-  return await runConfirmedMutation(
-    studio,
-    services,
-    {
-      action: "trash-delete",
-      readSnapshot: readCandidates,
-      hashSnapshot: (snap) => sha256Hex({ action: "trash-delete", candidates: snap }),
-      buildConfirm: (snap) =>
-        buildTrashDeleteConfirmOptions(
-          studio.db.uiText("Konfirmasi Hapus Permanen Media", "Confirm permanent media deletion"),
-          studio.db.uiText(`Hapus permanen ${snap.filter((c) => c.refReason === null).length} media terpilih dari Sampah?`, `Permanently delete ${snap.filter((c) => c.refReason === null).length} selected media files from Trash?`),
-          snap,
-          locale,
-          secrets,
-          storeDir,
-        ),
-      execute: async (snap) => {
-        const nameById = new Map(snap.map((c) => [c.id, c.name]));
-        const result = await studio.deleteUploads(uniqueIds);
-        return mcpTrashDeleteOutputSchema.parse({
-          deleted: result.deleted,
-          rejected: result.rejected.map((r) => ({
-            id: r.id,
-            ...(nameById.has(r.id) ? { name: sanitizeText(nameById.get(r.id)!, secrets, storeDir) } : {}),
-            reason: sanitizeText(r.reason, secrets, storeDir),
-          })),
-        });
-      },
-    },
-    createDeadline(services),
-    initial,
-  );
+  return await deleteTrash(studio, services, {
+    action: "trash-delete",
+    title: studio.db.uiText("Konfirmasi Hapus Permanen Media", "Confirm permanent media deletion"),
+    message: (count) => studio.db.uiText(`Hapus permanen ${count} media terpilih dari Sampah?`, `Permanently delete ${count} selected media files from Trash?`),
+    readUploads: () => uniqueIds.map((id) => studio.db.upload(id).view),
+  });
 }
 
 async function handleEmptyTrash(
@@ -1138,66 +1095,159 @@ async function handleEmptyTrash(
   data: unknown,
   services: AdminMcpServices,
 ): Promise<McpTrashDeleteView> {
+  parseInput(emptyAdminInputSchema, data ?? {});
+  return await deleteTrash(studio, services, {
+    action: "trash-empty",
+    title: studio.db.uiText("Konfirmasi Kosongkan Sampah", "Confirm emptying Trash"),
+    message: (count) => studio.db.uiText(`Kosongkan Sampah dan hapus permanen ${count} media?`, `Empty Trash and permanently delete ${count} media files?`),
+    readUploads: () => studio.listGallery(true).slice().sort((a, b) => a.id.localeCompare(b.id)),
+  });
+}
+
+/** Confirms, then deletes media in Sampah; protected ones are reported back with the reason. */
+async function deleteTrash(
+  studio: AdminMcpStudio,
+  services: AdminMcpServices,
+  request: { action: string; title: string; message: (count: number) => string; readUploads: () => Upload[] },
+): Promise<McpTrashDeleteView> {
   assertConfirmAvailable(services);
   services.signal?.throwIfAborted();
-  parseInput(emptyAdminInputSchema, data ?? {});
   const { secrets, storeDir } = collectSecrets(studio);
   const locale = studio.db.appLocale();
 
-  const readCandidates = (): TrashCandidate[] =>
-    studio
-      .listGallery(true)
-      .slice()
-      .sort((a, b) => a.id.localeCompare(b.id))
-      .map((item) => ({
-        id: item.id,
-        name: item.name,
-        sha256: item.sha256 ?? null,
-        trashedAt: item.trashedAt ?? null,
-        refReason: uploadRefReason(item.usedBy, locale),
-      }));
-
-  const initial = readCandidates();
-  const deletable = initial.filter((c) => c.refReason === null);
-  if (deletable.length === 0) {
+  const readCandidates = (): TrashCandidate[] => {
+    const refs = studio.uploadReferences();
+    return request.readUploads().map((upload) => {
+      const usedBy = refs.get(upload.id) ?? { jobs: [], characters: [] };
+      return {
+        id: upload.id,
+        name: upload.name,
+        sha256: upload.sha256 ?? null,
+        trashedAt: upload.trashedAt ?? null,
+        refReason:
+          uploadRefReason(usedBy, locale) ??
+          (upload.trashedAt ? null : translate(locale, "Media belum berada di Sampah.", "Move this media to Trash before deleting it.")),
+        usedBy,
+      };
+    });
+  };
+  const report = (snap: TrashCandidate[], result: DeleteResult) => {
+    const nameById = new Map(snap.map((c) => [c.id, c.name]));
     return mcpTrashDeleteOutputSchema.parse({
-      deleted: [],
-      rejected: initial.map((c) => ({
-        id: c.id,
-        name: sanitizeText(c.name, secrets, storeDir),
-        reason: sanitizeText(c.refReason ?? translate(locale, "Tidak dapat dihapus.", "Cannot be deleted."), secrets, storeDir),
+      deleted: result.deleted,
+      rejected: result.rejected.map((r) => ({
+        id: r.id,
+        ...(nameById.has(r.id) ? { name: sanitizeText(nameById.get(r.id)!, secrets, storeDir) } : {}),
+        reason: sanitizeText(r.reason, secrets, storeDir),
       })),
     });
+  };
+
+  const initial = readCandidates();
+  if (initial.every((c) => c.refReason !== null)) {
+    return report(initial, { deleted: [], rejected: initial.map((c) => ({ id: c.id, reason: c.refReason! })) });
   }
 
   return await runConfirmedMutation(
     studio,
     services,
     {
-      action: "trash-empty",
+      action: request.action,
       readSnapshot: readCandidates,
-      hashSnapshot: (snap) => sha256Hex({ action: "trash-empty", candidates: snap }),
+      hashSnapshot: (snap) => sha256Hex({ action: request.action, candidates: snap }),
       buildConfirm: (snap) =>
-        buildTrashDeleteConfirmOptions(
-          studio.db.uiText("Konfirmasi Kosongkan Sampah", "Confirm emptying Trash"),
-          studio.db.uiText(`Kosongkan Sampah dan hapus permanen ${snap.filter((c) => c.refReason === null).length} media yang tidak dipakai?`, `Empty Trash and permanently delete ${snap.filter((c) => c.refReason === null).length} unused media files?`),
-          snap,
-          locale,
-          secrets,
-          storeDir,
-        ),
-      execute: async (snap) => {
-        const nameById = new Map(snap.map((c) => [c.id, c.name]));
-        const result = await studio.deleteUploads(snap.map((c) => c.id));
-        return mcpTrashDeleteOutputSchema.parse({
-          deleted: result.deleted,
-          rejected: result.rejected.map((r) => ({
-            id: r.id,
-            ...(nameById.has(r.id) ? { name: sanitizeText(nameById.get(r.id)!, secrets, storeDir) } : {}),
-            reason: sanitizeText(r.reason, secrets, storeDir),
-          })),
-        });
+        buildTrashDeleteConfirmOptions(request.title, request.message(snap.filter((c) => c.refReason === null).length), snap, locale, secrets, storeDir),
+      execute: async (snap) => report(snap, await studio.deleteUploads(snap.map((c) => c.id))),
+    },
+    createDeadline(services),
+    initial,
+  );
+}
+
+async function handleDeleteArchivedJobs(
+  studio: AdminMcpStudio,
+  data: unknown,
+  services: AdminMcpServices,
+): Promise<McpDeleteJobsView> {
+  const { jobIds } = parseInput(deleteArchivedJobsInputSchema, data);
+  const ids = new Set(jobIds);
+  return await deleteArchivedJobs(studio, services, {
+    action: "archive-delete",
+    title: studio.db.uiText("Konfirmasi Hapus Permanen Job", "Confirm permanent job deletion"),
+    message: (count) => studio.db.uiText(`Hapus permanen ${count} job terpilih dari Arsip?`, `Permanently delete ${count} selected jobs from Archive?`),
+    ids: () => [...ids],
+  });
+}
+
+async function handleEmptyArchive(
+  studio: AdminMcpStudio,
+  data: unknown,
+  services: AdminMcpServices,
+): Promise<McpDeleteJobsView> {
+  parseInput(emptyAdminInputSchema, data ?? {});
+  return await deleteArchivedJobs(studio, services, {
+    action: "archive-empty",
+    title: studio.db.uiText("Konfirmasi Kosongkan Arsip", "Confirm emptying Archive"),
+    message: (count) => studio.db.uiText(`Kosongkan Arsip dan hapus permanen ${count} job?`, `Empty Archive and permanently delete ${count} jobs?`),
+    ids: (archived) => archived.map((job) => job.id),
+  });
+}
+
+const LISTED_JOBS = 10;
+
+/** Confirms, then deletes archived jobs; the ones that must stay are reported back with the reason. */
+async function deleteArchivedJobs(
+  studio: AdminMcpStudio,
+  services: AdminMcpServices,
+  request: { action: string; title: string; message: (count: number) => string; ids: (archived: JobSummary[]) => string[] },
+): Promise<McpDeleteJobsView> {
+  assertConfirmAvailable(services);
+  services.signal?.throwIfAborted();
+  const { secrets, storeDir } = collectSecrets(studio);
+  const t = (id: string, en: string) => studio.db.uiText(id, en);
+
+  const readSnapshot = () => {
+    const jobs = studio.list();
+    const archived = jobs.filter((job) => job.archived);
+    const ids = request.ids(archived);
+    return { ids, archived: archived.filter((job) => ids.includes(job.id)), numbers: new Map(jobs.map((job) => [job.id, job.number])) };
+  };
+  type Snapshot = ReturnType<typeof readSnapshot>;
+  const run = (snap: Snapshot) => {
+    const result = studio.deleteJobs(snap.ids);
+    return mcpDeleteJobsOutputSchema.parse({
+      ...result,
+      rejected: result.rejected.map((r) => ({ ...r, number: snap.numbers.get(r.id) })),
+    });
+  };
+
+  const initial = readSnapshot();
+  // Nothing in Arsip to delete, so there is nothing to confirm: only reasons come back.
+  if (initial.archived.length === 0) return run(initial);
+
+  return await runConfirmedMutation(
+    studio,
+    services,
+    {
+      action: request.action,
+      readSnapshot,
+      hashSnapshot: (snap) => sha256Hex({ action: request.action, ids: snap.ids, jobs: snap.archived }),
+      buildConfirm: ({ archived }) => {
+        const images = archived.reduce((sum, job) => sum + (job.galleryGenerationCount ?? 0), 0);
+        const extra = archived.length - LISTED_JOBS;
+        return {
+          title: request.title,
+          message: request.message(archived.length),
+          detail: [
+            ...archived.slice(0, LISTED_JOBS).map((job) => `- JOB ${String(job.number).padStart(3, "0")}${job.name ? ` ${confirmationLabel(sanitizeText(job.name, secrets, storeDir))}` : ""}`),
+            ...(extra > 0 ? [t(`… dan ${extra} job lainnya.`, `… and ${extra} more jobs.`)] : []),
+            "",
+            t("Job beserta prompt dan analisisnya tidak dapat dikembalikan. Media yang dipakai tetap ada di Galeri.", "The jobs, their prompts and their analyses cannot be recovered. The media they used stays in Gallery."),
+            ...(images > 0 ? [t(`${images} hasil generate dipindahkan ke Sampah.`, `Generated images moved to Trash: ${images}.`)] : []),
+          ].join("\n"),
+        };
       },
+      execute: run,
     },
     createDeadline(services),
     initial,
@@ -1238,6 +1288,10 @@ export async function handleAdminMcp(
         return await handleRemoveYtdlp(studio, data, services);
       case ADMIN_MCP_PATHS.characterDelete:
         return await handleDeleteSavedCharacter(studio, data, services);
+      case ADMIN_MCP_PATHS.jobsDelete:
+        return await handleDeleteArchivedJobs(studio, data, services);
+      case ADMIN_MCP_PATHS.archiveEmpty:
+        return await handleEmptyArchive(studio, data, services);
       case ADMIN_MCP_PATHS.trashDelete:
         return await handleDeleteTrashItems(studio, data, services);
       case ADMIN_MCP_PATHS.trashEmpty:
@@ -1404,10 +1458,28 @@ export function registerAdminTools(
     true,
   );
   register(
+    "delete_archived_jobs",
+    ADMIN_MCP_PATHS.jobsDelete,
+    "Hapus Permanen Job Arsip / Delete Archived Jobs",
+    "Menghapus permanen job terpilih dari Arsip setelah konfirmasi lokal pengguna. Hasil generate job pindah ke Sampah; media yang dipakai tetap ada. Arsipkan dulu dengan archive_jobs. / Permanently deletes the selected jobs from Archive after the user confirms locally. Their generated images move to Trash; the media they used stays. Archive jobs first with archive_jobs.",
+    deleteArchivedJobsInputSchema,
+    mcpDeleteJobsOutputSchema,
+    true,
+  );
+  register(
+    "empty_archive",
+    ADMIN_MCP_PATHS.archiveEmpty,
+    "Kosongkan Arsip / Empty Archive",
+    "Menghapus permanen seluruh job di Arsip setelah konfirmasi lokal pengguna. Hasil generate job pindah ke Sampah; media yang dipakai tetap ada. / Permanently deletes every job in Archive after the user confirms locally. Their generated images move to Trash; the media they used stays.",
+    emptyAdminInputSchema,
+    mcpDeleteJobsOutputSchema,
+    true,
+  );
+  register(
     "delete_trash_items",
     ADMIN_MCP_PATHS.trashDelete,
     "Hapus Permanen Media Sampah",
-    "Menghapus permanen media terpilih dari Sampah setelah konfirmasi lokal pengguna, sambil tetap melindungi media yang masih dirujuk job atau Karakter Tersimpan (D21).",
+    "Menghapus permanen media terpilih dari Sampah setelah konfirmasi lokal pengguna, kecuali media Karakter Tersimpan dan media yang sedang diproses job (D32). Job yang memakai media terhapus menampilkannya sebagai dihapus.",
     deleteTrashItemsInputSchema,
     mcpTrashDeleteOutputSchema,
     true,
@@ -1416,7 +1488,7 @@ export function registerAdminTools(
     "empty_trash",
     ADMIN_MCP_PATHS.trashEmpty,
     "Kosongkan Sampah",
-    "Menghapus permanen seluruh media di Sampah yang tidak lagi dirujuk job atau Karakter Tersimpan (D21) setelah konfirmasi lokal pengguna.",
+    "Menghapus permanen seluruh media di Sampah setelah konfirmasi lokal pengguna, kecuali media Karakter Tersimpan dan media yang sedang diproses job (D32).",
     emptyAdminInputSchema,
     mcpTrashDeleteOutputSchema,
     true,

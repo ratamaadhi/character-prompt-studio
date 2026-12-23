@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { defaultRatio, type Analysis, type Mapping, type Slot } from "@/core/prompt/composer";
 import type { FrameRatio } from "@/core/prompt/ratio";
 import type { Job } from "@/server/contract";
+import { RegenerateGate, useRegenerateBlocked } from "@/components/workspace/regenerate-gate";
 import { previewComposerAnalysis, regenerateComposerDraft, updateAnalysis } from "@/server/api";
 import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog";
 import { prefersReducedMotion } from "@/components/goo";
@@ -513,6 +514,7 @@ export function ComposerBlockEditor({
         </div>
 
         <fieldset ref={fieldsetRef} disabled={saving || busySlot !== null} className="flex flex-col gap-3 px-4 pt-1 pb-3">
+          <RegenerateGate job={job}>
           <RatioBlock
             note={t("Ditulis di kalimat pertama prompt, berlaku untuk semua panel. Tidak memakai runner.", "Written in the first sentence of the prompt, for all panels. Does not use the runner.")}
             options={composerRatioOptions}
@@ -657,6 +659,7 @@ export function ComposerBlockEditor({
           >
             <Field label={t("Arahan tambahan", "Additional direction")} value={draft.direction} onChange={(s) => patch((a) => void (a.direction = s))} rows={2} />
           </Block>
+          </RegenerateGate>
         </fieldset>
 
         <div className="px-4 pb-4">
@@ -782,6 +785,7 @@ function Block({
   children: React.ReactNode;
 }) {
   const { t } = useLocale();
+  const blocked = useRegenerateBlocked();
   const words = wordCount(text);
   const over = words > BLOCK_WORD_LIMIT;
   return (
@@ -822,7 +826,7 @@ function Block({
             size="sm"
             className="ml-auto h-8 shrink-0 px-3 text-muted-foreground hover:text-foreground"
             aria-label={t(`Ulang ${title}`, `Regenerate ${title}`)}
-            disabled={busy !== null}
+            disabled={blocked || busy !== null}
             onClick={() => onRegenerate(slot)}
           >
             {busy === slot ? <Loader2Icon aria-hidden className="animate-spin" /> : <RefreshCwIcon aria-hidden />} {busy === slot ? t("Mengulang…", "Regenerating…") : t("Ulang", "Regenerate")}

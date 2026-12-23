@@ -9,6 +9,7 @@ import {
 } from "@/core/prompt/character";
 import type { ImageRatio } from "@/core/prompt/ratio";
 import type { Job } from "@/server/contract";
+import { RegenerateGate, useRegenerateBlocked } from "@/components/workspace/regenerate-gate";
 import { regenerateSlot, updateAnalysis } from "@/server/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -411,6 +412,7 @@ export function CharacterBlockEditor({
             </div>
           )}
           <fieldset disabled={saving || busySlot !== null} className="flex min-w-0 flex-col gap-3">
+            <RegenerateGate job={job}>
             <RatioBlock
               note={t("Ditulis di baris pertama prompt. Tidak memakai runner.", "Written on the first line of the prompt. Does not use the runner.")}
               options={characterRatioOptions}
@@ -716,6 +718,7 @@ export function CharacterBlockEditor({
                 }}
               />
             </Block>
+            </RegenerateGate>
           </fieldset>
         </div>
 
@@ -788,7 +791,7 @@ function SlotActions({
 }) {
   const { t } = useLocale();
   const isBusy = busy === slot;
-  const regenerateDisabled = busy !== null || saving || slotDirty;
+  const regenerateDisabled = useRegenerateBlocked() || busy !== null || saving || slotDirty;
   const slotDirtyHint = t(
     "Klik Urung atau Simpan & rakit ulang dulu untuk Ulang.",
     "Click Revert or Save & reassemble first to Regenerate.",

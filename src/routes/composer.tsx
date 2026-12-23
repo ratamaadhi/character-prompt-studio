@@ -26,6 +26,7 @@ import { composerRunReason, presetMapping, presetSummary, sameComposerInput, pol
 import { formatBlockEditorError } from "@/lib/runner-error";
 import { thumbnailUrl } from "@/lib/media-url";
 import { isOverlayOpen, isTypingTarget } from "@/lib/shortcuts";
+import { attachmentMedia, usableUpload } from "@/lib/job-media";
 import { useJob } from "@/lib/use-job";
 import { useLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
@@ -116,8 +117,7 @@ function ComposerPage() {
     try { draft = parseComposerDraft(localStorage.getItem(jobId ? COMPOSER_JOB_DRAFT_PREFIX + jobId : composerDraftKey(characterParam))); } catch { /* Storage may be unavailable. */ }
     if (!draft && job && jobId && job.input.menu === "composer") {
       const input = job.input;
-      const byId = new Map(job.uploads.map((u) => [u.id, u]));
-      draft = parseComposerDraft(serializeComposerDraft({ version: 1 as const, uploads: LABELS.map((label) => byId.get(input.images.find((i) => i.label === label)?.uploadId ?? "") ?? null).map((u) => u?.kind === "image" ? { ...u, kind: "image" as const } : null), preset: input.preset, mapping: input.mapping, notes: input.notes ?? "", variants: input.variants ?? 1, style: input.style ?? "raw-mobile", ratio: input.ratio ?? defaultRatio, ...(input.savedCharacterId ? { savedCharacterId: input.savedCharacterId } : {}) }));
+      draft = parseComposerDraft(serializeComposerDraft({ version: 1 as const, uploads: LABELS.map((label) => usableUpload(job, input.images.find((i) => i.label === label)?.uploadId) ?? null).map((u) => u?.kind === "image" ? { ...u, kind: "image" as const } : null), preset: input.preset, mapping: input.mapping, notes: input.notes ?? "", variants: input.variants ?? 1, style: input.style ?? "raw-mobile", ratio: input.ratio ?? defaultRatio, ...(input.savedCharacterId ? { savedCharacterId: input.savedCharacterId } : {}) }));
     }
     const initial = draft;
     setUploads(initial ? initial.uploads.map((u) => u ?? undefined) : [undefined, undefined, undefined, undefined]);
@@ -376,10 +376,11 @@ function ComposerPage() {
     () =>
       (result?.attachments ?? []).map((a) => {
         const name = jobCharacter && a.label === jobInput?.mapping.identity ? jobCharacter.name : a.name;
+        const upload = job?.uploads.find((u) => u.id === jobInput?.images.find((i) => i.label === a.label)?.uploadId);
         return {
           order: a.order,
           label: a.label,
-          url: job?.uploads.find((u) => u.id === jobInput?.images.find((i) => i.label === a.label)?.uploadId)?.url ?? urlOf(a.label),
+          ...(upload ? attachmentMedia(upload) : { url: urlOf(a.label) }),
           ...(name ? { name } : {}),
         };
       }),
@@ -390,8 +391,7 @@ function ComposerPage() {
   function restoreJobInput() {
     if (!job || !jobInput) return;
     const before = { uploads, preset, mapping, notes, variants, style, ratio, savedCharacterId, unverified };
-    const byId = new Map(job.uploads.map((upload) => [upload.id, upload]));
-    setUploads(LABELS.map((label) => byId.get(jobInput.images.find((image) => image.label === label)?.uploadId ?? "")));
+    setUploads(LABELS.map((label) => usableUpload(job, jobInput.images.find((image) => image.label === label)?.uploadId)));
     setPreset(jobInput.preset); setMapping(jobInput.mapping); setNotes(jobInput.notes ?? "");
     setVariants(jobInput.variants ?? 1); setStyle(jobInput.style ?? "raw-mobile"); setRatio(jobInput.ratio ?? defaultRatio);
     setSavedCharacterId(jobInput.savedCharacterId); setUnverified([]);

@@ -21,6 +21,8 @@ export interface PanelAttachment {
   name?: string;
   /** Defaults to "image". A video shows its first frame. */
   kind?: "image" | "video";
+  /** The file was deleted for good (D32). */
+  deleted?: boolean;
 }
 
 /** A previewable thumbnail of the image or video; empty when there is no file yet. */
@@ -28,8 +30,8 @@ function AttachmentThumb({ attachment: a }: { attachment: PanelAttachment }) {
   const { t } = useLocale();
   if (!a.url) return null;
   if (a.kind === "video")
-    return <VideoPreview src={a.url} name={a.name ?? t("Video referensi", "Reference video")} label={a.label} />;
-  return <ImagePreview src={a.url} name={a.name ?? t("Gambar referensi", "Reference image")} label={a.label} />;
+    return <VideoPreview src={a.url} name={a.name ?? t("Video referensi", "Reference video")} label={a.label} deleted={a.deleted} />;
+  return <ImagePreview src={a.url} name={a.name ?? t("Gambar referensi", "Reference image")} label={a.label} deleted={a.deleted} />;
 }
 
 /** Collapsed caption height: about 14 lines at 15px/1.6. */

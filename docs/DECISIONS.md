@@ -71,7 +71,7 @@ Disetujui pemilik 2026-12-11, untuk dicoba di branch `feat/reverse-parts`; di-me
 ## D20 — Aturan realisme bersama menggantikan realism tail skill sumber (mengubah D6 untuk tail dan kamera sheet)
 Disetujui pemilik 2026-12-12. Realism tail Karakter, Composer, dan Motion tidak lagi disalin kata per kata dari skill sumber, tetapi dirakit dari satu modul `src/core/prompt/realism.ts`: isyarat tekstur per permukaan (kulit, hewan, kain), isyarat tangkapan kamera per gaya dan media (foto/video), lalu daftar *Avoid* untuk kegagalan khas hasil generatif (kulit seperti lilin, kilap plastik, detail terlalu tajam, tampilan render CGI; video menambah wajah berubah bentuk, tungkai bergetar, gerak melayang). Alasannya: model generatif lebih patuh pada isyarat positif yang konkret daripada label abstrak seperti "no-AI look" dan kalimat negasi. Di Karakter, daftar Avoid masuk blok `[Negative: ...]` yang kini juga dipakai subjek manusia; di Composer dan Motion menjadi kalimat terakhir. Kamera sheet Karakter tidak lagi memakai "3D character turnaround photogrammetry … hyper-realistic … 8k" dan layout "digital human lookdev model sheet": sheet menjadi foto referensi studio berlampu datar, karena kata-kata itu mendorong kulit seperti render CG. Label panel dan susunan layout tetap. Swap kata untuk filter Flow (termasuk `skin surface with visible pores` → `high-resolution details` di Composer) sengaja dibiarkan apa adanya. Tujuannya kualitas hasil, bukan menyamarkan asal-usul: app tidak menyentuh watermark atau metadata provenance. Isyarat kulit ditambah sedikit asimetri wajah alami dan beberapa helai rambut lepas. Field `skinTexture` Karakter boleh null dan klausa yang meminta kulit rata atau halus dibuang, karena bertabrakan dengan tail. Celana outfit netral sheet disebut berbahan jersey halus agar tidak ikut di-render ber-rib. Uji awal job 089 (photo-style, intensitas 3): tekstur kain dan kulit membaik, wajah dan rambut masih terlalu rapi; uji A/B sheet 3/4-panel terhadap `main` belum dilakukan.
 
-## D21 — Galeri media: dedupe hash dan Sampah
+## D21 — Galeri media: dedupe hash dan Sampah (aturan hapus permanen diganti D32)
 Disetujui pemilik 2026-12-12. Semua unggahan (gambar dan video) tampil di halaman Galeri dan bisa dipakai ulang di slot input lewat picker, tanpa mengunggah lagi. Unggahan didedupe dengan SHA-256 isi file: satu isi file = satu entri; unggah ulang memakai entri lama, memperbarui waktu terakhir dipakai, dan mengeluarkannya dari Sampah. Duplikat lama digabung lewat migrasi sekali jalan (cadangan `studio.sqlite` dulu) yang mempertahankan entri tertua dan mengarahkan ulang semua rujukan: input job, `uploads` di job, dan `sourceUpload` Karakter Tersimpan. Membuang media hanya memindahkannya ke Sampah (bisa diurungkan dan dipulihkan); hapus permanen hanya untuk media yang tidak dirujuk job atau Karakter Tersimpan mana pun, sehingga Riwayat tidak pernah kehilangan gambarnya. Tidak ada pengosongan otomatis. Arsip job tidak memengaruhi Galeri. Ditolak: hapus permanen untuk media yang dirujuk (merusak Riwayat), gabung duplikat di tampilan saja (aturan Sampah dan "dipakai di" harus menangani duplikat selamanya), dan unggah dari dalam picker (dua jalur unggah). Rencana: [GALLERY-PLAN.md](GALLERY-PLAN.md).
 
 ## D22 — Generate gambar lewat Codex `$imagegen` (mengubah D11 dan D14)
@@ -171,3 +171,19 @@ Ditolak:
 - Unduhan dilayani oleh server di VPS, karena semua bandwidth installer akan lewat Cloudflare Tunnel dan Dokploy.
 - Menyimpan semua versi di R2, karena versi lama sudah diarsipkan di GitHub Releases.
 - Mengunggah dari Mac pemilik saat menandatangani, karena menambah langkah manual di setiap rilis, padahal workflow bisa memeriksa tanda tangan yang sama.
+
+## D32 — Hapus permanen untuk Arsip dan media yang masih dipakai (menggantikan aturan hapus permanen di D21)
+
+Disetujui pemilik 2026-12-23 setelah sesi grilling. D21 melarang hapus permanen untuk media yang dirujuk job, sehingga Sampah tidak bisa dikosongkan selama jobnya masih ada, dan job sendiri tidak bisa dihapus sama sekali. Sekarang keduanya bisa. Bagian lain D21 tetap berlaku.
+
+**Job.** Job hanya bisa dihapus permanen dari Arsip: satu, beberapa sekaligus, atau semua lewat Kosongkan Arsip. Penghapusan selalu dikonfirmasi dan tidak bisa diurungkan. Hasil generate job pindah ke Sampah, sedangkan media inputnya tidak disentuh. Job yang sedang diproses atau membuat gambar ditolak dengan alasan, dan job lain tetap dihapus. Nomor JOB tidak dipakai ulang.
+
+**Media.** Media di Sampah bisa dihapus permanen walau masih dipakai job. Dialog menyebut job yang terdampak. Yang tetap ditolak: media Karakter Tersimpan, dan media yang sedang dipakai job yang berjalan.
+
+**Penanda.** Selama masih dirujuk job, entri media tetap disimpan tanpa file sebagai penanda (`deletedAt`, hash, dan nama), dan tidak tampil di Galeri maupun Sampah. Job, nomor `@image_N`, dan teks promptnya tidak berubah. Slot inputnya kosong, dan gambarnya di job tampil sebagai "Dihapus". Mengunggah file yang sama menghidupkan lagi entri itu dengan ID lama. Penanda ikut hilang saat job terakhir yang merujuknya dihapus.
+
+**Job dengan media terhapus.** Menyalin, menyunting teks dan blok, serta Rapikan di Reverse tetap jalan karena tidak mengirim gambar. Buat ulang blok dan Generate gambar dimatikan dengan alasan, dan menyimpan karakter darinya ditolak. Duplikat di app membuka menu dengan slot kosong untuk diisi.
+
+**MCP.** `delete_archived_jobs` dan `empty_archive` memakai konfirmasi lokal yang sama dengan `delete_trash_items` dan `empty_trash`.
+
+Ditolak: menghapus job langsung dari Riwayat (Arsip menjadi langkah pengaman), menghapus hasil generate bersama jobnya (hasil bisa saja masih dibutuhkan), dan pengosongan otomatis.
