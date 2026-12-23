@@ -151,7 +151,7 @@ export const deleteArchivedJobsInputSchema = z.strictObject({
     .array(nonEmptyString("Setiap jobId wajib diisi."))
     .min(1, "Minimal satu jobId wajib diisi.")
     .max(200, "Maksimal 200 job per operasi.")
-    .describe("Daftar ID job di Arsip yang akan dihapus permanen."),
+    .describe("Daftar ID job di Arsip yang akan dihapus permanen. / IDs of the archived jobs to delete permanently."),
 });
 
 export const deleteTrashItemsInputSchema = z.strictObject({
@@ -1460,8 +1460,8 @@ export function registerAdminTools(
   register(
     "delete_archived_jobs",
     ADMIN_MCP_PATHS.jobsDelete,
-    "Hapus Permanen Job Arsip",
-    "Menghapus permanen job terpilih dari Arsip setelah konfirmasi lokal pengguna. Hasil generate job pindah ke Sampah; media yang dipakai tetap ada. Arsipkan dulu dengan archive_jobs.",
+    "Hapus Permanen Job Arsip / Delete Archived Jobs",
+    "Menghapus permanen job terpilih dari Arsip setelah konfirmasi lokal pengguna. Hasil generate job pindah ke Sampah; media yang dipakai tetap ada. Arsipkan dulu dengan archive_jobs. / Permanently deletes the selected jobs from Archive after the user confirms locally. Their generated images move to Trash; the media they used stays. Archive jobs first with archive_jobs.",
     deleteArchivedJobsInputSchema,
     mcpDeleteJobsOutputSchema,
     true,
@@ -1469,8 +1469,8 @@ export function registerAdminTools(
   register(
     "empty_archive",
     ADMIN_MCP_PATHS.archiveEmpty,
-    "Kosongkan Arsip",
-    "Menghapus permanen seluruh job di Arsip setelah konfirmasi lokal pengguna. Hasil generate job pindah ke Sampah; media yang dipakai tetap ada.",
+    "Kosongkan Arsip / Empty Archive",
+    "Menghapus permanen seluruh job di Arsip setelah konfirmasi lokal pengguna. Hasil generate job pindah ke Sampah; media yang dipakai tetap ada. / Permanently deletes every job in Archive after the user confirms locally. Their generated images move to Trash; the media they used stays.",
     emptyAdminInputSchema,
     mcpDeleteJobsOutputSchema,
     true,

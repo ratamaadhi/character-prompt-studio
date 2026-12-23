@@ -16,7 +16,7 @@ describe("uploadRefReason", () => {
 describe("affectedJobsText", () => {
   it("names the jobs that lose the media, once each and in order", () => {
     expect(affectedJobsText([{ usedBy: { jobs: [] } }])).toBeNull();
-    expect(affectedJobsText([{ usedBy: { jobs: [job(12), job(3)] } }], "en")).toBe("Used in JOB 003, JOB 012. It will be marked as deleted there.");
+    expect(affectedJobsText([{ usedBy: { jobs: [job(12), job(3)] } }], "en")).toBe("Used in JOB 003, JOB 012. If permanently deleted, it will be marked as deleted there.");
     expect(affectedJobsText([{ usedBy: { jobs: [job(3)] } }, { usedBy: { jobs: [job(3)] } }, { usedBy: { jobs: [] } }], "en")).toBe("2 of them are used in JOB 003 and will be marked as deleted there.");
   });
 

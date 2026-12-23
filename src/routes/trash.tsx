@@ -172,7 +172,7 @@ function TrashPage() {
         renderMetaExtra={(item) => {
           const reason = uploadRefReason(item.usedBy, locale);
           const affected = affectedJobsText([item], locale);
-          if (!reason) return affected && <p className="text-xs text-pretty text-muted-foreground">{t("Jika dihapus permanen:", "If permanently deleted:")} {affected}</p>;
+          if (!reason) return affected && <p className="text-xs text-pretty text-muted-foreground">{affected}</p>;
           return (
             <p className="text-xs text-muted-foreground">
               {t("Tidak bisa dihapus permanen:", "Cannot be permanently deleted:")}{" "}

@@ -25,6 +25,6 @@ export function affectedJobsText(items: { usedBy: Pick<UsedBy, "jobs"> }[], loca
   const extra = numbers.length - MAX_LISTED;
   const listed = numbers.slice(0, MAX_LISTED).map(jobLabel).join(", ") + (extra > 0 ? translate(locale, `, dan ${extra} job lain`, `, and ${extra} more`) : "");
   return items.length === 1
-    ? translate(locale, `Dipakai di ${listed}. Media ini akan ditandai dihapus di sana.`, `Used in ${listed}. It will be marked as deleted there.`)
+    ? translate(locale, `Dipakai di ${listed}. Jika dihapus permanen, media ini akan ditandai dihapus di sana.`, `Used in ${listed}. If permanently deleted, it will be marked as deleted there.`)
     : translate(locale, `${used.length} media dipakai di ${listed} dan akan ditandai dihapus di sana.`, `${used.length} of them ${used.length === 1 ? "is" : "are"} used in ${listed} and will be marked as deleted there.`);
 }
