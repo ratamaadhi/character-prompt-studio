@@ -100,7 +100,7 @@ describe("latestAgentRelease", () => {
     ["a missing checksum", codexServer("1.0.0", "x", { digest: null })],
     ["a malformed checksum", codexServer("1.0.0", "x", { digest: "sha256:abc" })],
     ["a version that is not a folder name", codexServer("../../evil", "x")],
-    ["an HTTP error", vi.fn(async () => new Response(null, { status: 403 })) as unknown as typeof fetch],
+    ["an HTTP error", vi.fn(async () => new Response(null, { status: 404 })) as unknown as typeof fetch],
   ])("rejects %s", async (_name, fetch) => {
     await expect(latestAgentRelease("codex", options(fetch))).rejects.toMatchObject({ kind: "download" });
   });
