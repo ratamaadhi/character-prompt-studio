@@ -68,6 +68,13 @@ Installer, akun, dan adapter app dijalankan lewat SSH di PC Windows 11 x64 yang 
 - `imagegenAvailability` menjawab `free-plan` untuk akun Free dan `ready` untuk akun Plus.
 - Login sistem tidak berubah, walau akun Plus yang dites sama dengan akun sistem. `codex logout` tidak dijalankan.
 
+## Logout akun Codex yang sama dengan akun sistem
+
+Diuji di macOS dengan Codex 0.180.0 dan akun Plus yang sama di folder akun dan di sistem (2026-12-26): login sistem tidak ikut keluar.
+
+- Setelah `logoutAccount`, folder akun menjadi belum login.
+- Login sistem tetap diterima server, langsung dan 15 detik kemudian, dan tokennya masih bisa diperbarui (`account/read` dengan `refreshToken: true`).
+
 ## Linux dengan login
 
 Installer, akun, dan adapter app dijalankan di Ubuntu 26.04 x64 tanpa layar, dengan Antigravity 1.6.4 (2026-12-26): semua lolos.
@@ -83,5 +90,4 @@ Installer, akun, dan adapter app dijalankan di Ubuntu 26.04 x64 tanpa layar, den
 - Dua akun Antigravity bersamaan di Windows.
 - Linux dengan desktop dan secret-service (keyring). Uji tanpa login lolos di Docker (arm64) dan CI (`ubuntu-22.04`, x64) lewat `node spike/agent-accounts.mjs`.
 - Pesan error saat kuota habis.
-- Logout akun Codex yang sama dengan akun di sistem: apakah login sistem ikut dicabut.
 - Token kedaluwarsa dan refresh setelah beberapa hari.
