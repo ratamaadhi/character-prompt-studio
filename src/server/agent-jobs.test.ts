@@ -1,5 +1,4 @@
 // Jobs, edits and image generation on app-managed accounts (D35, D36).
-import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -28,9 +27,7 @@ afterEach(() => { vi.unstubAllEnvs(); db.db.close(); rmSync(dir, { recursive: tr
 
 const recorded = () => JSON.parse(readFileSync(record, 'utf8')) as { argv: string[]; codexHome?: string };
 function signedIn(service: Service, agentId: ManagedAgentId, name: string) {
- // Stored directly: adding is refused where the app cannot set the agent up (Antigravity on Linux).
- const account = { id: randomUUID(), agentId, name, createdAt: new Date().toISOString() };
- db.saveAgentAccount(account);
+ const account = service.agents.add(agentId, name);
  const token = join(accountFolder(db, account), ...(agentId === 'codex' ? ['auth.json'] : ['antigravity-cli', 'antigravity-oauth-token']));
  mkdirSync(dirname(token), { recursive: true }); writeFileSync(token, 'x');
  return account;

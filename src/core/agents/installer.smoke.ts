@@ -3,11 +3,11 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentSupported, installAgent, managedAgentPaths, MANAGED_AGENTS } from "./installer.ts";
+import { installAgent, managedAgentPaths, MANAGED_AGENTS } from "./installer.ts";
 
 const dir = await mkdtemp(join(tmpdir(), "agent-install-smoke-"));
 try {
-  await Promise.all(MANAGED_AGENTS.filter((id) => agentSupported(id)).map(async (id) => {
+  await Promise.all(MANAGED_AGENTS.map(async (id) => {
     const started = Date.now();
     let size = 0;
     const { version } = await installAgent(id, { dir, onProgress: (progress) => { size = progress.receivedBytes; } });

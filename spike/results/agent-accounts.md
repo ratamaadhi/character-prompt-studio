@@ -1,6 +1,6 @@
 # Spike: agent yang dipasang app dan multi-akun
 
-Status: **lolos di macOS arm64** (2026-12-26). Windows x64 lolos termasuk login Antigravity. Linux (arm64, x64) lolos tanpa login.
+Status: **lolos di macOS arm64** (2026-12-26). Windows x64 dan Linux x64 lolos termasuk login Antigravity. Linux arm64 lolos tanpa login.
 
 ## Keputusan pemilik (2026-12-26)
 
@@ -59,10 +59,20 @@ Memakai binary unduhan dan adapter app yang ada, tanpa mengubah kode `src/`. Tes
 - Unduhan Antigravity untuk Windows adalah `.exe` 320 MB tanpa kompresi, jadi ukuran dan progres perlu ditampilkan.
 - Codex memperingatkan bila `CODEX_HOME` berada di folder sementara sistem; folder data app tidak terkena.
 
+## Linux dengan login
+
+Installer, akun, dan adapter app dijalankan di Ubuntu 26.04 x64 tanpa layar, dengan Antigravity 1.6.4 (2026-12-26): semua lolos.
+
+- Login lewat ACP berhasil. Token tersimpan di folder akun dengan izin 0600 dan hilang setelah logout.
+- Folder akun kosong tetap `Authentication required`, juga saat `HOME` berisi login yang masih berlaku.
+- Job terstruktur dengan gambar selesai dalam 5,7 detik dengan `gemini-4-hydrogen-low`.
+- `agy` membuka halaman login lewat `xdg-open` di komputer tempat ia berjalan, dan balasan Google masuk ke port lokal acak di komputer itu. Login harus dilakukan di browser komputer yang sama; di sini portnya diteruskan lewat SSH.
+- Dalam sesi SSH (`SSH_CONNECTION` dan sejenisnya terisi) `agy` menolak login lewat browser. Tes ini menghapus variabel itu.
+
 ## Belum diuji
 
 - Dua akun app bersamaan dan login Codex di Windows.
-- Linux dengan login dan secret-service. Uji tanpa login lolos di Docker (arm64) dan CI (`ubuntu-22.04`, x64) lewat `node spike/agent-accounts.mjs`.
+- Linux dengan desktop dan secret-service (keyring). Uji tanpa login lolos di Docker (arm64) dan CI (`ubuntu-22.04`, x64) lewat `node spike/agent-accounts.mjs`.
 - Pesan error saat kuota habis.
 - Logout akun Codex yang sama dengan akun di sistem: apakah login sistem ikut dicabut.
 - Token kedaluwarsa dan refresh setelah beberapa hari.

@@ -54,10 +54,8 @@ export interface InstalledAgent {
   path: string;
 }
 
-export function agentSupported(id: ManagedAgentId, platform: NodeJS.Platform = process.platform, arch: string = process.arch): boolean {
-  if (arch !== "x64" && arch !== "arm64") return false;
-  // Antigravity on Linux waits for its login test (docs/AGENT-SETUP-PLAN.md).
-  return platform === "darwin" || platform === "win32" || (platform === "linux" && id === "codex");
+export function agentSupported(platform: NodeJS.Platform = process.platform, arch: string = process.arch): boolean {
+  return ["darwin", "win32", "linux"].includes(platform) && ["x64", "arm64"].includes(arch);
 }
 
 /** Approximate download size in MB, to show before the user agrees to it. */
@@ -69,7 +67,7 @@ export function agentDownloadMb(id: ManagedAgentId, platform: NodeJS.Platform = 
 export async function latestAgentRelease(id: ManagedAgentId, options: InstallerOptions): Promise<AgentRelease> {
   const platform = options.platform ?? process.platform;
   const arch = options.arch ?? process.arch;
-  if (!agentSupported(id, platform, arch)) throw new AgentSetupError("unsupported");
+  if (!agentSupported(platform, arch)) throw new AgentSetupError("unsupported");
   try {
     const release = await (id === "codex" ? codexRelease : antigravityRelease)(platform, arch, options);
     // The version becomes a folder name.

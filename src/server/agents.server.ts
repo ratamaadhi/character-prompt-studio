@@ -30,7 +30,7 @@ export class Agents {
  private async view(id: ManagedAgentId): Promise<AgentView> {
   const [{ path }, own] = await Promise.all([agentCommand(this.db, id), installedAgent(id, { dir: agentsDir(this.db) })]);
   const source = !path ? undefined : path === own?.path ? 'app' : 'system';
-  return { id, supported: this.programs.agentSupported(id), downloadMb: agentDownloadMb(id), install: this.installState(id), ...(source ? { source } : {}), ...(source === 'app' ? { version: own?.version } : {}) };
+  return { id, supported: this.programs.agentSupported(), downloadMb: agentDownloadMb(id), install: this.installState(id), ...(source ? { source } : {}), ...(source === 'app' ? { version: own?.version } : {}) };
  }
 
  /** Installs the agent, or updates the app's copy when a newer version is out. */
@@ -121,6 +121,6 @@ export class Agents {
  private assertAgent(id: ManagedAgentId) {
   if (isHosted()) throw new Error(this.db.uiText('Setup agent tidak tersedia dalam mode hosted.', 'Agent setup is unavailable in hosted mode.'));
   if (!MANAGED_AGENTS.includes(id)) throw new Error(this.db.uiText('Agent tidak valid.', 'The agent is invalid.'));
-  if (!this.programs.agentSupported(id)) throw new Error(agentSetupMessage('unsupported', this.db.appLocale()));
+  if (!this.programs.agentSupported()) throw new Error(agentSetupMessage('unsupported', this.db.appLocale()));
  }
 }

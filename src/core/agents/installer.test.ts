@@ -105,13 +105,13 @@ describe("latestAgentRelease", () => {
     await expect(latestAgentRelease("codex", options(fetch))).rejects.toMatchObject({ kind: "download" });
   });
 
-  it("offers only devices that passed the spike", async () => {
-    expect(agentSupported("antigravity", "darwin", "arm64")).toBe(true);
-    expect(agentSupported("antigravity", "win32", "x64")).toBe(true);
-    expect(agentSupported("antigravity", "linux", "x64")).toBe(false);
-    expect(agentSupported("codex", "linux", "x64")).toBe(true);
-    expect(agentSupported("codex", "linux", "ia32")).toBe(false);
-    await expect(latestAgentRelease("antigravity", options(codexServer("1.0.0", "x")))).rejects.toMatchObject({ kind: "unsupported" });
+  it("offers only devices that both agents have a program for", async () => {
+    expect(agentSupported("darwin", "arm64")).toBe(true);
+    expect(agentSupported("win32", "x64")).toBe(true);
+    expect(agentSupported("linux", "x64")).toBe(true);
+    expect(agentSupported("linux", "ia32")).toBe(false);
+    expect(agentSupported("freebsd", "x64")).toBe(false);
+    await expect(latestAgentRelease("antigravity", options(codexServer("1.0.0", "x"), { arch: "ia32" }))).rejects.toMatchObject({ kind: "unsupported" });
   });
 });
 
