@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createZstdDecompress } from "node:zlib";
-import { latestGithubRelease, requestOk, type FetchOptions } from "../download.ts";
+import { HttpError, latestGithubRelease, requestOk, type FetchOptions } from "../download.ts";
 import { isExecutableFile } from "../executable.ts";
 import { renameWhenUnlocked } from "../rename.ts";
 import { runProcess } from "../runner/process.ts";
@@ -79,7 +79,8 @@ export async function latestAgentRelease(id: ManagedAgentId, options: InstallerO
     return release;
   } catch (cause) {
     options.signal?.throwIfAborted();
-    throw new AgentSetupError("download", { cause });
+    const limited = id === "codex" && cause instanceof HttpError && (cause.status === 403 || cause.status === 429);
+    throw new AgentSetupError(limited ? "rate-limited" : "download", { cause });
   }
 }
 

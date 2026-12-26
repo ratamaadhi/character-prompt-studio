@@ -56,6 +56,12 @@ describe("installAgent", () => {
     expect(await readdir(join(dir, "codex"))).toEqual([]);
   });
 
+  it("says when GitHub limits the network instead of blaming the connection", async () => {
+    const answer = (status: number) => vi.fn(async () => new Response("", { status })) as unknown as typeof globalThis.fetch;
+    await expect(installAgent("codex", options(answer(403)))).rejects.toMatchObject({ kind: "rate-limited" });
+    await expect(installAgent("codex", options(answer(500)))).rejects.toMatchObject({ kind: "download" });
+  });
+
   it("stops when cancelled and leaves nothing behind", async () => {
     const controller = new AbortController();
     const cancelled = installAgent("codex", options(codexServer("1.0.0", "program"), { signal: controller.signal, onProgress: () => controller.abort(new Error("cancelled")) }));

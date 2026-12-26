@@ -8,9 +8,19 @@ export interface GithubRelease {
   assets: Array<{ name: string; browser_download_url: string; digest?: string | null }>;
 }
 
+export class HttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`HTTP ${status}`);
+    this.name = "HttpError";
+    this.status = status;
+  }
+}
+
 export async function requestOk(url: string, options: FetchOptions = {}): Promise<Response> {
   const response = await (options.fetch ?? fetch)(url, { signal: options.signal });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) throw new HttpError(response.status);
   return response;
 }
 
