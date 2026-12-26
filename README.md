@@ -53,7 +53,7 @@ Installer belum ditandatangani secara digital, jadi sistem operasi memperingatka
 
 Salah satu dari berikut:
 
-- Agent CLI yang sudah terpasang dan login: **Claude Code**, **Codex**, **OpenCode**, atau **Antigravity**.
+- Langganan untuk salah satu agent AI: **Claude Code**, **Codex**, **OpenCode**, atau **Antigravity**. Mulai versi 0.9.0, Codex dan Antigravity bisa dipasang dari app bila belum ada, masing-masing dengan beberapa akun.
 - Koneksi API kompatibel OpenAI dengan key milik Anda, diisi di **Pengaturan**.
 
 FFmpeg untuk mengolah video sudah disertakan di installer. Bila agent tidak terdeteksi, isi path-nya di **Pengaturan → Runner & tes vision**.

@@ -263,7 +263,8 @@ describe("mcp-imagegen", () => {
       });
 
       // Finish g1, check get_generation includes projected image without internal paths
-      calls[0]!.release();
+      // Two run side by side, so either may reach Codex first.
+      calls.find((call) => call.req.prompt === "base prompt text")!.release();
       await until(() => db.generation(g1.id).status === "done");
 
       const got = await client.callTool({
