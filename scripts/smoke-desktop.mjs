@@ -5,7 +5,7 @@
 //     [--fake-bin <dir>] [--screenshot <path>] [--timeout <ms>]
 import { spawn, spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -315,6 +315,14 @@ async function killChildTree(child) {
   }
 }
 
+/** The app and backend logs say why a page failed; the data folder is deleted right after. */
+async function printLogs(dir) {
+  for (const name of await readdir(dir).catch(() => [])) {
+    const lines = (await readFile(join(dir, name), "utf8")).trim().split("\n");
+    console.error(`--- ${name} ---\n${lines.slice(-40).join("\n")}`);
+  }
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const port = await getFreePort();
@@ -569,6 +577,7 @@ async function main() {
       cdp.close();
     }
     await killChildTree(child);
+    if (!screenshotSaved) await printLogs(join(dataDir, "logs"));
     await rm(tempRoot, { recursive: true, force: true }).catch(() => {});
   }
 }

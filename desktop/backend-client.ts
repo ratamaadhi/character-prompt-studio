@@ -15,9 +15,11 @@ import { bilingual } from './updater/messages.ts';
 
 const worker = fileURLToPath(new URL('./backend-worker.mjs', import.meta.url));
 const startTimeout = 10_000;
+// Generous, because a busy backend answers late. One that has stopped refuses the connection right away.
+const controlTimeout = 10_000;
 
 function controlRequest(path: string, method = 'GET'): Request {
-  return new Request(`http://app.local${path}`, { method, signal: AbortSignal.timeout(1_000) });
+  return new Request(`http://app.local${path}`, { method, signal: AbortSignal.timeout(controlTimeout) });
 }
 
 async function control(address: BackendAddress, path: string, method?: string) {
