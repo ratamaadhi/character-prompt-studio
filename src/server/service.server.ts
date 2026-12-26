@@ -12,6 +12,7 @@ import { prepareImage } from '../core/media/resize.ts';
 import { ensureThumbnail } from '../core/media/thumbnail.ts';
 import { probeVideo, extractFrameGrid, checkFfmpeg, ensureVideoPoster } from '../core/media/frames.ts';
 import { detectRunners, resolveRunnerCommand } from '../core/runner/detect.ts';
+import { runnerLookup } from './runner-lookup.server.ts';
 import { listModels, type ListedModel } from '../core/runner/models.ts';
 import { runStructured, type StructuredRequest } from '../core/runner/run-structured.ts';
 import { runVisionTest as testVision } from '../core/runner/vision-test.ts';
@@ -43,7 +44,7 @@ const selectionKey = (s: RunnerSelection) => JSON.stringify([s.runnerId,s.connec
 export type AdapterFactory = (s: RunnerSelection, db: Store) => RunnerAdapter | Promise<RunnerAdapter>;
 export const defaultAdapter: AdapterFactory = async (s, db) => {
  if (s.runnerId === 'openai-compatible') { const c=db.connection(s.connectionId ?? ''); return createOpenAICompatibleAdapter({baseURL:c.baseUrl,apiKey:c.apiKey,defaultModel:c.defaultModel,structuredMode:c.structuredMode}); }
- const resolved = await resolveRunnerCommand(s.runnerId, { overrides: db.runnerPaths() });
+ const resolved = await resolveRunnerCommand(s.runnerId, await runnerLookup(db));
  if (!resolved.path) throw new RunnerError(s.runnerId, 'unavailable', resolved.error ?? 'Runner tidak ditemukan. Atur path manual di Pengaturan.');
  const options = { command: resolved.path };
  switch(s.runnerId) { case 'claude-code': return createClaudeCodeAdapter(options); case 'codex': return createCodexAdapter(options); case 'opencode': return createOpenCodeAdapter(options); case 'antigravity': return createAntigravityAdapter(options); }
@@ -254,8 +255,9 @@ export class Service {
  }
  async choices(refresh = false): Promise<RunnerChoice[]> {
   if (refresh) this.modelLists.clear();
-  const overrides = this.db.runnerPaths();
-  const detected = await detectRunners({ overrides });
+  const lookup = await runnerLookup(this.db);
+  const { overrides } = lookup;
+  const detected = await detectRunners(lookup);
   const jobs = this.db.jobs();
   const choices: RunnerChoice[] = detected.filter(x => x.id !== 'openai-compatible').map(d => ({ key: d.id, runnerId: d.id, label: labels[d.id], installed: d.installed, version: d.version, path: d.path, error: d.error, manualPath: d.id === 'openai-compatible' ? undefined : overrides[d.id], models: [] }));
   for (const c of this.db.connections()) choices.push({ key: `openai-compatible:${c.id}`, runnerId: 'openai-compatible', connectionId: c.id, label: c.name, installed: true, models: [] });

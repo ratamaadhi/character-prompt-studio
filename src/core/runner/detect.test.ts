@@ -128,4 +128,11 @@ describe("detectRunners", () => {
     const dir = await makeFakeBinDir({ codex: { body: "#!/bin/sh\necho path-version\n" } });
     expect(await resolveRunnerCommand("codex", { env: { PATH: dir } })).toEqual({ path: join(dir, `codex${process.platform === "win32" ? ".cmd" : ""}`) });
   });
+
+  it("uses the app's own copy only when the CLI is not on PATH", async () => {
+    const dir = await makeFakeBinDir({ codex: { body: "#!/bin/sh\necho 'system'\n" } });
+    const managed = { codex: "/data/agents/codex", antigravity: "/data/agents/agy" };
+    expect((await resolveRunnerCommand("codex", { env: { PATH: dir }, managed })).path).toContain(dir);
+    expect(await resolveRunnerCommand("antigravity", { env: { PATH: dir }, managed })).toEqual({ path: "/data/agents/agy" });
+  });
 });

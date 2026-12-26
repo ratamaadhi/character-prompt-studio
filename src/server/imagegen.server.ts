@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { createCodexImageGenerator, imagegenAvailability, promptWithRatio, type GenerateImageRequest, type GeneratedImage, type ImageRatio, IMAGE_RATIOS } from '../core/runner/codex-imagegen.ts';
 import { resolveRunnerCommand } from '../core/runner/detect.ts';
+import { runnerLookup } from './runner-lookup.server.ts';
 import { RunnerError, type ImageInput } from '../core/runner/types.ts';
 import type { Store } from './store.server.ts';
 import { assertWorkAllowed } from './work-gate.server.ts';
@@ -33,7 +34,7 @@ function missingAttachment(locale: Locale, label?: string): string {
 export type ImagegenBackendFactory = (db: Store) => Promise<ImagegenBackend>;
 
 export const defaultImagegenBackend: ImagegenBackendFactory = async (db) => {
-  const { path } = await resolveRunnerCommand('codex', { overrides: db.runnerPaths() });
+  const { path } = await resolveRunnerCommand('codex', await runnerLookup(db));
   if (!path) return { generate: () => Promise.reject(new RunnerError('codex', 'unavailable', 'Codex CLI not found.')), availability: async (locale = 'id') => ({ state: 'not-installed', reason: translate(locale, 'Codex CLI tidak terpasang.', 'Codex CLI is not installed.') }) };
   return { generate: createCodexImageGenerator({ command: path }).generateImage, availability: (locale = 'id') => imagegenAvailability({ command: path, locale }) };
 };

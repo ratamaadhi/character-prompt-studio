@@ -1,11 +1,11 @@
-# Spike for docs/AGENT-SETUP-PLAN.md step 1: downloads Codex and Antigravity from their official
+# Spike and installer smoke test for docs/AGENT-SETUP-PLAN.md: downloads Codex and Antigravity from their official
 # sources and checks that an empty account folder is signed out. No login and no secrets.
 name: spike-agent-accounts
 
 on:
   push:
     branches: [feat/agent-accounts]
-    paths: [spike/agent-accounts.mjs, .github/workflows/spike-agent-accounts.yml]
+    paths: [spike/agent-accounts.mjs, "src/core/agents/**", .github/workflows/spike-agent-accounts.yml]
   workflow_dispatch:
 
 permissions:
@@ -27,6 +27,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1 (version from packageManager)
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: node spike/agent-accounts.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
+      - run: node src/core/agents/installer.smoke.ts
