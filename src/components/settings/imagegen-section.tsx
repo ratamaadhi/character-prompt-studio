@@ -3,17 +3,22 @@ import { ImagePlusIcon, Loader2Icon, RefreshCwIcon, TriangleAlertIcon } from "lu
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { useAgents } from "@/lib/agents";
 import { loadImagegenStatus, setImagegenStatus, useImagegenStatus } from "@/lib/imagegen";
 import { useLocale } from "@/lib/locale";
-import { setImagegenEnabled, testImagegen } from "@/server/api";
+import { setImagegenAccount, setImagegenEnabled, testImagegen } from "@/server/api";
 import type { ImagegenStatus } from "@/server/contract";
 import { Fact, formatTestedAt, SectionHeader, StatusPill } from "./shared";
+
+const SYSTEM_LOGIN = "system";
 
 /** Pengaturan → Generate gambar (D22): Codex status, Uji generate, and the switch. */
 export function ImagegenSection() {
   const { t, locale, intlLocale } = useLocale();
   const status = useImagegenStatus();
+  const accounts = useAgents()?.accounts.filter((a) => a.agentId === "codex") ?? [];
   const [checking, setChecking] = useState(false);
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,9 +58,9 @@ export function ImagegenSection() {
     }
   }
 
-  async function toggle(enabled: boolean) {
+  async function save(change: () => Promise<ImagegenStatus>) {
     try {
-      setImagegenStatus(await setImagegenEnabled({ data: { enabled } }));
+      setImagegenStatus(await change());
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("Pengaturan gagal disimpan.", "Failed to save setting."));
     }
@@ -89,7 +94,7 @@ export function ImagegenSection() {
             </div>
             <label className="flex items-center gap-2.5 text-sm font-semibold">
               {t("Tampilkan tombol generate", "Show generate button")}
-              <Switch checked={status?.enabled ?? true} disabled={!status} onCheckedChange={(v) => void toggle(v)} />
+              <Switch checked={status?.enabled ?? true} disabled={!status} onCheckedChange={(enabled) => void save(() => setImagegenEnabled({ data: { enabled } }))} />
             </label>
           </div>
         </div>
@@ -111,6 +116,29 @@ export function ImagegenSection() {
                 }
               />
             </dl>
+          )}
+
+          {status && (accounts.length > 0 || status.accountId) && (
+            <div className="flex flex-col gap-1.5">
+              <span id="imagegen-account" className="text-xs font-bold text-muted-foreground">{t("Akun Codex untuk Generate", "Codex account for image generation")}</span>
+              <Select
+                value={status.state === "account-missing" ? "" : (status.accountId ?? SYSTEM_LOGIN)}
+                onValueChange={(id) => void save(() => setImagegenAccount({ data: id === SYSTEM_LOGIN ? {} : { accountId: id } }))}
+              >
+                <SelectTrigger aria-labelledby="imagegen-account" className="h-9 w-full rounded-full border-0 bg-chip px-4 shadow-none sm:w-72 dark:bg-chip">
+                  <SelectValue placeholder={t("Pilih akun", "Choose an account")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={SYSTEM_LOGIN}>{t("Login di sistem", "System login")}</SelectItem>
+                  {accounts.map((a) => (
+                    <SelectItem key={a.id} value={a.id} disabled={!a.signedIn}>
+                      {a.name}
+                      {!a.signedIn && <span className="text-muted-foreground"> · {t("belum login", "not signed in")}</span>}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           )}
 
           {status && status.state !== "ready" && (

@@ -5,11 +5,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AccountTarget } from '../core/agents/account.ts';
 import { AgentSetupError } from '../core/agents/errors.ts';
 import { agentPrograms, Agents } from './agents.server.ts';
+import { holdAccount } from './runner-lookup.server.ts';
 import { Store } from './store.server.ts';
 
 let dir: string, db: Store, agents: Agents;
 const tokenOf = (target: AccountTarget) => target.id === 'codex' ? join(target.folder, 'auth.json') : join(target.folder, 'antigravity-cli', 'antigravity-oauth-token');
 const programs = {
+ agentSupported: vi.fn<typeof agentPrograms.agentSupported>(),
+ removeAgent: vi.fn<typeof agentPrograms.removeAgent>(),
  installAgent: vi.fn<typeof agentPrograms.installAgent>(),
  loginAccount: vi.fn<typeof agentPrograms.loginAccount>(),
  logoutAccount: vi.fn<typeof agentPrograms.logoutAccount>(),
@@ -20,11 +23,12 @@ beforeEach(() => {
  dir = mkdtempSync(join(tmpdir(), 'agents-server-')); db = new Store(dir); db.setAppLocale('en');
  db.setRunnerPath('codex', process.execPath); db.setRunnerPath('antigravity', process.execPath);
  vi.resetAllMocks();
+ programs.agentSupported.mockReturnValue(true);
  programs.loginAccount.mockImplementation(async target => { mkdirSync(dirname(tokenOf(target)), { recursive: true }); writeFileSync(tokenOf(target), 'x'); });
  programs.logoutAccount.mockImplementation(async target => rmSync(tokenOf(target)));
  agents = new Agents(db, programs);
 });
-afterEach(() => { delete process.env.PROMPT_STUDIO_HOSTED; db.db.close(); rmSync(dir, { recursive: true, force: true }); });
+afterEach(() => { vi.unstubAllEnvs(); delete process.env.PROMPT_STUDIO_HOSTED; db.db.close(); rmSync(dir, { recursive: true, force: true }); });
 
 async function signIn(id: string) { agents.login(id); await vi.waitFor(() => expect(agents.busy).toBe(false)); }
 
@@ -89,6 +93,31 @@ it('installs once per agent, reports progress, and can cancel', async () => {
  expect(agents.installState('antigravity')).toMatchObject({ state: 'running', progress: { receivedBytes: 5 } });
  agents.cancelInstall('antigravity');
  await vi.waitFor(() => expect(agents.busy).toBe(false));
+});
+
+it('shows where each program comes from and removes only the copy of the app', async () => {
+ const own = join(dir, 'agents', 'codex', '1.2.3'), program = join(own, process.platform === 'win32' ? 'codex.exe' : 'codex');
+ mkdirSync(own, { recursive: true }); writeFileSync(program, 'x', { mode: 0o755 }); writeFileSync(join(own, '..', 'active.json'), '{"version":"1.2.3"}');
+ vi.stubEnv('PATH', dir);
+ db.setRunnerPath('codex', '');
+ const [antigravity, codex] = (await agents.overview()).agents;
+ expect(codex).toMatchObject({ id: 'codex', source: 'app', version: '1.2.3', supported: true });
+ expect(antigravity).toMatchObject({ id: 'antigravity', source: 'system' });
+ expect(antigravity).not.toHaveProperty('version');
+
+ const account = agents.add('codex', 'A');
+ await holdAccount(account.id, async () => { await expect(agents.uninstall('codex')).rejects.toThrow('in use'); });
+ programs.removeAgent.mockImplementation(async () => rmSync(own, { recursive: true }));
+ await agents.uninstall('codex');
+ const after = await agents.overview();
+ expect(after.agents[1]).not.toHaveProperty('source');
+ expect(after.accounts).toMatchObject([{ id: account.id }]);
+});
+
+it('refuses an agent the app cannot set up on this device', () => {
+ programs.agentSupported.mockReturnValue(false);
+ expect(() => agents.install('antigravity')).toThrow('cannot be installed on this device');
+ expect(() => agents.add('antigravity', 'A')).toThrow('cannot be installed on this device');
 });
 
 it('is unavailable in hosted mode', () => {

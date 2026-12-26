@@ -3,7 +3,8 @@ import { panelName, picksGenerateRatio } from "../lib/imagegen-names.ts";
 import { createHash } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
-import { IMAGE_RATIOS, type ImageRatio, type ImagegenState } from "../core/runner/codex-imagegen.ts";
+import { IMAGE_RATIOS, type ImageRatio } from "../core/runner/codex-imagegen.ts";
+import { IMAGEGEN_STATES } from "../core/runner/imagegen-availability.ts";
 import type { Generation, ImagegenStatus, Job } from "./contract.ts";
 import { IMAGEGEN_TEST_PROMPT, type GenerationSnapshot } from "./imagegen.server.ts";
 import { mcpGenerationSchema } from "./mcp-operations.ts";
@@ -23,15 +24,6 @@ const DEFAULT_STATUS_TIMEOUT_MS = 15_000;
 const DEFAULT_CONFIRM_TIMEOUT_MS = 120_000;
 const DEFAULT_TEST_TIMEOUT_MS = 120_000;
 const DEFAULT_MCP_CALL_TIMEOUT_MS = 180_000;
-
-const imagegenStates = [
-  "ready",
-  "not-installed",
-  "outdated",
-  "not-logged-in",
-  "api-key",
-  "unknown",
-] as const satisfies readonly ImagegenState[];
 
 const supportedMenus = ["character", "composer", "reverse"] as const;
 
@@ -100,7 +92,8 @@ export const mcpImagegenTestStatusSchema = z.object({
 
 export const mcpImagegenStatusOutputSchema = z.object({
   enabled: z.boolean(),
-  state: z.enum(imagegenStates),
+  state: z.enum(IMAGEGEN_STATES),
+  accountId: z.string().optional().describe("Akun Codex yang dipakai Generate; kosong berarti login sistem."),
   ready: z.boolean(),
   canTest: z.boolean(),
   version: z.string().optional(),
@@ -254,6 +247,7 @@ function projectImagegenStatus(
   return mcpImagegenStatusOutputSchema.parse({
     enabled: status.enabled,
     state: status.state,
+    ...(status.accountId !== undefined ? { accountId: status.accountId } : {}),
     ready: status.enabled && status.state === "ready" && status.test?.passed !== false,
     canTest: status.state === "ready",
     ...(status.version !== undefined ? { version: status.version } : {}),

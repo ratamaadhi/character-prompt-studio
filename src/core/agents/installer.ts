@@ -16,7 +16,8 @@ import type { ManagedAgentId } from "./account.ts";
 import { AgentSetupError } from "./errors.ts";
 import { assertIsolated } from "./isolation.ts";
 
-export const MANAGED_AGENTS: readonly ManagedAgentId[] = ["codex", "antigravity"];
+/** In display order. */
+export const MANAGED_AGENTS: readonly ManagedAgentId[] = ["antigravity", "codex"];
 
 const ANTIGRAVITY_MANIFESTS = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests";
 /** Apple team that signs each program. */
@@ -57,6 +58,11 @@ export function agentSupported(id: ManagedAgentId, platform: NodeJS.Platform = p
   if (arch !== "x64" && arch !== "arm64") return false;
   // Antigravity on Linux waits for its login test (docs/AGENT-SETUP-PLAN.md).
   return platform === "darwin" || platform === "win32" || (platform === "linux" && id === "codex");
+}
+
+/** Approximate download size in MB, to show before the user agrees to it. */
+export function agentDownloadMb(id: ManagedAgentId, platform: NodeJS.Platform = process.platform): number {
+  return id === "codex" ? 100 : platform === "win32" ? 335 : 120;
 }
 
 /** The newest official release for this device. */

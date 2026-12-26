@@ -33,7 +33,7 @@ Detail invocation, cara mematikan tool per runner, dan jebakan adapter ada di `s
 
 Persyaratan runner:
 
-- Deteksi CLI terpasang saat startup (`which` + versi). Runner yang tidak ada disembunyikan.
+- Deteksi CLI terpasang saat startup (`which` + versi). Runner yang tidak ada disembunyikan. Codex dan Antigravity bisa dipasang app dan punya beberapa akun (lihat D35); saat belum ada agent, bilah atas membuka layar "Siapkan agent".
 - **Daftar model** diambil dari runner: `codex debug models` (yang tampil dan menerima gambar), `opencode models`, `agy models`, `GET {baseURL}/models`; Claude Code tidak punya perintah daftar sehingga memakai alias. Hasilnya disimpan di server sampai **Deteksi ulang**; bila gagal, hanya "Default" dan model yang pernah dipakai yang tampil.
 - Semua pekerjaan dari app, termasuk proses ulang, memakai runner, akun, dan model yang dipilih di bilah atas (lihat D36).
 - **Tes vision** per pasangan runner+model (per akun untuk akun yang dikelola app): kirim satu gambar uji, cek deskripsinya; hasil disimpan. Pasangan tanpa vision tidak bisa dipilih untuk menu.

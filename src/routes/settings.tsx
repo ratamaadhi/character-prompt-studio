@@ -4,6 +4,7 @@ import type { FfmpegStatus } from "@/core/media/frames";
 import type { ConnectionView } from "@/server/contract";
 import { checkMotionAvailability, listConnections } from "@/server/api";
 import { AccountSection } from "@/components/settings/account-section";
+import { AgentsSection } from "@/components/settings/agents-section";
 import { ConnectionsSection } from "@/components/settings/connections-section";
 import { ImagegenSection } from "@/components/settings/imagegen-section";
 import { LanguageSection } from "@/components/settings/language-section";
@@ -81,8 +82,8 @@ function SettingsPage() {
         <h1 className="text-lg font-bold tracking-tight">{t("Pengaturan", "Settings")}</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
           {t(
-            "Akun, bahasa, koneksi API, tes vision runner, generate gambar, impor dari URL, MCP, dan prasyarat sistem.",
-            "Account, language, API connections, runner vision tests, image generation, URL import, MCP, and system prerequisites.",
+            "Akun, bahasa, agent, koneksi API, tes vision runner, generate gambar, impor dari URL, MCP, dan prasyarat sistem.",
+            "Account, language, agents, API connections, runner vision tests, image generation, URL import, MCP, and system prerequisites.",
           )}
         </p>
       </header>
@@ -90,6 +91,8 @@ function SettingsPage() {
       <AccountSection />
 
       <LanguageSection />
+
+      <AgentsSection />
 
       <ConnectionsSection
         connections={connections}

@@ -1,4 +1,5 @@
 // Jobs, edits and image generation on app-managed accounts (D35, D36).
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -26,7 +27,9 @@ afterEach(() => { vi.unstubAllEnvs(); db.db.close(); rmSync(dir, { recursive: tr
 
 const recorded = () => JSON.parse(readFileSync(record, 'utf8')) as { argv: string[]; codexHome?: string };
 function signedIn(service: Service, agentId: ManagedAgentId, name: string) {
- const account = service.agents.add(agentId, name);
+ // Stored directly: adding is refused where the app cannot set the agent up (Antigravity on Linux).
+ const account = { id: randomUUID(), agentId, name, createdAt: new Date().toISOString() };
+ db.saveAgentAccount(account);
  const token = join(accountFolder(db, account), ...(agentId === 'codex' ? ['auth.json'] : ['antigravity-cli', 'antigravity-oauth-token']));
  mkdirSync(dirname(token), { recursive: true }); writeFileSync(token, 'x');
  return account;
@@ -100,10 +103,10 @@ it('generates images on the chosen Codex account and never falls back to another
  const account = signedIn(service, 'codex', 'Work'), google = signedIn(service, 'antigravity', 'Home');
  await service.imagegen.getStatus();
  expect(recorded().codexHome).not.toBe(accountFolder(db, account));
- expect(await service.imagegen.setAccount(account.id)).toMatchObject({ state: 'ready' });
+ expect(await service.imagegen.setAccount(account.id)).toMatchObject({ state: 'ready', accountId: account.id });
  expect(recorded().codexHome).toBe(accountFolder(db, account));
  await expect(service.imagegen.setAccount(google.id)).rejects.toThrow('Choose a Codex account');
  db.deleteAgentAccount(account.id);
- expect(await service.imagegen.getStatus(true)).toMatchObject({ state: 'not-installed', reason: 'Account not found.' });
+ expect(await service.imagegen.getStatus(true)).toMatchObject({ state: 'account-missing', accountId: account.id });
  expect(await service.imagegen.setAccount()).toMatchObject({ state: 'ready' });
 });

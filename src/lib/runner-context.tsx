@@ -3,6 +3,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { RunnerChoice, RunnerSelection } from "@/server/contract";
+import { onAgentsChanged } from "@/lib/agents";
 import { listRunnerChoices } from "@/server/api";
 
 interface RunnerState {
@@ -41,6 +42,7 @@ export function RunnerProvider({ children }: { children: ReactNode }) {
     setKey(stored.key);
     setModelState(stored.model ?? "");
     void refresh();
+    return onAgentsChanged(() => void refresh(true));
   }, [refresh]);
 
   const installed = choices?.filter((c) => c.installed) ?? [];

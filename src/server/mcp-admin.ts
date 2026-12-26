@@ -27,6 +27,7 @@ export const ADMIN_MCP_PATHS = {
   connectionUpdate: "/admin/connections/update",
   connectionDelete: "/admin/connections/delete",
   imagegenSetEnabled: "/admin/imagegen/set-enabled",
+  imagegenSetAccount: "/admin/imagegen/set-account",
   ytdlpUpdate: "/admin/ytdlp/update",
   ytdlpRemove: "/admin/ytdlp/remove",
   characterDelete: "/admin/characters/delete",
@@ -138,6 +139,10 @@ export const deleteApiConnectionInputSchema = z.strictObject({
 
 export const setImagegenEnabledInputSchema = z.strictObject({
   enabled: z.boolean().describe("true untuk mengaktifkan tombol Generate gambar, false untuk menonaktifkan."),
+});
+
+export const setImagegenAccountInputSchema = z.strictObject({
+  accountId: z.string().trim().min(1).nullable().describe("accountId Codex dari list_runners, atau null untuk memakai login sistem."),
 });
 
 export const emptyAdminInputSchema = z.strictObject({});
@@ -572,6 +577,7 @@ function projectImagegenStatus(
   return mcpImagegenStatusOutputSchema.parse({
     enabled: status.enabled,
     state: status.state,
+    ...(status.accountId !== undefined ? { accountId: status.accountId } : {}),
     ready: status.enabled && status.state === "ready" && status.test?.passed !== false,
     canTest: status.state === "ready",
     ...(status.version !== undefined ? { version: status.version } : {}),
@@ -957,6 +963,37 @@ async function handleSetImagegenEnabled(
   });
 }
 
+async function handleSetImagegenAccount(
+  studio: AdminMcpStudio,
+  data: unknown,
+  services: AdminMcpServices,
+): Promise<McpImagegenStatusView> {
+  const { accountId } = parseInput(setImagegenAccountInputSchema, data);
+  const nameOf = (id: string | undefined) => {
+    const account = studio.db.agentAccounts().find((a) => a.id === id);
+    return account ? confirmationLabel(account.name) : studio.db.uiText("login sistem", "system login");
+  };
+  return await runConfirmedMutation(studio, services, {
+    action: "imagegen-set-account",
+    readSnapshot: async () => {
+      if (accountId) studio.imagegen.assertAccount(accountId);
+      const { accountId: current } = await studio.imagegen.getStatus(false);
+      return { current, currentName: nameOf(current), targetName: nameOf(accountId ?? undefined) };
+    },
+    hashSnapshot: (snap) => sha256Hex({ action: "imagegen-set-account", ...snap, target: accountId }),
+    buildConfirm: (snap) => ({
+      title: studio.db.uiText("Konfirmasi Akun Generate Gambar", "Confirm image generation account"),
+      message: studio.db.uiText(`Pakai "${snap.targetName}" untuk Generate gambar?`, `Use "${snap.targetName}" to generate images?`),
+      detail: studio.db.uiText(`Akun saat ini: ${snap.currentName}`, `Current account: ${snap.currentName}`),
+    }),
+    execute: async () => {
+      const next = await studio.imagegen.setAccount(accountId ?? undefined);
+      const { secrets, storeDir } = collectSecrets(studio);
+      return projectImagegenStatus(next, secrets, storeDir);
+    },
+  });
+}
+
 async function handleUpdateYtdlp(
   studio: AdminMcpStudio,
   data: unknown,
@@ -1282,6 +1319,8 @@ export async function handleAdminMcp(
         return await handleDeleteConnection(studio, data, services);
       case ADMIN_MCP_PATHS.imagegenSetEnabled:
         return await handleSetImagegenEnabled(studio, data, services);
+      case ADMIN_MCP_PATHS.imagegenSetAccount:
+        return await handleSetImagegenAccount(studio, data, services);
       case ADMIN_MCP_PATHS.ytdlpUpdate:
         return await handleUpdateYtdlp(studio, data, services);
       case ADMIN_MCP_PATHS.ytdlpRemove:
@@ -1426,6 +1465,15 @@ export function registerAdminTools(
     "Atur Status Generate Gambar",
     "Mengaktifkan atau menonaktifkan tombol Generate gambar Codex setelah konfirmasi lokal pengguna.",
     setImagegenEnabledInputSchema,
+    mcpImagegenStatusOutputSchema,
+    false,
+  );
+  register(
+    "set_imagegen_account",
+    ADMIN_MCP_PATHS.imagegenSetAccount,
+    "Pilih Akun Generate Gambar",
+    "Memilih akun Codex yang dipakai Generate gambar setelah konfirmasi lokal pengguna. Akun ditambah dan login hanya lewat app.",
+    setImagegenAccountInputSchema,
     mcpImagegenStatusOutputSchema,
     false,
   );

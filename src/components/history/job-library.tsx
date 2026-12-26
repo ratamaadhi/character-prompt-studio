@@ -322,7 +322,7 @@ export function JobLibrary({ archived, search, setSearch }: {
       return;
     }
     if (!runner) {
-      toast.error(t("Belum ada runner. Siapkan di Pengaturan.", "No runner yet. Set one up in Settings."));
+      toast.error(t("Belum ada agent. Siapkan di Pengaturan.", "No agent yet. Set one up in Settings."));
       return;
     }
     setDuplicatingId(id);

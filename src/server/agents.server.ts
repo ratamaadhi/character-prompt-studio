@@ -2,19 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { hasToken, loginAccount, logoutAccount, accountStatus, type ManagedAgentId } from '../core/agents/account.ts';
 import { AgentSetupError, agentSetupMessage } from '../core/agents/errors.ts';
-import { installAgent, MANAGED_AGENTS, type InstallProgress } from '../core/agents/installer.ts';
-import type { AgentAccount } from './contract.ts';
-import { accountFolder, accountInUse, accountTarget, agentsDir } from './runner-lookup.server.ts';
+import { agentDownloadMb, agentSupported, installAgent, installedAgent, MANAGED_AGENTS, removeAgent } from '../core/agents/installer.ts';
+import type { AgentAccount, AgentInstall, AgentLogin, AgentsOverview, AgentView } from './contract.ts';
+import { accountFolder, accountInUse, accountTarget, agentCommand, agentsDir } from './runner-lookup.server.ts';
 import type { Store } from './store.server.ts';
 import { isHosted } from './url-import.server.ts';
 
-type Task<T> = { state: 'running' | 'done' | 'cancelled' } & T | { state: 'failed'; error: string } & T;
-export type AgentInstall = Task<{ progress?: InstallProgress }>;
-/** `url` is the sign-in page, for when the browser does not open by itself. */
-export type AgentLogin = Task<{ accountId: string; url?: string }>;
-
 /** Everything this module does through the agent programs. Tests replace it. */
-export const agentPrograms = { installAgent, loginAccount, logoutAccount, accountStatus };
+export const agentPrograms = { agentSupported, installAgent, removeAgent, loginAccount, logoutAccount, accountStatus };
 
 /**
  * Agents the app installs and the accounts it keeps for them (D35). Installs and sign-ins run in the
@@ -28,8 +23,19 @@ export class Agents {
  /** True while stopping the server would interrupt an install or a sign-in. */
  get busy(): boolean { return this.signIn?.view.state === 'running' || [...this.installs.values()].some(x => x.view.state === 'running'); }
 
+ async overview(): Promise<AgentsOverview> {
+  const [agents, accounts] = await Promise.all([Promise.all(MANAGED_AGENTS.map(id => this.view(id))), this.accounts()]);
+  return { hosted: isHosted(), agents, accounts, login: this.loginState() };
+ }
+ private async view(id: ManagedAgentId): Promise<AgentView> {
+  const [{ path }, own] = await Promise.all([agentCommand(this.db, id), installedAgent(id, { dir: agentsDir(this.db) })]);
+  const source = !path ? undefined : path === own?.path ? 'app' : 'system';
+  return { id, supported: this.programs.agentSupported(id), downloadMb: agentDownloadMb(id), install: this.installState(id), ...(source ? { source } : {}), ...(source === 'app' ? { version: own?.version } : {}) };
+ }
+
+ /** Installs the agent, or updates the app's copy when a newer version is out. */
  install(id: ManagedAgentId): AgentInstall {
-  this.assertLocal(); this.assertAgent(id);
+  this.assertAgent(id);
   const current = this.installs.get(id);
   if (current?.view.state === 'running') return current.view;
   const entry = { view: { state: 'running' } as AgentInstall, controller: new AbortController() };
@@ -40,11 +46,20 @@ export class Agents {
  installState(id: ManagedAgentId): AgentInstall | undefined { return this.installs.get(id)?.view; }
  cancelInstall(id: ManagedAgentId) { this.installs.get(id)?.controller.abort(); }
 
+ /** Deletes the app's copy of the program. Accounts stay, ready for when it is installed again. */
+ async uninstall(id: ManagedAgentId): Promise<void> {
+  this.assertAgent(id);
+  if (this.installs.get(id)?.view.state === 'running') throw new Error(this.db.uiText('Batalkan pemasangan dulu.', 'Cancel the installation first.'));
+  for (const account of this.db.agentAccounts()) if (account.agentId === id) this.assertIdle(account.id);
+  await this.programs.removeAgent(id, { dir: agentsDir(this.db) });
+  this.installs.delete(id);
+ }
+
  async accounts(): Promise<AgentAccount[]> {
   return Promise.all(this.db.agentAccounts().map(async a => ({ ...a, signedIn: await hasToken(a.agentId, accountFolder(this.db, a)) })));
  }
  add(agentId: ManagedAgentId, name: string): AgentAccount {
-  this.assertLocal(); this.assertAgent(agentId);
+  this.assertAgent(agentId);
   const account = { id: randomUUID(), agentId, name: this.name(agentId, name), createdAt: new Date().toISOString() };
   this.db.saveAgentAccount(account);
   return { ...account, signedIn: false };
@@ -56,8 +71,7 @@ export class Agents {
 
  /** One sign-in at a time: Codex always listens on the same local port. */
  login(id: string): AgentLogin {
-  this.assertLocal();
-  this.db.agentAccount(id);
+  this.assertAgent(this.db.agentAccount(id).agentId);
   if (this.signIn?.view.state === 'running') {
    if (this.signIn.view.accountId === id) return this.signIn.view;
    throw new Error(this.db.uiText('Selesaikan atau batalkan login yang sedang berjalan dulu.', 'Finish or cancel the sign-in in progress first.'));
@@ -104,6 +118,9 @@ export class Agents {
   if (this.signIn?.view.state === 'running' && this.signIn.view.accountId === id) throw new Error(this.db.uiText('Batalkan login akun ini dulu.', 'Cancel this account’s sign-in first.'));
   if (accountInUse(id)) throw new Error(this.db.uiText('Akun ini sedang dipakai. Tunggu sampai selesai atau batalkan jobnya.', 'This account is in use. Wait for it to finish, or cancel the job.'));
  }
- private assertAgent(id: ManagedAgentId) { if (!MANAGED_AGENTS.includes(id)) throw new Error(this.db.uiText('Agent tidak valid.', 'The agent is invalid.')); }
- private assertLocal() { if (isHosted()) throw new Error(this.db.uiText('Setup agent tidak tersedia dalam mode hosted.', 'Agent setup is unavailable in hosted mode.')); }
+ private assertAgent(id: ManagedAgentId) {
+  if (isHosted()) throw new Error(this.db.uiText('Setup agent tidak tersedia dalam mode hosted.', 'Agent setup is unavailable in hosted mode.'));
+  if (!MANAGED_AGENTS.includes(id)) throw new Error(this.db.uiText('Agent tidak valid.', 'The agent is invalid.'));
+  if (!this.programs.agentSupported(id)) throw new Error(agentSetupMessage('unsupported', this.db.appLocale()));
+ }
 }

@@ -21,6 +21,7 @@ const pageTitles: Record<string, [string, string]> = {
   "/gallery": ["Galeri", "Gallery"],
   "/trash": ["Sampah", "Trash"],
   "/settings": ["Pengaturan", "Settings"],
+  "/setup": ["Siapkan agent", "Set up an agent"],
   "/account": ["Akun", "Account"],
   "/about": ["Tentang", "About"],
 };

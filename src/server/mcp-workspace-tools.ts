@@ -4,7 +4,7 @@ import { DEFAULT_LOCALE, resolveLocale, type Locale } from "../core/locale.ts";
 import * as composer from "../core/prompt/composer.ts";
 import { frameRatios, IMAGE_RATIOS } from "../core/prompt/ratio.ts";
 import type { FfmpegStatus } from "../core/media/frames.ts";
-import type { ImagegenState } from "../core/runner/codex-imagegen.ts";
+import { IMAGEGEN_STATES } from "../core/runner/imagegen-availability.ts";
 import type { StructuredMode } from "../core/runner/openai-compatible.ts";
 import type { RunnerId } from "../core/runner/types.ts";
 import {
@@ -88,15 +88,6 @@ const runnerIds = [
 const menus = ["character", "composer", "motion", "reverse"] as const satisfies readonly Menu[];
 const jobStatuses = ["running", "done", "failed", "cancelled"] as const satisfies readonly JobStatus[];
 const structuredModes = ["json_schema", "json_object", "prompt"] as const satisfies readonly StructuredMode[];
-const imagegenStates = [
-  "ready",
-  "not-installed",
-  "outdated",
-  "not-logged-in",
-  "api-key",
-  "unknown",
-] as const satisfies readonly ImagegenState[];
-
 const reversePartGroups = ["subject", "pose", "outfit", "element", "text", "scene", "direction"] as const;
 const reverseElementKinds = ["panel", "prop", "figure", "scenery", "graphic"] as const;
 const reversePartModes = ["keep", "placeholder", "custom", "remove"] as const;
@@ -518,7 +509,8 @@ export const mcpFfmpegStatusSchema = z.object({
 
 export const mcpImagegenStatusSchema = z.object({
   enabled: z.boolean(),
-  state: z.enum(imagegenStates),
+  state: z.enum(IMAGEGEN_STATES),
+  accountId: z.string().optional(),
   version: z.string().optional(),
   reason: z.string().optional(),
   test: mcpVisionStatusOutputSchema.optional(),
@@ -769,6 +761,7 @@ export function projectSettingsOverview(input: {
     imagegen: {
       enabled: input.imagegen.enabled,
       state: input.imagegen.state,
+      ...(input.imagegen.accountId !== undefined ? { accountId: input.imagegen.accountId } : {}),
       ...(input.imagegen.version !== undefined ? { version: input.imagegen.version } : {}),
       ...(input.imagegen.reason !== undefined ? { reason: sanitizeDiagnosticText(input.imagegen.reason) } : {}),
       ...(input.imagegen.test !== undefined

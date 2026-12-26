@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import type { ConnectionInput, RunnerSelection, StartJobRequest, Job, ReversePartId, ReversePartSetting, FrameRatio, ImageRatio, RatioEdit } from './contract.ts';
+import type { ManagedAgentId } from '../core/agents/account.ts';
 import type { CliRunnerId } from '../core/runner/detect.ts';
 import { resolveLocale, type Locale } from '../core/locale.ts';
 
@@ -17,6 +18,17 @@ const serializableJob = (job: Job) => job as Omit<Job, 'analysis'> & { analysis?
 export const uploadMedia = createServerFn({method:'POST'}).validator((data:FormData)=>data).handler(async ({data})=> (await import('./media-text.server.ts')).withMediaLocale(async () => (await import('./service.server.ts')).service().upload(data)));
 export const listRunnerChoices = createServerFn().validator((data?:{refresh?:boolean})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().choices(data?.refresh));
 export const saveRunnerPath = createServerFn({method:'POST'}).validator((data:{id:CliRunnerId;path:string})=>data).handler(async ({data})=>(await import('./store.server.ts')).store().setRunnerPath(data.id,data.path));
+export const agentsOverview = createServerFn().handler(async ()=>(await import('./service.server.ts')).service().agents.overview());
+export const installAgent = createServerFn({method:'POST'}).validator((data:{id:ManagedAgentId})=>data).handler(async ({data})=>{(await import('./service.server.ts')).service().agents.install(data.id);});
+export const cancelAgentInstall = createServerFn({method:'POST'}).validator((data:{id:ManagedAgentId})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().agents.cancelInstall(data.id));
+export const uninstallAgent = createServerFn({method:'POST'}).validator((data:{id:ManagedAgentId})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().agents.uninstall(data.id));
+/** Adds the account and starts its sign-in. */
+export const addAgentAccount = createServerFn({method:'POST'}).validator((data:{agentId:ManagedAgentId;name:string})=>data).handler(async ({data})=>{const {agents}=(await import('./service.server.ts')).service(); agents.login(agents.add(data.agentId,data.name).id);});
+export const renameAgentAccount = createServerFn({method:'POST'}).validator((data:{id:string;name:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().agents.rename(data.id,data.name));
+export const loginAgentAccount = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>{(await import('./service.server.ts')).service().agents.login(data.id);});
+export const cancelAgentLogin = createServerFn({method:'POST'}).handler(async ()=>(await import('./service.server.ts')).service().agents.cancelLogin());
+export const logoutAgentAccount = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().agents.logout(data.id));
+export const removeAgentAccount = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().agents.remove(data.id));
 export const checkMotionAvailability = createServerFn().validator((data?: { locale: Locale }) => data).handler(async ({ data }) => {
   const locale = data ? resolveLocale(data.locale) : (await import('./store.server.ts')).store().appLocale();
   return (await import('./service.server.ts')).checkFfmpeg({ locale });
@@ -59,6 +71,7 @@ export const deleteUploads = createServerFn({method:'POST'}).validator((data:{id
 // Image generation through the user's Codex (D22).
 export const getImagegenStatus = createServerFn().validator((data?:{refresh?:boolean})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.getStatus(data?.refresh));
 export const setImagegenEnabled = createServerFn({method:'POST'}).validator((data:{enabled:boolean})=>({enabled:data?.enabled===true})).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.setEnabled(data.enabled));
+export const setImagegenAccount = createServerFn({method:'POST'}).validator((data:{accountId?:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.setAccount(data.accountId));
 export const testImagegen = createServerFn({method:'POST'}).handler(async ()=>(await import('./service.server.ts')).service().imagegen.test());
 export const generateImage = createServerFn({method:'POST'}).validator((data:{jobId:string;panelIndex:number;ratio:ImageRatio})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.generate(data.jobId,data.panelIndex,data.ratio));
 export const cancelGeneration = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.cancel(data.id));

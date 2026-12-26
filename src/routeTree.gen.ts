@@ -21,6 +21,7 @@ import { Route as MediaHelperRouteImport } from './routes/media-helper'
 import { Route as MotionRouteImport } from './routes/motion'
 import { Route as ReverseRouteImport } from './routes/reverse'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SetupRouteImport } from './routes/setup'
 import { Route as TrashRouteImport } from './routes/trash'
 import { Route as ApiMediaIdRouteImport } from './routes/api/media/$id'
 import { Route as ApiImportSessionIdIndexRouteImport } from './routes/api/import/$sessionId/$index'
@@ -85,6 +86,11 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SetupRoute = SetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TrashRoute = TrashRouteImport.update({
   id: '/trash',
   path: '/trash',
@@ -114,6 +120,7 @@ export interface FileRoutesByFullPath {
   '/motion': typeof MotionRoute
   '/reverse': typeof ReverseRoute
   '/settings': typeof SettingsRoute
+  '/setup': typeof SetupRoute
   '/trash': typeof TrashRoute
   '/api/media/$id': typeof ApiMediaIdRoute
   '/api/import/$sessionId/$index': typeof ApiImportSessionIdIndexRoute
@@ -131,6 +138,7 @@ export interface FileRoutesByTo {
   '/motion': typeof MotionRoute
   '/reverse': typeof ReverseRoute
   '/settings': typeof SettingsRoute
+  '/setup': typeof SetupRoute
   '/trash': typeof TrashRoute
   '/api/media/$id': typeof ApiMediaIdRoute
   '/api/import/$sessionId/$index': typeof ApiImportSessionIdIndexRoute
@@ -149,6 +157,7 @@ export interface FileRoutesById {
   '/motion': typeof MotionRoute
   '/reverse': typeof ReverseRoute
   '/settings': typeof SettingsRoute
+  '/setup': typeof SetupRoute
   '/trash': typeof TrashRoute
   '/api/media/$id': typeof ApiMediaIdRoute
   '/api/import/$sessionId/$index': typeof ApiImportSessionIdIndexRoute
@@ -168,6 +177,7 @@ export interface FileRouteTypes {
     | '/motion'
     | '/reverse'
     | '/settings'
+    | '/setup'
     | '/trash'
     | '/api/media/$id'
     | '/api/import/$sessionId/$index'
@@ -185,6 +195,7 @@ export interface FileRouteTypes {
     | '/motion'
     | '/reverse'
     | '/settings'
+    | '/setup'
     | '/trash'
     | '/api/media/$id'
     | '/api/import/$sessionId/$index'
@@ -202,6 +213,7 @@ export interface FileRouteTypes {
     | '/motion'
     | '/reverse'
     | '/settings'
+    | '/setup'
     | '/trash'
     | '/api/media/$id'
     | '/api/import/$sessionId/$index'
@@ -220,6 +232,7 @@ export interface RootRouteChildren {
   MotionRoute: typeof MotionRoute
   ReverseRoute: typeof ReverseRoute
   SettingsRoute: typeof SettingsRoute
+  SetupRoute: typeof SetupRoute
   TrashRoute: typeof TrashRoute
   ApiMediaIdRoute: typeof ApiMediaIdRoute
   ApiImportSessionIdIndexRoute: typeof ApiImportSessionIdIndexRoute
@@ -311,6 +324,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/setup': {
+      id: '/setup'
+      path: '/setup'
+      fullPath: '/setup'
+      preLoaderRoute: typeof SetupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/trash': {
       id: '/trash'
       path: '/trash'
@@ -348,6 +368,7 @@ const rootRouteChildren: RootRouteChildren = {
   MotionRoute: MotionRoute,
   ReverseRoute: ReverseRoute,
   SettingsRoute: SettingsRoute,
+  SetupRoute: SetupRoute,
   TrashRoute: TrashRoute,
   ApiMediaIdRoute: ApiMediaIdRoute,
   ApiImportSessionIdIndexRoute: ApiImportSessionIdIndexRoute,

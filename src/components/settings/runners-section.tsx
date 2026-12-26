@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { CliRunnerId } from "@/core/runner/detect";
 import { ModelPicker } from "@/components/model-picker";
+import { useAgents } from "@/lib/agents";
 import { useLocale } from "@/lib/locale";
 import { CardSkeleton, formatTestedAt, SectionError, SectionHeader, StatusPill } from "./shared";
 
@@ -27,6 +28,7 @@ export function RunnersSection({
   onRefresh: (relist?: boolean) => Promise<void>;
 }) {
   const { t } = useLocale();
+  const appInstalled = new Set<string>(useAgents()?.agents.filter((a) => a.source === "app").map((a) => a.id));
   const [selectedModels, setSelectedModels] = useState<Record<string, string>>({});
   const [testingKeys, setTestingKeys] = useState<Record<string, boolean>>({});
   const [testErrors, setTestErrors] = useState<Record<string, string | null>>({});
@@ -60,7 +62,10 @@ export function RunnersSection({
   }
 
   const ordered = choices
-    ? [...choices].sort((a, b) => Number(b.installed) - Number(a.installed))
+    ? choices
+        // Signed-out accounts are handled under Agent.
+        .filter((c) => !c.accountId || c.installed)
+        .sort((a, b) => Number(b.installed) - Number(a.installed))
     : null;
 
   return (
@@ -88,7 +93,7 @@ export function RunnersSection({
       )}
 
       {loading && !ordered && (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <CardSkeleton label={t("Mendeteksi runner lokal dan koneksi…", "Detecting local runners and connections…")} />
           <CardSkeleton label="" />
         </div>
@@ -101,7 +106,7 @@ export function RunnersSection({
       )}
 
       {ordered && ordered.length > 0 && (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {ordered.map((choice) => {
             const isApi = choice.runnerId === "openai-compatible";
             const fallbackModel = choice.models[0]?.id ?? "";
@@ -128,7 +133,7 @@ export function RunnersSection({
                       <h3 className="truncate text-[15px] font-bold">{choice.label}</h3>
                     </div>
                     {!choice.installed ? (
-                      <StatusPill tone="muted">{t("Tidak terpasang", "Not installed")}</StatusPill>
+                      <StatusPill tone="muted">{t("Tidak ada di sistem", "Not on this system")}</StatusPill>
                     ) : testing ? (
                       <StatusPill busy>{t("Menguji…", "Testing…")}</StatusPill>
                     ) : !vision ? (
@@ -140,20 +145,23 @@ export function RunnersSection({
                     )}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {isApi ? t("Koneksi API", "API connection") : t("CLI lokal", "Local CLI")}
+                    {isApi ? t("Koneksi API", "API connection") : choice.accountId ? t("Akun di app ini", "Account in this app") : t("CLI lokal", "Local CLI")}
                     {choice.version ? ` · ${choice.version}` : ""}
                   </p>
                 </div>
 
                 <div className="flex flex-col gap-2 px-2.5 pb-2">
-                  {!isApi && <RunnerPath choice={choice} onRefresh={onRefresh} />}
+                  {!isApi && !choice.accountId && <RunnerPath choice={choice} onRefresh={onRefresh} />}
                   {!choice.installed ? (
                     <p className="text-xs text-muted-foreground">
                       {choice.error ??
-                        t(
+                        (appInstalled.has(choice.runnerId) ? t(
+                          "Akunmu di Agent & akun memakai program yang dipasang app. Isi path manual hanya bila punya instalasi sendiri.",
+                          "Your accounts under Agents & accounts use the program installed by the app. Enter a manual path only if you have your own installation.",
+                        ) : t(
                           `Perintah tidak ditemukan di PATH. Pasang ${choice.label} atau isi path manual di atas.`,
                           `Command not found in PATH. Install ${choice.label} or enter a manual path above.`,
-                        )}
+                        ))}
                     </p>
                   ) : (
                     <>
