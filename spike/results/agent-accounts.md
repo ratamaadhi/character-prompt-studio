@@ -1,6 +1,6 @@
 # Spike: agent yang dipasang app dan multi-akun
 
-Status: **lolos di macOS arm64** (2026-12-26). Linux arm64 lolos tanpa login. Windows belum diuji.
+Status: **lolos di macOS arm64** (2026-12-26). Linux (arm64, x64) dan Windows x64 lolos tanpa login; login di keduanya belum diuji.
 
 ## Keputusan pemilik (2026-12-26)
 
@@ -51,8 +51,8 @@ Memakai binary unduhan dan adapter app yang ada, tanpa mengubah kode `src/`. Tes
 
 ## Belum diuji
 
-- Windows (Credential Manager), semua tahap.
-- Linux dengan login dan secret-service. Uji tanpa login lolos di Docker (`node:24-bookworm-slim`, arm64) lewat `node spike/agent-accounts.mjs`; Linux x64 belum.
+- Windows dengan login (Credential Manager). Uji tanpa login lolos di CI (`windows-2022`); unduhan Antigravity di sana `.exe` 320 MB tanpa kompresi.
+- Linux dengan login dan secret-service. Uji tanpa login lolos di Docker (arm64) dan CI (`ubuntu-22.04`, x64) lewat `node spike/agent-accounts.mjs`.
 - Pesan error saat kuota habis.
 - Logout akun Codex yang sama dengan akun di sistem: apakah login sistem ikut dicabut.
 - Token kedaluwarsa dan refresh setelah beberapa hari.
