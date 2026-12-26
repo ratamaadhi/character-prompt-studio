@@ -33,3 +33,5 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - run: node src/core/agents/installer.smoke.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
