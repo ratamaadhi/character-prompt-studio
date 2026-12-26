@@ -1,13 +1,16 @@
 import { type ChildProcess } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { killTree, spawnProcess, tail } from "./process.ts";
+import { isQuotaText } from "./quota.ts";
 import { RunnerError, type InvokeRequest, type InvokeResult, type RunnerAdapter, type Usage } from "./types.ts";
 
 export interface AntigravityAdapterOptions {
   /** Override the `agy` binary path (primarily for testing). */
   command?: string;
   /** Extra environment variables merged over process.env. */
-  env?: Record<string, string>;
+  env?: NodeJS.ProcessEnv;
+  /** Folder of an app-managed account (D35); omit to use the system login. */
+  geminiDir?: string;
 }
 
 interface PendingRpc {
@@ -46,7 +49,7 @@ export function createAntigravityAdapter(opts?: AntigravityAdapterOptions): Runn
       const combinedText = [req.system.trim(), req.prompt.trim()].filter(Boolean).join("\n\n");
 
       return new Promise<InvokeResult>((resolve, reject) => {
-        const child = spawnProcess(command, [...ACP_ARGS], {
+        const child = spawnProcess(command, [...ACP_ARGS, ...(opts?.geminiDir ? ["--gemini-dir", opts.geminiDir] : [])], {
           cwd: req.workDir,
           env: { ...process.env, ...extraEnv },
           stdio: ["pipe", "pipe", "pipe"],
@@ -399,7 +402,7 @@ function num(value: unknown): number | undefined {
 }
 
 function classifyTextError(text: string): "auth" | "refused" | undefined {
-  if (!text) return undefined;
+  if (!text || isQuotaText(text)) return undefined;
   if (AUTH_ERROR_RE.test(text)) return "auth";
   if (REFUSAL_ERROR_RE.test(text)) return "refused";
   return undefined;

@@ -39,6 +39,8 @@ export interface DetectOptions {
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
   overrides?: RunnerOverrides;
+  /** Programs the app installed (D35), used only when the CLI is not on PATH. */
+  managed?: RunnerOverrides;
   platform?: NodeJS.Platform;
 }
 
@@ -55,7 +57,8 @@ export async function resolveRunnerCommand(id: CliRunnerId, options?: DetectOpti
     }
   }
   const env = options?.env ?? process.env;
-  return { path: await findExecutable(spec.command, pathDirectories(env, options?.platform), env, options?.platform) };
+  const system = await findExecutable(spec.command, pathDirectories(env, options?.platform), env, options?.platform);
+  return { path: system ?? options?.managed?.[id] };
 }
 
 /**

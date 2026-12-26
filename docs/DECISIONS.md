@@ -207,3 +207,29 @@ Mulai 0.8.1, di macOS cookie sesi disimpan tanpa enkripsi di `<data>/account/ses
 **Risiko yang diterima.** Program lain yang berjalan di akun macOS yang sama bisa membaca sesi. Sesi hanya membuka lisensi dan daftar perangkat akun itu, bukan data pembayaran, dan bisa dicabut dengan keluar atau melepas perangkat.
 
 Ditolak: tetap memakai Keychain (dialog password di setiap pembaruan), Apple Developer ID sekarang (biaya tahunan; tetap ditunda seperti di D18), dan memindahkan nilai lama dengan mendekripsinya (memicu dialog yang sama sekali lagi).
+
+## D35 — Setup agent dari app dan multi-akun untuk Codex dan Antigravity (memperluas D3 dan D14)
+
+Disetujui pemilik 2026-12-26 setelah spike (`spike/results/agent-accounts.md`). App bisa memasang Codex dan Antigravity untuk pengguna yang belum punya, dan menyimpan beberapa akun untuk keduanya.
+
+- **Default.** Agent sistem tetap dipakai bila ada. Tombol pasang hanya tampil bila agent belum terpasang. "Tambah akun" tersedia untuk keduanya, termasuk di atas program sistem.
+- **Pemasangan.** Setelah pengguna setuju, app mengunduh dari sumber resmi, mencocokkan checksum, dan memeriksa tanda tangan kode di macOS. Program tidak diubah dan tidak dibundel. Update otomatis bawaan dimatikan; versi baru dipakai setelah lolos tes isolasi.
+- **Akun.** Tiap akun punya folder sendiri di `<data>/accounts`. Login lewat alur resmi: ACP `authenticate` untuk Antigravity, `codex login` untuk Codex. App tidak membaca, menyalin, atau mengirim token.
+- **Pemilihan.** Pengguna memilih akun. App tidak pernah berpindah akun otomatis, termasuk saat kuota habis. Job mencatat akun yang dipakai.
+- **MCP.** Bisa melihat dan memilih akun. Pasang, login, logout, dan hapus hanya lewat app.
+- **Rilis.** Codex dan Antigravity dirilis bersamaan.
+
+Risiko yang diterima: `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` tidak ditemukan di dokumentasi yang dicek. Bila berhenti berfungsi, Antigravity diam-diam memakai login sistem, jadi app menolak akun yang gagal tes isolasi.
+
+Ditolak: rotasi akun otomatis (dilarang Google), membundel agent di installer (sekitar 300 MB per agent setelah terpasang), dan Claude Code di tahap ini (syarat lisensi belum jelas).
+
+Rencana: [AGENT-SETUP-PLAN.md](AGENT-SETUP-PLAN.md).
+
+## D36 — Semua proses ulang memakai agent di bilah atas
+
+Diputuskan pemilik 2026-12-26. Setiap pekerjaan yang dimulai dari app berjalan dengan agent, akun, dan model yang sedang dipilih di bilah atas. Ini mencakup job baru, "Coba lagi", job ulang dari Riwayat, ulang per blok, dan "Rapikan" di Reverse. Sebelumnya tiga yang terakhir memakai agent pembuat job.
+
+- Job tetap mencatat agent yang pertama kali membuatnya. Mengulang satu blok dengan agent lain tidak mengubah catatan itu.
+- Bila akun yang dipilih logout atau dihapus, bilah atas menampilkan agent pertama yang tersedia. Ini bukan rotasi (D35): job yang sedang berjalan tidak dipindah, dan akun yang sedang dipakai tidak bisa di-logout atau dihapus.
+- MCP tidak punya bilah atas. Tanpa pilihan dari klien, `duplicate_job` dan proses ulang per bagian tetap memakai agent job itu.
+- Generate gambar tidak ikut bilah atas karena hanya bisa lewat Codex. Akunnya diatur terpisah. Bila akun itu dihapus, Generate berhenti dan menampilkan alasannya; app tidak pindah ke akun lain.

@@ -72,6 +72,8 @@ export type RunnerErrorKind =
   | "auth"
   | "timeout"
   | "aborted"
+  /** The subscription's quota is used up; see quota.ts. */
+  | "quota"
   /** Process exited non-zero, protocol error, HTTP error, error event in stream. */
   | "runner-failed"
   /** The model declined (safety refusal). message should carry the model's reason. */

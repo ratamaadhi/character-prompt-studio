@@ -93,7 +93,7 @@ afterEach(() => {
 });
 
 describe("mcp-admin", () => {
-  it("mendaftarkan 13 tool admin pada rute /admin/* tanpa field apiKey atau flag persetujuan di skema", async () => {
+  it("mendaftarkan 14 tool admin pada rute /admin/* tanpa field apiKey atau flag persetujuan di skema", async () => {
     const confirm = vi.fn(async () => false);
     const { client, close } = await createAdminHarness({ confirm });
     try {
@@ -105,6 +105,7 @@ describe("mcp-admin", () => {
         "update_api_connection",
         "delete_api_connection",
         "set_imagegen_enabled",
+        "set_imagegen_account",
         "update_ytdlp",
         "remove_ytdlp",
         "delete_saved_character",
@@ -153,6 +154,33 @@ describe("mcp-admin", () => {
       });
       expect(bypassRes.isError).toBe(true);
       expect(confirm).not.toHaveBeenCalled();
+    } finally {
+      await close();
+    }
+  });
+
+  it("memilih akun Codex untuk Generate hanya setelah konfirmasi, dan menolak akun lain", async () => {
+    const createdAt = "2026-12-26T00:00:00.000Z";
+    db.saveAgentAccount({ id: "codex-1", agentId: "codex", name: "Kerja", createdAt });
+    db.saveAgentAccount({ id: "google-1", agentId: "antigravity", name: "Rumah", createdAt });
+    const confirm = vi.fn(async (_options: AdminPromptOptions) => true);
+    const setAccount = vi.spyOn(studio.imagegen, "setAccount");
+    const { client, close } = await createAdminHarness({ confirm });
+    const choose = (accountId: string | null) => client.callTool({ name: "set_imagegen_account", arguments: { accountId } });
+    try {
+      expect((await choose("google-1")).isError).toBe(true);
+      expect((await choose("tidak-ada")).isError).toBe(true);
+      expect(confirm).not.toHaveBeenCalled();
+
+      expect((await choose("codex-1")).isError).toBeFalsy();
+      expect(confirm.mock.calls[0]![0].message).toContain("Kerja");
+      expect(setAccount).toHaveBeenLastCalledWith("codex-1");
+
+      confirm.mockResolvedValueOnce(false);
+      expect((await choose(null)).isError).toBe(true);
+      expect(setAccount).toHaveBeenCalledTimes(1);
+      expect((await choose(null)).isError).toBeFalsy();
+      expect(setAccount).toHaveBeenLastCalledWith(undefined);
     } finally {
       await close();
     }

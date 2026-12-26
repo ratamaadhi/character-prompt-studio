@@ -3,6 +3,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { RunnerChoice, RunnerSelection } from "@/server/contract";
+import { onAgentsChanged } from "@/lib/agents";
 import { listRunnerChoices } from "@/server/api";
 
 interface RunnerState {
@@ -41,6 +42,7 @@ export function RunnerProvider({ children }: { children: ReactNode }) {
     setKey(stored.key);
     setModelState(stored.model ?? "");
     void refresh();
+    return onAgentsChanged(() => void refresh(true));
   }, [refresh]);
 
   const installed = choices?.filter((c) => c.installed) ?? [];
@@ -60,7 +62,13 @@ export function RunnerProvider({ children }: { children: ReactNode }) {
       choices,
       choice,
       selection: choice
-        ? { runnerId: choice.runnerId, ...(choice.connectionId ? { connectionId: choice.connectionId } : {}), model }
+        ? {
+            runnerId: choice.runnerId,
+            ...(choice.connectionId ? { connectionId: choice.connectionId } : {}),
+            ...(choice.accountId ? { accountId: choice.accountId } : {}),
+            // A remembered model may belong to a runner that is no longer available.
+            model: choice.models.some((m) => m.id === model) ? model : "",
+          }
         : undefined,
       setChoiceKey: (k) => {
         setKey(k);

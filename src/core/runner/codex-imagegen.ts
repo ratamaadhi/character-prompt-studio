@@ -11,7 +11,9 @@ import { copyFile, readdir, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { asRunnerError, failureText, runLocked, type Event } from "./codex.ts";
+import { withRpcSession } from "./json-rpc.ts";
 import { runProcess, type ProcessResult } from "./process.ts";
+import { withQuotaKind } from "./quota.ts";
 import { RunnerError, type ImageInput } from "./types.ts";
 import { promptWithRatio, type ImageRatio } from "../prompt/ratio.ts";
 
@@ -62,7 +64,7 @@ export interface CodexImageGenerator {
   generateImage(req: GenerateImageRequest): Promise<GeneratedImage>;
 }
 
-export function createCodexImageGenerator(opts: { command?: string; env?: Record<string, string> } = {}): CodexImageGenerator {
+export function createCodexImageGenerator(opts: { command?: string; env?: NodeJS.ProcessEnv } = {}): CodexImageGenerator {
   const command = opts.command ?? "codex";
   const codexHome = opts.env?.CODEX_HOME ?? process.env.CODEX_HOME ?? join(homedir(), ".codex");
 
@@ -98,7 +100,7 @@ export function createCodexImageGenerator(opts: { command?: string; env?: Record
       return { path, sentPrompt, durationMs: Date.now() - started };
     } catch (err) {
       if (timeout.aborted && !req.signal.aborted) throw new RunnerError("codex", "timeout", translate(locale, "Waktu generate gambar habis.", "Image generation timed out."), { cause: err });
-      throw asRunnerError(err, req.signal);
+      throw withQuotaKind(asRunnerError(err, req.signal), "image");
     } finally {
       if (threadDir) await rm(threadDir, { recursive: true, force: true });
     }
@@ -149,8 +151,8 @@ export interface ImagegenAvailability {
   reason?: string;
 }
 
-/** Installed, new enough, logged in with ChatGPT. Whether the plan includes images is only known by generating. */
-export async function imagegenAvailability(opts: { command?: string; env?: Record<string, string>; timeoutMs?: number; locale?: Locale } = {}): Promise<ImagegenAvailability> {
+/** Installed, new enough, and logged in with a ChatGPT plan that includes images. */
+export async function imagegenAvailability(opts: { command?: string; env?: NodeJS.ProcessEnv; timeoutMs?: number; locale?: Locale } = {}): Promise<ImagegenAvailability> {
   const command = opts.command ?? "codex";
   const run = (args: string[]) =>
     runProcess({ command, args, cwd: tmpdir(), ...(opts.env ? { env: opts.env } : {}), signal: AbortSignal.timeout(opts.timeoutMs ?? 5_000) });
@@ -177,7 +179,24 @@ export async function imagegenAvailability(opts: { command?: string; env?: Recor
     return result("unknown", version);
   }
   const state = parseLoginStatus(`${login.stdout}\n${login.stderr}`);
-  return state === "ready" ? { state, version } : result(state, version);
+  if (state !== "ready") return result(state, version);
+  // A plan Codex cannot tell (offline, or an unexpected answer) does not block: generating then shows it.
+  const plan = await chatgptPlan(command, opts.env, AbortSignal.timeout(opts.timeoutMs ?? 5_000)).catch(() => undefined);
+  return plan === "free" ? result("free-plan", version) : { state, version };
+}
+
+/** The ChatGPT plan, asked from Codex itself so the app never reads the token (D35). */
+async function chatgptPlan(command: string, env: NodeJS.ProcessEnv | undefined, signal: AbortSignal): Promise<string | undefined> {
+  return withRpcSession(
+    { command, args: ["app-server"], cwd: tmpdir(), ...(env ? { env } : {}), signal, initialize: { clientInfo: { name: "character-prompt-studio", version: "1" } } },
+    async (request) => {
+      // The usage reading comes from the server, so it knows about an upgrade before the stored login does.
+      const usage = await request("account/rateLimits/read", {}).catch(() => undefined) as { rateLimits?: { planType?: string | null } } | undefined;
+      if (usage?.rateLimits?.planType) return usage.rateLimits.planType;
+      const { account } = await request("account/read", { refreshToken: false }) as { account?: { planType?: string } | null };
+      return account?.planType;
+    },
+  );
 }
 
 /** "codex-cli 0.175.0" → "0.175.0". */

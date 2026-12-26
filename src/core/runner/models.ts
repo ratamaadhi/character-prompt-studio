@@ -16,7 +16,7 @@ export interface ListedModel {
 
 export interface ListModelsOptions {
   command?: string;
-  env?: Record<string, string>;
+  env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
   /** Required for "openai-compatible". */
   connection?: { baseURL: string; apiKey: string };

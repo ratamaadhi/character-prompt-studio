@@ -7,6 +7,9 @@ import { existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { createCodexImageGenerator, imagegenAvailability, promptWithRatio, type GenerateImageRequest, type GeneratedImage, type ImageRatio, IMAGE_RATIOS } from '../core/runner/codex-imagegen.ts';
 import { resolveRunnerCommand } from '../core/runner/detect.ts';
+import { availabilityReason } from '../core/runner/imagegen-availability.ts';
+import { accountEnv, hasToken } from '../core/agents/account.ts';
+import { accountFolder, accountTarget, holdAccount } from './runner-lookup.server.ts';
 import { RunnerError, type ImageInput } from '../core/runner/types.ts';
 import type { Store } from './store.server.ts';
 import { assertWorkAllowed } from './work-gate.server.ts';
@@ -15,6 +18,8 @@ import type { Generation, ImagegenStatus, Job, Upload, UploadOrigin } from './co
 
 /** What the server needs from Codex; tests inject a fake. */
 export interface ImagegenBackend {
+  /** The app-managed Codex account it runs on; absent = the system login. */
+  accountId?: string;
   generate(req: GenerateImageRequest): Promise<GeneratedImage>;
   availability(locale?: Locale): Promise<Pick<ImagegenStatus, 'state' | 'version' | 'reason'>>;
 }
@@ -32,9 +37,33 @@ function missingAttachment(locale: Locale, label?: string): string {
 
 export type ImagegenBackendFactory = (db: Store) => Promise<ImagegenBackend>;
 
+/** The chosen Codex account. Without a choice: the system login, or the first account when Codex is not on this system. */
+async function imagegenAccountId(db: Store, systemCodex: boolean): Promise<string | undefined> {
+  const chosen = db.setting<StoredSettings>(SETTINGS_KEY)?.accountId;
+  if (chosen || systemCodex) return chosen;
+  for (const account of db.agentAccounts()) if (account.agentId === 'codex' && await hasToken('codex', accountFolder(db, account))) return account.id;
+  return undefined;
+}
+
+const unavailable = (state: 'not-installed' | 'account-missing', accountId?: string): ImagegenBackend => ({
+  ...(accountId ? { accountId } : {}),
+  generate: () => Promise.reject(new RunnerError('codex', 'unavailable', availabilityReason(state, 'en'))),
+  availability: async (locale = 'id') => ({ state, reason: availabilityReason(state, locale) }),
+});
+
 export const defaultImagegenBackend: ImagegenBackendFactory = async (db) => {
   const { path } = await resolveRunnerCommand('codex', { overrides: db.runnerPaths() });
-  if (!path) return { generate: () => Promise.reject(new RunnerError('codex', 'unavailable', 'Codex CLI not found.')), availability: async (locale = 'id') => ({ state: 'not-installed', reason: translate(locale, 'Codex CLI tidak terpasang.', 'Codex CLI is not installed.') }) };
+  const accountId = await imagegenAccountId(db, Boolean(path));
+  if (accountId) {
+    // A deleted account is reported; generating never switches to another one.
+    if (!db.agentAccounts().some(a => a.id === accountId)) return unavailable('account-missing', accountId);
+    const target = await accountTarget(db, accountId).catch(() => undefined);
+    if (!target) return unavailable('not-installed', accountId);
+    const { command, folder } = target;
+    const env = accountEnv('codex', folder);
+    return { accountId, generate: (req) => holdAccount(accountId, () => createCodexImageGenerator({ command, env }).generateImage(req)), availability: (locale = 'id') => imagegenAvailability({ command, env, locale }) };
+  }
+  if (!path) return unavailable('not-installed');
   return { generate: createCodexImageGenerator({ command: path }).generateImage, availability: (locale = 'id') => imagegenAvailability({ command: path, locale }) };
 };
 
@@ -71,7 +100,8 @@ export interface GenerationSnapshot {
   snapshotHash: string;
 }
 
-interface StoredSettings { enabled: boolean; test?: ImagegenStatus['test'] }
+/** `accountId`: Codex account that generates; absent = the system login. */
+interface StoredSettings { enabled: boolean; accountId?: string; test?: ImagegenStatus['test'] }
 
 const ERRORS: Record<string, [string, string]> = {
   unavailable: ['Codex tidak tersedia.', 'Codex is unavailable.'],
@@ -103,9 +133,10 @@ export class Imagegen {
   getStatus(refresh = false, locale = this.db.appLocale()): Promise<ImagegenStatus> {
     if (refresh || this.status?.locale !== locale) {
       const checking = (async () => {
-        const availability = await (await this.backend(this.db)).availability(locale);
+        const backend = await this.backend(this.db);
+        const availability = await backend.availability(locale);
         const { enabled, test } = this.settings();
-        return { enabled, ...availability, ...(test ? { test } : {}), checkedAt: new Date().toISOString() };
+        return { enabled, ...(backend.accountId ? { accountId: backend.accountId } : {}), ...availability, ...(test ? { test } : {}), checkedAt: new Date().toISOString() };
       })();
       this.status = { locale, promise: checking };
       checking.catch(() => { if (this.status?.promise === checking) this.status = undefined; });
@@ -113,6 +144,14 @@ export class Imagegen {
     return this.status.promise;
   }
 
+  assertAccount(accountId: string) {
+    if (this.db.agentAccount(accountId).agentId !== 'codex') throw new Error(this.db.uiText('Pilih akun Codex.', 'Choose a Codex account.'));
+  }
+  async setAccount(accountId?: string): Promise<ImagegenStatus> {
+    if (accountId) this.assertAccount(accountId);
+    this.saveSettings({ accountId, test: undefined });
+    return this.getStatus();
+  }
   async setEnabled(enabled: boolean): Promise<ImagegenStatus> { this.saveSettings({ enabled }); return this.getStatus(); }
 
   /** Generates one image from a fixed prompt. The image is not kept. */
@@ -142,6 +181,7 @@ export class Imagegen {
         this.recordTest(false, translate(locale, 'Waktu uji generate gambar habis.', 'The image generation test timed out.'));
         throw new Error(translate(locale, 'Waktu uji generate gambar habis.', 'The image generation test timed out.'), { cause: e });
       }
+      if (e instanceof RunnerError && e.kind === 'quota') throw new Error(message(e, locale), { cause: e });
       this.recordTest(false, message(e, locale));
     } finally {
       await rm(workDir, { recursive: true, force: true });
@@ -401,8 +441,9 @@ export class Imagegen {
     } catch (e) {
       const cancelled = controller.signal.aborted || (e instanceof RunnerError && e.kind === 'aborted');
       this.finish(g, { status: cancelled ? 'cancelled' : 'failed', error: cancelled ? imagegenError(locale, "aborted") : message(e, locale) });
-      // Until one image has worked, a failure may mean the account has no image generation (Free plan).
-      if (!cancelled && e instanceof RunnerError && !this.settings().test?.passed) this.recordTest(false, message(e, locale));
+      // Until one image has worked, Codex failing may mean the account has no image generation. A used-up
+      // quota, a timeout or a refused prompt says nothing about that.
+      if (!cancelled && e instanceof RunnerError && e.kind === 'runner-failed' && !this.settings().test?.passed) this.recordTest(false, message(e, locale));
       if (e instanceof RunnerError && (e.kind === 'auth' || e.kind === 'unavailable')) void this.getStatus(true).catch(() => {});
     } finally {
       this.active.delete(id);
@@ -426,6 +467,7 @@ export class Imagegen {
 /** Preserve the model’s own reason when available. */
 function message(e: unknown, locale: Locale): string {
   if (e instanceof RunnerError) {
+    if (e.kind === 'quota') return e.messageFor(locale);
     if ((e.kind === 'runner-failed' || e.kind === 'refused') && e.message && !/^Codex (failed|gagal)|^Could not run Codex/.test(e.message)) return e.message;
     return imagegenError(locale, e.kind);
   }

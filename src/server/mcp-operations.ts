@@ -50,6 +50,7 @@ const jobErrorKinds = [
   "auth",
   "timeout",
   "aborted",
+  "quota",
   "runner-failed",
   "refused",
   "invalid-output",
@@ -79,6 +80,9 @@ export const runnerSelectionSchema = z
     connectionId: nonEmptyString("connectionId tidak boleh kosong.")
       .optional()
       .describe("ID koneksi API kompatibel OpenAI (wajib jika runnerId adalah openai-compatible)."),
+    accountId: nonEmptyString("accountId tidak boleh kosong.")
+      .optional()
+      .describe("ID akun Codex atau Antigravity yang disimpan app, dari daftar runner; abaikan untuk memakai login sistem."),
     model: z
       .string()
       .optional()
@@ -331,6 +335,7 @@ export const mcpJobRunnerSchema = z.object({
   runnerId: z.enum(runnerIds),
   label: z.string(),
   connectionId: z.string().optional(),
+  accountId: z.string().optional(),
   model: z.string().optional(),
 });
 

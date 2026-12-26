@@ -323,9 +323,9 @@ function CharacterPage() {
         : choices !== null && !selection
           ? (
             <>
-              {t("Belum ada runner aktif.", "No active runner.")}{" "}
-              <Link to="/settings" className="font-semibold text-foreground underline underline-offset-2">
-                {t("Buka Pengaturan", "Open Settings")}
+              {t("Belum ada agent aktif.", "No active agent.")}{" "}
+              <Link to="/setup" className="font-semibold text-foreground underline underline-offset-2">
+                {t("Siapkan agent", "Set up an agent")}
               </Link>
               .
             </>

@@ -172,7 +172,7 @@ Riwayat, Galeri, dan Karakter Tersimpan sama dengan yang ada di aplikasi desktop
 | Penyuntingan hasil | `get_job_analysis`, `edit_panel_text`, `update_job_analysis`, `regenerate_job_slot`, `preview_composer_analysis`, `regenerate_composer_draft`, `get_reverse_parts`, `set_reverse_parts`, `refine_reverse_part` |
 | Galeri dan Sampah | `list_gallery`, `get_media_item`, `preview_media`, `export_media`, `trash_media`, `delete_trash_items`, `empty_trash` |
 | Karakter Tersimpan | `list_saved_characters`, `get_saved_character`, `save_character`, `rename_saved_character`, `delete_saved_character` |
-| Generate gambar | `get_imagegen_status`, `test_imagegen`, `generate_image`, `get_generation`, `cancel_generation`, `set_imagegen_enabled` |
+| Generate gambar | `get_imagegen_status`, `test_imagegen`, `generate_image`, `get_generation`, `cancel_generation`, `set_imagegen_enabled`, `set_imagegen_account` |
 | Impor URL dan video | `start_url_import`, `get_url_import_progress`, `get_url_import_thumbnail`, `download_url_import_item`, `finish_url_import`, `cancel_url_import`, `inspect_local_video`, `select_local_video`, `update_ytdlp`, `remove_ytdlp` |
 | Pengaturan | `get_settings`, `list_runners`, `test_runner_vision`, `set_runner_path`, `reset_runner_path`, `create_api_connection`, `update_api_connection`, `delete_api_connection` |
 | Desktop dan pembaruan | `get_backend_status`, `get_desktop_info`, `open_media`, `open_log_folder`, `get_update_status`, `check_for_updates`, `install_update`, `set_update_prerelease` |
@@ -183,7 +183,7 @@ Tool berikut menampilkan dialog di komputer Anda dan baru berjalan setelah Anda 
 
 - Memakai kuota gambar: `generate_image`, `test_imagegen`.
 - Menghapus permanen: `delete_saved_character`, `delete_archived_jobs`, `empty_archive`, `delete_trash_items`, `empty_trash`, `delete_api_connection`.
-- Mengubah pengaturan: `set_runner_path`, `reset_runner_path`, `create_api_connection`, `update_api_connection`, `set_imagegen_enabled`, `set_update_prerelease`.
+- Mengubah pengaturan: `set_runner_path`, `reset_runner_path`, `create_api_connection`, `update_api_connection`, `set_imagegen_enabled`, `set_imagegen_account`, `set_update_prerelease`.
 - Mengubah program terpasang: `update_ytdlp`, `remove_ytdlp`, `install_update`.
 
 Unduhan yt-dlp yang pertama, saat impor URL, juga meminta persetujuan.

@@ -142,7 +142,7 @@ export function GenerationStrip({ job, panelIndex, onChange }: PanelImagegenProp
       {failure && (
         <p role="alert" className="text-xs text-pretty">
           <span className="font-semibold text-destructive">{t("Generate gagal.", "Generation failed.")}</span>{" "}
-          <span className="text-muted-foreground">{failure.error ?? t("Codex tidak menghasilkan gambar.", "Codex did not produce an image.")} {t("Cek kuota Codex atau coba lagi nanti.", "Check your Codex quota or try again later.")}</span>
+          <span className="text-muted-foreground">{failure.error ?? t("Codex tidak menghasilkan gambar.", "Codex did not produce an image.")} {t("Coba lagi nanti.", "Try again later.")}</span>
         </p>
       )}
     </section>

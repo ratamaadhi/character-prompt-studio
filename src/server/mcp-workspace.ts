@@ -204,6 +204,7 @@ export async function handleWorkspaceMcp(studio: Service, path: string, data: un
         const runner = {
           runnerId: source.runner.runnerId,
           ...(source.runner.connectionId !== undefined ? { connectionId: source.runner.connectionId } : {}),
+          ...(source.runner.accountId !== undefined ? { accountId: source.runner.accountId } : {}),
           ...(source.runner.model !== undefined ? { model: source.runner.model } : {}),
         };
         return studio.start({ runner, input: source.input }, requestId);

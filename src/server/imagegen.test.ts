@@ -202,6 +202,25 @@ describe('image generation', () => {
     expect(s.listGallery(false)).toEqual([]);
   });
 
+  it('does not lock Generate because of a used-up quota, a timeout or a refused prompt', async () => {
+    job();
+    const studio = service();
+    for (const [index, kind] of (['quota', 'timeout', 'refused'] as const).entries()) {
+      const { id } = await studio.imagegen.generate('job', 0, 'auto');
+      await until(() => calls.length === index + 1);
+      calls[index]!.release(new RunnerError('codex', kind, `${kind} reason`));
+      await until(() => db.generation(id).status === 'failed');
+      if (kind === 'quota') expect(db.generation(id).error).toBe('quota reason');
+    }
+    expect((await studio.imagegen.getStatus()).test).toBeUndefined();
+
+    const testing = studio.imagegen.test();
+    await until(() => calls.length === 4);
+    calls[3]!.release(new RunnerError('codex', 'quota', 'quota reason'));
+    await expect(testing).rejects.toThrow('quota reason');
+    expect((await studio.imagegen.getStatus()).test).toBeUndefined();
+  });
+
   it('keeps generations when a stale job record is saved, and lets a generated image be deleted for good', async () => {
     job();
     const s = service();

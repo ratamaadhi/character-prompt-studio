@@ -403,8 +403,8 @@ function RunnerPicker({ showTooltip }: { showTooltip: boolean }) {
   }
   if (!choice)
     return (
-      <Link to="/settings" className="inline-flex h-10 max-w-full min-w-0 items-center rounded-sm text-sm font-semibold underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-        <span className="truncate">{t("Belum ada runner, buka Pengaturan", "No runner yet, open Settings")}</span>
+      <Link to="/setup" className="inline-flex h-10 max-w-full min-w-0 items-center rounded-sm text-sm font-semibold underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+        <span className="truncate">{t("Belum ada agent, siapkan", "No agent yet, set one up")}</span>
       </Link>
     );
 

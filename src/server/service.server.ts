@@ -12,10 +12,13 @@ import { prepareImage } from '../core/media/resize.ts';
 import { ensureThumbnail } from '../core/media/thumbnail.ts';
 import { probeVideo, extractFrameGrid, checkFfmpeg, ensureVideoPoster } from '../core/media/frames.ts';
 import { detectRunners, resolveRunnerCommand } from '../core/runner/detect.ts';
+import { Agents } from './agents.server.ts';
+import { accountEnv, hasToken, listAccountModels } from '../core/agents/account.ts';
+import { accountFolder, accountTarget, agentCommand, holdAccount } from './runner-lookup.server.ts';
 import { listModels, type ListedModel } from '../core/runner/models.ts';
 import { runStructured, type StructuredRequest } from '../core/runner/run-structured.ts';
 import { runVisionTest as testVision } from '../core/runner/vision-test.ts';
-import { RunnerError, type RunnerAdapter } from '../core/runner/types.ts';
+import { RunnerError, type RunnerAdapter, type RunnerErrorKind } from '../core/runner/types.ts';
 import { createClaudeCodeAdapter } from '../core/runner/claude-code.ts';
 import { createCodexAdapter } from '../core/runner/codex.ts';
 import { createOpenCodeAdapter } from '../core/runner/opencode.ts';
@@ -33,21 +36,30 @@ import type { MediaFile } from './media-response.server.ts';
 import { assertWorkAllowed } from './work-gate.server.ts';
 import { Imagegen, defaultImagegenBackend, type ImagegenBackendFactory } from './imagegen.server.ts';
 import { JOB_NAME_MAX } from './contract.ts';
-import type { ConnectionInput, FrameRatio, Job, JobInput, JobSummary, RatioEdit, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, Upload, UploadOrigin, ReversePartsResult, GalleryItem, DeleteResult, DeleteJobsResult } from './contract.ts';
+import type { ConnectionInput, FrameRatio, Job, JobInput, JobSummary, RatioEdit, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, StoredAgentAccount, Upload, UploadOrigin, ReversePartsResult, GalleryItem, DeleteResult, DeleteJobsResult } from './contract.ts';
 // libvips keeps recently read files open; on Windows an open file cannot be deleted, so a media
 // folder would survive "Hapus permanen". Nothing here rereads a file often enough to need the cache.
 sharp.cache(false);
 
 const labels = {'claude-code':'Claude Code',codex:'Codex',opencode:'OpenCode',antigravity:'Antigravity','openai-compatible':'API kompatibel OpenAI'} as const;
-const selectionKey = (s: RunnerSelection) => JSON.stringify([s.runnerId,s.connectionId ?? '',s.model ?? '']);
+const selectionKey = (s: RunnerSelection) => JSON.stringify([s.runnerId,s.connectionId ?? '',s.model ?? '',...(s.accountId ? [s.accountId] : [])]);
+const accountLabel = (account: StoredAgentAccount) => `${labels[account.agentId]} – ${account.name}`;
 export type AdapterFactory = (s: RunnerSelection, db: Store) => RunnerAdapter | Promise<RunnerAdapter>;
 export const defaultAdapter: AdapterFactory = async (s, db) => {
  if (s.runnerId === 'openai-compatible') { const c=db.connection(s.connectionId ?? ''); return createOpenAICompatibleAdapter({baseURL:c.baseUrl,apiKey:c.apiKey,defaultModel:c.defaultModel,structuredMode:c.structuredMode}); }
+ if (s.accountId) return accountAdapter(s.accountId, db);
  const resolved = await resolveRunnerCommand(s.runnerId, { overrides: db.runnerPaths() });
  if (!resolved.path) throw new RunnerError(s.runnerId, 'unavailable', resolved.error ?? 'Runner tidak ditemukan. Atur path manual di Pengaturan.');
  const options = { command: resolved.path };
  switch(s.runnerId) { case 'claude-code': return createClaudeCodeAdapter(options); case 'codex': return createCodexAdapter(options); case 'opencode': return createOpenCodeAdapter(options); case 'antigravity': return createAntigravityAdapter(options); }
 };
+async function accountAdapter(accountId: string, db: Store): Promise<RunnerAdapter> {
+ const { agentId } = db.agentAccount(accountId);
+ const { command, folder } = await accountTarget(db, accountId).catch((cause: Error) => { throw new RunnerError(agentId, 'unavailable', cause.message, { cause }); });
+ const env = accountEnv(agentId, folder);
+ const adapter = agentId === 'codex' ? createCodexAdapter({ command, env }) : createAntigravityAdapter({ command, env, geminiDir: folder });
+ return { id: adapter.id, invoke: req => holdAccount(accountId, () => adapter.invoke(req)) };
+}
 type PreparedInput = Awaited<ReturnType<Service['input']>>;
 function assembleFor(input: PreparedInput, data: unknown, locale: Locale, errorLocale: Locale = locale) {
  try {
@@ -169,11 +181,13 @@ export class Service {
  private modelLists = new Map<string, Promise<ListedModel[]>>();
  readonly imagegen: Imagegen;
  readonly urlImport: UrlImport;
- constructor(readonly db: Store, readonly adapter: AdapterFactory = defaultAdapter, readonly models: typeof listModels = listModels, imagegenBackend: ImagegenBackendFactory = defaultImagegenBackend) { this.imagegen=new Imagegen(db,(...args)=>this.ingest(...args),imagegenBackend); this.urlImport=new UrlImport(db,(...args)=>this.ingest(...args)); }
+ readonly agents: Agents;
+ constructor(readonly db: Store, readonly adapter: AdapterFactory = defaultAdapter, readonly models: typeof listModels = listModels, imagegenBackend: ImagegenBackendFactory = defaultImagegenBackend) { this.imagegen=new Imagegen(db,(...args)=>this.ingest(...args),imagegenBackend); this.urlImport=new UrlImport(db,(...args)=>this.ingest(...args)); this.agents=new Agents(db); }
  private listFor(choice: RunnerChoice): Promise<ListedModel[]> {
   const c = choice.connectionId ? this.db.connection(choice.connectionId) : undefined;
   const key = JSON.stringify([choice.key, choice.path, c?.baseUrl, c?.apiKey]);
   let list = this.modelLists.get(key);
+  if (!list && choice.accountId) this.modelLists.set(key, list = accountTarget(this.db, choice.accountId).then(listAccountModels, () => []));
   if (!list) this.modelLists.set(key, list = this.models(choice.runnerId, c ? { connection: { baseURL: c.baseUrl, apiKey: c.apiKey } } : { command: choice.path }));
   return list;
  }
@@ -258,18 +272,23 @@ export class Service {
   const detected = await detectRunners({ overrides });
   const jobs = this.db.jobs();
   const choices: RunnerChoice[] = detected.filter(x => x.id !== 'openai-compatible').map(d => ({ key: d.id, runnerId: d.id, label: labels[d.id], installed: d.installed, version: d.version, path: d.path, error: d.error, manualPath: d.id === 'openai-compatible' ? undefined : overrides[d.id], models: [] }));
+  choices.push(...await Promise.all(this.db.agentAccounts().map(account => this.accountChoice(account))));
   for (const c of this.db.connections()) choices.push({ key: `openai-compatible:${c.id}`, runnerId: 'openai-compatible', connectionId: c.id, label: c.name, installed: true, models: [] });
   await Promise.all(choices.map(async choice => {
    const listed = choice.installed ? await this.listFor(choice) : [];
    const labelOf = new Map(listed.map(m => [m.id, m.label]));
    // Keep ids the list may not carry: the connection's default and ones already used by a job.
    const extra = choice.connectionId ? [this.db.connection(choice.connectionId).defaultModel] : [];
-   const used = jobs.filter(j => j.runner.runnerId === choice.runnerId && j.runner.connectionId === choice.connectionId).map(j => j.runner.model ?? '');
-   choice.models = [...new Set(['', ...extra, ...used, ...labelOf.keys()])].map(id => ({ id, label: labelOf.get(id) ?? (id || this.db.uiText('Bawaan runner', 'Runner default')), vision: this.db.vision(selectionKey({ runnerId: choice.runnerId, connectionId: choice.connectionId, model: id })) }));
+   const used = jobs.filter(j => j.runner.runnerId === choice.runnerId && j.runner.connectionId === choice.connectionId && j.runner.accountId === choice.accountId).map(j => j.runner.model ?? '');
+   choice.models = [...new Set(['', ...extra, ...used, ...labelOf.keys()])].map(id => ({ id, label: labelOf.get(id) ?? (id || this.db.uiText('Bawaan runner', 'Runner default')), vision: this.db.vision(selectionKey({ runnerId: choice.runnerId, connectionId: choice.connectionId, accountId: choice.accountId, model: id })) }));
   }));
   return choices;
  }
- async vision(s:RunnerSelection) { const locale=this.db.appLocale(); const adapter=await this.adapter(s,this.db); const tracking: RunnerAdapter={id:adapter.id,invoke:async req=>{const result=await adapter.invoke(req); const mode=result.meta?.structuredMode; if(s.connectionId && ['json_schema','json_object','prompt'].includes(String(mode))) this.db.setMode(s.connectionId,mode as StructuredMode); return result;}}; const result=await testVision(tracking,s.model || undefined); const status={passed:result.passed,...(!result.passed ? {reason:translate(locale, 'Tes vision gagal. Pastikan model dapat membaca gambar.', 'The vision test failed. Choose a model that can read images.')} : {}),testedAt:new Date().toISOString()}; this.db.setVision(selectionKey(s),status); return status; }
+ private async accountChoice(account: StoredAgentAccount): Promise<RunnerChoice> {
+  const [{ path, error }, signedIn] = await Promise.all([agentCommand(this.db, account.agentId), hasToken(account.agentId, accountFolder(this.db, account))]);
+  return { key: `${account.agentId}:${account.id}`, runnerId: account.agentId, accountId: account.id, label: accountLabel(account), installed: Boolean(path) && signedIn, path, error: error ?? (signedIn ? undefined : this.db.uiText('Akun belum login.', 'This account is not signed in.')), models: [] };
+ }
+ async vision(s:RunnerSelection) { const locale=this.db.appLocale(); const adapter=await this.adapter(s,this.db); const tracking: RunnerAdapter={id:adapter.id,invoke:async req=>{const result=await adapter.invoke(req); const mode=result.meta?.structuredMode; if(s.connectionId && ['json_schema','json_object','prompt'].includes(String(mode))) this.db.setMode(s.connectionId,mode as StructuredMode); return result;}}; const result=await testVision(tracking,s.model || undefined); if(result.error && UNRELATED_TO_VISION.has(result.error.kind)) throw new Error(result.error.kind==='quota' ? result.error.messageFor(locale) : jobFailureMessage(locale,result.error.kind), {cause:result.error}); const status={passed:result.passed,...(!result.passed ? {reason:translate(locale, 'Tes vision gagal. Pastikan model dapat membaca gambar.', 'The vision test failed. Choose a model that can read images.')} : {}),testedAt:new Date().toISOString()}; this.db.setVision(selectionKey(s),status); return status; }
  private image(id:string,label:`@image_${number}`): LabeledImage { const u=this.db.upload(id); if(!u.prepared) throw new Error(this.db.uiText('Gambar referensi tidak valid.', 'The reference image is invalid.')); return {label,image:u.prepared,name:u.view.name}; }
  private async input(input:JobInput) { if(input.menu==='character') return {menu:'character' as const, value:{...input.options,image:this.image(input.uploadId,'@image_1')}}; if(input.menu==='reverse') { const identity=input.savedIdentity ?? (input.savedCharacterId ? this.db.character(input.savedCharacterId).identity : undefined); return {menu:'reverse' as const, value:{...input.options,image:this.image(input.uploadId,'@image_1'),...(identity ? {savedCharacter:{identity}} : {})}}; } if(input.menu==='composer') { const {savedCharacterId,savedIdentity,menu:_,...rest}=input; const identity=savedIdentity ?? (savedCharacterId ? this.db.character(savedCharacterId).identity : undefined); return {menu:'composer' as const,value:{...rest,images:input.images.map(x=>this.image(x.uploadId,x.label)),...(identity ? {savedCharacter:{identity}} : {})}}; } const video=this.db.upload(input.videoUploadId); if(video.view.kind!=='video') throw new Error(this.db.uiText('Video referensi tidak valid.', 'The reference video is invalid.'));
   // Prompts are assembled from the analysis alone, so editing a job survives a deleted video.
@@ -278,7 +297,7 @@ export class Service {
  private frozenIdentity(id:string,fallback?:string) { try { return this.db.character(id).identity; } catch(e) { if(fallback) return fallback; throw e; } }
  private uploads(input:JobInput) { return uploadIds(input).map(id=>this.db.upload(id).view); }
  /** Reports whether this service still owns running analysis jobs or queued/running image generations. */
- hasActiveJobs(): boolean { return this.running.size > 0 || this.db.generatingJobIds().size > 0; }
+ hasActiveJobs(): boolean { return this.running.size > 0 || this.db.generatingJobIds().size > 0 || this.agents.busy; }
  private busyJobIds(): Set<string> { return new Set([...this.running.keys(),...this.editing.keys(),...this.db.generatingJobIds()]); }
  /** Runners read the original files, so work that needs a deleted one is refused before it starts. */
  private assertMedia(job:Pick<Job,'input'|'uploads'>) { const reason=deletedMediaReason(job,this.db.appLocale()); if(reason) throw new Error(reason); }
@@ -293,6 +312,15 @@ export class Service {
   }
   return reconciled;
  }
+ /** The runner's display name. Refuses a runner that cannot do the work. */
+ private runnerLabel(runner:RunnerSelection):string {
+  if(this.db.vision(selectionKey(runner))?.passed===false) throw new Error(this.db.uiText('Model ini tidak lolos tes vision.', 'This model did not pass the vision test.'));
+  const invalid=()=>new Error(this.db.uiText('Runner tidak valid.', 'The runner is invalid.'));
+  if(runner.accountId) { const account=this.db.agentAccount(runner.accountId); if(account.agentId!==runner.runnerId) throw invalid(); return accountLabel(account); }
+  const label=runner.runnerId==='openai-compatible'?this.db.connection(runner.connectionId ?? '').name:labels[runner.runnerId];
+  if(!label) throw invalid();
+  return label;
+ }
  start(req:StartJobRequest,requestId?:string) {
   assertWorkAllowed(this.db);
   let idempotency: { requestId: string; payloadHash: string } | undefined;
@@ -306,7 +334,7 @@ export class Service {
    }
    idempotency = { requestId, payloadHash };
   }
-  if(this.db.vision(selectionKey(req.runner))?.passed===false) throw new Error(this.db.uiText('Model ini tidak lolos tes vision.', 'This model did not pass the vision test.')); const uploads=this.uploads(req.input); this.assertMedia({input:req.input,uploads}); const label=req.runner.runnerId==='openai-compatible'?this.db.connection(req.runner.connectionId ?? '').name:labels[req.runner.runnerId]; if(!label) throw new Error(this.db.uiText('Runner tidak valid.', 'The runner is invalid.')); // Freeze the saved identity on the job so later block edits survive the character being renamed or deleted.
+  const label=this.runnerLabel(req.runner); const uploads=this.uploads(req.input); this.assertMedia({input:req.input,uploads}); // Freeze the saved identity on the job so later block edits survive the character being renamed or deleted.
   const input:JobInput=(req.input.menu==='composer' || req.input.menu==='reverse') && req.input.savedCharacterId ? {...req.input,savedIdentity:this.frozenIdentity(req.input.savedCharacterId,req.input.savedIdentity)} : req.input;
   const now=new Date().toISOString();
   const { job, created } = this.db.createJobWithRequest({id:randomUUID(),menu:req.input.menu,status:'running',createdAt:now,runner:{...req.runner,label},input,uploads,panels:[],rawEdited:false,locale:this.db.appLocale()},idempotency,uploadIds(input));
@@ -355,7 +383,7 @@ export class Service {
    if (this.db.job(id).status === 'running') this.db.saveJob(job, output.rawOutput);
   } catch (error) {
    const kind = controller.signal.aborted ? 'aborted' : error instanceof RunnerError ? error.kind : 'input';
-   const message = error instanceof RunnerError && kind === 'refused' ? error.messageFor(locale) : jobFailureMessage(locale, kind);
+   const message = error instanceof RunnerError && (kind === 'refused' || kind === 'quota') ? error.messageFor(locale) : jobFailureMessage(locale, kind);
    Object.assign(job, {
     status: kind === 'aborted' ? 'cancelled' : 'failed',
     finishedAt: new Date().toISOString(),
@@ -482,7 +510,8 @@ export class Service {
    throw e;
   }
  }
- async composerDraftRegenerate(id:string,slot:string,analysis:unknown) {
+ /** Edits run on `runner`, the one in the top bar (D36). MCP has no top bar, so it falls back to the job's own. */
+ async composerDraftRegenerate(id:string,slot:string,analysis:unknown,runner?:RunnerSelection) {
   const locale = this.db.appLocale();
   const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='composer') throw new Error(this.db.uiText('Job Composer belum selesai.', 'The Composer job has not finished.'));
   if(!['identity','variants','outfit','scene','light','direction'].includes(slot)) throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.'));
@@ -490,7 +519,7 @@ export class Service {
   const input=await this.input(job.input); if(input.menu!=='composer') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.'));
   const draft=composer.analysisSchema.parse(analysis);
   const request=composer.buildSlotRequest(slot as composer.Slot,input.value,draft,locale);
-  const output = await this.runEdit(job, request, locale);
+  const output = await this.runEdit(job, request, locale, runner ?? job.runner);
   const merged=composer.analysisSchema.parse({...draft,...(output.data as object)});
   // Same checks as saving (refusal, variant count, @image references), so a bad regeneration never reaches the draft.
   let check;
@@ -506,14 +535,16 @@ export class Service {
   if(check.refusal) throw new Error(refusedEditMessage(locale, check.refusal));
   return merged;
  }
- private async runEdit<S extends z.ZodType>(job: Job, request: StructuredRequest<S>, locale: Locale) {
+ private async runEdit<S extends z.ZodType>(job: Job, request: StructuredRequest<S>, locale: Locale, runner: RunnerSelection) {
   assertWorkAllowed(this.db);
+  this.runnerLabel(runner);
   if(request.images.length) this.assertMedia(job);
   this.editing.set(job.id,(this.editing.get(job.id) ?? 0)+1);
   try {
-   return await runStructured(await this.adapter(job.runner, this.db), { ...request, model: job.runner.model || undefined });
+   return await runStructured(await this.adapter(runner, this.db), { ...request, model: runner.model || undefined });
   } catch (error) {
    if (!(error instanceof RunnerError)) throw error;
+   if (error.kind === 'quota') throw new Error(error.messageFor(locale), { cause: error });
    if (error.kind === 'refused') throw new Error(refusedEditMessage(locale, error.messageFor(locale)), { cause: error });
    const message = jobFailureMessage(locale, error.kind);
    throw new Error(error.kind === 'runner-failed' ? `${message} ${error.messageFor(locale)}` : message, { cause: error });
@@ -525,7 +556,7 @@ export class Service {
   const uploads=await Promise.all(ids.slice(0,4).map(async id=>{try {const u=this.db.upload(id); await stat(u.original); if(u.prepared) await stat(u.prepared.path); return !u.view.trashedAt ? u.view : undefined;} catch {return undefined;}}));
   return uploads.filter((u):u is Upload=>!!u);
  }
- async regenerate(id:string,slot:string) { const locale=this.db.appLocale(); const job=this.db.job(id); if(job.status!=='done') throw new Error(this.db.uiText('Job belum selesai.', 'The job has not finished.')); const input=await this.input(job.input); let request; if(input.menu==='character') { if(!(slot in character.analysisSchema.shape) || slot==='refusal' || slot==='species') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=character.buildSlotRequest(slot as character.Slot,input.value,character.analysisSchema.parse(job.analysis),locale); } else if(input.menu==='composer') {if(!(slot in composer.analysisSchema.shape) || slot==='refusal') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=composer.buildSlotRequest(slot as composer.Slot,input.value,composer.analysisSchema.parse(job.analysis),locale);} else if(input.menu==='reverse') {if(!(slot in reverse.analysisSchema.shape) || slot==='refusal' || slot==='kind') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=reverse.buildSlotRequest(slot as reverse.Slot,input.value,parseReverse(job.analysis).analysis,reverse.overlayRunners.has(job.runner.runnerId),locale);} else {if(!(slot in motion.analysisSchema.shape) || slot==='refusal') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=motion.buildSlotRequest(slot as motion.Slot,input.value,motion.analysisSchema.parse(job.analysis),locale);} const output=await this.runEdit<z.ZodType>(job,request,locale); if(input.menu==='reverse' && job.input.menu==='reverse') {
+ async regenerate(id:string,slot:string,selected?:RunnerSelection) { const locale=this.db.appLocale(); const job=this.db.job(id); const runner=selected ?? job.runner; if(job.status!=='done') throw new Error(this.db.uiText('Job belum selesai.', 'The job has not finished.')); const input=await this.input(job.input); let request; if(input.menu==='character') { if(!(slot in character.analysisSchema.shape) || slot==='refusal' || slot==='species') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=character.buildSlotRequest(slot as character.Slot,input.value,character.analysisSchema.parse(job.analysis),locale); } else if(input.menu==='composer') {if(!(slot in composer.analysisSchema.shape) || slot==='refusal') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=composer.buildSlotRequest(slot as composer.Slot,input.value,composer.analysisSchema.parse(job.analysis),locale);} else if(input.menu==='reverse') {if(!(slot in reverse.analysisSchema.shape) || slot==='refusal' || slot==='kind') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=reverse.buildSlotRequest(slot as reverse.Slot,input.value,parseReverse(job.analysis).analysis,reverse.overlayRunners.has(runner.runnerId),locale);} else {if(!(slot in motion.analysisSchema.shape) || slot==='refusal') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=motion.buildSlotRequest(slot as motion.Slot,input.value,motion.analysisSchema.parse(job.analysis),locale);} const output=await this.runEdit<z.ZodType>(job,request,locale,runner); if(input.menu==='reverse' && job.input.menu==='reverse') {
    const previous=parseReverse(job.analysis).analysis; const next={...previous,...(output.data as object)} as reverse.Analysis;
    const groups: Record<string,string>={subject:'pose',outfit:'outfit',elements:'element',text:'text'};
    const group=groups[slot]; const count=(a:reverse.Analysis)=>slot==='subject'?(a.subject?.appearances.length??0):slot==='outfit'?a.outfit.length:slot==='elements'?a.elements.length:slot==='text'?a.text.length:0;
@@ -572,7 +603,7 @@ export class Service {
   }
   job.result=result; job.panels=result.prompts.map((text,index)=>({index,text,edited:false,copiedAt:job.panels[index]?.copiedAt,...(job.panels[index]?.copiedHash?{copiedHash:job.panels[index].copiedHash}:{})})); job.rawEdited=false; this.db.saveJob(job); return job;
  }
- async refineReversePart(id:string,partId:reverse.PartId,text:string) {const locale=this.db.appLocale(); const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='reverse') throw new Error(this.db.uiText('Job Reverse belum selesai.', 'The Reverse job has not finished.')); const analysis=parseReverse(job.analysis).analysis; const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.')); const part=reverse.parts(analysis,input.value).find(p=>p.id===partId); if(!part) throw new Error(this.db.uiText('Bagian tidak dikenal.', 'Unknown part.')); if(part.group==='text') throw new Error(this.db.uiText('Teks tidak memerlukan perapian.', 'This text does not need refinement.')); if(!text.trim()) throw new Error(this.db.uiText('Teks wajib diisi.', 'Enter some text.')); const request=reverse.buildRefineRequest(part,text,analysis,input.value.agentNotes,locale); const output=await this.runEdit(job,request,locale); return output.data; }
+ async refineReversePart(id:string,partId:reverse.PartId,text:string,selected?:RunnerSelection) {const locale=this.db.appLocale(); const job=this.db.job(id); const runner=selected ?? job.runner; if(job.status!=='done' || job.input.menu!=='reverse') throw new Error(this.db.uiText('Job Reverse belum selesai.', 'The Reverse job has not finished.')); const analysis=parseReverse(job.analysis).analysis; const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.')); const part=reverse.parts(analysis,input.value).find(p=>p.id===partId); if(!part) throw new Error(this.db.uiText('Bagian tidak dikenal.', 'Unknown part.')); if(part.group==='text') throw new Error(this.db.uiText('Teks tidak memerlukan perapian.', 'This text does not need refinement.')); if(!text.trim()) throw new Error(this.db.uiText('Teks wajib diisi.', 'Enter some text.')); const request=reverse.buildRefineRequest(part,text,analysis,input.value.agentNotes,locale); const output=await this.runEdit(job,request,locale,runner); return output.data; }
  panel(id:string,index:number,text?:string) {const job=this.db.job(id); const panel=job.panels[index]; if(!panel) throw new Error(this.db.uiText('Panel tidak ditemukan.', 'Panel not found.')); if(text===undefined) {panel.copiedAt=new Date().toISOString(); panel.copiedHash=promptTextHash(panel.text);} else {panel.text=text;panel.edited=true;job.rawEdited=true;} this.db.saveJob(job); return job;}
  async saveCharacter(id:string,name:string):Promise<SavedCharacter> { const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='character') throw new Error(this.db.uiText('Job karakter belum selesai.', 'The Character job has not finished.')); this.assertMedia(job); const input=await this.input(job.input); if(input.menu!=='character') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.')); const identity=character.identityString(character.analysisSchema.parse(job.analysis),input.value); if(!identity || !job.panels[0] || !job.panels[1]) throw new Error(this.db.uiText('Identitas karakter tidak tersedia.', 'Character identity is unavailable.')); const saved={id:randomUUID(),name:name.trim() || this.db.uiText('Karakter', 'Character'),identity,sourceUpload:this.db.upload(job.input.uploadId).view,basePrompt:job.panels[0].text,sheetPrompt:job.panels[1].text,createdAt:new Date().toISOString()}; this.db.saveCharacter(saved); return saved; }
 }
@@ -580,12 +611,16 @@ function refusedEditMessage(locale: Locale, reason: string): string {
  return translate(locale, `Permintaan ditolak: ${reason}`, `Request refused: ${reason}`);
 }
 
+/** Failures that say nothing about whether the model reads images, so they must not block the model. */
+const UNRELATED_TO_VISION = new Set<RunnerErrorKind>(['unavailable', 'auth', 'timeout', 'aborted', 'quota']);
+
 function jobFailureMessage(locale: Locale, kind: NonNullable<Job['error']>['kind']): string {
  const messages: Record<typeof kind, [string, string]> = {
   unavailable: ['Runner tidak tersedia.', 'The runner is unavailable.'],
   auth: ['Autentikasi runner gagal.', 'Runner authentication failed.'],
   timeout: ['Waktu analisis habis.', 'Analysis timed out.'],
   aborted: ['Job dibatalkan.', 'The job was cancelled.'],
+  quota: ['Kuota agent ini sudah habis.', 'This agent\'s quota is used up.'],
   'runner-failed': ['Runner gagal menjalankan analisis.', 'The runner failed to complete analysis.'],
   refused: ['Runner menolak permintaan.', 'The runner refused the request.'],
   'invalid-output': ['Hasil runner tidak valid.', 'The runner returned an invalid result.'],

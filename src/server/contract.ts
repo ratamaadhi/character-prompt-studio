@@ -6,6 +6,8 @@
 // Connections come back masked (`sk-…abcd`).
 
 import type { Locale } from "../core/locale.ts";
+import type { ManagedAgentId } from "../core/agents/account.ts";
+import type { InstallProgress } from "../core/agents/installer.ts";
 import type { RunnerErrorKind, RunnerId, Usage } from "../core/runner/types.ts";
 import type { PromptResult, Style, VariantCount, ImageLabel } from "../core/prompt/shared.ts";
 import type * as composer from "../core/prompt/composer.ts";
@@ -56,12 +58,51 @@ export type GalleryItem = Upload & {
 // ---------- Runners & connections ----------
 
 /** A runner + model the user can pick in the top-bar select. */
+/** A named login the app keeps for one of its agents (D35). */
+export interface AgentAccount {
+  id: string;
+  agentId: ManagedAgentId;
+  name: string;
+  createdAt: string;
+  /** The account's folder holds a token; it may still have expired. */
+  signedIn: boolean;
+}
+export type StoredAgentAccount = Omit<AgentAccount, "signedIn">;
+
+type AgentTask<T> = ({ state: "running" | "done" | "cancelled" } & T) | ({ state: "failed"; error: string } & T);
+export type AgentInstall = AgentTask<{ progress?: InstallProgress }>;
+/** `url` is the sign-in page, for when the browser does not open by itself. */
+export type AgentLogin = AgentTask<{ accountId: string; url?: string }>;
+
+/** One agent the app can install and keep accounts for (D35). */
+export interface AgentView {
+  id: ManagedAgentId;
+  /** Whether the app can set it up on this device. */
+  supported: boolean;
+  /** Where the program comes from; absent = not installed. */
+  source?: "system" | "app";
+  /** Only for the app's own copy. */
+  version?: string;
+  /** Approximate size of the installer download. */
+  downloadMb: number;
+  install?: AgentInstall;
+}
+export interface AgentsOverview {
+  /** Agent setup does not exist on a hosted server. */
+  hosted: boolean;
+  agents: AgentView[];
+  accounts: AgentAccount[];
+  login?: AgentLogin;
+}
+
 export interface RunnerChoice {
   /** Stable key for the select: `${runnerId}` or `${runnerId}:${connectionId}`. */
   key: string;
   runnerId: RunnerId;
   /** Only for "openai-compatible". */
   connectionId?: string;
+  /** Only for an account the app keeps (D35); absent = the system login. */
+  accountId?: string;
   /** Display, e.g. "Claude Code" or the connection name. */
   label: string;
   installed: boolean;
@@ -93,6 +134,8 @@ export interface RunnerSelection {
   connectionId?: string;
   /** "" or undefined = runner default. */
   model?: string;
+  /** An account the app keeps (D35); absent = the system login. */
+  accountId?: string;
 }
 
 export interface ConnectionView {
@@ -278,6 +321,8 @@ export interface ImagegenStatus {
   /** The user's switch in Pengaturan. */
   enabled: boolean;
   state: ImagegenState;
+  /** The Codex account images are generated with; absent = the system login. */
+  accountId?: string;
   version?: string;
   /** Indonesian reason when state is not ready. */
   reason?: string;
