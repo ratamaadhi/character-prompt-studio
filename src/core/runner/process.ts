@@ -18,6 +18,8 @@ export interface ProcessRequest {
   signal: AbortSignal;
   /** Called with each complete stdout line (for NDJSON event streams). */
   onStdoutLine?: (line: string) => void;
+  /** Called with each complete stderr line. */
+  onStderrLine?: (line: string) => void;
 }
 
 export interface ProcessResult {
@@ -48,7 +50,8 @@ export function runProcess(req: ProcessRequest): Promise<ProcessResult> {
 
     let stdout = "";
     let stderr = "";
-    let lineBuffer = "";
+    const stdoutLines = lineSplitter(req.onStdoutLine);
+    const stderrLines = lineSplitter(req.onStderrLine);
     let settled = false;
 
     const onAbort = () => {
@@ -66,18 +69,12 @@ export function runProcess(req: ProcessRequest): Promise<ProcessResult> {
     child.stdout!.setEncoding("utf8");
     child.stdout!.on("data", (chunk: string) => {
       stdout += chunk;
-      if (!req.onStdoutLine) return;
-      lineBuffer += chunk;
-      let nl: number;
-      while ((nl = lineBuffer.indexOf("\n")) >= 0) {
-        const line = lineBuffer.slice(0, nl).replace(/\r$/, "");
-        lineBuffer = lineBuffer.slice(nl + 1);
-        if (line) req.onStdoutLine(line);
-      }
+      stdoutLines.push(chunk);
     });
     child.stderr!.setEncoding("utf8");
     child.stderr!.on("data", (chunk: string) => {
       stderr += chunk;
+      stderrLines.push(chunk);
     });
 
     child.on("error", (err) => finish(() => reject(req.signal.aborted ? req.signal.reason : err)));
@@ -86,7 +83,8 @@ export function runProcess(req: ProcessRequest): Promise<ProcessResult> {
         finish(() => reject(req.signal.reason));
         return;
       }
-      if (req.onStdoutLine && lineBuffer.trim()) req.onStdoutLine(lineBuffer.replace(/\r$/, ""));
+      stdoutLines.flush();
+      stderrLines.flush();
       finish(() => resolve({ exitCode, signal, stdout, stderr }));
     });
 
@@ -95,6 +93,26 @@ export function runProcess(req: ProcessRequest): Promise<ProcessResult> {
     });
     child.stdin!.end(req.stdin ?? "");
   });
+}
+
+/** Calls `onLine` with each complete, non-empty line; `flush` delivers an unterminated last one. */
+function lineSplitter(onLine: ((line: string) => void) | undefined) {
+  let buffer = "";
+  return {
+    push(chunk: string) {
+      if (!onLine) return;
+      buffer += chunk;
+      let nl: number;
+      while ((nl = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, nl).replace(/\r$/, "");
+        buffer = buffer.slice(nl + 1);
+        if (line) onLine(line);
+      }
+    },
+    flush() {
+      if (onLine && buffer.trim()) onLine(buffer.replace(/\r$/, ""));
+    },
+  };
 }
 
 /** Kill a detached child and its whole process group: SIGTERM now, SIGKILL after 2 s. */

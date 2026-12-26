@@ -7,7 +7,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { loadEnvFile } from 'node:process';
 try { loadEnvFile(); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
 import { inputMedia } from '../lib/job-media.ts';
-import type { ConnectionInput, ConnectionView, Generation, Job, JobInput, SavedCharacter, Upload, VisionStatus } from './contract.ts';
+import type { ConnectionInput, ConnectionView, Generation, Job, JobInput, SavedCharacter, StoredAgentAccount, Upload, VisionStatus } from './contract.ts';
 import type { StructuredMode } from '../core/runner/openai-compatible.ts';
 import type { CliRunnerId, RunnerOverrides } from '../core/runner/detect.ts';
 
@@ -28,6 +28,7 @@ export class Store {
     if(version<2 && existed) { const checkpoint=this.db.prepare('PRAGMA wal_checkpoint(FULL)').get(); if(Number(checkpoint?.busy)!==0) throw new Error('Cadangan database gagal karena database sedang digunakan.'); copyFileSync(path, `${path}.bak-${Date.now()}-${randomUUID().slice(0,8)}`); }
     this.db.exec(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS uploads (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS jobs (number INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, data TEXT NOT NULL, raw TEXT); CREATE TABLE IF NOT EXISTS panels (job_id TEXT NOT NULL, idx INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(job_id,idx)); CREATE TABLE IF NOT EXISTS connections (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS vision (selection TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS characters (id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS archived (job_id TEXT PRIMARY KEY, archived_at TEXT NOT NULL);`);
     this.db.exec('CREATE TABLE IF NOT EXISTS runner_paths (id TEXT PRIMARY KEY, path TEXT NOT NULL)');
+    this.db.exec('CREATE TABLE IF NOT EXISTS agent_accounts (id TEXT PRIMARY KEY, data TEXT NOT NULL)');
     this.db.exec('CREATE TABLE IF NOT EXISTS job_names (job_id TEXT PRIMARY KEY, name TEXT NOT NULL)');
     this.db.exec('CREATE TABLE IF NOT EXISTS generations (id TEXT PRIMARY KEY, job_id TEXT NOT NULL, data TEXT NOT NULL); CREATE INDEX IF NOT EXISTS generations_job ON generations(job_id)');
     this.db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, data TEXT NOT NULL)');
@@ -118,6 +119,11 @@ export class Store {
     if (value) this.db.prepare('INSERT OR REPLACE INTO runner_paths VALUES (?,?)').run(id,value);
     else this.db.prepare('DELETE FROM runner_paths WHERE id=?').run(id);
   }
+  /** Oldest first. The sign-in itself lives in the account's folder, never here. */
+  agentAccounts(): StoredAgentAccount[] { return this.db.prepare('SELECT data FROM agent_accounts ORDER BY rowid').all().map(row => JSON.parse(row.data as string)); }
+  agentAccount(id: string): StoredAgentAccount { const account = this.agentAccounts().find(a => a.id === id); if (!account) throw new Error(this.uiText('Akun tidak ditemukan.', 'Account not found.')); return account; }
+  saveAgentAccount(account: StoredAgentAccount) { this.db.prepare('INSERT INTO agent_accounts VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(account.id, JSON.stringify(account)); }
+  deleteAgentAccount(id: string) { this.db.prepare('DELETE FROM agent_accounts WHERE id=?').run(id); }
   putUpload(v: StoredUpload) { this.db.prepare('INSERT INTO uploads VALUES (?,?)').run(v.view.id, JSON.stringify(v)); }
   upload(id: string): StoredUpload { const row = this.db.prepare('SELECT data FROM uploads WHERE id=?').get(id); if (!row) throw new Error(this.uiText('Media tidak ditemukan.', 'Media not found.')); return JSON.parse(row.data as string); }
   startRequest(requestId: string): { jobId: string; payloadHash: string } | null {

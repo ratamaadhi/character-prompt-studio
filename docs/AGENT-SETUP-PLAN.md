@@ -8,8 +8,8 @@ Keputusan: D35 di [DECISIONS.md](DECISIONS.md).
 
 1. Uji isolasi di Windows dan Linux. Hasilnya menentukan apakah Antigravity bisa dirilis di sana.
 2. **Selesai:** installer agent di `src/core/agents`, memakai ulang bagian unduh yt-dlp. Belum ada tampilannya. Antigravity di Linux ditolak sampai tes loginnya lolos.
-3. Penyimpanan akun, login, status, logout, dan hapus. Setelah login Antigravity, pastikan token ada di folder akun: tes isolasi saat pemasangan tidak bisa melihat kebocoran bila sistem belum punya login. Cegah dua pemasangan agent yang sama berjalan bersamaan.
-4. Akun di pemilih runner, job, daftar model, tes vision, dan Generate.
+3. **Kode selesai, login sungguhan sedang diuji:** akun, login, status, logout, dan hapus di `src/core/agents/account.ts` dan `src/server/agents.server.ts`. Login ditolak bila token tidak ada di folder akun. API key dari shell tidak ikut dipakai. Belum ada tampilannya.
+4. Tolak logout dan hapus akun yang sedang dipakai job. Akun di pemilih runner, job, daftar model, tes vision, dan Generate.
 5. Layar "Siapkan agent", bagian Agent di Pengaturan, dan MCP, dalam dua bahasa.
 6. Cek paket ChatGPT sebelum menampilkan Generate sebagai siap, dan pesan khusus saat kuota habis.
 7. Tes dengan CLI palsu dan smoke test di tiga OS.

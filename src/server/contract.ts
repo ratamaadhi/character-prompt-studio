@@ -6,6 +6,7 @@
 // Connections come back masked (`sk-…abcd`).
 
 import type { Locale } from "../core/locale.ts";
+import type { ManagedAgentId } from "../core/agents/account.ts";
 import type { RunnerErrorKind, RunnerId, Usage } from "../core/runner/types.ts";
 import type { PromptResult, Style, VariantCount, ImageLabel } from "../core/prompt/shared.ts";
 import type * as composer from "../core/prompt/composer.ts";
@@ -56,6 +57,17 @@ export type GalleryItem = Upload & {
 // ---------- Runners & connections ----------
 
 /** A runner + model the user can pick in the top-bar select. */
+/** A named login the app keeps for one of its agents (D35). */
+export interface AgentAccount {
+  id: string;
+  agentId: ManagedAgentId;
+  name: string;
+  createdAt: string;
+  /** The account's folder holds a token; it may still have expired. */
+  signedIn: boolean;
+}
+export type StoredAgentAccount = Omit<AgentAccount, "signedIn">;
+
 export interface RunnerChoice {
   /** Stable key for the select: `${runnerId}` or `${runnerId}:${connectionId}`. */
   key: string;

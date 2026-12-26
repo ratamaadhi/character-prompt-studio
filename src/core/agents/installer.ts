@@ -11,8 +11,9 @@ import { createZstdDecompress } from "node:zlib";
 import { latestGithubRelease, requestOk, type FetchOptions } from "../download.ts";
 import { isExecutableFile } from "../executable.ts";
 import { runProcess } from "../runner/process.ts";
+import type { ManagedAgentId } from "./account.ts";
 import { AgentSetupError } from "./errors.ts";
-import { assertIsolated, type ManagedAgentId } from "./isolation.ts";
+import { assertIsolated } from "./isolation.ts";
 
 export const MANAGED_AGENTS: readonly ManagedAgentId[] = ["codex", "antigravity"];
 
@@ -121,7 +122,7 @@ export async function installAgent(id: ManagedAgentId, options: InstallerOptions
     try {
       await (options.verifyProgram ?? verifyProgram)(id, program, options);
     } catch (cause) {
-      throw cause instanceof AgentSetupError ? cause : new AgentSetupError("incompatible", { cause });
+      throw cause instanceof AgentSetupError && cause.kind === "unverified" ? cause : new AgentSetupError("incompatible", { cause });
     }
     options.signal?.throwIfAborted();
     // A leftover folder of this version is not the active one, so it is incomplete.

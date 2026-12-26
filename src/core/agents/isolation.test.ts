@@ -38,14 +38,14 @@ describe.skipIf(process.platform === "win32")("assertIsolated", () => {
   });
 
   it("rejects Antigravity when it falls back to the system login", async () => {
-    await expect(assertIsolated("antigravity", await agy("false"), { dir: work() })).rejects.toThrow("not signed out");
+    await expect(assertIsolated("antigravity", await agy("false"), { dir: work() })).rejects.toMatchObject({ kind: "not-isolated" });
     expect(await readdir(work())).toEqual([]);
   });
 
   it("checks Codex inside its own CODEX_HOME", async () => {
     const isolated = await program(`console.error(process.env.CODEX_HOME.includes(".account-check-") ? "Not logged in" : "Logged in using ChatGPT")`);
     await assertIsolated("codex", isolated, { dir: work() });
-    await expect(assertIsolated("codex", await program(`console.error("Logged in using ChatGPT")`), { dir: work() })).rejects.toThrow("not signed out");
+    await expect(assertIsolated("codex", await program(`console.error("Logged in using ChatGPT")`), { dir: work() })).rejects.toMatchObject({ kind: "not-isolated" });
   });
 
   it("fails when the program exits early or never answers", async () => {

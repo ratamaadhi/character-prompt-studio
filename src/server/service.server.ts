@@ -12,6 +12,7 @@ import { prepareImage } from '../core/media/resize.ts';
 import { ensureThumbnail } from '../core/media/thumbnail.ts';
 import { probeVideo, extractFrameGrid, checkFfmpeg, ensureVideoPoster } from '../core/media/frames.ts';
 import { detectRunners, resolveRunnerCommand } from '../core/runner/detect.ts';
+import { Agents } from './agents.server.ts';
 import { runnerLookup } from './runner-lookup.server.ts';
 import { listModels, type ListedModel } from '../core/runner/models.ts';
 import { runStructured, type StructuredRequest } from '../core/runner/run-structured.ts';
@@ -170,7 +171,8 @@ export class Service {
  private modelLists = new Map<string, Promise<ListedModel[]>>();
  readonly imagegen: Imagegen;
  readonly urlImport: UrlImport;
- constructor(readonly db: Store, readonly adapter: AdapterFactory = defaultAdapter, readonly models: typeof listModels = listModels, imagegenBackend: ImagegenBackendFactory = defaultImagegenBackend) { this.imagegen=new Imagegen(db,(...args)=>this.ingest(...args),imagegenBackend); this.urlImport=new UrlImport(db,(...args)=>this.ingest(...args)); }
+ readonly agents: Agents;
+ constructor(readonly db: Store, readonly adapter: AdapterFactory = defaultAdapter, readonly models: typeof listModels = listModels, imagegenBackend: ImagegenBackendFactory = defaultImagegenBackend) { this.imagegen=new Imagegen(db,(...args)=>this.ingest(...args),imagegenBackend); this.urlImport=new UrlImport(db,(...args)=>this.ingest(...args)); this.agents=new Agents(db); }
  private listFor(choice: RunnerChoice): Promise<ListedModel[]> {
   const c = choice.connectionId ? this.db.connection(choice.connectionId) : undefined;
   const key = JSON.stringify([choice.key, choice.path, c?.baseUrl, c?.apiKey]);
@@ -280,7 +282,7 @@ export class Service {
  private frozenIdentity(id:string,fallback?:string) { try { return this.db.character(id).identity; } catch(e) { if(fallback) return fallback; throw e; } }
  private uploads(input:JobInput) { return uploadIds(input).map(id=>this.db.upload(id).view); }
  /** Reports whether this service still owns running analysis jobs or queued/running image generations. */
- hasActiveJobs(): boolean { return this.running.size > 0 || this.db.generatingJobIds().size > 0; }
+ hasActiveJobs(): boolean { return this.running.size > 0 || this.db.generatingJobIds().size > 0 || this.agents.busy; }
  private busyJobIds(): Set<string> { return new Set([...this.running.keys(),...this.editing.keys(),...this.db.generatingJobIds()]); }
  /** Runners read the original files, so work that needs a deleted one is refused before it starts. */
  private assertMedia(job:Pick<Job,'input'|'uploads'>) { const reason=deletedMediaReason(job,this.db.appLocale()); if(reason) throw new Error(reason); }
