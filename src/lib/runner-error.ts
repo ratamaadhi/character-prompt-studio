@@ -37,6 +37,9 @@ export function formatBlockEditorError(
   const raw = (error instanceof Error ? error.message : typeof error === "string" ? error : "").trim();
   if (!raw) return { message: withRecovery(fallback, resolvedRecovery) };
 
+  // Already complete: it says when the quota returns.
+  if (/^(?:Kuota agent ini|This agent's quota)/.test(raw)) return { message: raw };
+
   const mentionMatch = /^(?:Lampiran tidak dikenal|Unknown image mention|Unknown attachment|Missing mapped image):\s*(.+)$/i.exec(raw);
   if (mentionMatch?.[1]) {
     const label = mentionMatch[1].trim();

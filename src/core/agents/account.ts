@@ -3,8 +3,9 @@
 
 import { access, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { RpcError, withRpcSession, type RpcRequest } from "../runner/json-rpc.ts";
 import { listModels, type ListedModel } from "../runner/models.ts";
-import { killTree, runProcess, spawnProcess, tail } from "../runner/process.ts";
+import { runProcess, tail } from "../runner/process.ts";
 import { AgentSetupError } from "./errors.ts";
 
 export type ManagedAgentId = "codex" | "antigravity";
@@ -120,70 +121,23 @@ async function codexLogin(target: AccountTarget, signal: AbortSignal, onUrl?: (u
   if (result.exitCode !== 0) throw new Error(`codex login exited with code ${result.exitCode}`);
 }
 
-type AcpRequest = (method: string, params: object) => Promise<unknown>;
-class AcpError extends Error {}
-
-async function sessionOpens(request: AcpRequest, cwd: string): Promise<boolean> {
+async function sessionOpens(request: RpcRequest, cwd: string): Promise<boolean> {
   try {
     await request("session/new", { cwd, mcpServers: [] });
     return true;
   } catch (error) {
-    if (error instanceof AcpError && /authentication required/i.test(error.message)) return false;
+    if (error instanceof RpcError && /authentication required/i.test(error.message)) return false;
     throw error;
   }
 }
 
-/**
- * Runs `use` against an initialized `agy acp`. Stdin must stay open until the last answer: once it
- * closes, `agy` answers "Authentication required" even when it would have used the system login.
- */
-function antigravity<T>(target: AccountTarget, signal: AbortSignal, use: (request: AcpRequest) => Promise<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    signal.throwIfAborted();
-    const child = spawnProcess(target.command, ["acp", "--gemini-dir", target.folder, "--sandbox", "--include-default-customizations=false"], {
-      cwd: target.folder,
-      env: { ...process.env, ...accountEnv("antigravity", target.folder) },
-    });
-    const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
-    let nextId = 1;
-    let buffer = "";
-    let stderr = "";
-    let outcome: (() => void) | undefined;
-    const stop = () => killTree(child);
-    signal.addEventListener("abort", stop, { once: true });
-
-    const request: AcpRequest = (method, params) => new Promise((done, fail) => {
-      const id = nextId++;
-      pending.set(id, { resolve: done, reject: fail });
-      child.stdin!.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
-    });
-
-    child.stdin!.on("error", () => { /* The close handler reports an early exit. */ });
-    child.stderr!.setEncoding("utf8").on("data", (chunk: string) => { stderr += chunk; });
-    child.stdout!.setEncoding("utf8").on("data", (chunk: string) => {
-      const lines = (buffer + chunk).split("\n");
-      buffer = lines.pop()!;
-      for (const line of lines) {
-        let message: { id?: number; method?: string; result?: unknown; error?: { message?: string } };
-        try { message = JSON.parse(line); } catch { continue; }
-        if (message.method || message.id === undefined) continue;
-        const entry = pending.get(message.id);
-        pending.delete(message.id);
-        if (message.error) entry?.reject(new AcpError(message.error.message ?? "Unknown ACP error"));
-        else entry?.resolve(message.result);
-      }
-    });
-    child.on("error", (error) => { signal.removeEventListener("abort", stop); reject(error); });
-    // Settle on close, so Windows has released the account folder before a caller deletes it.
-    child.on("close", (code) => {
-      signal.removeEventListener("abort", stop);
-      if (outcome) outcome();
-      else reject(signal.aborted ? signal.reason : new Error(`agy acp exited with code ${code}: ${tail(stderr, 300)}`));
-    });
-
-    void request("initialize", { protocolVersion: 1, clientCapabilities: {} })
-      .then(() => use(request))
-      .then((value) => { outcome = () => resolve(value); }, (error: unknown) => { outcome = () => reject(error); })
-      .then(stop);
-  });
+function antigravity<T>(target: AccountTarget, signal: AbortSignal, use: (request: RpcRequest) => Promise<T>): Promise<T> {
+  return withRpcSession({
+    command: target.command,
+    args: ["acp", "--gemini-dir", target.folder, "--sandbox", "--include-default-customizations=false"],
+    cwd: target.folder,
+    env: accountEnv("antigravity", target.folder),
+    signal,
+    initialize: { protocolVersion: 1, clientCapabilities: {} },
+  }, use);
 }

@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// Fake `codex` CLI (`--version`, `login status`, `debug models` and `exec`). FAKE_RECORD: file to write
+// Fake `codex` CLI (`--version`, `login status`, `debug models`, `app-server` and `exec`). FAKE_PLAN: the
+// ChatGPT plan ("none" = app-server fails). FAKE_RECORD: file to write
 // argv/stdin to. FAKE_SCENARIO: what to replay. Event shapes follow spike/results/codex.md,
 // spike/results/codex-imagegen.md and captured runs. Image scenarios write to $CODEX_HOME/generated_images.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 
 const scenario = process.env.FAKE_SCENARIO ?? "success";
 const argv = process.argv.slice(2);
@@ -36,6 +38,22 @@ if (argv[0] === "debug") {
     supports_search_tool: true,
   };
   process.stdout.write(JSON.stringify({ models: [model] }));
+  process.exit(0);
+}
+
+if (argv[0] === "app-server") {
+  const planType = process.env.FAKE_PLAN ?? "plus";
+  if (planType === "none") process.exit(1);
+  const answers = {
+    initialize: {},
+    // Like a login whose usage cannot be read, so the plan stored with the login counts.
+    "account/rateLimits/read": process.env.FAKE_LIVE_PLAN ? { rateLimits: { planType: process.env.FAKE_LIVE_PLAN } } : undefined,
+    "account/read": { account: { type: "chatgpt", email: null, planType } },
+  };
+  for await (const line of createInterface({ input: process.stdin })) {
+    const { id, method } = JSON.parse(line);
+    process.stdout.write(JSON.stringify(answers[method] ? { id, result: answers[method] } : { id, error: { message: "failed" } }) + "\n");
+  }
   process.exit(0);
 }
 

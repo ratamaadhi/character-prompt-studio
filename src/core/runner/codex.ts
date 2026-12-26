@@ -24,6 +24,7 @@
 import { copyFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runProcess, tail, type ProcessResult } from "./process.ts";
+import { isQuotaText } from "./quota.ts";
 import { RunnerError, type ImageInput, type ImageMimeType, type InvokeRequest, type InvokeResult, type RunnerAdapter, type Usage } from "./types.ts";
 
 const ID = "codex";
@@ -231,6 +232,7 @@ export function failureText(events: Event[], proc: ProcessResult): string {
     turnFailed?.error?.message ?? events.findLast((e) => e.type === "error")?.message ?? events.findLast((e) => e.item?.type === "error")?.item?.message;
   const text = message ?? proc.stderr;
   const detail = shorten(text);
+  if (isQuotaText(text)) return detail;
   if (AUTH_PATTERN.test(text)) throw new RunnerError(ID, "auth", "Codex is not logged in.", { detail });
   if (REFUSAL_PATTERN.test(text)) throw new RunnerError(ID, "refused", detail);
   return detail;

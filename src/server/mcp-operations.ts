@@ -50,6 +50,7 @@ const jobErrorKinds = [
   "auth",
   "timeout",
   "aborted",
+  "quota",
   "runner-failed",
   "refused",
   "invalid-output",

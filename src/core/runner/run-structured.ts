@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as z from "zod";
 import { extractJson } from "./json.ts";
+import { isQuotaText, withQuotaKind } from "./quota.ts";
 import { RunnerError, type ImageInput, type InvokeResult, type RunnerAdapter, type Usage } from "./types.ts";
 
 export const DEFAULT_TIMEOUT_MS = 180_000;
@@ -78,6 +79,10 @@ export async function runStructured<S extends z.ZodType>(
 
     usage = addUsage(usage, result.usage);
     const parsed = extractJson(result.output);
+    // An agent can end its turn normally with a quota notice as the answer; asking again would not help.
+    if (parsed === undefined && typeof result.output === "string" && result.output.length < 600 && isQuotaText(result.output)) {
+      throw withQuotaKind(new RunnerError(adapter.id, "runner-failed", result.output));
+    }
     const checked = parsed === undefined ? undefined : req.schema.safeParse(parsed);
 
     if (checked?.success) {
@@ -153,8 +158,8 @@ function normalizeError(
 ): RunnerError {
   if (timeoutSignal.aborted) return new RunnerError(adapter.id, "timeout", "Runner timed out.", { cause: err });
   if (userSignal?.aborted) return new RunnerError(adapter.id, "aborted", "Job was cancelled.", { cause: err });
-  if (err instanceof RunnerError) return err;
+  if (err instanceof RunnerError) return withQuotaKind(err);
   const code = (err as NodeJS.ErrnoException | undefined)?.code;
   if (code === "ENOENT") return new RunnerError(adapter.id, "unavailable", "Runner binary not found.", { cause: err });
-  return new RunnerError(adapter.id, "runner-failed", err instanceof Error ? err.message : String(err), { cause: err });
+  return withQuotaKind(new RunnerError(adapter.id, "runner-failed", err instanceof Error ? err.message : String(err), { cause: err }));
 }

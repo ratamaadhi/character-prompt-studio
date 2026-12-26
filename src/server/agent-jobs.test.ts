@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ManagedAgentId } from '../core/agents/account.ts';
+import { RunnerError } from '../core/runner/types.ts';
 import type { RunnerSelection } from './contract.ts';
 import { defaultImagegenBackend } from './imagegen.server.ts';
 import { accountFolder, accountInUse, holdAccount } from './runner-lookup.server.ts';
@@ -96,6 +97,20 @@ it('refuses runners that cannot do the work', async () => {
  // The result belongs to that login; the same model on an account is still untested.
  const work = signedIn(service, 'codex', 'Work');
  await expect(service.regenerate('job', 'light', { runnerId: 'codex', accountId: work.id, model: 'blind' })).rejects.toThrow('must not run');
+});
+
+it('explains a used-up quota and does not mark the model as unable to read images', async () => {
+ let fail = new RunnerError('codex', 'runner-failed', 'Codex failed (exit 1).', { detail: "You've hit your usage limit. Try again at 3:05 PM." });
+ const service = new Service(db, () => ({ id: 'codex', invoke: async () => { throw fail; } }));
+ composerJob({ runnerId: 'codex' });
+ await expect(service.vision({ runnerId: 'codex', model: 'a' })).rejects.toThrow("This agent's quota is used up. Resets: 3:05 PM.");
+ expect(db.vision(JSON.stringify(['codex', '', 'a']))).toBeNull();
+ await expect(service.regenerate('job', 'light')).rejects.toThrow("This agent's quota is used up. Resets: 3:05 PM.");
+ const { jobId } = service.start({ runner: { runnerId: 'codex' }, input: db.job('job').input });
+ await vi.waitFor(() => expect(db.job(jobId).error).toEqual({ kind: 'quota', message: expect.stringContaining('Resets: 3:05 PM.') }));
+ // Failing while given an image can mean the model does not accept images.
+ fail = new RunnerError('codex', 'runner-failed', 'image input is not supported');
+ expect((await service.vision({ runnerId: 'codex', model: 'a' })).passed).toBe(false);
 });
 
 it('generates images on the chosen Codex account and never falls back to another one', async () => {

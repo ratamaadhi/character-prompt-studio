@@ -181,6 +181,7 @@ export class Imagegen {
         this.recordTest(false, translate(locale, 'Waktu uji generate gambar habis.', 'The image generation test timed out.'));
         throw new Error(translate(locale, 'Waktu uji generate gambar habis.', 'The image generation test timed out.'), { cause: e });
       }
+      if (e instanceof RunnerError && e.kind === 'quota') throw new Error(message(e, locale), { cause: e });
       this.recordTest(false, message(e, locale));
     } finally {
       await rm(workDir, { recursive: true, force: true });
@@ -440,8 +441,9 @@ export class Imagegen {
     } catch (e) {
       const cancelled = controller.signal.aborted || (e instanceof RunnerError && e.kind === 'aborted');
       this.finish(g, { status: cancelled ? 'cancelled' : 'failed', error: cancelled ? imagegenError(locale, "aborted") : message(e, locale) });
-      // Until one image has worked, a failure may mean the account has no image generation (Free plan).
-      if (!cancelled && e instanceof RunnerError && !this.settings().test?.passed) this.recordTest(false, message(e, locale));
+      // Until one image has worked, Codex failing may mean the account has no image generation. A used-up
+      // quota, a timeout or a refused prompt says nothing about that.
+      if (!cancelled && e instanceof RunnerError && e.kind === 'runner-failed' && !this.settings().test?.passed) this.recordTest(false, message(e, locale));
       if (e instanceof RunnerError && (e.kind === 'auth' || e.kind === 'unavailable')) void this.getStatus(true).catch(() => {});
     } finally {
       this.active.delete(id);
@@ -465,6 +467,7 @@ export class Imagegen {
 /** Preserve the model’s own reason when available. */
 function message(e: unknown, locale: Locale): string {
   if (e instanceof RunnerError) {
+    if (e.kind === 'quota') return e.messageFor(locale);
     if ((e.kind === 'runner-failed' || e.kind === 'refused') && e.message && !/^Codex (failed|gagal)|^Could not run Codex/.test(e.message)) return e.message;
     return imagegenError(locale, e.kind);
   }

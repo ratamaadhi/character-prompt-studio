@@ -18,7 +18,7 @@ import { accountFolder, accountTarget, agentCommand, holdAccount } from './runne
 import { listModels, type ListedModel } from '../core/runner/models.ts';
 import { runStructured, type StructuredRequest } from '../core/runner/run-structured.ts';
 import { runVisionTest as testVision } from '../core/runner/vision-test.ts';
-import { RunnerError, type RunnerAdapter } from '../core/runner/types.ts';
+import { RunnerError, type RunnerAdapter, type RunnerErrorKind } from '../core/runner/types.ts';
 import { createClaudeCodeAdapter } from '../core/runner/claude-code.ts';
 import { createCodexAdapter } from '../core/runner/codex.ts';
 import { createOpenCodeAdapter } from '../core/runner/opencode.ts';
@@ -288,7 +288,7 @@ export class Service {
   const [{ path, error }, signedIn] = await Promise.all([agentCommand(this.db, account.agentId), hasToken(account.agentId, accountFolder(this.db, account))]);
   return { key: `${account.agentId}:${account.id}`, runnerId: account.agentId, accountId: account.id, label: accountLabel(account), installed: Boolean(path) && signedIn, path, error: error ?? (signedIn ? undefined : this.db.uiText('Akun belum login.', 'This account is not signed in.')), models: [] };
  }
- async vision(s:RunnerSelection) { const locale=this.db.appLocale(); const adapter=await this.adapter(s,this.db); const tracking: RunnerAdapter={id:adapter.id,invoke:async req=>{const result=await adapter.invoke(req); const mode=result.meta?.structuredMode; if(s.connectionId && ['json_schema','json_object','prompt'].includes(String(mode))) this.db.setMode(s.connectionId,mode as StructuredMode); return result;}}; const result=await testVision(tracking,s.model || undefined); const status={passed:result.passed,...(!result.passed ? {reason:translate(locale, 'Tes vision gagal. Pastikan model dapat membaca gambar.', 'The vision test failed. Choose a model that can read images.')} : {}),testedAt:new Date().toISOString()}; this.db.setVision(selectionKey(s),status); return status; }
+ async vision(s:RunnerSelection) { const locale=this.db.appLocale(); const adapter=await this.adapter(s,this.db); const tracking: RunnerAdapter={id:adapter.id,invoke:async req=>{const result=await adapter.invoke(req); const mode=result.meta?.structuredMode; if(s.connectionId && ['json_schema','json_object','prompt'].includes(String(mode))) this.db.setMode(s.connectionId,mode as StructuredMode); return result;}}; const result=await testVision(tracking,s.model || undefined); if(result.error && UNRELATED_TO_VISION.has(result.error.kind)) throw new Error(result.error.kind==='quota' ? result.error.messageFor(locale) : jobFailureMessage(locale,result.error.kind), {cause:result.error}); const status={passed:result.passed,...(!result.passed ? {reason:translate(locale, 'Tes vision gagal. Pastikan model dapat membaca gambar.', 'The vision test failed. Choose a model that can read images.')} : {}),testedAt:new Date().toISOString()}; this.db.setVision(selectionKey(s),status); return status; }
  private image(id:string,label:`@image_${number}`): LabeledImage { const u=this.db.upload(id); if(!u.prepared) throw new Error(this.db.uiText('Gambar referensi tidak valid.', 'The reference image is invalid.')); return {label,image:u.prepared,name:u.view.name}; }
  private async input(input:JobInput) { if(input.menu==='character') return {menu:'character' as const, value:{...input.options,image:this.image(input.uploadId,'@image_1')}}; if(input.menu==='reverse') { const identity=input.savedIdentity ?? (input.savedCharacterId ? this.db.character(input.savedCharacterId).identity : undefined); return {menu:'reverse' as const, value:{...input.options,image:this.image(input.uploadId,'@image_1'),...(identity ? {savedCharacter:{identity}} : {})}}; } if(input.menu==='composer') { const {savedCharacterId,savedIdentity,menu:_,...rest}=input; const identity=savedIdentity ?? (savedCharacterId ? this.db.character(savedCharacterId).identity : undefined); return {menu:'composer' as const,value:{...rest,images:input.images.map(x=>this.image(x.uploadId,x.label)),...(identity ? {savedCharacter:{identity}} : {})}}; } const video=this.db.upload(input.videoUploadId); if(video.view.kind!=='video') throw new Error(this.db.uiText('Video referensi tidak valid.', 'The reference video is invalid.'));
   // Prompts are assembled from the analysis alone, so editing a job survives a deleted video.
@@ -383,7 +383,7 @@ export class Service {
    if (this.db.job(id).status === 'running') this.db.saveJob(job, output.rawOutput);
   } catch (error) {
    const kind = controller.signal.aborted ? 'aborted' : error instanceof RunnerError ? error.kind : 'input';
-   const message = error instanceof RunnerError && kind === 'refused' ? error.messageFor(locale) : jobFailureMessage(locale, kind);
+   const message = error instanceof RunnerError && (kind === 'refused' || kind === 'quota') ? error.messageFor(locale) : jobFailureMessage(locale, kind);
    Object.assign(job, {
     status: kind === 'aborted' ? 'cancelled' : 'failed',
     finishedAt: new Date().toISOString(),
@@ -544,6 +544,7 @@ export class Service {
    return await runStructured(await this.adapter(runner, this.db), { ...request, model: runner.model || undefined });
   } catch (error) {
    if (!(error instanceof RunnerError)) throw error;
+   if (error.kind === 'quota') throw new Error(error.messageFor(locale), { cause: error });
    if (error.kind === 'refused') throw new Error(refusedEditMessage(locale, error.messageFor(locale)), { cause: error });
    const message = jobFailureMessage(locale, error.kind);
    throw new Error(error.kind === 'runner-failed' ? `${message} ${error.messageFor(locale)}` : message, { cause: error });
@@ -610,12 +611,16 @@ function refusedEditMessage(locale: Locale, reason: string): string {
  return translate(locale, `Permintaan ditolak: ${reason}`, `Request refused: ${reason}`);
 }
 
+/** Failures that say nothing about whether the model reads images, so they must not block the model. */
+const UNRELATED_TO_VISION = new Set<RunnerErrorKind>(['unavailable', 'auth', 'timeout', 'aborted', 'quota']);
+
 function jobFailureMessage(locale: Locale, kind: NonNullable<Job['error']>['kind']): string {
  const messages: Record<typeof kind, [string, string]> = {
   unavailable: ['Runner tidak tersedia.', 'The runner is unavailable.'],
   auth: ['Autentikasi runner gagal.', 'Runner authentication failed.'],
   timeout: ['Waktu analisis habis.', 'Analysis timed out.'],
   aborted: ['Job dibatalkan.', 'The job was cancelled.'],
+  quota: ['Kuota agent ini sudah habis.', 'This agent\'s quota is used up.'],
   'runner-failed': ['Runner gagal menjalankan analisis.', 'The runner failed to complete analysis.'],
   refused: ['Runner menolak permintaan.', 'The runner refused the request.'],
   'invalid-output': ['Hasil runner tidak valid.', 'The runner returned an invalid result.'],

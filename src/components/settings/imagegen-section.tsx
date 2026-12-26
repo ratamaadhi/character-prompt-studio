@@ -26,6 +26,7 @@ export function ImagegenSection() {
   const loginLabels: Partial<Record<ImagegenStatus["state"], string>> = {
     ready: "ChatGPT",
     "api-key": "API key",
+    "free-plan": "ChatGPT Free",
     "not-logged-in": t("Belum login", "Not signed in"),
   };
 

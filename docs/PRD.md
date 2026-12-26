@@ -36,7 +36,7 @@ Persyaratan runner:
 - Deteksi CLI terpasang saat startup (`which` + versi). Runner yang tidak ada disembunyikan. Codex dan Antigravity bisa dipasang app dan punya beberapa akun (lihat D35); saat belum ada agent, bilah atas membuka layar "Siapkan agent".
 - **Daftar model** diambil dari runner: `codex debug models` (yang tampil dan menerima gambar), `opencode models`, `agy models`, `GET {baseURL}/models`; Claude Code tidak punya perintah daftar sehingga memakai alias. Hasilnya disimpan di server sampai **Deteksi ulang**; bila gagal, hanya "Default" dan model yang pernah dipakai yang tampil.
 - Semua pekerjaan dari app, termasuk proses ulang, memakai runner, akun, dan model yang dipilih di bilah atas (lihat D36).
-- **Tes vision** per pasangan runner+model (per akun untuk akun yang dikelola app): kirim satu gambar uji, cek deskripsinya; hasil disimpan. Pasangan tanpa vision tidak bisa dipilih untuk menu.
+- **Tes vision** per pasangan runner+model (per akun untuk akun yang dikelola app): kirim satu gambar uji, cek deskripsinya; hasil disimpan. Tes yang gagal karena kuota, login, waktu habis, atau runner tidak tersedia tidak disimpan. Pasangan tanpa vision tidak bisa dipilih untuk menu.
 - CLI dijalankan non-interaktif dengan semua tool dimatikan (tanpa shell, tanpa baca/edit file), di folder sementara kosong per job yang dihapus setelah selesai. Sandbox OS dipakai bila runner menyediakannya (lihat D14).
 - **Koneksi API** bisa lebih dari satu (nama, base URL, key, model default). Key disimpan di file konfigurasi `0600` atau diambil dari env; UI hanya menampilkan versi tersamar (`sk-…abcd`); key tidak pernah ke browser, log, atau riwayat job. Kemampuan output terstruktur yang terdeteksi disimpan per koneksi.
 - Pemakaian token (`usage`) ditampilkan per job bila tersedia. Tanpa estimasi biaya.
@@ -151,7 +151,7 @@ Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md).
 - **Proses:**
   - Generate berjalan di latar dengan status dan tombol Batal. Paling banyak 2 generate berjalan bersamaan, sisanya antre.
   - Timeout 6 menit.
-  - Bila gagal, kartu menampilkan "Generate gagal" beserta alasan dari Codex bila ada, dan saran untuk mengecek kuota.
+  - Bila gagal, kartu menampilkan "Generate gagal" beserta alasan dari Codex bila ada, dan saran untuk mencoba lagi nanti. Bila kuota habis, pesannya menyebut kuota dan waktu terisi lagi bila Codex memberitahukannya.
 - **Galeri:** hasil masuk dengan filter "Hasil generate" dan bisa dipakai di slot input. Detail hasil menautkan ke job dan prompt asalnya. Membuang hasil memindahkannya ke Sampah.
 - **Riwayat:** kartu job menampilkan thumbnail hasil terbaru dan jumlah hasil.
 - **Data per hasil:** teks prompt persis yang dikirim, urutan lampiran, rasio, versi Codex, model, waktu, dan durasi.
@@ -159,7 +159,7 @@ Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md).
   - Status otomatis: Codex terpasang, versi cukup, dan jenis login. Dicek saat app mulai dan saat Pengaturan dibuka.
   - Tombol **Uji generate** opsional yang memakai kuota.
   - Saklar untuk menyembunyikan fitur.
-  - Login API key ditandai "tidak tersedia".
+  - Login API key dan paket ChatGPT Free ditandai "tidak tersedia". Bila paketnya tidak terbaca, Generate tetap bisa dicoba.
   - Bila status bermasalah, tombol di job nonaktif dengan alasan dan tautan ke Pengaturan.
   - Generate yang ditolak memperbarui status.
 

@@ -100,10 +100,11 @@ describe("codex image generation", () => {
     expect(promptWithRatio("x", "1:1")).toBe("Square 1:1 frame.\nx");
   });
 
-  it("reports the model's reason when no image was made", async () => {
+  it("says when no image was made because the quota is used up", async () => {
     await expect(generator("image-failed").generateImage(request())).rejects.toMatchObject({
-      ...failure("runner-failed"),
-      message: "image generation failed: usage limit reached",
+      ...failure("quota"),
+      message: "Your Codex quota for images is used up. Wait until it resets.",
+      detail: undefined,
     });
   });
 
@@ -165,6 +166,16 @@ describe("image generation availability", () => {
     const res = await check(extra);
     expect(res.state).toBe(state);
     expect(res.reason).toBeTruthy();
+  });
+
+  it("is not available on the Free plan, going by the live plan when both are known", async () => {
+    expect(await check({ FAKE_PLAN: "free" })).toMatchObject({ state: "free-plan", version: "0.175.0", reason: expect.stringContaining("Free") });
+    expect((await check({ FAKE_PLAN: "free", FAKE_LIVE_PLAN: "plus" })).state).toBe("ready");
+    expect((await check({ FAKE_PLAN: "plus", FAKE_LIVE_PLAN: "free" })).state).toBe("free-plan");
+  });
+
+  it("does not block when the plan cannot be read", async () => {
+    expect((await check({ FAKE_PLAN: "none" })).state).toBe("ready");
   });
 
   it("reports a missing binary", async () => {

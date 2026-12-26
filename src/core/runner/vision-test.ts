@@ -24,6 +24,8 @@ export interface VisionTestResult {
   passed: boolean;
   reason?: string;
   errorKind?: RunnerErrorKind;
+  /** Why the test could not finish; absent when the model answered wrongly. */
+  error?: RunnerError;
   durationMs: number;
   usage?: Usage;
 }
@@ -127,6 +129,7 @@ export async function runVisionTest(
       return {
         passed: false,
         errorKind: err.kind,
+        error: err,
         reason: `${err.kind}: ${err.message}`,
         durationMs: Date.now() - started,
       };

@@ -1,6 +1,7 @@
 import { type ChildProcess } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { killTree, spawnProcess, tail } from "./process.ts";
+import { isQuotaText } from "./quota.ts";
 import { RunnerError, type InvokeRequest, type InvokeResult, type RunnerAdapter, type Usage } from "./types.ts";
 
 export interface AntigravityAdapterOptions {
@@ -401,7 +402,7 @@ function num(value: unknown): number | undefined {
 }
 
 function classifyTextError(text: string): "auth" | "refused" | undefined {
-  if (!text) return undefined;
+  if (!text || isQuotaText(text)) return undefined;
   if (AUTH_ERROR_RE.test(text)) return "auth";
   if (REFUSAL_ERROR_RE.test(text)) return "refused";
   return undefined;
