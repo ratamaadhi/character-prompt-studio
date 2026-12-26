@@ -47,7 +47,7 @@ Memakai binary unduhan dan adapter app yang ada, tanpa mengubah kode `src/`. Tes
 - Token Codex: `$CODEX_HOME/auth.json`, izin 0600, dengan `cli_auth_credentials_store = "file"`; hilang setelah logout.
 - Model Antigravity di kedua akun tes: Gemini Helium dan Gemini 4 Hydrogen. Paket Google kedua akun tidak diperiksa.
 - `codex login` memakai port lokal 1455, jadi app menjalankan satu login pada satu waktu.
-- **Celah:** `imagegenAvailability` menjawab `ready` untuk akun ChatGPT Free, padahal PRD mensyaratkan paket berbayar. Generate dengan akun Free tidak dicoba.
+- **Celah, sudah ditutup di langkah 6:** `imagegenAvailability` menjawab `ready` untuk akun ChatGPT Free, padahal PRD mensyaratkan paket berbayar. Generate dengan akun Free tidak dicoba.
 
 ## Windows dengan login
 
@@ -58,6 +58,15 @@ Memakai binary unduhan dan adapter app yang ada, tanpa mengubah kode `src/`. Tes
 - Login sistem tidak berubah. Skrip tidak memeriksa apakah akun yang dipilih memang berbeda dari akun sistem.
 - Unduhan Antigravity untuk Windows adalah `.exe` 320 MB tanpa kompresi, jadi ukuran dan progres perlu ditampilkan.
 - Codex memperingatkan bila `CODEX_HOME` berada di folder sementara sistem; folder data app tidak terkena.
+
+## Codex di Windows dengan dua akun
+
+Installer, akun, dan adapter app dijalankan lewat SSH di PC Windows 11 x64 yang Codex-nya sudah login (2026-12-26), dengan Codex 0.180.0: semua lolos.
+
+- Login akun Free dan akun Plus berhasil; folder akun kosong tetap belum login.
+- Dua job terstruktur dengan gambar berjalan bersamaan, satu di tiap akun, selesai dalam 4,6 dan 5,4 detik.
+- `imagegenAvailability` menjawab `free-plan` untuk akun Free dan `ready` untuk akun Plus.
+- Login sistem tidak berubah, walau akun Plus yang dites sama dengan akun sistem. `codex logout` tidak dijalankan.
 
 ## Linux dengan login
 
@@ -71,7 +80,7 @@ Installer, akun, dan adapter app dijalankan di Ubuntu 26.04 x64 tanpa layar, den
 
 ## Belum diuji
 
-- Dua akun app bersamaan dan login Codex di Windows.
+- Dua akun Antigravity bersamaan di Windows.
 - Linux dengan desktop dan secret-service (keyring). Uji tanpa login lolos di Docker (arm64) dan CI (`ubuntu-22.04`, x64) lewat `node spike/agent-accounts.mjs`.
 - Pesan error saat kuota habis.
 - Logout akun Codex yang sama dengan akun di sistem: apakah login sistem ikut dicabut.
