@@ -1,0 +1,32 @@
+# Spike for docs/AGENT-SETUP-PLAN.md step 1: downloads Codex and Antigravity from their official
+# sources and checks that an empty account folder is signed out. No login and no secrets.
+name: spike-agent-accounts
+
+on:
+  push:
+    branches: [feat/agent-accounts]
+    paths: [spike/agent-accounts.mjs, .github/workflows/spike-agent-accounts.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolation:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2022, macos-14]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: node spike/agent-accounts.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
