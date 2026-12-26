@@ -4,6 +4,7 @@ import { join } from "node:path";
 import * as openpgp from "openpgp";
 import { latestGithubRelease, requestOk, type GithubRelease } from "../download.ts";
 import { findExecutable, pathDirectories } from "../executable.ts";
+import { renameWhenUnlocked } from "../rename.ts";
 import { runProcess } from "../runner/process.ts";
 import { mediaError } from "./errors.ts";
 import { YTDLP_KEY_FINGERPRINT, YTDLP_PUBLIC_KEY } from "./ytdlp-public-key.ts";
@@ -86,7 +87,7 @@ async function installRelease(o: BinaryOptions, release: GithubRelease): Promise
     await verifyAsset(sums, sig, asset, name);
     await writeFile(temp, asset, { mode: 0o755 });
     await chmod(temp, 0o755);
-    await rename(temp, binaryPath(o));
+    await renameWhenUnlocked(temp, binaryPath(o));
     await writeMetadata(o, release.tag_name);
   } catch (cause) {
     if (o.signal?.aborted) throw o.signal.reason;

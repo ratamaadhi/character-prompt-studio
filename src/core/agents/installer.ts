@@ -10,6 +10,7 @@ import { pipeline } from "node:stream/promises";
 import { createZstdDecompress } from "node:zlib";
 import { latestGithubRelease, requestOk, type FetchOptions } from "../download.ts";
 import { isExecutableFile } from "../executable.ts";
+import { renameWhenUnlocked } from "../rename.ts";
 import { runProcess } from "../runner/process.ts";
 import type { ManagedAgentId } from "./account.ts";
 import { AgentSetupError } from "./errors.ts";
@@ -127,7 +128,7 @@ export async function installAgent(id: ManagedAgentId, options: InstallerOptions
     options.signal?.throwIfAborted();
     // A leftover folder of this version is not the active one, so it is incomplete.
     await rm(join(root, release.version), { recursive: true, force: true });
-    await rename(staging, join(root, release.version));
+    await renameWhenUnlocked(staging, join(root, release.version));
     await writeActive(root, release.version);
   } catch (error) {
     options.signal?.throwIfAborted();
