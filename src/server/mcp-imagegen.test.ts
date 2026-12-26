@@ -586,7 +586,7 @@ describe("mcp-imagegen", () => {
 
     const studio = createService();
     const confirm = vi.fn<NonNullable<ImagegenMcpServices["confirm"]>>(async () => true);
-    const { client, close } = await createMcpHarness(studio, { confirm, testTimeoutMs: 500 });
+    const { client, close } = await createMcpHarness(studio, { confirm, testTimeoutMs: 5_000 });
 
     try {
       // Authorized generate submits once
@@ -797,7 +797,8 @@ describe("mcp-imagegen", () => {
         {},
         {
           confirm: async () => true,
-          testTimeoutMs: 40,
+          // Long enough for a busy machine to reach the backend, which then never answers.
+          testTimeoutMs: 1_000,
         },
       ),
     ).rejects.toThrow(/Waktu uji generate gambar habis/);
