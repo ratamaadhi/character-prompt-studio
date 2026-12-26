@@ -1,6 +1,6 @@
 # Rencana: setup agent dan multi-akun
 
-Status: **disetujui pemilik 2026-12-26**, langkah 1 berjalan. Bukti: [spike/results/agent-accounts.md](../spike/results/agent-accounts.md).
+Status: **disetujui pemilik 2026-12-26**, langkah 1 lolos di Windows; login di Linux belum diuji. Bukti: [spike/results/agent-accounts.md](../spike/results/agent-accounts.md).
 
 Keputusan: D35 di [DECISIONS.md](DECISIONS.md).
 

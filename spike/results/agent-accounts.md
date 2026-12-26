@@ -1,6 +1,6 @@
 # Spike: agent yang dipasang app dan multi-akun
 
-Status: **lolos di macOS arm64** (2026-12-26). Linux (arm64, x64) dan Windows x64 lolos tanpa login; login di keduanya belum diuji.
+Status: **lolos di macOS arm64** (2026-12-26). Windows x64 lolos termasuk login Antigravity. Linux (arm64, x64) lolos tanpa login.
 
 ## Keputusan pemilik (2026-12-26)
 
@@ -49,9 +49,19 @@ Memakai binary unduhan dan adapter app yang ada, tanpa mengubah kode `src/`. Tes
 - `codex login` memakai port lokal 1455, jadi app menjalankan satu login pada satu waktu.
 - **Celah:** `imagegenAvailability` menjawab `ready` untuk akun ChatGPT Free, padahal PRD mensyaratkan paket berbayar. Generate dengan akun Free tidak dicoba.
 
+## Windows dengan login
+
+`node spike/agent-accounts.mjs --login` di PC Windows x64 yang `agy`-nya sudah login ke akun lain (2026-12-26): semua lolos.
+
+- Login lewat ACP berhasil, dan token tersimpan di folder akun.
+- Folder akun kosong tetap `Authentication required`, walau sistem dan akun tes sudah login. Credential Manager tidak ikut terbaca.
+- Login sistem tidak berubah. Skrip tidak memeriksa apakah akun yang dipilih memang berbeda dari akun sistem.
+- Unduhan Antigravity untuk Windows adalah `.exe` 320 MB tanpa kompresi, jadi ukuran dan progres perlu ditampilkan.
+- Codex memperingatkan bila `CODEX_HOME` berada di folder sementara sistem; folder data app tidak terkena.
+
 ## Belum diuji
 
-- Windows dengan login (Credential Manager). Uji tanpa login lolos di CI (`windows-2022`); unduhan Antigravity di sana `.exe` 320 MB tanpa kompresi.
+- Dua akun app bersamaan dan login Codex di Windows.
 - Linux dengan login dan secret-service. Uji tanpa login lolos di Docker (arm64) dan CI (`ubuntu-22.04`, x64) lewat `node spike/agent-accounts.mjs`.
 - Pesan error saat kuota habis.
 - Logout akun Codex yang sama dengan akun di sistem: apakah login sistem ikut dicabut.
