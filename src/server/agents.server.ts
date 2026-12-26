@@ -1,12 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
-import { hasToken, loginAccount, logoutAccount, accountStatus, type AccountTarget, type ManagedAgentId } from '../core/agents/account.ts';
+import { hasToken, loginAccount, logoutAccount, accountStatus, type ManagedAgentId } from '../core/agents/account.ts';
 import { AgentSetupError, agentSetupMessage } from '../core/agents/errors.ts';
 import { installAgent, MANAGED_AGENTS, type InstallProgress } from '../core/agents/installer.ts';
-import { resolveRunnerCommand } from '../core/runner/detect.ts';
 import type { AgentAccount } from './contract.ts';
-import { agentsDir, runnerLookup } from './runner-lookup.server.ts';
+import { accountFolder, accountInUse, accountTarget, agentsDir } from './runner-lookup.server.ts';
 import type { Store } from './store.server.ts';
 import { isHosted } from './url-import.server.ts';
 
@@ -43,7 +41,7 @@ export class Agents {
  cancelInstall(id: ManagedAgentId) { this.installs.get(id)?.controller.abort(); }
 
  async accounts(): Promise<AgentAccount[]> {
-  return Promise.all(this.db.agentAccounts().map(async a => ({ ...a, signedIn: await hasToken(a.agentId, this.folder(a)) })));
+  return Promise.all(this.db.agentAccounts().map(async a => ({ ...a, signedIn: await hasToken(a.agentId, accountFolder(this.db, a)) })));
  }
  add(agentId: ManagedAgentId, name: string): AgentAccount {
   this.assertLocal(); this.assertAgent(agentId);
@@ -59,7 +57,7 @@ export class Agents {
  /** One sign-in at a time: Codex always listens on the same local port. */
  login(id: string): AgentLogin {
   this.assertLocal();
-  const account = this.db.agentAccount(id);
+  this.db.agentAccount(id);
   if (this.signIn?.view.state === 'running') {
    if (this.signIn.view.accountId === id) return this.signIn.view;
    throw new Error(this.db.uiText('Selesaikan atau batalkan login yang sedang berjalan dulu.', 'Finish or cancel the sign-in in progress first.'));
@@ -67,33 +65,27 @@ export class Agents {
   const entry = { view: { state: 'running', accountId: id } as AgentLogin, controller: new AbortController() };
   this.signIn = entry;
   const { signal } = entry.controller;
-  void this.settle(entry, this.target(account).then(target => this.programs.loginAccount(target, { signal, onUrl: url => { entry.view = { ...entry.view, url }; } })));
+  void this.settle(entry, accountTarget(this.db, id).then(target => this.programs.loginAccount(target, { signal, onUrl: url => { entry.view = { ...entry.view, url }; } })));
   return entry.view;
  }
  loginState(): AgentLogin | undefined { return this.signIn?.view; }
  cancelLogin() { this.signIn?.controller.abort(); }
 
  /** Asks the agent itself, unlike `accounts`, which only looks for a stored token. */
- async check(id: string): Promise<'signed-in' | 'signed-out'> { return this.localized(async () => this.programs.accountStatus(await this.target(this.db.agentAccount(id)))); }
+ async check(id: string): Promise<'signed-in' | 'signed-out'> { return this.localized(async () => this.programs.accountStatus(await accountTarget(this.db, id))); }
  async logout(id: string): Promise<void> {
   this.assertIdle(id);
-  await this.localized(async () => this.programs.logoutAccount(await this.target(this.db.agentAccount(id))));
+  await this.localized(async () => this.programs.logoutAccount(await accountTarget(this.db, id)));
  }
  /** Signs out first when possible. The local token is deleted either way, so being offline never blocks this. */
  async remove(id: string): Promise<void> {
   this.assertIdle(id);
-  const account = this.db.agentAccount(id), folder = this.folder(account);
-  if (await hasToken(account.agentId, folder)) await this.target(account).then(target => this.programs.logoutAccount(target)).catch(() => {});
+  const account = this.db.agentAccount(id), folder = accountFolder(this.db, account);
+  if (await hasToken(account.agentId, folder)) await accountTarget(this.db, id).then(target => this.programs.logoutAccount(target)).catch(() => {});
   await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   this.db.deleteAgentAccount(id);
  }
 
- private folder(account: { agentId: ManagedAgentId; id: string }) { return join(this.db.dir, 'accounts', account.agentId, account.id); }
- private async target(account: { agentId: ManagedAgentId; id: string }): Promise<AccountTarget> {
-  const { path, error } = await resolveRunnerCommand(account.agentId, await runnerLookup(this.db));
-  if (!path) throw new Error(error ?? this.db.uiText('Agent belum terpasang.', 'The agent is not installed.'));
-  return { id: account.agentId, command: path, folder: this.folder(account) };
- }
  private async settle(entry: { view: AgentInstall | AgentLogin; controller: AbortController }, work: Promise<unknown>) {
   try { await work; entry.view = { ...entry.view, state: 'done' }; }
   catch (error) { entry.view = entry.controller.signal.aborted ? { ...entry.view, state: 'cancelled' } : { ...entry.view, state: 'failed', error: this.message(error) }; }
@@ -108,7 +100,10 @@ export class Agents {
   if (this.db.agentAccounts().some(a => a.agentId === agentId && a.id !== ownId && a.name.toLowerCase() === name.toLowerCase())) throw new Error(this.db.uiText('Nama akun sudah dipakai.', 'That account name is already in use.'));
   return name;
  }
- private assertIdle(id: string) { if (this.signIn?.view.state === 'running' && this.signIn.view.accountId === id) throw new Error(this.db.uiText('Batalkan login akun ini dulu.', 'Cancel this account’s sign-in first.')); }
+ private assertIdle(id: string) {
+  if (this.signIn?.view.state === 'running' && this.signIn.view.accountId === id) throw new Error(this.db.uiText('Batalkan login akun ini dulu.', 'Cancel this account’s sign-in first.'));
+  if (accountInUse(id)) throw new Error(this.db.uiText('Akun ini sedang dipakai. Tunggu sampai selesai atau batalkan jobnya.', 'This account is in use. Wait for it to finish, or cancel the job.'));
+ }
  private assertAgent(id: ManagedAgentId) { if (!MANAGED_AGENTS.includes(id)) throw new Error(this.db.uiText('Agent tidak valid.', 'The agent is invalid.')); }
  private assertLocal() { if (isHosted()) throw new Error(this.db.uiText('Setup agent tidak tersedia dalam mode hosted.', 'Agent setup is unavailable in hosted mode.')); }
 }

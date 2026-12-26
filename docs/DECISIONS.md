@@ -224,3 +224,12 @@ Risiko yang diterima: `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` tidak ditemukan di doku
 Ditolak: rotasi akun otomatis (dilarang Google), membundel agent di installer (sekitar 300 MB per agent setelah terpasang), dan Claude Code di tahap ini (syarat lisensi belum jelas).
 
 Rencana: [AGENT-SETUP-PLAN.md](AGENT-SETUP-PLAN.md).
+
+## D36 — Semua proses ulang memakai agent di bilah atas
+
+Diputuskan pemilik 2026-12-26. Setiap pekerjaan yang dimulai dari app berjalan dengan agent, akun, dan model yang sedang dipilih di bilah atas. Ini mencakup job baru, "Coba lagi", job ulang dari Riwayat, ulang per blok, dan "Rapikan" di Reverse. Sebelumnya tiga yang terakhir memakai agent pembuat job.
+
+- Job tetap mencatat agent yang pertama kali membuatnya. Mengulang satu blok dengan agent lain tidak mengubah catatan itu.
+- Bila akun yang dipilih logout atau dihapus, bilah atas menampilkan agent pertama yang tersedia. Ini bukan rotasi (D35): job yang sedang berjalan tidak dipindah, dan akun yang sedang dipakai tidak bisa di-logout atau dihapus.
+- MCP tidak punya bilah atas. Tanpa pilihan dari klien, `duplicate_job` dan proses ulang per bagian tetap memakai agent job itu.
+- Generate gambar tidak ikut bilah atas karena hanya bisa lewat Codex. Akunnya diatur terpisah. Bila akun itu dihapus, Generate berhenti dan menampilkan alasannya; app tidak pindah ke akun lain.

@@ -13,6 +13,7 @@ if (argv[0] === "--version") {
   process.exit(0);
 }
 if (argv[0] === "login") {
+  if (process.env.FAKE_RECORD) writeFileSync(process.env.FAKE_RECORD, JSON.stringify({ argv, codexHome: process.env.CODEX_HOME }));
   process.stderr.write(`${process.env.FAKE_LOGIN ?? "Logged in using ChatGPT"}\n`);
   process.exit(process.env.FAKE_LOGIN?.startsWith("Not") ? 1 : 0);
 }
@@ -25,6 +26,8 @@ if (argv[0] === "debug") {
   const model = {
     slug: "gpt-test",
     display_name: "GPT Test",
+    visibility: "list",
+    input_modalities: ["text", "image"],
     apply_patch_tool_type: "freeform",
     shell_type: "unified_exec",
     tool_mode: "code_mode_only",
@@ -37,7 +40,7 @@ if (argv[0] === "debug") {
 }
 
 const stdin = readFileSync(0, "utf8");
-writeFileSync(process.env.FAKE_RECORD, JSON.stringify({ argv, stdin, cwd: process.cwd(), pid: process.pid }));
+writeFileSync(process.env.FAKE_RECORD, JSON.stringify({ argv, stdin, cwd: process.cwd(), pid: process.pid, codexHome: process.env.CODEX_HOME }));
 
 const emit = (event) => process.stdout.write(JSON.stringify(event) + "\n");
 const item = (fields) => emit({ type: "item.completed", item: { id: "item_0", ...fields } });

@@ -79,7 +79,7 @@ const EXTENSIONS: Record<ImageMimeType, string> = { "image/png": "png", "image/j
 export const AUTH_PATTERN = /401 unauthorized|not logged in|codex login|token_expired|refresh token|authentication (failed|required)/i;
 export const REFUSAL_PATTERN = /content[ _-]?filter|content[ _-]?policy|usage[ _-]?polic|safety (system|reason|check)|flagged|cyber_policy/i;
 
-export function createCodexAdapter(opts: { command?: string; env?: Record<string, string> } = {}): RunnerAdapter {
+export function createCodexAdapter(opts: { command?: string; env?: NodeJS.ProcessEnv } = {}): RunnerAdapter {
   const command = opts.command ?? "codex";
 
   return {
@@ -104,7 +104,7 @@ export function asRunnerError(err: unknown, signal: AbortSignal): RunnerError {
 
 export interface LockedRun {
   command: string;
-  env?: Record<string, string>;
+  env?: NodeJS.ProcessEnv;
   workDir: string;
   signal: AbortSignal;
   model?: string;
@@ -205,7 +205,7 @@ export async function runLocked(run: LockedRun): Promise<{ events: Event[]; proc
   return { events, proc };
 }
 
-async function run(command: string, env: Record<string, string> | undefined, req: InvokeRequest): Promise<InvokeResult> {
+async function run(command: string, env: NodeJS.ProcessEnv | undefined, req: InvokeRequest): Promise<InvokeResult> {
   const { events, proc } = await runLocked({ command, ...(env ? { env } : {}), ...req });
   return interpret(events, proc);
 }

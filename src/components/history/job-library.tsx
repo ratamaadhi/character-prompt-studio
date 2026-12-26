@@ -20,6 +20,7 @@ import { archiveJobs, useArchiveChanged } from "@/lib/job-archive";
 import { jobIsBusy } from "@/lib/imagegen";
 import { useJobRenamed, withJobName } from "@/lib/job-rename";
 import { useLocale } from "@/lib/locale";
+import { useRunner } from "@/lib/runner-context";
 import { useSelection } from "@/lib/use-selection";
 import { cn } from "@/lib/utils";
 
@@ -48,6 +49,7 @@ export function JobLibrary({ archived, search, setSearch }: {
   setSearch: (patch: LibrarySearch) => Promise<void>;
 }) {
   const { locale, t } = useLocale();
+  const { selection: runner } = useRunner();
   const navigate = useNavigate();
   const tRef = useRef(t);
   tRef.current = t;
@@ -319,9 +321,13 @@ export function JobLibrary({ archived, search, setSearch }: {
       toast.info(t("Sebagian media job ini sudah dihapus. Isi slot yang kosong, lalu analisis ulang untuk membuat job baru.", "Some of this job's media was deleted. Fill the empty slot, then re-analyze to create a new job."));
       return;
     }
+    if (!runner) {
+      toast.error(t("Belum ada runner. Siapkan di Pengaturan.", "No runner yet. Set one up in Settings."));
+      return;
+    }
     setDuplicatingId(id);
     try {
-      const { jobId } = await duplicateJob({ data: { id } });
+      const { jobId } = await duplicateJob({ data: { id, runner } });
       await refreshList();
       await fetchJobDetail(jobId, true).catch(() => null);
       // A duplicate is a new, active job, so from Archive there is nothing to open here.

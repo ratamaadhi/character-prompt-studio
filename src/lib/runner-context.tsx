@@ -60,7 +60,13 @@ export function RunnerProvider({ children }: { children: ReactNode }) {
       choices,
       choice,
       selection: choice
-        ? { runnerId: choice.runnerId, ...(choice.connectionId ? { connectionId: choice.connectionId } : {}), model }
+        ? {
+            runnerId: choice.runnerId,
+            ...(choice.connectionId ? { connectionId: choice.connectionId } : {}),
+            ...(choice.accountId ? { accountId: choice.accountId } : {}),
+            // A remembered model may belong to a runner that is no longer available.
+            model: choice.models.some((m) => m.id === model) ? model : "",
+          }
         : undefined,
       setChoiceKey: (k) => {
         setKey(k);

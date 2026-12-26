@@ -62,7 +62,7 @@ export interface CodexImageGenerator {
   generateImage(req: GenerateImageRequest): Promise<GeneratedImage>;
 }
 
-export function createCodexImageGenerator(opts: { command?: string; env?: Record<string, string> } = {}): CodexImageGenerator {
+export function createCodexImageGenerator(opts: { command?: string; env?: NodeJS.ProcessEnv } = {}): CodexImageGenerator {
   const command = opts.command ?? "codex";
   const codexHome = opts.env?.CODEX_HOME ?? process.env.CODEX_HOME ?? join(homedir(), ".codex");
 
@@ -150,7 +150,7 @@ export interface ImagegenAvailability {
 }
 
 /** Installed, new enough, logged in with ChatGPT. Whether the plan includes images is only known by generating. */
-export async function imagegenAvailability(opts: { command?: string; env?: Record<string, string>; timeoutMs?: number; locale?: Locale } = {}): Promise<ImagegenAvailability> {
+export async function imagegenAvailability(opts: { command?: string; env?: NodeJS.ProcessEnv; timeoutMs?: number; locale?: Locale } = {}): Promise<ImagegenAvailability> {
   const command = opts.command ?? "codex";
   const run = (args: string[]) =>
     runProcess({ command, args, cwd: tmpdir(), ...(opts.env ? { env: opts.env } : {}), signal: AbortSignal.timeout(opts.timeoutMs ?? 5_000) });

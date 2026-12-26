@@ -7,7 +7,9 @@ export interface AntigravityAdapterOptions {
   /** Override the `agy` binary path (primarily for testing). */
   command?: string;
   /** Extra environment variables merged over process.env. */
-  env?: Record<string, string>;
+  env?: NodeJS.ProcessEnv;
+  /** Folder of an app-managed account (D35); omit to use the system login. */
+  geminiDir?: string;
 }
 
 interface PendingRpc {
@@ -46,7 +48,7 @@ export function createAntigravityAdapter(opts?: AntigravityAdapterOptions): Runn
       const combinedText = [req.system.trim(), req.prompt.trim()].filter(Boolean).join("\n\n");
 
       return new Promise<InvokeResult>((resolve, reject) => {
-        const child = spawnProcess(command, [...ACP_ARGS], {
+        const child = spawnProcess(command, [...ACP_ARGS, ...(opts?.geminiDir ? ["--gemini-dir", opts.geminiDir] : [])], {
           cwd: req.workDir,
           env: { ...process.env, ...extraEnv },
           stdio: ["pipe", "pipe", "pipe"],

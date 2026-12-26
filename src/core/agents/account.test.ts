@@ -2,7 +2,7 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { accountEnv, accountStatus, loginAccount, logoutAccount, type AccountTarget, type ManagedAgentId } from "./account.ts";
+import { accountEnv, accountStatus, listAccountModels, loginAccount, logoutAccount, type AccountTarget, type ManagedAgentId } from "./account.ts";
 
 let dir: string;
 beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), "agent-account-test-")); });
@@ -31,7 +31,7 @@ require("readline").createInterface({ input: process.stdin }).on("line", (line) 
   if (method === "authenticate") { ${authenticate} }
   else if (method === "logout") { fs.rmSync(token, { force: true }); answer({ result: {} }); }
   else if (method === "session/new" && !(${signedIn})) answer({ error: { code: -32000, message: "Authentication required" } });
-  else answer({ result: {} });
+  else answer({ result: method === "session/new" ? { models: { availableModels: [{ modelId: "gemini-a", name: "Gemini A" }] } } : {} });
 });`);
 
 // The programs are shebang scripts; installer.smoke.ts covers Windows with the real ones.
@@ -45,6 +45,14 @@ describe.skipIf(process.platform === "win32")("agent accounts", () => {
     expect(await accountStatus(account)).toBe("signed-in");
     await logoutAccount(account);
     expect(await accountStatus(account)).toBe("signed-out");
+  });
+
+  it("lists the models of an Antigravity account, and none when it is signed out", async () => {
+    const account = await agy("save(); answer({ result: {} });");
+    await loginAccount(account);
+    expect(await listAccountModels(account)).toEqual([{ id: "gemini-a", label: "Gemini A" }]);
+    await logoutAccount(account);
+    expect(await listAccountModels(account)).toEqual([]);
   });
 
   it("keeps the Codex token in the account folder and reports the sign-in page", async () => {

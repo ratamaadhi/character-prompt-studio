@@ -3,6 +3,7 @@
 
 import { access, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { listModels, type ListedModel } from "../runner/models.ts";
 import { killTree, runProcess, spawnProcess, tail } from "../runner/process.ts";
 import { AgentSetupError } from "./errors.ts";
 
@@ -73,6 +74,18 @@ export async function loginAccount(target: AccountTarget, options: LoginOptions 
     throw new AgentSetupError(signal.aborted ? "login-timeout" : "login-failed", { cause });
   }
   if (await accountStatus(target, { signal: options.signal }) !== "signed-in") throw new AgentSetupError("login-failed");
+}
+
+/** Models this account can run. `agy models` cannot be pointed at an account, but a session lists them. */
+export async function listAccountModels(target: AccountTarget): Promise<ListedModel[]> {
+  if (target.id === "codex") return listModels("codex", { command: target.command, env: accountEnv("codex", target.folder) });
+  try {
+    const session = await antigravity(target, AbortSignal.timeout(CHECK_TIMEOUT_MS), (request) => request("session/new", { cwd: target.folder, mcpServers: [] }));
+    const { models } = session as { models?: { availableModels?: Array<{ modelId: string; name?: string }> } };
+    return (models?.availableModels ?? []).map(({ modelId, name }) => ({ id: modelId, label: name || modelId }));
+  } catch {
+    return [];
+  }
 }
 
 export async function logoutAccount(target: AccountTarget, options: AccountOptions = {}): Promise<void> {

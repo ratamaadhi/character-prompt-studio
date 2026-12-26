@@ -7,7 +7,8 @@ import { existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { createCodexImageGenerator, imagegenAvailability, promptWithRatio, type GenerateImageRequest, type GeneratedImage, type ImageRatio, IMAGE_RATIOS } from '../core/runner/codex-imagegen.ts';
 import { resolveRunnerCommand } from '../core/runner/detect.ts';
-import { runnerLookup } from './runner-lookup.server.ts';
+import { accountEnv, hasToken } from '../core/agents/account.ts';
+import { accountFolder, accountTarget, holdAccount } from './runner-lookup.server.ts';
 import { RunnerError, type ImageInput } from '../core/runner/types.ts';
 import type { Store } from './store.server.ts';
 import { assertWorkAllowed } from './work-gate.server.ts';
@@ -33,9 +34,31 @@ function missingAttachment(locale: Locale, label?: string): string {
 
 export type ImagegenBackendFactory = (db: Store) => Promise<ImagegenBackend>;
 
+/** The chosen Codex account. Without a choice: the system login, or the first account when Codex is not on this system. */
+async function imagegenAccountId(db: Store, systemCodex: boolean): Promise<string | undefined> {
+  const chosen = db.setting<StoredSettings>(SETTINGS_KEY)?.accountId;
+  if (chosen || systemCodex) return chosen;
+  for (const account of db.agentAccounts()) if (account.agentId === 'codex' && await hasToken('codex', accountFolder(db, account))) return account.id;
+  return undefined;
+}
+
+const unavailable = (reason: string): ImagegenBackend => ({
+  generate: () => Promise.reject(new RunnerError('codex', 'unavailable', reason)),
+  availability: async () => ({ state: 'not-installed', reason }),
+});
+
 export const defaultImagegenBackend: ImagegenBackendFactory = async (db) => {
-  const { path } = await resolveRunnerCommand('codex', await runnerLookup(db));
-  if (!path) return { generate: () => Promise.reject(new RunnerError('codex', 'unavailable', 'Codex CLI not found.')), availability: async (locale = 'id') => ({ state: 'not-installed', reason: translate(locale, 'Codex CLI tidak terpasang.', 'Codex CLI is not installed.') }) };
+  const { path } = await resolveRunnerCommand('codex', { overrides: db.runnerPaths() });
+  const accountId = await imagegenAccountId(db, Boolean(path));
+  if (accountId) {
+    const target = await accountTarget(db, accountId).catch((cause: Error) => cause);
+    // The chosen account was deleted or Codex is gone. Say so; never switch to another account.
+    if (target instanceof Error) return unavailable(target.message);
+    const { command, folder } = target;
+    const env = accountEnv('codex', folder);
+    return { generate: (req) => holdAccount(accountId, () => createCodexImageGenerator({ command, env }).generateImage(req)), availability: (locale = 'id') => imagegenAvailability({ command, env, locale }) };
+  }
+  if (!path) return unavailable(db.uiText('Codex CLI tidak terpasang.', 'Codex CLI is not installed.'));
   return { generate: createCodexImageGenerator({ command: path }).generateImage, availability: (locale = 'id') => imagegenAvailability({ command: path, locale }) };
 };
 
@@ -72,7 +95,8 @@ export interface GenerationSnapshot {
   snapshotHash: string;
 }
 
-interface StoredSettings { enabled: boolean; test?: ImagegenStatus['test'] }
+/** `accountId`: Codex account that generates; absent = the system login. */
+interface StoredSettings { enabled: boolean; accountId?: string; test?: ImagegenStatus['test'] }
 
 const ERRORS: Record<string, [string, string]> = {
   unavailable: ['Codex tidak tersedia.', 'Codex is unavailable.'],
@@ -114,6 +138,11 @@ export class Imagegen {
     return this.status.promise;
   }
 
+  async setAccount(accountId?: string): Promise<ImagegenStatus> {
+    if (accountId && this.db.agentAccount(accountId).agentId !== 'codex') throw new Error(this.db.uiText('Pilih akun Codex.', 'Choose a Codex account.'));
+    this.saveSettings({ accountId, test: undefined });
+    return this.getStatus();
+  }
   async setEnabled(enabled: boolean): Promise<ImagegenStatus> { this.saveSettings({ enabled }); return this.getStatus(); }
 
   /** Generates one image from a fixed prompt. The image is not kept. */

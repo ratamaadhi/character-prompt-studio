@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useLocale } from "@/lib/locale";
+import { useRunner } from "@/lib/runner-context";
 import { looksEnglish } from "@/lib/looks-english";
 import { cn } from "@/lib/utils";
 import { refineReversePart, setReverseParts } from "@/server/api";
@@ -72,6 +73,7 @@ export function PartsPanel({
   className?: string;
 }) {
   const { locale, t } = useLocale();
+  const { selection } = useRunner();
   const tRef = useRef(t);
   tRef.current = t;
   const modeLabels: Record<PartMode, string> = useMemo(() => ({
@@ -393,7 +395,7 @@ export function PartsPanel({
     setRefineError(null);
     setRefinePreview(null);
     try {
-      const res = await refineReversePart({ data: { jobId: job.id, partId: part.id, text: trimmed } });
+      const res = await refineReversePart({ data: { jobId: job.id, partId: part.id, text: trimmed, runner: selection } });
       setRefinePreview({
         partId: part.id,
         input: trimmed,

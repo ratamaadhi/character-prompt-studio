@@ -139,6 +139,14 @@ describe("createAntigravityAdapter", () => {
     ]);
   });
 
+  it("runs on an app-managed account when it gets that account's folder", async () => {
+    const dir = await makeTempDir();
+    const recordFile = join(dir, "records.ndjson");
+    await createAntigravityAdapter({ command: FAKE_AGY, env: { FAKE_AGY_RECORD_FILE: recordFile }, geminiDir: "/account" }).invoke(makeBaseReq(dir));
+    const startup = (await readRecords(recordFile)).find((r) => r.type === "startup");
+    expect(startup?.argv?.slice(-2)).toEqual(["--gemini-dir", "/account"]);
+  });
+
   it("calls session/set_model when req.model is provided and integrates with runStructured", async () => {
     const dir = await makeTempDir();
     const recordFile = join(dir, "records.ndjson");

@@ -74,6 +74,8 @@ export interface RunnerChoice {
   runnerId: RunnerId;
   /** Only for "openai-compatible". */
   connectionId?: string;
+  /** Only for an account the app keeps (D35); absent = the system login. */
+  accountId?: string;
   /** Display, e.g. "Claude Code" or the connection name. */
   label: string;
   installed: boolean;
@@ -105,6 +107,8 @@ export interface RunnerSelection {
   connectionId?: string;
   /** "" or undefined = runner default. */
   model?: string;
+  /** An account the app keeps (D35); absent = the system login. */
+  accountId?: string;
 }
 
 export interface ConnectionView {

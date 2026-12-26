@@ -19,6 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { characterRatioOptions, RatioBlock } from "@/components/workspace/ratio-select";
 import { useLocale } from "@/lib/locale";
+import { useRunner } from "@/lib/runner-context";
 import { BLOCK_WORD_LIMIT } from "@/lib/prompt-marks";
 import { cn } from "@/lib/utils";
 
@@ -85,6 +86,7 @@ export function CharacterBlockEditor({
   onSaved: (job: Job) => void;
 }) {
   const { t } = useLocale();
+  const { selection } = useRunner();
   const humanShortFields: [Exclude<keyof Human, "pronoun">, string][] = [
     ["descriptor", t("Sebutan subjek", "Subject descriptor")],
     ["age", t("Usia", "Age")],
@@ -262,7 +264,7 @@ export function CharacterBlockEditor({
     setLiveStatus("");
     setActionError(null);
     try {
-      const j = await regenerateSlot({ data: { jobId: job.id, slot } });
+      const j = await regenerateSlot({ data: { jobId: job.id, slot, runner: selection } });
       onSaved(j);
       if (j.result?.refusal) {
         setSaveRefusal(j.result.refusal);

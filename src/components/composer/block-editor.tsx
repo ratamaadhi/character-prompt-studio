@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { composerRatioOptions, RatioBlock } from "@/components/workspace/ratio-select";
 import { policySwapWarning } from "@/lib/composer-input";
 import { useLocale } from "@/lib/locale";
+import { useRunner } from "@/lib/runner-context";
 import { BLOCK_WORD_LIMIT, PromptText, wordCount } from "@/lib/prompt-marks";
 import { cn } from "@/lib/utils";
 import { formatBlockEditorError, type BlockEditorError } from "@/lib/runner-error";
@@ -85,6 +86,8 @@ export function ComposerBlockEditor({
   frozenIdentity?: { name: string; identity: string };
 }) {
   const { locale, t } = useLocale();
+  const { choice, selection } = useRunner();
+  const runnerLabel = choice?.label ?? job.runner.label;
   const localeRef = useRef(locale);
   localeRef.current = locale;
   const tRef = useRef(t);
@@ -360,8 +363,8 @@ export function ComposerBlockEditor({
       setConfirm({
         title: t("Ulang pose semua panel?", "Regenerate pose for all panels?"),
         description: t(
-          `Pose dan kamera di semua panel akan diganti hasil baru dari ${job.runner.label}. Hasilnya baru tersimpan setelah Simpan & rakit ulang.`,
-          `Pose and camera in all panels will be replaced with new output from ${job.runner.label}. Changes are saved only after Save & reassemble.`,
+          `Pose dan kamera di semua panel akan diganti hasil baru dari ${runnerLabel}. Hasilnya baru tersimpan setelah Simpan & rakit ulang.`,
+          `Pose and camera in all panels will be replaced with new output from ${runnerLabel}. Changes are saved only after Save & reassemble.`,
         ),
         confirmLabel: t("Ulang pose", "Regenerate pose"),
         onConfirm: () => void runRegenerate(slot),
@@ -373,12 +376,12 @@ export function ComposerBlockEditor({
       title: t(`Ganti edit di blok ${name}?`, `Replace edits in ${name}?`),
       description: crossPanel
         ? t(
-            `Edit di blok ${name} serta pose dan kamera di semua panel akan diganti hasil baru dari ${job.runner.label}. Hasilnya baru tersimpan setelah Simpan & rakit ulang.`,
-            `Edits in ${name} and pose/camera in all panels will be replaced with new output from ${job.runner.label}. Changes are saved only after Save & reassemble.`,
+            `Edit di blok ${name} serta pose dan kamera di semua panel akan diganti hasil baru dari ${runnerLabel}. Hasilnya baru tersimpan setelah Simpan & rakit ulang.`,
+            `Edits in ${name} and pose/camera in all panels will be replaced with new output from ${runnerLabel}. Changes are saved only after Save & reassemble.`,
           )
         : t(
-            `Edit di blok ${name} akan diganti hasil baru dari ${job.runner.label}. Hasilnya baru tersimpan setelah Simpan & rakit ulang.`,
-            `Edits in ${name} will be replaced with new output from ${job.runner.label}. Changes are saved only after Save & reassemble.`,
+            `Edit di blok ${name} akan diganti hasil baru dari ${runnerLabel}. Hasilnya baru tersimpan setelah Simpan & rakit ulang.`,
+            `Edits in ${name} will be replaced with new output from ${runnerLabel}. Changes are saved only after Save & reassemble.`,
           ),
       confirmLabel: crossPanel ? t("Ganti & ulang pose", "Replace & regenerate pose") : t("Ganti & ulang", "Replace & regenerate"),
       tone: "destructive",
@@ -389,7 +392,7 @@ export function ComposerBlockEditor({
   async function runRegenerate(slot: Slot) {
     setBusySlot(slot);
     try {
-      const fresh = await regenerateComposerDraft({ data: { jobId: job.id, slot, analysis: draft } });
+      const fresh = await regenerateComposerDraft({ data: { jobId: job.id, slot, analysis: draft, runner: selection } });
       setDraft((d) => ({ ...d, [slot]: fresh[slot] }));
       setSlotBaseline((b) => ({ ...b, [slot]: structuredClone(fresh[slot]) }));
       setRegenerated(true);
@@ -467,12 +470,12 @@ export function ComposerBlockEditor({
           <SheetDescription>
             {multiPanel
               ? t(
-                  `Identitas, outfit, latar dan cahaya dipakai semua panel. Pose dan kamera hanya untuk panel ini. Ulang memakai runner ${job.runner.label}; hasil baru tersimpan setelah Simpan & rakit ulang.`,
-                  `Identity, outfit, scene, and light apply to all panels. Pose and camera are for this panel only. Regenerate uses ${job.runner.label}; changes save after Save & reassemble.`,
+                  `Identitas, outfit, latar dan cahaya dipakai semua panel. Pose dan kamera hanya untuk panel ini. Ulang memakai runner ${runnerLabel}; hasil baru tersimpan setelah Simpan & rakit ulang.`,
+                  `Identity, outfit, scene, and light apply to all panels. Pose and camera are for this panel only. Regenerate uses ${runnerLabel}; changes save after Save & reassemble.`,
                 )
               : t(
-                  `Ubah analisis per blok, lalu lihat pratinjau atau simpan. Ulang memakai runner ${job.runner.label}; hasil baru tersimpan setelah Simpan & rakit ulang.`,
-                  `Edit the analysis block by block, then preview or save. Regenerate uses ${job.runner.label}; changes save after Save & reassemble.`,
+                  `Ubah analisis per blok, lalu lihat pratinjau atau simpan. Ulang memakai runner ${runnerLabel}; hasil baru tersimpan setelah Simpan & rakit ulang.`,
+                  `Edit the analysis block by block, then preview or save. Regenerate uses ${runnerLabel}; changes save after Save & reassemble.`,
                 )}
           </SheetDescription>
         </SheetHeader>

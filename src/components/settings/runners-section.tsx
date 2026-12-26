@@ -40,6 +40,7 @@ export function RunnersSection({
         data: {
           runnerId: choice.runnerId,
           ...(choice.connectionId ? { connectionId: choice.connectionId } : {}),
+          ...(choice.accountId ? { accountId: choice.accountId } : {}),
           ...(modelId ? { model: modelId } : {}),
         },
       });
