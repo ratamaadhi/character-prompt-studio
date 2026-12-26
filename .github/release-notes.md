@@ -5,11 +5,12 @@
      names. The website shows only that section, and the release job fails if it names another version. -->
 Character Prompt Studio {{VERSION}} untuk macOS, Windows, dan Linux.
 
-## Yang baru di 0.8.1
+## Yang baru di 0.9.0
 
-- **Mac:** setelah update ini, aplikasi tidak lagi meminta password Mac untuk membuka "Character Prompt Studio Safe Storage" setiap kali diperbarui.
-- **Mac, jika Anda sudah masuk di versi 0.8.0:** Anda akan diminta masuk dengan akun Google sekali lagi. Trial, pembelian, Riwayat, dan Galeri Anda tidak berubah.
-- **Windows dan Linux:** tidak ada perubahan di versi ini.
+- **Belum punya agent AI?** Codex dan Antigravity sekarang bisa dipasang langsung dari aplikasi. Pilih Antigravity jika Anda berlangganan Google AI, atau Codex jika berlangganan ChatGPT, lalu masuk lewat browser.
+- **Beberapa akun:** simpan lebih dari satu akun Codex atau Antigravity, lalu pilih yang dipakai di bilah atas. Aplikasi tidak pernah berpindah akun sendiri.
+- **Proses ulang mengikuti bilah atas:** mengulang job atau satu bagian sekarang memakai agent dan akun yang sedang dipilih, bukan agent yang pertama kali membuatnya.
+- **Pesan lebih jelas:** aplikasi memberi tahu saat kuota agent habis, dan menandai akun ChatGPT Free yang tidak bisa dipakai untuk Generate gambar.
 
 ## Unduh
 
@@ -25,7 +26,7 @@ Tidak yakin Mac Anda jenis yang mana? Klik menu Apple → **About This Mac**. Ji
 
 ## Yang dibutuhkan
 
-Aplikasi ini memakai agent AI yang sudah terpasang dan login di komputer Anda: Claude Code, Codex, OpenCode, atau Antigravity. Minimal satu harus terpasang. ffmpeg untuk mengolah video sudah disertakan, jadi tidak perlu dipasang sendiri.
+Aplikasi ini memakai agent AI dengan langganan Anda sendiri: Claude Code, Codex, OpenCode, atau Antigravity. Cukup satu. Jika sudah terpasang dan login di komputer Anda, agent itu langsung dipakai. Jika belum ada, pasang Codex atau Antigravity dari layar **Siapkan agent** di aplikasi (unduhan sekitar 100–335 MB). ffmpeg untuk mengolah video sudah disertakan, jadi tidak perlu dipasang sendiri.
 
 Jika agent Anda tidak terdeteksi, buka **Pengaturan**, bagian **Runner & tes vision**, lalu isi path ke file agent-nya secara manual.
 
@@ -87,3 +88,5 @@ Server akun hanya menerima data akun Google Anda (nama dan email) serta nama dan
 ## Keterbatasan yang diketahui
 
 - Video berformat AV1 belum bisa diproses.
+- Memasang Codex dari aplikasi bisa ditolak sementara di jaringan yang dipakai banyak orang, karena GitHub membatasi permintaan per jaringan. Coba lagi sekitar satu jam kemudian atau pakai jaringan lain.
+- Linux: masuk ke Antigravity dari aplikasi tidak bisa dilakukan dalam sesi SSH, dan belum diuji di desktop dengan keyring (misalnya GNOME Keyring).
