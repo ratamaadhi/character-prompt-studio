@@ -12,10 +12,13 @@ export type VideoStyle = Exclude<Style, "editorial">;
 
 const SURFACE: Record<Surface, string> = {
   // Composer's policy-safe swap rewrites "skin surface with visible pores" (source matching skill).
-  skin: "high-detail skin surface with visible pores and natural imperfections, slight natural facial asymmetry, a few stray flyaway hairs",
+  skin: "high-detail skin surface with visible pores and natural imperfections, slight natural facial asymmetry",
   animal: "natural fur, feather or scale texture with uneven sheen",
   fabric: "high-detail fabric texture with visible weave, realistic cloth creasing and slight pilling",
 };
+
+/** Skin only: left out when headwear covers the hair, where it would pull strands into view. */
+const LOOSE_HAIR = "a few stray flyaway hairs";
 
 const PHOTO_FINISH: Record<Style, string> = {
   "raw-mobile": "unedited smartphone capture, slight sensor noise, mild lens distortion, imperfect auto white balance",
@@ -39,9 +42,10 @@ const COMMON_FAILURES = ["plastic sheen", "oversharpened detail", "CGI render lo
 const VIDEO_FAILURES = ["face morphing", "jittery limbs", "floaty weightless motion"];
 
 /** Lowercase realism phrase without a final period, for the end of a camera or style sentence. */
-export function realism(surface: Surface, finish: { photo: Style } | { video: VideoStyle }): string {
+export function realism(surface: Surface, finish: { photo: Style } | { video: VideoStyle }, { hairCovered = false } = {}): string {
   const capture = "photo" in finish ? PHOTO_FINISH[finish.photo] : VIDEO_FINISH[finish.video];
-  return `${SURFACE[surface]}, ${capture}, photorealistic`;
+  const texture = surface === "skin" && !hairCovered ? `${SURFACE.skin}, ${LOOSE_HAIR}` : SURFACE[surface];
+  return `${texture}, ${capture}, photorealistic`;
 }
 
 /** Generated-look failures to steer away from; video adds temporal artefacts. */

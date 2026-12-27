@@ -18,14 +18,14 @@ references below are matching (M) and outfit swap (O). The archive is read-only.
 | O six-slot template, pose/scene lock and fabric physics | adapt | Split into M seven slots; include preserved expression/hand placement, drape and contact shadows. |
 | M frame and tail raw-mobile, studio-clean, cinematic, editorial | adapt | Frames are exact preset strings except `vertical 9:16`, which follows the output ratio (`Input.ratio`, default 9:16); the tail comes from `realism.ts` (skin) plus an Avoid sentence (D20). Both stay subject to policy-safe substitution and source attribution. |
 | O four frame and fabric realism presets | adapt | Outfit preset keeps its own frames, with the same output ratio substitution; the fabric tail comes from `realism.ts` (D20), with safe substitutions. |
-| M frozen identity age/visible ancestry/skin and frozen traits build then hair; intensity 0–3 | adapt | Evidence only; no guessed ethnicity or invented anatomy, image outranks intensity. Saved identity is verbatim. |
+| M frozen identity age/visible ancestry/skin and frozen traits build then hair; intensity 0–3 | adapt | Evidence only; no guessed ethnicity or invented anatomy, image outranks intensity. Identity also records visible facial features, because skin tone alone anchors a face weakly. Traits record neutral body proportions, and assembly locks them to identity whenever outfit or pose comes from another image. Saved identity is verbatim. |
 | M sheet wording only for genuine labeled turnaround; plain photo/collage caveat | adapt | Analyzer records reference type and warning; gendered wording removed by D8. |
 | M missing identity reference and video frame extraction | adapt | PRD requires identity image, and Composer accepts stills; video belongs to Motion. |
 | M compact lowercase reference tokens, actual attachments only | keep | Validated mappings and notes; attachment order follows input. |
 | M distinct variant scene references and O multiple wardrobe references | adapt | User controls mapped roles and mentions; never silently blend outfits or invent settings. |
 | M freeze identity and traits verbatim across variants; each block standalone; number 1…n | adapt | Independent array entries, frozen identity, count validation; UI numbers blocks. |
 | M pose/camera variations; mixed settings home/store/studio/outdoor | adapt | Vary pose/camera as PRD requires; settings only vary if supported by supplied reference. |
-| M pose accessories and identity eyewear; user can override | keep | Analysis instructions preserve glasses by default, respect notes, report omissions. |
+| M pose accessories and identity eyewear; user can override | keep | Analysis instructions preserve glasses by default, respect notes, report omissions. Kept glasses get their own sentence locked from the identity image (`splitOutfit`). |
 | M face-covering prop may be lowered with disclosure | keep | Minimal change and analyzer warning. |
 | M outfit top-to-bottom, indefinite articles, Oxford comma, fit/fabric/cut, wrist items/eyewear, bag/shoes | keep | Structured outfit list; list rendering and analysis instructions. |
 | M scene left-to-right then wall/ceiling, positional tags, visible countable objects | keep | Structured scene list and analysis instructions. |
@@ -35,7 +35,7 @@ references below are matching (M) and outfit swap (O). The archive is read-only.
 | M follow-up replacement changes only requested role and re-identifies upload order | adapt | Mappings and slot request; attachments expose order. |
 | M/O Flow safe swaps for anatomy, fitted clothing, amateur photography, skin/collarbone | adapt | Default safe replacements surfaced separately; raw opt-out available, immutable saved identity cannot be rewritten. |
 | O wardrobe neckline/sleeve/fabric/pattern/fit, rise/length/silhouette, footwear and accessories | keep | Analysis request specifies all visible details. |
-| O generic headwear copied from outfit; don't invent; describe hair under it | keep | Analysis instructions preserve reference evidence. |
+| O generic headwear copied from outfit; don't invent; describe hair under it | keep | Analysis marks any headwear that hides the hair with "covering all hair"; assembly then drops loose-hair cues and adds a coverage sentence. No garment-specific rule (D8). |
 | O coordinate headwear shade/fabric/drape if already worn | adapt | Generic optional coordination only when supported or requested; never automatic hijab rule (D8). |
 | O mannequin/flat lay garments only; absent shoes retained from base with disclosure | keep | Analysis instructions and warnings. |
 | O cropped listings: plain visible reading and flag hidden details | keep | Analysis instructions and warnings. |

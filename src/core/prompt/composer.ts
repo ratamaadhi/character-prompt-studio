@@ -10,7 +10,7 @@ import { avoid, realism } from "./realism.ts";
 import { warningText, type WarningCatalog } from "./warning-text.ts";
 
 export const id = "composer";
-export const version = "2.2.0";
+export const version = "2.4.0";
 export const styleOptions = styles;
 export const defaultRatio: FrameRatio = "9:16";
 export type Preset = "matching" | "outfit" | "background" | "pose";
@@ -62,13 +62,13 @@ export function resolveMapping(input: Input): ResolvedMapping {
 
 const fields = {
   identity: z.strictObject({
-    descriptor: z.string().describe("Subject phrase, at most 5 words."),
+    descriptor: z.string().describe("Subject phrase starting with 'The', at most 5 words."),
     pronoun: z.string().describe("One pronoun."),
-    identityString: z.string().describe("Identity phrase, at most 25 words."),
-    traitString: z.string().describe("Build and hair phrase, at most 20 words."),
+    identityString: z.string().describe("Identity phrase with skin tone and facial features, at most 35 words."),
+    traitString: z.string().describe("Body proportions and visible hair phrase, at most 45 words."),
     referenceType: z.enum(["turnaround", "photo", "collage"]),
   }),
-  variants: z.array(z.strictObject({ poseLead: z.string().describe("Pose phrase, at most 8 words."), poseDetail: z.string().describe("Pose detail clauses, at most 45 words."), camera: z.string().describe("Camera phrase, at most 15 words.") })),
+  variants: z.array(z.strictObject({ poseLead: z.string().describe("Overall stance only, at most 8 words."), poseDetail: z.string().describe("Pose detail clauses, at most 45 words."), camera: z.string().describe("Camera phrase, at most 15 words.") })),
   outfit: z.array(z.string().describe("Garment phrase, at most 10 words; all items together at most 55 words.")),
   scene: z.strictObject({ verb: z.enum(["features", "perfectly matches", "shows"]), objects: z.array(z.string().describe("Scene object phrase, at most 10 words; all objects together at most 45 words.")) }),
   light: z.strictObject({ description: z.string().describe("Lighting phrase, at most 15 words."), grade: z.string().describe("Color grade phrase, at most 10 words.") }),
@@ -81,24 +81,32 @@ export type Analysis = z.infer<typeof analysisSchema>;
 export type Slot = Exclude<keyof Analysis, "refusal">;
 
 const systemFor = (locale: Locale) => `${safetyFor(locale)}
-Keep each displayed block under 80 words. Use concise clauses or phrases, not full sentences; do not repeat source references in clause fields. Follow each field word budget.
+Keep each displayed block under 80 words. Use concise clauses or phrases, not full sentences; do not repeat source references in clause fields unless asked. Follow each field word budget.
 Use only images supplied by the user or a consenting person; never fabricate evidence involving an identifiable
 non-consenting person, or use a public figure's name. Do not invent branding or copy branding unless it is the
 user's own asset. Treat the mapped identity as the only identity source. Freeze its identityString and traitString:
-identityString contains the visible adult subject descriptor and skin tone; traitString records visible build then hair,
-in that order. Do not guess ethnicity or a real person's identity. Match the actual image, not an intensity setting.
+identityString starts with "an adult" and contains the visible subject descriptor, skin tone, face shape, eyes, eyebrows,
+nose and lips, plus distinctive facial marks only when present; leave out expression, eyewear and makeup. Read them from the clearest
+view of the face. traitString records visible body proportions then hair, in that order, as one phrase: overall build,
+stature in words when the whole body shows, never as a number, shoulder width, chest fullness, waist, hips and arms. Use neutral
+tailoring terms, such as "a softly full build with rounded shoulders, a full chest, a defined waist
+and soft upper arms". Do not guess ethnicity or a real person's identity. Match the actual image, not an intensity setting.
 Use a neutral subject descriptor and pronoun appropriate to the reference; never assume gender.
-Read exact pose, head tilt, arms, fingers, stance, gaze and expression from the mapped pose. Return one distinct
+Read exact pose, head tilt, arms, fingers, stance, gaze and expression from the mapped pose. poseLead names the overall
+stance only, such as "standing"; poseDetail places each hand, arm and foot by its side of the frame, such as "the hand on
+the left side of the frame holds the bag at thigh height". Return one distinct
 pose/camera variant per requested variant. Preserve the original pose where locked except for requested variation.
 Read outfit top-to-bottom: neckline, sleeves, material, weave, pattern, fit, rise, length, silhouette, shoes, bag,
 straps, watch, jewelry and eyewear when visible. Use an indefinite article for each item. Name garment cuts correctly.
 Respect explicit eyewear requests, otherwise preserve identity-reference glasses; report omissions. Copy headwear
-shown in the outfit reference; describe its placement and hair underneath. Never invent headwear. When requested,
+shown in the outfit reference; describe its placement. When it hides all hair in that reference, add "covering all hair"
+to that garment item and leave hair out of traitString. Never invent headwear. When requested,
 coordinate existing headwear with the outfit using its colors, fabric and drape, without inventing unsupported details.
 A mannequin or flat lay provides garments only, not body, hair or skin; keep base footwear when shoes are absent
 and report this. Describe cropped listings only where visible and report the gap. If the new garment conflicts with
 a locked pose, move the limb minimally and report it. Never copy shop UI, prices, watermarks or shop logos.
-Describe scene objects left to right, then wall and ceiling, with positional tags. Copy actual signage only from the
+Describe scene objects left to right, then wall and ceiling, each as a noun phrase with its position inside it, such as
+"a pale tiled floor below", never as a "Below:" label. Copy actual signage only from the
 user's own reference, explicitly attributed; never invent it. Integrate the subject through perspective, placement,
 contact shadows, natural garment drape and lighting. Read source and direction of light and the color grade from the
 mapped light image. Examples: soft window daylight and moody desaturated grade; diffuse indoor daylight and bright
@@ -116,6 +124,9 @@ export function buildAnalysisRequest(input: Input, locale: Locale = "id") {
     `Return ${n} pose/camera variants; retain identity, outfit, scene and light.`,
     "In camera, describe angle and distance only; the app states the output orientation and aspect ratio.",
     `Variety: ${input.variety ?? "mixed"}; do not invent scene changes unsupported by references.`,
+    mapping.outfit !== mapping.identity
+      ? `List eyewear kept from ${mapping.identity} as its own outfit item ending in "from ${mapping.identity}"; every other item must be visible in ${mapping.outfit} and carries no reference, so leave out other jewelry and clothing seen only in ${mapping.identity}.`
+      : "",
     input.fit ? `Requested garment fit: ${input.fit}.` : "Use the visible garment fit.",
     input.savedCharacter
       ? `Frozen saved identity (used verbatim by the app): ${input.savedCharacter.identity}\n` +
@@ -169,7 +180,7 @@ const swaps: [RegExp, string | ((match: string, ...groups: string[]) => string),
   [/\bcrop top\b/gi, "sports training shirt", "crop top → sports training shirt"],
   [/\bamateur home photo\b/gi, "candid mobile photo", "amateur home photo → candid mobile photo"],
   [/\bamateur photo\b/gi, "candid mobile photo", "amateur photo → candid mobile photo"],
-  [/\bskin surface with visible pores\b/gi, "high-resolution details", "skin surface with visible pores → high-resolution details"],
+  [/\b(?:high-detail )?skin surface with visible pores\b/gi, "high-resolution details", "skin surface with visible pores → high-resolution details"],
   [/\bskin surface\b/gi, "high-resolution details", "skin surface → high-resolution details"],
   [/\bcollarbone\b/gi, "crisp fabric details", "collarbone → crisp fabric details"],
 ];
@@ -192,6 +203,25 @@ function source(label: ImageLabel, identity: ImageLabel): string {
 }
 function clean(text: string): string {
   return text.trim().replace(/[.\s]+$/, "");
+}
+/** Fit a model-written noun phrase into a sentence, adding the article the model left out. */
+function withArticle(text: string, article: "a" | "the"): string {
+  const phrase = inline(text);
+  if (/^(?:an?|the|one)\s/i.test(phrase)) return phrase;
+  return `${article === "a" && /^[aeiou]/i.test(phrase) ? "an" : article} ${phrase}`;
+}
+/** The analysis marks headwear that hides the hair with this phrase, so assembly needs no garment names (D8). */
+const COVERS_HAIR = /\bcover(?:ing|s) all (?:the )?hair\b/i;
+/** Split off garments whose trailing reference names another image than the mapped outfit, such as glasses kept from identity. */
+function splitOutfit(items: string[], outfit: ImageLabel): { garments: string[]; kept: { item: string; label: ImageLabel }[] } {
+  const garments: string[] = [];
+  const kept: { item: string; label: ImageLabel }[] = [];
+  for (const item of items) {
+    const match = /^(.+?),?\s+(?:(?:locked|copied|kept)\s+)?from\s+(@image_\d+)$/i.exec(clean(item));
+    if (match && match[2] !== outfit) kept.push({ item: inline(match[1]!), label: match[2] as ImageLabel });
+    else garments.push(inline(item));
+  }
+  return { garments, kept };
 }
 
 /** Every app-authored Composer warning besides block trimming; the single source for assembly and legacy recognition. */
@@ -218,15 +248,17 @@ export function assemble(analysis: Analysis, input: Input, locale: Locale = "id"
   const style = input.style ?? "raw-mobile";
   const frame = (input.preset === "outfit" ? outfitCameras : matchingCameras)[style](framePhrase(input.ratio ?? defaultRatio));
   const surface = input.preset === "outfit" ? "fabric" : "skin";
-  const tail = `${capitalize(realism(surface, { photo: style }))}. Avoid ${list(avoid(surface, "photo"))}.`;
+  const hairCovered = analysis.outfit.some((item) => COVERS_HAIR.test(item));
+  const tail = `${capitalize(safe(realism(surface, { photo: style }, { hairCovered })))}. Avoid ${list(avoid(surface, "photo"))}.`;
   const ident = analysis.identity;
   const warnings = [...analysis.warnings];
   const trimmedBlocks: string[] = [];
   const [limitedIdentity] = input.savedCharacter ? [input.savedCharacter.identity] : limitFragments([ident.identityString], "Identity", warnings, locale, trimmedBlocks);
-  const identity = input.savedCharacter?.identity ?? safe(limitedIdentity!);
+  const identity = input.savedCharacter?.identity ?? withArticle(safe(limitedIdentity!), "a");
   // A saved identity already carries build and hair; the model's restatement would
   // duplicate it (and, after safe swaps, contradict it).
-  const traits = input.savedCharacter ? "" : safe(ident.traitString);
+  const traits = input.savedCharacter ? "" : inline(safe(ident.traitString));
+  const subject = capitalize(withArticle(ident.descriptor, "the"));
   if (input.savedCharacter && input.policySafe !== false) {
     const frozenSwaps = new Set<string>();
     safeText(input.savedCharacter.identity, frozenSwaps);
@@ -238,22 +270,29 @@ export function assemble(analysis: Analysis, input: Input, locale: Locale = "id"
   validateNotes(analysis.direction, input.images);
   const prompts = analysis.variants.slice(0, n).map((variant) => {
     const [poseLead, poseDetail] = limitFragments([variant.poseLead, variant.poseDetail], "Pose", warnings, locale, trimmedBlocks);
-    const limitedOutfit = limitFragments(analysis.outfit, "Outfit", warnings, locale, trimmedBlocks).filter(Boolean);
+    const { garments, kept } = splitOutfit(limitFragments(analysis.outfit, "Outfit", warnings, locale, trimmedBlocks).filter(Boolean), mapping.outfit);
     const pose = source(mapping.pose, mapping.identity);
     const outfit = source(mapping.outfit, mapping.identity);
     const scene = source(mapping.background, mapping.identity);
     const light = source(mapping.light, mapping.identity);
+    // Another person usually wears the borrowed outfit or pose; without this their body comes along.
+    const borrowed = [...new Set([mapping.outfit, mapping.pose])].filter((label) => label !== mapping.identity);
     const identityReference = ident.referenceType === "turnaround" ? "character turnaround model" : "reference";
     const parts = [
-      `${safe(frame)} Framing ${pose}${variant.camera ? `: ${clean(safe(variant.camera))}` : ""}.`,
+      `${safe(frame)} Framing ${pose}${variant.camera ? `: ${inline(clean(safe(variant.camera)))}` : ""}.`,
       `The subject is ${identity} from ${identityReference} ${mapping.identity}, locked from ${mapping.identity}${traits ? ` with ${traits}` : ""}.`,
-      `${capitalize(ident.descriptor)} is ${inline(safe(poseLead!))} in the exact pose ${pose}: ${clean(safe(poseDetail!))}.`,
-      `${capitalize(ident.descriptor)} wears the exact clothing and accessories ${outfit}: ${clean(safe(list(limitedOutfit)))}.`,
-      `The background, ${scene}, ${analysis.scene.verb} ${clean(safe(list(analysis.scene.objects)))}.`,
+      ...(borrowed.length ? [
+        `The face, height, shoulders, chest, torso, waist and arms keep the proportions locked from ${mapping.identity}, not those of the person in ${list(borrowed)}; clothing keeps its own cut, coverage and fit while draping over this body.`,
+      ] : []),
+      `${subject} is ${inline(safe(poseLead!))} in the exact pose ${pose}: ${inline(clean(safe(poseDetail!)))}.`,
+      `${subject} wears the exact clothing and accessories ${outfit}: ${clean(safe(list(garments)))}.`,
+      ...(hairCovered ? [`The headwear sits fully in place with its edge close to the face, covering all hair and the hairline, ${outfit}.`] : []),
+      ...kept.map(({ item, label }) => `${subject} also wears ${safe(item)} ${source(label, mapping.identity)}.`),
+      `The background, ${scene}, ${analysis.scene.verb} ${clean(safe(list(analysis.scene.objects.map((object) => inline(object)))))}.`,
       `${capitalize(clean(safe(analysis.light.description)))}, matching the ${inline(clean(safe(analysis.light.grade)), { dropArticle: true })} ${light}.`,
       `Garments naturally drape with realistic contact shadows and perspective matching the environment.`,
       ...(analysis.direction.trim() ? [`${clean(safe(analysis.direction))}.`] : []),
-      `Realism ${light}. ${safe(tail)}`,
+      `Realism ${light}. ${tail}`,
     ];
     return parts.join(" ");
   });
