@@ -21,7 +21,7 @@ import {
   withIndefiniteArticle,
   TRIMMED_BLOCK_WARNING,
 } from "./shared.ts";
-import { framePhrase, type ImageRatio } from "./ratio.ts";
+import { framePhrase, type FrameRatio, type ImageRatio } from "./ratio.ts";
 import { avoid, realism, type Surface } from "./realism.ts";
 import { warningTemplate, warningText, type WarningCatalog, type WarningText } from "./warning-text.ts";
 
@@ -30,8 +30,19 @@ export const version = "3.0.0";
 
 /** Camera & Style presets of the Base prompt. */
 export const styleOptions = styles;
-export const sheetVariants = ["4-panel", "3-panel", "2-panel", "photo-style"] as const;
+/** Ids are stored in jobs, so they keep their first names; "3-panel" also has a face panel since D41. */
+export const sheetVariants = ["4-panel", "3-panel", "photo-style"] as const;
 export type SheetVariant = (typeof sheetVariants)[number];
+/** Jobs made before D41 may still name the removed 2-panel layout. */
+export type StoredSheetVariant = SheetVariant | "2-panel";
+/** The layout a stored choice is assembled with today. */
+export function currentSheetVariant(stored: StoredSheetVariant = "4-panel"): SheetVariant {
+  return stored === "2-panel" ? "3-panel" : stored;
+}
+
+const SHEET_RATIOS: Record<SheetVariant, FrameRatio> = { "4-panel": "3:4", "3-panel": "3:2", "photo-style": "1:1" };
+/** The ratio a human Sheet states when the user picks none (D41). */
+export const defaultSheetRatio = (stored?: StoredSheetVariant): FrameRatio => SHEET_RATIOS[currentSheetVariant(stored)];
 export const intensityLevels = [0, 1, 2, 3] as const;
 export type Intensity = (typeof intensityLevels)[number];
 
@@ -42,10 +53,10 @@ export interface Input {
   style?: Style;
   /** Output ratio stated in the Base prompt. Default "auto" (not stated). */
   ratio?: ImageRatio;
-  /** Output ratio stated in the Sheet prompt. Default "auto" (not stated). */
+  /** Output ratio stated in the Sheet prompt. Default "auto": the layout's own ratio, or not stated for animals. */
   sheetRatio?: ImageRatio;
   /** Human sheet layout; animals always get the 4-panel quadruped sheet. Default "4-panel". */
-  sheetVariant?: SheetVariant;
+  sheetVariant?: StoredSheetVariant;
   /** Body shape of `she` subjects: 0 follows the photo, 1–3 set it. Default 2. */
   intensity?: Intensity;
   /** Sheet wears a neutral outfit and serves only as identity reference. Default false. */
@@ -239,21 +250,18 @@ export const usesPhotoSetting = (style: Style | undefined) => style !== "studio-
 const LAYOUTS = {
   "4-panel": [
     "4-panel photographic character reference sheet labeled A B C D on seamless neutral light grey",
-    "studio cyclorama. Panel A top 4-view full-body turnaround in neutral A-pose (front, right",
-    "profile, back, left profile). Panel B middle multi-angle head busts on left with dynamic",
+    "studio cyclorama. Panel A top 4-view full-body turnaround in neutral A-pose, from left to right:",
+    "facing the camera, side profile facing the right edge of the image, back to the camera, side",
+    "profile facing the left edge of the image. Panel B middle multi-angle head busts on left with dynamic",
     "walking pose on right showing cloth drapery. Panel C bottom-left 2x2 neutral facial angle",
     "grid. Panel D bottom-right vertical extreme macro close-up of face and fabric weave.",
   ].join(" "),
   "3-panel": [
-    "3-panel photographic character reference sheet labeled A B C on seamless neutral light grey",
-    "studio cyclorama. Panel A left full-body front view in neutral A-pose. Panel B middle",
-    "full-body right profile view showing silhouette. Panel C right full-body back view showing",
-    "garment drape and hair length.",
-  ].join(" "),
-  "2-panel": [
-    "2-panel photographic character reference sheet labeled A B on seamless neutral light grey studio",
-    "cyclorama. Panel A left full-body front view in neutral A-pose. Panel B right full-body",
-    "profile view showing silhouette and cloth drapery.",
+    "4-panel photographic character reference sheet labeled A B C D in one row on seamless neutral",
+    "light grey studio cyclorama. Panels A, B and C show the full body from head to feet at the same",
+    "scale in neutral A-pose. Panel A facing the camera. Panel B side profile facing the right edge",
+    "of the image, showing silhouette. Panel C back to the camera, showing garment drape and hair",
+    "length. Panel D large front close-up of the face, from the top of the head to the shoulders.",
   ].join(" "),
   animal: [
     "4-panel photographic animal reference sheet labeled A B C D on seamless neutral light grey",
@@ -285,8 +293,8 @@ function photoStyleLayout(pronoun: Human["pronoun"]): string {
 // sheets are now photographed references under flat studio light (D20).
 const SHEET_LENS = "full-frame DSLR, 85mm, f/8, flat diffuse studio lighting, soft natural contact shadows";
 
-function turnaroundCamera(labels: "A B C D" | "A B C" | "A B", surface: Surface, hairCovered = false): string {
-  return `Photographic reference sheet, bold uppercase black labels ${labels} in panel corners, ` +
+function turnaroundCamera(surface: Surface, hairCovered = false): string {
+  return "Photographic reference sheet, bold uppercase black labels A B C D in panel corners, " +
     `${SHEET_LENS}, ${realism(surface, { photo: "studio-clean" }, { hairCovered })}.`;
 }
 
@@ -315,7 +323,8 @@ const NEUTRAL_OUTFIT: Record<Human["pronoun"], string> = {
   he: UNISEX_NEUTRAL_OUTFIT,
   they: UNISEX_NEUTRAL_OUTFIT,
 };
-const NEUTRAL_OUTFIT_EXTRAS = "barefoot, no glasses, no accessories";
+/** Prescription glasses are part of the face, so they stay on; sunglasses do not. */
+const GLASSES = /\b(?:eye)?glasses\b|\bspectacles\b/i;
 /** For subjects whose hair is covered (D39): same colour and close fit, but the hair, arms and legs stay covered. */
 const COVERED_NEUTRAL_OUTFIT =
   "plain heather grey form-fitting long-sleeve crew-neck base-layer top in thin stretchy cotton-spandex jersey, " +
@@ -375,13 +384,13 @@ export const CHARACTER_WARNINGS = {
   },
   photoStyle: {
     id:
-      'Layout "Gaya foto, tanpa label" bukan turnaround: hanya satu tampak depan, jadi jangan dipakai untuk ' +
-      'Motion (pilih "3 panel (A–C)"). Pose santainya juga membuat ganti outfit kurang rapi.',
-    en: 'The "Photo style, no labels" layout shows one front view. Choose "3 panels (A–C)" for Motion. The relaxed pose can also make outfit changes less precise.',
+      'Layout "Depan + close-up" bukan turnaround: hanya satu tampak depan, jadi jangan dipakai untuk ' +
+      'Motion (pilih "Turnaround + wajah"). Pose santainya juga membuat ganti outfit kurang rapi.',
+    en: 'The "Front + close-up" layout shows one front view. Choose "Turnaround + face" for Motion. The relaxed pose can also make outfit changes less precise.',
   },
   animalLayout: {
-    id: 'Hewan selalu memakai sheet quadruped "4 panel (A–D)"; pilihan Layout Sheet diabaikan.',
-    en: "Animals always use the quadruped sheet with 4 panels (A–D). The selected sheet layout was skipped.",
+    id: 'Hewan selalu memakai sheet khusus hewan (4 panel, A–D); pilihan Layout Sheet diabaikan.',
+    en: "Animals always use their own sheet with 4 panels (A–D). The selected sheet layout was skipped.",
   },
   intensityUnused: {
     id: "Intensitas hanya berlaku untuk subjek manusia perempuan; diabaikan.",
@@ -654,19 +663,17 @@ function negativeLine(subject: Subject): string {
 
 function sheetFrame(subject: Subject, variant: SheetVariant) {
   if (subject.species === "animal") {
-    return { layout: LAYOUTS.animal, camera: turnaroundCamera("A B C D", "animal") };
+    return { layout: LAYOUTS.animal, camera: turnaroundCamera("animal") };
   }
   const covered = hairCovered(subject);
   switch (variant) {
     case "4-panel":
-      return { layout: LAYOUTS[variant], camera: turnaroundCamera("A B C D", "skin", covered) };
+      return { layout: LAYOUTS[variant], camera: turnaroundCamera("skin", covered) };
     case "3-panel":
       return {
         layout: covered ? LAYOUTS[variant].replace(" and hair length", "") : LAYOUTS[variant],
-        camera: turnaroundCamera("A B C", "skin", covered),
+        camera: turnaroundCamera("skin", covered),
       };
-    case "2-panel":
-      return { layout: LAYOUTS[variant], camera: turnaroundCamera("A B", "skin", covered) };
     case "photo-style":
       return { layout: photoStyleLayout(subject.human.pronoun), camera: photoStyleCamera(covered) };
   }
@@ -706,10 +713,12 @@ function clothingLine(subject: Subject, content: string, report: Report): string
 }
 
 /** Identity-anchor exception: only the sheet swaps to a neutral outfit. */
-function neutralClothingLine(subject: Subject): string {
+function neutralClothingLine(subject: Subject, wornItems: string | null): string {
   if (subject.species !== "human") return wearsLine(subject, "None");
   const outfit = hairCovered(subject) ? COVERED_NEUTRAL_OUTFIT : NEUTRAL_OUTFIT[subject.human.pronoun];
-  return wearsLine(subject, `${outfit}, ${NEUTRAL_OUTFIT_EXTRAS}`);
+  const glasses = (wornItems ?? "").split(/,\s+|\s+and\s+/).find((item) => GLASSES.test(item));
+  const extras = glasses ? `the same ${inline(clean(glasses), { dropArticle: true })} as in @image_1, no other accessories` : "no glasses, no accessories";
+  return wearsLine(subject, `${outfit}, barefoot, ${extras}`);
 }
 
 /** The text of each block, shared by Base and Sheet so they cannot drift apart. */
@@ -750,13 +759,15 @@ function buildPrompts(analysis: Analysis, input: Input, report: Report): string[
   const sheetSubject = input.sheetAsIdentityAnchor && analysis.human && hairCovered(subject)
     ? blockTexts({ ...analysis, human: { ...analysis.human, hair: NEUTRAL_HEAD_COVERING } }, input, newReport()).subject
     : text.subject;
-  const frame = sheetFrame(subject, input.sheetVariant ?? "4-panel");
+  const frame = sheetFrame(subject, currentSheetVariant(input.sheetVariant));
+  const picksRatio = input.sheetRatio !== undefined && input.sheetRatio !== "auto";
+  const sheetRatio = picksRatio || subject.species === "animal" ? input.sheetRatio : defaultSheetRatio(input.sheetVariant);
   const sheet = joinLines([
-    ratioLine(input.sheetRatio),
+    ratioLine(sheetRatio),
     referenceLine(subject, knob, { outfit: !input.sheetAsIdentityAnchor }),
     `Create one image of ${object}. ${frame.layout}`,
     subjectLine(sheetSubject),
-    `${input.sheetAsIdentityAnchor ? neutralClothingLine(subject) : clothing} ${CLOSING_PHRASE}`,
+    `${input.sheetAsIdentityAnchor ? neutralClothingLine(subject, analysis.wornItems) : clothing} ${CLOSING_PHRASE}`,
     frame.camera,
     avoidLine,
   ]);
@@ -775,7 +786,7 @@ function applySwaps(prompt: string): string {
 }
 
 function layoutWarnings(subject: Subject, input: Input): WarningText[] {
-  const variant = input.sheetVariant ?? "4-panel";
+  const variant = currentSheetVariant(input.sheetVariant);
   if (variant === "4-panel") return [];
   if (subject.species === "animal") return [CHARACTER_WARNINGS.animalLayout];
   return variant === "photo-style" ? [CHARACTER_WARNINGS.photoStyle] : [];

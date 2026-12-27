@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "re
 import {
   CLOTHING_WORD_LIMIT,
   blockWordCounts,
+  defaultSheetRatio,
   intensityKnob,
   replacesPhotoLight,
   usesPhotoSetting,
@@ -419,7 +420,7 @@ export function CharacterBlockEditor({
               disabled={saving || busySlot !== null}
               fields={[
                 { label: "Base", value: ratios.ratio, onChange: (ratio) => editRatios({ ratio }) },
-                { label: "Sheet", value: ratios.sheetRatio, onChange: (sheetRatio) => editRatios({ sheetRatio }) },
+                { label: "Sheet", value: ratios.sheetRatio, autoRatio: draft.species === "human" ? defaultSheetRatio(options.sheetVariant) : undefined, onChange: (sheetRatio) => editRatios({ sheetRatio }) },
               ]}
             />
             <h2 className="mt-2 -mb-1 px-1 text-xs font-bold text-muted-foreground">Base &amp; Sheet</h2>

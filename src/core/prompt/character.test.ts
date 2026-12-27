@@ -32,9 +32,6 @@ function templateLine(name: string, field: string): string {
 }
 
 const layoutText = (value: string) => value.replace(/^\[Layout: |\]$/g, "");
-const overrideLayout = (panels: "3-panel" | "2-panel") =>
-  layoutText(required(skill.match(new RegExp(`\\*\\*${panels}:\\*\\* \`(\\[Layout:[^\`]*\\])\``)), panels));
-
 /** D20: sheets are photographed references, not "digital human lookdev" renders. */
 const sheetLayout = (name: string) =>
   layoutText(templateLine(name, "Layout"))
@@ -46,8 +43,8 @@ const RAW_MOBILE_HUMAN =
   "Shot on iPhone 17, wide-angle, f/2.2, lit only by the light of the setting, " +
   "high-detail skin surface with visible pores and natural imperfections, slight natural facial asymmetry, a few stray flyaway hairs, unedited smartphone capture, " +
   "slight sensor noise, mild lens distortion, imperfect auto white balance, photorealistic.";
-const sheetCamera = (labels: string, texture: string) =>
-  `Photographic reference sheet, bold uppercase black labels ${labels} in panel corners, ` +
+const sheetCamera = (texture: string) =>
+  `Photographic reference sheet, bold uppercase black labels A B C D in panel corners, ` +
   "full-frame DSLR, 85mm, f/8, flat diffuse studio lighting, soft natural contact shadows, " +
   `${texture}, unretouched studio capture, true-to-life colour, soft natural light falloff, photorealistic.`;
 const SKIN =
@@ -152,7 +149,7 @@ function block(prompt: string, field: keyof typeof BLOCK_LINES): string {
 }
 
 const words = (value: string) => value.split(/\s+/).length;
-const variants: SheetVariant[] = ["4-panel", "3-panel", "2-panel", "photo-style"];
+const variants: SheetVariant[] = ["4-panel", "3-panel", "photo-style"];
 
 describe("module and schema", () => {
   it("exposes its identity and the four camera presets", () => {
@@ -249,11 +246,16 @@ describe("golden", () => {
     );
     expect(sheet).toBe(
       [
+        "Vertical 3:4 frame.",
         reference,
-        `Create one image of her. ${sheetLayout("B")}`,
+        `Create one image of her. ${sheetLayout("B").replace(
+          "(front, right profile, back, left profile)",
+          "from left to right: facing the camera, side profile facing the right edge of the image, " +
+            "back to the camera, side profile facing the left edge of the image",
+        ).replace("neutral A-pose from", "neutral A-pose, from")}`,
         subject,
         `${clothing} ${CONSISTENT}`,
-        sheetCamera("A B C D", SKIN),
+        sheetCamera(SKIN),
         HUMAN_NEGATIVE,
       ].join("\n"),
     );
@@ -292,7 +294,7 @@ describe("golden", () => {
         `Create one image of it. ${sheetLayout("D")}`,
         subject,
         `${clothing} ${CONSISTENT}`,
-        sheetCamera("A B C D", ANIMAL_TEXTURE),
+        sheetCamera(ANIMAL_TEXTURE),
         negative,
       ].join("\n"),
     );
@@ -300,16 +302,19 @@ describe("golden", () => {
 });
 
 describe("templates", () => {
-  it.each([
-    ["3-panel", "A B C"],
-    ["2-panel", "A B"],
-  ] as const)("Template B2 %s changes layout and label phrase together", (variant, labels) => {
-    const { sheet } = run(human, { sheetVariant: variant });
-    expect(block(sheet, "Layout")).toBe(
-      overrideLayout(variant).replace("digital human lookdev model sheet", "photographic character reference sheet"),
-    );
-    expect(block(sheet, "Camera")).toBe(sheetCamera(labels, SKIN));
-    expect(sheet).not.toContain("Panel D");
+  it("shows three full-body views and a face close-up in the 3-panel layout", () => {
+    const { sheet } = run(human, { sheetVariant: "3-panel" });
+    expect(block(sheet, "Layout")).toMatch(/Panel A facing the camera\. Panel B side profile .* Panel C back to the camera, .* Panel D large front close-up of the face/);
+    expect(block(sheet, "Camera")).toBe(sheetCamera(SKIN));
+  });
+
+  it("turns the two profiles of the full sheet in opposite directions", () => {
+    const layout = block(run(human).sheet, "Layout");
+    expect(layout).toContain("facing the right edge of the image, back to the camera, side profile facing the left edge of the image");
+  });
+
+  it("assembles jobs stored with the removed 2-panel layout as 3-panel", () => {
+    expect(run(human, { sheetVariant: "2-panel" }).sheet).toBe(run(human, { sheetVariant: "3-panel" }).sheet);
   });
 
   it.each([
@@ -374,6 +379,16 @@ describe("identity anchor", () => {
   });
 
   it.each([
+    ["silver watch, black rectangular-framed glasses", "barefoot, the same black rectangular-framed glasses as in @image_1, no other accessories."],
+    ["silver watch and the round eyeglasses", "barefoot, the same round eyeglasses as in @image_1, no other accessories."],
+    ["black sunglasses", "barefoot, no glasses, no accessories."],
+  ])("keeps only prescription glasses out of %s", (wornItems, expected) => {
+    const { sheet } = run({ ...human, wornItems }, { sheetAsIdentityAnchor: true });
+    expect(block(sheet, "Clothing")).toContain(expected);
+    expect(sheet).not.toMatch(/watch|sunglasses/);
+  });
+
+  it.each([
     ["she", "scoop-neck cropped tank top", "bike shorts"],
     ["he", "ribbed tank top", "mid-thigh shorts"],
     ["they", "ribbed tank top", "mid-thigh shorts"],
@@ -404,7 +419,7 @@ describe("camera presets", () => {
     expect(camera.startsWith(lens)).toBe(true);
     expect(camera).toContain(`${SKIN}, ${finish}`);
     expect(camera).not.toMatch(/no-AI look|8k|3D|photogrammetry/);
-    expect(block(sheet, "Camera")).toBe(sheetCamera("A B C D", SKIN));
+    expect(block(sheet, "Camera")).toBe(sheetCamera(SKIN));
   });
 
   it("puts clean studio on a plain backdrop instead of the photo's setting", () => {
@@ -542,9 +557,9 @@ describe("filter swaps", () => {
 describe("warnings", () => {
   it("states the photo-style trade-off", () => {
     const { warnings } = run(human, { sheetVariant: "photo-style" });
-    expect(warnings).toContain("Gaya foto, tanpa label");
+    expect(warnings).toContain("Depan + close-up");
     expect(warnings).toContain("bukan turnaround");
-    expect(warnings).toContain("3 panel (A–C)");
+    expect(warnings).toContain("Turnaround + wajah");
     expect(warnings).toContain("ganti outfit");
   });
 });
@@ -553,8 +568,7 @@ describe("animal specifics", () => {
   it.each(variants.slice(1))("falls back to Template D for %s", (sheetVariant) => {
     const { sheet, warnings } = run(cat, { sheetVariant });
     expect(block(sheet, "Layout")).toBe(sheetLayout("D"));
-    expect(warnings).toContain("quadruped");
-    expect(warnings).toContain("4 panel (A–D)");
+    expect(warnings).toContain("sheet khusus hewan (4 panel, A–D)");
   });
 
   it("writes None when there are no accessories", () => {
@@ -769,9 +783,9 @@ describe("realism hygiene", () => {
 });
 
 describe("output ratio", () => {
-  it("leaves both prompts untouched by default and on auto", () => {
+  it("treats auto as the default", () => {
     const plain = character.assemble(human, input()).prompts;
-    expect(plain.join("\n")).not.toMatch(/\d:\d+ frame/);
+    expect(plain[0]).not.toMatch(/\d:\d+ frame/);
     expect(character.assemble(human, input({ ratio: "auto", sheetRatio: "auto" })).prompts).toEqual(plain);
   });
 
@@ -779,7 +793,20 @@ describe("output ratio", () => {
     const plain = character.assemble(human, input()).prompts;
     const [base, sheet] = character.assemble(human, input({ ratio: "9:16", sheetRatio: "16:9" })).prompts;
     expect(base).toBe(`Vertical 9:16 frame.\n${plain[0]}`);
-    expect(sheet).toBe(`Horizontal 16:9 frame.\n${plain[1]}`);
+    expect(sheet).toBe(plain[1]!.replace("Vertical 3:4 frame.", "Horizontal 16:9 frame."));
+  });
+
+  it.each([
+    ["4-panel", "Vertical 3:4"],
+    ["3-panel", "Horizontal 3:2"],
+    ["photo-style", "Square 1:1"],
+  ] as const)("states the ratio of the %s layout when none is chosen", (sheetVariant, phrase) => {
+    expect(run(human, { sheetVariant }).sheet).toMatch(new RegExp(`^${phrase} frame\\.\n`));
+  });
+
+  it("states no ratio for animals unless one is chosen", () => {
+    expect(run(cat).sheet).not.toMatch(/\d:\d+ frame/);
+    expect(run(cat, { sheetRatio: "3:2" }).sheet).toMatch(/^Horizontal 3:2 frame\./);
   });
 
   it("states no ratio of its own in any style", () => {

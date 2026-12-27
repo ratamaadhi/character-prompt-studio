@@ -66,8 +66,8 @@ app), **remove**. "Test" names the `describe` block in the test file; `—` mean
 |---|---|---|---|---|---|
 | 35 | Template A (human Base), block order and contents | adapt | D38: same order after the reference line, as prose | `buildPrompts`, `humanSubject` | templates, golden |
 | 36 | Template B (human 4-panel) Layout and Camera | adapt | D20: layout verbatim except `digital human lookdev model sheet` → `photographic character reference sheet`; camera is a photographed studio reference from `realism.ts` instead of "3D photogrammetry … 8k" | `LAYOUTS`, `turnaroundCamera` | templates, camera presets |
-| 37 | Template B2 3-panel Layout, labels `A B C` | adapt | As row 36 | `LAYOUTS`, `sheetFrame` | templates |
-| 38 | Template B2 2-panel Layout, labels `A B` | adapt | As row 36 | `LAYOUTS`, `sheetFrame` | templates |
+| 37 | Template B2 3-panel Layout, labels `A B C` | adapt | As row 36; D41: a face close-up is added as Panel D | `LAYOUTS`, `sheetFrame` | templates |
+| 38 | Template B2 2-panel Layout, labels `A B` | remove | D41: covered by the 3-panel layout, which old jobs fall back to | `currentSheetVariant` | templates |
 | 39 | Template B3 photo-style Layout and Camera | adapt | Layout verbatim except `her sides` → analysed pronoun; camera keeps lens and light, texture and finish from `realism.ts` (D20) | `photoStyleLayout`, `PHOTO_STYLE_CAMERA` | templates |
 | 40 | B3 trade-off: poor for motion control and outfit swap | keep | Emitted as a warning | `notices.photoStyle` | warnings |
 | 41 | Template C (animal Base) | adapt | Camera = preset lens and light + `eye-level camera angle` + animal realism from `realism.ts` (D20) | `animalSubject`, `baseCamera` | templates |
@@ -85,7 +85,7 @@ app), **remove**. "Test" names the `describe` block in the test file; `—` mean
 | 48 | Preset `editorial` | adapt | D20: texture and finish from `realism.ts` replace the source tail; D40: its own light sentence | `CAMERA_PRESETS`, `RELIGHT` | camera presets |
 
 App addition, not in the source skill: `Input.ratio` (Base) and `Input.sheetRatio` (Sheet) put an
-ratio sentence such as `Vertical 9:16 frame.` first (`ratioLine`). Both default to `auto`, which adds nothing.
+ratio sentence such as `Vertical 9:16 frame.` first (`ratioLine`). Both default to `auto`: Base then states none, and a human Sheet states the ratio of its layout (`defaultSheetRatio`, D41).
 No style states a ratio of its own (D40).
 
 ## Pitfalls and quality gates

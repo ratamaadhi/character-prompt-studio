@@ -143,19 +143,12 @@ export function styleLabel(style: Style, locale: Locale = DEFAULT_LOCALE): strin
   }
 }
 
-export const SHEET_LABELS: Record<character.SheetVariant, string> = {
-  "4-panel": "4 panel",
-  "3-panel": "3 panel",
-  "2-panel": "2 panel",
-  "photo-style": "Gaya foto",
-};
-
-export function sheetLabel(variant: character.SheetVariant, locale: Locale = DEFAULT_LOCALE): string {
+export function sheetLabel(variant: character.StoredSheetVariant, locale: Locale = DEFAULT_LOCALE): string {
   switch (variant) {
-    case "4-panel": return translate(locale, "4 panel", "4-panel");
-    case "3-panel": return translate(locale, "3 panel", "3-panel");
+    case "4-panel": return translate(locale, "Lengkap", "Full sheet");
+    case "3-panel": return translate(locale, "Turnaround + wajah", "Turnaround + face");
     case "2-panel": return translate(locale, "2 panel", "2-panel");
-    case "photo-style": return translate(locale, "Gaya foto", "Photo style");
+    case "photo-style": return translate(locale, "Depan + close-up", "Front + close-up");
   }
 }
 

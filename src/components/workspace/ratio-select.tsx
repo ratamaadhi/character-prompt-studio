@@ -1,5 +1,5 @@
 import { useId, type Ref } from "react";
-import { frameRatios, IMAGE_RATIOS, type ImageRatio } from "@/core/prompt/ratio";
+import { frameRatios, IMAGE_RATIOS, type FrameRatio, type ImageRatio } from "@/core/prompt/ratio";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { ChipSelectTrigger } from "@/components/workspace/control-rail";
 import { ratioLabel } from "@/lib/imagegen";
@@ -10,13 +10,16 @@ interface RatioSelectProps<R extends ImageRatio> {
   value: R;
   /** The choices; include "auto" only where a prompt may leave the ratio out. */
   options: readonly R[];
+  /** The ratio "auto" stands for, where the prompt states one anyway. */
+  autoRatio?: FrameRatio;
   onChange: (ratio: R) => void;
   disabled?: boolean;
 }
 
 /** Picks the output ratio a prompt states. */
-export function RatioSelect<R extends ImageRatio>({ id, value, options, onChange, disabled }: RatioSelectProps<R>) {
+export function RatioSelect<R extends ImageRatio>({ id, value, options, autoRatio, onChange, disabled }: RatioSelectProps<R>) {
   const { locale, t } = useLocale();
+  const autoLabel = autoRatio ? t(`Ikuti layout (${autoRatio})`, `From layout (${autoRatio})`) : t("Tidak disebut", "Not stated");
   return (
     <Select value={value} disabled={disabled} onValueChange={(v) => onChange(v as R)}>
       <ChipSelectTrigger id={id} className="w-full tabular-nums">
@@ -25,7 +28,7 @@ export function RatioSelect<R extends ImageRatio>({ id, value, options, onChange
       <SelectContent>
         {options.map((ratio) => (
           <SelectItem key={ratio} value={ratio} className="tabular-nums">
-            {ratio === "auto" ? t("Tidak disebut", "Not stated") : ratioLabel(ratio, locale)}
+            {ratio === "auto" ? autoLabel : ratioLabel(ratio, locale)}
           </SelectItem>
         ))}
       </SelectContent>
@@ -46,7 +49,7 @@ export function RatioBlock<R extends ImageRatio>({
   scrollMarginTop,
 }: {
   note: string;
-  fields: { label: string; value: R; onChange: (ratio: R) => void }[];
+  fields: { label: string; value: R; autoRatio?: FrameRatio; onChange: (ratio: R) => void }[];
   options: readonly R[];
   disabled: boolean;
   sectionRef?: Ref<HTMLElement>;
@@ -63,7 +66,7 @@ export function RatioBlock<R extends ImageRatio>({
           <div key={field.label} className="flex items-center justify-between gap-3">
             <label htmlFor={`${id}-${i}`} className="text-xs font-semibold text-foreground">{field.label}</label>
             <div className="w-48 shrink-0">
-              <RatioSelect id={`${id}-${i}`} value={field.value} options={options} onChange={field.onChange} disabled={disabled} />
+              <RatioSelect id={`${id}-${i}`} value={field.value} options={options} autoRatio={field.autoRatio} onChange={field.onChange} disabled={disabled} />
             </div>
           </div>
         ))}

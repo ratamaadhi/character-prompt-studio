@@ -283,3 +283,14 @@ Disetujui pemilik 2026-12-27. Sebelumnya tiap gaya hanya mengganti lensa dan jen
 - **Editorial** memakai latar foto dengan satu cahaya keras dari atas samping, kontras tinggi, dan warna tegas.
 - **Cahaya pengganti.** Di Sinematik dan Editorial, cahaya ditulis sebagai kalimat sendiri di awal prompt, cahaya foto dilarang disalin, dan keterangan cahaya di blok Latar dibuang. Saat cahaya hanya disebut di baris kamera, Flow tetap memakai cahaya foto.
 - **Raw mobile** tidak berubah. Gaya di Composer dan Motion juga tidak berubah.
+
+## D41 — Layout Sheet dinamai menurut isinya dan punya rasio sendiri; kacamata tetap di anchor (mengubah D28 untuk Sheet Karakter)
+
+Disetujui pemilik 2026-12-27.
+
+- **Lengkap** (dulu 4 panel): prompt menyebut arah hadap tiap tampak badan, karena dua profil sering menghadap arah yang sama. Rasio bawaan 3:4.
+- **Turnaround + wajah** (dulu 3 panel): depan, samping, belakang, ditambah close-up wajah sebagai Panel D. Rasio bawaan 3:2.
+- **Depan + close-up** (dulu Gaya foto): isi tidak berubah. Rasio bawaan 1:1.
+- **2 panel dihapus** karena sudah tercakup di Turnaround + wajah. Prompt job lama tidak berubah; bila bloknya disimpan lagi, Sheet dirakit dengan Turnaround + wajah.
+- **Rasio.** Untuk Sheet manusia, "auto" kini berarti rasio layout, bukan "tidak disebut". Pilihan pengguna tetap menang. Base dan Sheet hewan tidak berubah.
+- **Kacamata.** Di Sheet anchor identitas, kacamata dari blok Aksesori tetap dipakai karena bagian dari wajah. Kacamata hitam dan aksesori lain tetap dilepas.
