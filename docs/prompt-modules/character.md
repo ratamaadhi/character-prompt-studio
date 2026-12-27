@@ -80,13 +80,13 @@ app), **remove**. "Test" names the `describe` block in the test file; `—` mean
 | 43 | Intensity Knob levels 0–3, default 2, humans only | adapt | D38: body shape only, in natural proportions; the source fit clauses are gone, so clothing follows the photo | `BUILD_BY_LEVEL`, `Input.intensity` | intensity |
 | 44 | Never use see-through, sheer or exposed-skin wording | keep | In the system prompt and stripped from fields | `SYSTEM_PROMPT`, `REVEALING_WORDS` | intensity |
 | 45 | Preset `raw-mobile` (default) | adapt | D20: lens kept; D38: flash dropped, the light of the setting is used; texture and finish from `realism.ts` replace the source tail | `CAMERA_PRESETS`, `baseCamera` | camera presets |
-| 46 | Preset `studio-clean` | adapt | D20: lens and light kept; texture and finish from `realism.ts` replace the source tail | `CAMERA_PRESETS`, `baseCamera` | camera presets |
-| 47 | Preset `cinematic` | adapt | D20: lens and light kept; texture and finish from `realism.ts` replace the source tail | `CAMERA_PRESETS`, `baseCamera` | camera presets |
-| 48 | Preset `editorial` | adapt | D20: lens and light kept; texture and finish from `realism.ts` replace the source tail | `CAMERA_PRESETS`, `baseCamera` | camera presets |
+| 46 | Preset `studio-clean` | adapt | D20: texture and finish from `realism.ts` replace the source tail; D40: a plain backdrop replaces the photo's setting | `CAMERA_PRESETS`, `STUDIO_SETTING` | camera presets |
+| 47 | Preset `cinematic` | adapt | D20: texture and finish from `realism.ts` replace the source tail; D40: its own light sentence, no 2.39:1 frame | `CAMERA_PRESETS`, `RELIGHT` | camera presets |
+| 48 | Preset `editorial` | adapt | D20: texture and finish from `realism.ts` replace the source tail; D40: its own light sentence | `CAMERA_PRESETS`, `RELIGHT` | camera presets |
 
 App addition, not in the source skill: `Input.ratio` (Base) and `Input.sheetRatio` (Sheet) put an
-ratio sentence such as `Vertical 9:16 frame.` first (`ratioLine`). Both default to `auto`, which adds nothing. With a Base
-ratio, the `cinematic` preset says `Anamorphic lens look` instead of `Anamorphic 2.39:1 framing`.
+ratio sentence such as `Vertical 9:16 frame.` first (`ratioLine`). Both default to `auto`, which adds nothing.
+No style states a ratio of its own (D40).
 
 ## Pitfalls and quality gates
 

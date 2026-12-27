@@ -273,3 +273,13 @@ Diputuskan pemilik 2026-12-27. Dengan "Sheet sebagai anchor identitas", semua pe
 - **Outfit anchor.** Bila rambut subjek tertutup, Sheet memakai hijab abu-abu yang melilit rapat di kepala dan leher dengan ujung diselipkan, atasan abu-abu ketat lengan panjang yang berakhir tepat di atas pinggang, dan legging abu-abu semata kaki berpinggang tinggi yang menutupi ujung atasan, tanpa alas kaki. Perut tetap tertutup. Cara pakai hijab di foto sengaja tidak diikuti, supaya kain panjang tidak menutupi bentuk outfit. Hanya di Sheet ini teks Subjek berbeda dari Base, supaya warna asli penutup kepala tidak ikut. Subjek lain tetap memakai outfit netral lama.
 - **Rambut.** Base dan Sheet tidak lagi meminta helai rambut lepas atau panjang rambut, dan baris referensi menyebut penutup kepala, bukan rambut.
 - **Deteksi.** App membaca blok Rambut / penutup kepala: nama seperti hijab, jilbab, kerudung, atau headscarf, atau frasa "covering all hair". D8 tetap berlaku untuk aturan gaya hijab.
+
+## D40 — Gaya Base punya latar dan cahaya yang jelas berbeda (mengubah D20 untuk Karakter)
+
+Disetujui pemilik 2026-12-27. Sebelumnya tiap gaya hanya mengganti lensa dan jenis lampu, sehingga Studio bersih tetap berlatar tempat di foto dan hampir sama dengan Editorial.
+
+- **Studio bersih** memakai latar studio abu-abu polos. Blok Latar tidak masuk ke prompt, dan Edit blok memberi tahu hal itu.
+- **Sinematik** memakai latar foto yang lebih gelap dan blur, cahaya samping hangat, dan bayangan dingin. Rasio 2.39:1 dihapus karena karakter seluruh badan menjadi terlalu kecil; rasio hanya datang dari pilihan pengguna.
+- **Editorial** memakai latar foto dengan satu cahaya keras dari atas samping, kontras tinggi, dan warna tegas.
+- **Cahaya pengganti.** Di Sinematik dan Editorial, cahaya ditulis sebagai kalimat sendiri di awal prompt, cahaya foto dilarang disalin, dan keterangan cahaya di blok Latar dibuang. Saat cahaya hanya disebut di baris kamera, Flow tetap memakai cahaya foto.
+- **Raw mobile** tidak berubah. Gaya di Composer dan Motion juga tidak berubah.

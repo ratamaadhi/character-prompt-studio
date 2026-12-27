@@ -4,6 +4,8 @@ import {
   CLOTHING_WORD_LIMIT,
   blockWordCounts,
   intensityKnob,
+  replacesPhotoLight,
+  usesPhotoSetting,
   type Analysis,
   type Slot,
 } from "@/core/prompt/character";
@@ -704,6 +706,22 @@ export function CharacterBlockEditor({
                   updateDraft((d) => ({ ...d, environment: s }));
                 }}
               />
+              {!usesPhotoSetting(options.style) && (
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    "Gaya Studio bersih memakai latar polos, jadi blok ini tidak masuk ke prompt.",
+                    "Clean studio uses a plain backdrop, so this block is not used in the prompt.",
+                  )}
+                </p>
+              )}
+              {replacesPhotoLight(options.style) && (
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    "Gaya ini mengatur cahayanya sendiri, jadi keterangan cahaya di blok ini tidak masuk ke prompt.",
+                    "This style sets its own light, so lighting details in this block are not used in the prompt.",
+                  )}
+                </p>
+              )}
             </Block>
             </RegenerateGate>
           </fieldset>

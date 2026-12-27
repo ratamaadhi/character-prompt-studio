@@ -396,7 +396,7 @@ describe("camera presets", () => {
   it.each([
     ["raw-mobile", "Shot on iPhone 17", "unedited smartphone capture"],
     ["studio-clean", "Shot on full-frame DSLR, 85mm", "unretouched studio capture"],
-    ["cinematic", "Anamorphic 2.39:1 framing", "fine film grain, gentle halation"],
+    ["cinematic", "Cinematic film still, anamorphic lens look, 40mm", "fine film grain, gentle halation"],
     ["editorial", "Medium-format look, 80mm", "styled but unretouched"],
   ] as const)("changes only the human Base for %s", (style, lens, finish) => {
     const { base, sheet } = run(human, { style });
@@ -405,6 +405,42 @@ describe("camera presets", () => {
     expect(camera).toContain(`${SKIN}, ${finish}`);
     expect(camera).not.toMatch(/no-AI look|8k|3D|photogrammetry/);
     expect(block(sheet, "Camera")).toBe(sheetCamera("A B C D", SKIN));
+  });
+
+  it("puts clean studio on a plain backdrop instead of the photo's setting", () => {
+    const { base, sheet } = run(human, { style: "studio-clean" });
+    expect(block(base, "Environment")).toContain("plain seamless light grey studio backdrop");
+    expect(base).not.toContain(human.environment);
+    expect(sheet).toBe(run(human, { style: "raw-mobile" }).sheet);
+    expect(character.promptBlocks(human, { style: "studio-clean" }).Environment).toBe(block(base, "Environment"));
+  });
+
+  it("does not report trimming a setting that clean studio leaves out", () => {
+    const wordy = { ...human, environment: Array(120).fill("word").join(" ") };
+    expect(character.assemble(wordy, input({ style: "raw-mobile" })).trimmedBlocks).toEqual(["Environment"]);
+    expect(character.assemble(wordy, input({ style: "studio-clean" })).trimmedBlocks).toBeUndefined();
+  });
+
+  it("keeps the photo's setting and light for raw mobile", () => {
+    const { base } = run(human, { style: "raw-mobile" });
+    expect(block(base, "Environment")).toBe(human.environment);
+    expect(base).not.toContain("relit");
+  });
+
+  it.each(["cinematic", "editorial"] as const)("replaces the photo's light but not its setting for %s", (style) => {
+    const { base, sheet } = run(human, { style });
+    expect(base.split("\n")[2]).toMatch(/^The scene is relit as /);
+    expect(base).toContain("framing, background or lighting from it.");
+    expect(block(base, "Environment")).toBe("bright gym, mirrored wall, dumbbell rack");
+    expect(sheet).not.toMatch(/relit|or lighting from it/);
+  });
+
+  it.each([
+    ["light grey wall, light wood floor, light from the window", "light grey wall, light wood floor"],
+    ["neon-lit alley, wet asphalt, warm lighting", "wet asphalt"],
+    ["soft daylight", "soft daylight"],
+  ])("leaves only light clauses out of %s", (environment, expected) => {
+    expect(block(run({ ...human, environment }, { style: "cinematic" }).base, "Environment")).toBe(expected);
   });
 
   it("never sends the CG-render wording of the source sheet", () => {
@@ -746,11 +782,10 @@ describe("output ratio", () => {
     expect(sheet).toBe(`Horizontal 16:9 frame.\n${plain[1]}`);
   });
 
-  it("drops the cinematic 2.39:1 frame once a ratio is chosen", () => {
-    expect(character.assemble(human, input({ style: "cinematic" })).prompts[0]).toContain("Anamorphic 2.39:1 framing");
-    const base = character.assemble(human, input({ style: "cinematic", ratio: "1:1" })).prompts[0];
-    expect(base).toContain("Anamorphic lens look, 40mm");
-    expect(base).not.toContain("2.39:1");
+  it("states no ratio of its own in any style", () => {
+    for (const style of character.styleOptions) {
+      expect(character.assemble(human, input({ style })).prompts[0]).not.toMatch(/\d:\d/);
+    }
   });
 });
 

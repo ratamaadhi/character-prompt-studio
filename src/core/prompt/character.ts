@@ -206,16 +206,35 @@ export function buildSlotRequest(slot: Slot, input: Input, currentAnalysis: Anal
 
 const CLOSING_PHRASE = "Consistent across all panels.";
 
-/** Lens and light of each Base preset; texture and finish come from the shared realism rules (D20). */
+/** Lens and look of each Base preset; texture and finish come from the shared realism rules (D20). */
 const CAMERA_PRESETS: Record<Style, string> = {
   "raw-mobile": "Shot on iPhone 17, wide-angle, f/2.2, lit only by the light of the setting",
-  "studio-clean": "Shot on full-frame DSLR, 85mm, bright softbox lighting",
-  cinematic: "Anamorphic 2.39:1 framing, 40mm, motivated practical lighting, shallow depth of field, filmic contrast",
-  editorial: "Medium-format look, 80mm, single beauty dish, clean shadows",
+  "studio-clean": "Shot on full-frame DSLR, 85mm, bright even softbox lighting, soft contact shadow on the floor",
+  cinematic: "Cinematic film still, anamorphic lens look, 40mm, shallow depth of field, filmic contrast",
+  editorial: "Medium-format look, 80mm, high contrast, bold colour",
 };
 
-/** The cinematic lens without its own 2.39:1 frame, for when the user picks an output ratio. */
-const CINEMATIC_WITH_RATIO = CAMERA_PRESETS.cinematic.replace("2.39:1 framing", "lens look");
+/**
+ * Light that replaces the light of the photo (D40). It needs its own sentence near the top:
+ * inside the camera line, Flow keeps the light of the photo.
+ */
+const RELIGHT: Partial<Record<Style, string>> = {
+  cinematic:
+    "The scene is relit as a dramatic film still in a dim room: a warm key light from the left strikes one side of the subject, " +
+    "the other side falls into cool blue shadow, and the background is dark and softly out of focus.",
+  editorial:
+    "The scene is relit as a fashion magazine editorial: one hard studio flash from high on the left throws crisp dark shadows " +
+    "across the subject and the floor, and the background falls into deep shadow.",
+};
+export const replacesPhotoLight = (style: Style | undefined) => style !== undefined && RELIGHT[style] !== undefined;
+
+/** A clause about light, but not "light grey wall" or "light wood floor". */
+const LIGHT_CLAUSE =
+  /\b(?:(?:day|sun|moon|candle|lamp)light|lighting|illumination|sunshine|glow|(?:\w+-)?lit)\b|\blight(?=$|\s+(?:from|through|coming|streaming|filtering|entering|falling|on|in|at)\b)/i;
+
+/** The clean studio preset replaces the setting of the photo (D40). */
+const STUDIO_SETTING = "plain seamless light grey studio backdrop and floor, no room or scenery behind the subject";
+export const usesPhotoSetting = (style: Style | undefined) => style !== "studio-clean";
 
 const LAYOUTS = {
   "4-panel": [
@@ -579,8 +598,12 @@ function poseClauses(analysis: Analysis, report: Report): Clause[] {
   );
 }
 
-function environmentClauses(analysis: Analysis): Clause[] {
-  return part(analysis.environment, 1);
+/** Relit styles leave out light the setting describes, unless nothing else is left. */
+function environmentClauses(analysis: Analysis, style: Style | undefined): Clause[] {
+  const clauses = part(analysis.environment, 1);
+  if (!replacesPhotoLight(style)) return clauses;
+  const kept = clauses.filter(({ text }) => !LIGHT_CLAUSE.test(text));
+  return kept.length ? kept : clauses;
 }
 
 /** The garments, leaving room for the sheet's closing phrase within the limit. */
@@ -591,7 +614,7 @@ function clothingContent(analysis: Analysis, report: Report): string {
 /** Pre-truncation word counts per block matching the Base prompt (without Sheet's closing phrase on Clothing). */
 export function blockWordCounts(
   analysis: Analysis,
-  options: Pick<Input, "intensity" | "tailoringWording"> = {},
+  options: Pick<Input, "style" | "intensity" | "tailoringWording"> = {},
 ): { subject: number; clothing: number; pose: number; environment: number } {
   const subject = subjectOf(analysis);
   const knob = intensityKnob(analysis, options);
@@ -603,7 +626,7 @@ export function blockWordCounts(
     subject: countWords(joinClauses(subjectClauses(subject, knob, report))),
     clothing: countWords(clothingBody),
     pose: countWords(joinClauses(poseClauses(analysis, report))),
-    environment: countWords(joinClauses(environmentClauses(analysis))),
+    environment: countWords(joinClauses(environmentClauses(analysis, options.style))),
   };
 }
 
@@ -618,10 +641,9 @@ function ratioLine(ratio: ImageRatio | undefined): string {
   return phrase ? sentence(`${capitalize(phrase)} frame`) : "";
 }
 
-function baseCamera(subject: Subject, style: Style, ratio: ImageRatio | undefined): string {
+function baseCamera(subject: Subject, style: Style): string {
   const angle = subject.species === "human" ? "" : ", eye-level camera angle";
-  const lens = style === "cinematic" && framePhrase(ratio) ? CINEMATIC_WITH_RATIO : CAMERA_PRESETS[style];
-  return `${lens}${angle}, ${realism(surfaceOf(subject), { photo: style }, { hairCovered: hairCovered(subject) })}.`;
+  return `${CAMERA_PRESETS[style]}${angle}, ${realism(surfaceOf(subject), { photo: style }, { hairCovered: hairCovered(subject) })}.`;
 }
 
 /** Flow has no negative field, so both prompts end with what to avoid. */
@@ -653,7 +675,7 @@ function sheetFrame(subject: Subject, variant: SheetVariant) {
 const pronounsOf = (subject: Subject) => PRONOUNS[subject.species === "human" ? subject.human.pronoun : "it"];
 
 /** What to take from the photo, and what not to (D38): generators otherwise copy all of it. */
-function referenceLine(subject: Subject, knob: Knob, { outfit }: { outfit: boolean }): string {
+function referenceLine(subject: Subject, knob: Knob, { outfit, relit = false }: { outfit: boolean; relit?: boolean }): string {
   const { possessive } = pronounsOf(subject);
   const noun = subject.species === "human" ? clean(subject.human.descriptor) : "animal";
   const covered = hairCovered(subject);
@@ -662,9 +684,9 @@ function referenceLine(subject: Subject, knob: Knob, { outfit }: { outfit: boole
   const list = (items: string[]) => `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
   const worn = subject.species === "human" ? "outfit" : "accessories";
   const take = list([...looks, ...(knob ? [] : ["body shape"]), ...(outfit ? [worn] : [])]);
-  const skip = [...(knob ? ["body shape"] : []), ...(outfit ? [] : [...(covered ? ["head covering"] : []), worn]), "pose", "framing"];
+  const skip = [...(knob ? ["body shape"] : []), ...(outfit ? [] : [...(covered ? ["head covering"] : []), worn]), "pose", "framing", ...(relit ? ["background"] : [])];
   return `The attached photo @image_1 is the identity reference for this ${noun}. Take only ${possessive} ${take} from it. ` +
-    `Do not copy ${possessive} ${skip.join(", ")} or background from it.`;
+    `Do not copy ${possessive} ${skip.join(", ")} or ${relit ? "lighting" : "background"} from it.`;
 }
 
 function wearsLine(subject: Subject, content: string): string {
@@ -691,13 +713,13 @@ function neutralClothingLine(subject: Subject): string {
 }
 
 /** The text of each block, shared by Base and Sheet so they cannot drift apart. */
-function blockTexts(analysis: Analysis, input: Pick<Input, "intensity" | "tailoringWording">, report: Report) {
+function blockTexts(analysis: Analysis, input: Pick<Input, "style" | "intensity" | "tailoringWording">, report: Report) {
   const subject = subjectOf(analysis);
   return {
     subject: fitToLimit("Subject", subjectClauses(subject, intensityKnob(analysis, input), report), report),
     clothing: clothingContent(analysis, report),
     pose: fitToLimit("Pose", poseClauses(analysis, report), report),
-    environment: fitToLimit("Environment", environmentClauses(analysis), report),
+    environment: usesPhotoSetting(input.style) ? fitToLimit("Environment", environmentClauses(analysis, input.style), report) : STUDIO_SETTING,
   };
 }
 
@@ -709,17 +731,19 @@ function buildPrompts(analysis: Analysis, input: Input, report: Report): string[
   const subjectLine = (content: string) => sentence(`${capitalize(who)} ${be} ${withIndefiniteArticle(content)}`);
   const clothing = clothingLine(subject, text.clothing, report);
   const avoidLine = negativeLine(subject);
+  const style = input.style ?? "raw-mobile";
   const framing = subject.species === "human" ? ", framed from head to feet" : "";
 
   const base = joinLines([
     ratioLine(input.ratio),
-    referenceLine(subject, knob, { outfit: true }),
+    referenceLine(subject, knob, { outfit: true, relit: replacesPhotoLight(style) }),
     `Take a new photorealistic full-body photograph of ${object}${framing}.`,
+    RELIGHT[style] ?? "",
     subjectLine(text.subject),
     text.pose && sentence(`${capitalize(possessive)} pose: ${text.pose}`),
     clothing,
     text.environment && sentence(`The setting: ${text.environment}`),
-    baseCamera(subject, input.style ?? "raw-mobile", input.ratio),
+    baseCamera(subject, style),
     avoidLine,
   ]);
 
@@ -824,7 +848,7 @@ const swapped = (text: string, input: Pick<Input, "applyFilterSwaps">) => (input
 /** The block texts exactly as the prompts carry them, by the names `trimmedBlocks` uses. */
 export function promptBlocks(
   analysis: Analysis,
-  options: Pick<Input, "intensity" | "tailoringWording" | "applyFilterSwaps"> = {},
+  options: Pick<Input, "style" | "intensity" | "tailoringWording" | "applyFilterSwaps"> = {},
 ): Record<"Subject" | "Clothing" | "Pose" | "Environment", string> {
   const text = blockTexts(analysis, options, newReport());
   return {
