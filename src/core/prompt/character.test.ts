@@ -195,6 +195,10 @@ describe("analysis request", () => {
     expect(request.images).toEqual([image.image]);
   });
 
+  it("treats a collage of one subject as a single photo", () => {
+    expect(request.prompt).toContain("never mention views, panels or layout");
+  });
+
   it("includes user notes and validates @mentions", () => {
     const noted = character.buildAnalysisRequest(input({ notes: "keep the bag from @image_1" }));
     expect(noted.prompt).toContain("keep the bag from @image_1");
@@ -763,6 +767,9 @@ describe("garments the photo does not show", () => {
   it.each([
     ["floral midi dress, tan sandals", null],
     ["white kebaya, brown batik sarong, black heels", null],
+    ["cropped jacket, black pleated miniskirt, white platform Mary Janes", null],
+    ["yellow sundress, canvas gymshoes", null],
+    ["feathered headdress, silk blouse, brown boots", "trousers"],
     ["blue dress shirt, brown loafers", "trousers"],
     ["grey suit jacket, black shoes", "trousers"],
     ["grey hoodie, black jeans", "sneakers"],

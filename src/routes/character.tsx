@@ -36,7 +36,7 @@ export const Route = createFileRoute("/character")({
 });
 
 const STYLES: { id: Style; idLabel: string; enLabel: string; idHint: string; enHint: string }[] = [
-  { id: "raw-mobile", idLabel: "Raw mobile", enLabel: "Raw mobile", idHint: "Foto ponsel, flash langsung, kulit apa adanya.", enHint: "Phone snapshot, direct flash, natural skin." },
+  { id: "raw-mobile", idLabel: "Raw mobile", enLabel: "Raw mobile", idHint: "Foto ponsel, cahaya mengikuti latar, kulit apa adanya.", enHint: "Phone snapshot, light from the setting, natural skin." },
   { id: "studio-clean", idLabel: "Studio bersih", enLabel: "Clean studio", idHint: "DSLR 85mm, softbox terang, warna natural.", enHint: "DSLR 85mm, bright softbox, natural color." },
   { id: "cinematic", idLabel: "Sinematik", enLabel: "Cinematic", idHint: "Bingkai anamorfik, cahaya praktikal, fokus dangkal.", enHint: "Anamorphic frame, practical lighting, shallow depth." },
   { id: "editorial", idLabel: "Editorial", enLabel: "Editorial", idHint: "Medium format, beauty dish, detail tajam.", enHint: "Medium format, beauty dish, crisp detail." },

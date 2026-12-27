@@ -170,7 +170,8 @@ function setup(input: Input) {
 export function buildAnalysisRequest(input: Input, locale: Locale = "id") {
   const { images, notes } = setup(input);
   const prompt = [
-    "Analyze the subject in @image_1.",
+    "Analyze the subject in @image_1. If it combines several views of the same subject, treat them as one " +
+      "photo: take `pose` from the view that shows most of the body, and never mention views, panels or layout.",
     HUMAN_AUDIT,
     ANIMAL_AUDIT,
     WRITING_RULES,
@@ -299,9 +300,9 @@ const NEUTRAL_OUTFIT_EXTRAS = "barefoot, no glasses, no accessories";
 // Base and Sheet show the whole body, so they need the garments a cropped photo leaves out; without
 // them generators may render none.
 const LOWER_GARMENT =
-  /\b(?:trousers|pants|jeans|chinos|slacks|joggers|sweatpants|leggings|tights|shorts|culottes|skirts?|skort|sarong|jarik|dress(?! shirt)|gown|kaftan|abaya|gamis|robe|kimono|jumpsuit|playsuit|overalls|dungarees|coveralls|(?:track)?suit(?! (?:jacket|top))|scrubs)\b/i;
+  /\b(?:\w*(?:trousers|pants|jeans|shorts|skirts?)|chinos|slacks|joggers|leggings|tights|breeches|culottes|skort|hakama|sarong|jarik|(?!headdress)\w*dress(?! shirt)|gown|kaftan|abaya|gamis|robe|kimono|jumpsuit|playsuit|overalls|dungarees|coveralls|(?:track)?suit(?! (?:jacket|top))|scrubs)\b/i;
 const FOOTWEAR =
-  /\b(?:shoes?|sneakers|trainers|boots|sandals|heels|pumps|loafers|flats|slippers|mules|clogs|oxfords|espadrilles|flip-flops|barefoot|(?:low|high)-tops)\b/i;
+  /\b(?:\w*shoes?|sneakers|trainers|boots|sandals|heels|pumps|loafers|flats|slippers|mules|clogs|oxfords|brogues|mary janes|wedges|stilettos|espadrilles|flip-flops|barefoot|(?:low|high)-tops)\b/i;
 const NEUTRAL_BOTTOMS = "plain dark straight-leg trousers";
 const NEUTRAL_FOOTWEAR = "plain white low-top sneakers";
 
