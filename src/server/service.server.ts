@@ -1,6 +1,6 @@
 import { translate, type Locale } from '../core/locale.ts';
 import { uploadRefReason } from '../lib/upload-ref-reason.ts';
-import { deletedMediaReason } from '../lib/job-media.ts';
+import { deletedMediaReason, stepPhoto, withPosePrompts } from '../lib/job-media.ts';
 import { randomUUID, createHash } from 'node:crypto';
 import sharp from 'sharp';
 import type * as z from 'zod';
@@ -75,13 +75,14 @@ function assembleFor(input: PreparedInput, data: unknown, locale: Locale, errorL
 /** One panel per prompt, unedited. Copy marks carry over from the panels they replace. */
 function assembledPanels(result: PromptResult, previous: PromptPanel[] = []): PromptPanel[] {
  const texts = result.prompts.map((text, index) => ({ index, text }));
- if (result.outfitPrompt) texts.push({ index: composer.OUTFIT_PANEL, text: result.outfitPrompt });
+ if (result.outfitPrompt) texts.push({ index: composer.STEP_PANELS.outfit, text: result.outfitPrompt });
+ if (result.poseGuide) texts.push({ index: composer.STEP_PANELS.pose, text: result.poseGuide.prompt });
  return texts.map(({ index, text }) => {
   const { copiedAt, copiedHash } = previous.find(p => p.index === index) ?? {};
   return { index, text, edited: false, ...(copiedAt ? { copiedAt } : {}), ...(copiedHash ? { copiedHash } : {}) };
  });
 }
-/** The job's uploads without a picked outfit photo. */
+/** The job's uploads without picked step photos. */
 function inputUploads(job: Job): Upload[] { const ids = new Set(uploadIds(job.input)); return job.uploads.filter(u => ids.has(u.id)); }
 
 const STALE_PARTS_NOTICES = new Set([reverse.stalePartsWarningFor('id'), reverse.stalePartsWarningFor('en')]);
@@ -497,7 +498,7 @@ export class Service {
    delete job.warningProvenance;
   }
   if (locale !== undefined) job.assemblyLocale = locale;
-  job.analysis=parsed; job.result=result; job.panels=assembledPanels(result,job.panels); job.rawEdited=false; this.db.saveJob(job); return job;
+  job.analysis=parsed; job.result=result; job.panels=assembledPanels(result,job.panels); job.rawEdited=false; this.db.saveJob(job); return withPosePrompts(job);
  }
  private withRatios(input:JobInput,{ratio,sheetRatio}:RatioEdit):JobInput {
   if(ratio===undefined && sheetRatio===undefined) return input;
@@ -506,13 +507,18 @@ export class Service {
   if(valid && input.menu==='composer' && ratio && ratio!=='auto' && !sheetRatio) return {...input,ratio};
   throw new Error(this.db.uiText('Rasio tidak valid.', 'The aspect ratio is invalid.'));
  }
- /** Picks the photo Composer's final prompts send as the outfit (D37): a generated one, or any image in Galeri. */
- chooseOutfitPhoto(id:string,uploadId:string):Job {
-  const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='composer' || !composer.separatesOutfit(job.input)) throw new Error(this.db.uiText('Job ini tidak memakai foto outfit terpisah.', 'This job does not use a separate outfit photo.'));
-  const upload=this.db.upload(uploadId); if(!upload.prepared || upload.view.trashedAt || upload.view.deletedAt) throw new Error(this.db.uiText('Pilih gambar yang masih ada di Galeri.', 'Choose an image that is still in the Gallery.'));
-  const chosenAt=new Date().toISOString();
-  const inputs=inputUploads(job); job.uploads=inputs.some(u=>u.id===uploadId) ? inputs : [...inputs,upload.view];
-  job.outfitPhoto={uploadId,chosenAt}; this.db.saveJob(job);
+ /** Picks the outfit photo or pose guide Composer's final prompts send (D37): a generated one, or any image in Galeri. Null drops the pose guide. */
+ chooseStepPhoto(id:string,step:composer.Step,uploadId:string|null):Job {
+  const job=this.db.job(id);
+  if(!job.panels.some(p=>p.index===composer.STEP_PANELS[step]) || job.menu!=='composer') throw new Error(this.db.uiText('Job ini tidak memakai foto terpisah untuk langkah ini.', 'This job does not use a separate photo for this step.'));
+  if(uploadId===null && step==='outfit') throw new Error(this.db.uiText('Foto outfit wajib ada.', 'An outfit photo is required.'));
+  const upload=uploadId===null ? undefined : this.db.upload(uploadId);
+  if(upload && (!upload.prepared || upload.view.trashedAt || upload.view.deletedAt)) throw new Error(this.db.uiText('Pilih gambar yang masih ada di Galeri.', 'Choose an image that is still in the Gallery.'));
+  job.stepPhotos={...job.stepPhotos,[step]:{uploadId,chosenAt:new Date().toISOString()}};
+  const picked=new Set(Object.values(job.stepPhotos).map(pick=>pick.uploadId)), inputs=inputUploads(job);
+  const known=new Map([...job.uploads,...(upload ? [upload.view] : [])].map(u=>[u.id,u]));
+  job.uploads=[...inputs,...[...known.values()].filter(u=>picked.has(u.id) && !inputs.some(input=>input.id===u.id))];
+  this.db.saveJob(job);
   return this.db.job(id);
  }
  async composerPreview(id:string,analysis:unknown,ratio?:FrameRatio) {
@@ -522,7 +528,7 @@ export class Service {
   const parsed=composer.analysisSchema.parse(analysis);
   try {
    const result=composer.assemble(parsed,input.value,locale);
-   return {prompts:result.prompts,warnings:result.warnings??[],policySwaps:result.policySwaps??[],refusal:result.refusal};
+   return {prompts:result.poseGuide && stepPhoto(job,'pose') ? result.poseGuide.prompts : result.prompts,warnings:result.warnings??[],policySwaps:result.policySwaps??[],refusal:result.refusal};
   } catch(e) {
    if(e instanceof Error && e.message.startsWith('Unknown image mention: ')) {
     const reference = e.message.slice('Unknown image mention: '.length);

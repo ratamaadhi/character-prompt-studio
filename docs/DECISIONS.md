@@ -234,16 +234,17 @@ Diputuskan pemilik 2026-12-26. Setiap pekerjaan yang dimulai dari app berjalan d
 - MCP tidak punya bilah atas. Tanpa pilihan dari klien, `duplicate_job` dan proses ulang per bagian tetap memakai agent job itu.
 - Generate gambar tidak ikut bilah atas karena hanya bisa lewat Codex. Akunnya diatur terpisah. Bila akun itu dihapus, Generate berhenti dan menampilkan alasannya; app tidak pindah ke akun lain.
 
-## D37 — Foto outfit terpisah di Composer (memperluas D7 dan D22)
+## D37 — Foto outfit dan panduan pose terpisah di Composer (memperluas D7 dan D22)
 
 Disetujui pemilik 2026-12-27 setelah uji gambar dengan satu karakter dan satu outfit. Bila outfit berasal dari foto orang lain, wajah dan bentuk tubuh orang itu ikut terbawa, dan mengubah kata-kata prompt saja tidak menghilangkannya. Karena itu Composer punya opsi **Pisahkan outfit dari orangnya**.
 
 - **Opsi.** Mati secara default dan dipilih sebelum analisis. Hanya tampil bila outfit berasal dari gambar selain identitas. Job lama tidak berubah.
-- **Hasil dua langkah dari satu analisis.** Langkah 1 adalah prompt **Foto outfit**: pakaian tanpa orang, hanya dengan foto outfit. Langkah 2 adalah **Gambar akhir**, 1–4 varian, dengan karakter, foto outfit itu, dan latar. Satu foto outfit dipakai semua varian.
-- **Foto orang tidak dikirim di langkah 2.** Pose dijelaskan lewat teks, dan analisis mencatatnya lebih rinci dalam batas D16. Bila latar atau cahaya memakai foto yang sama dengan outfit atau pose, bagian itu juga hanya lewat teks dan app memberi peringatan. Gambar yang dikirim diberi nomor ulang agar sesuai urutan lampiran di Flow.
-- **Foto outfit yang dipakai.** Hasil langkah 1 terbaru terpilih otomatis. Pengguna bisa memilih hasil lain, gambar dari Galeri, atau unggahan dari Google Flow. Foto yang diminta setelah pilihan itu menggantikannya.
-- **Tetap manual.** Generate ditekan sendiri di tiap langkah (D22). Sebelum ada foto outfit, prompt langkah 2 bisa disalin tetapi Generate nonaktif.
+- **Tiga langkah dari satu analisis.** (1) **Foto outfit**: pakaian tanpa orang, hanya dari foto outfit. (2) **Panduan pose**, opsional: manekin abu-abu polos dengan pose yang sama, hanya dari foto pose. (3) **Gambar akhir**, 1–4 varian, dengan karakter, latar, dan hasil kedua langkah itu. Langkah 1 dan 2 tidak saling menunggu. Satu foto outfit dan satu panduan pose dipakai semua varian. Langkah 2 tidak ada bila pose berasal dari identitas.
+- **Foto orang tidak dikirim di gambar akhir.** Bila latar atau cahaya memakai foto yang sama dengan outfit atau pose, bagian itu hanya lewat teks dan app memberi peringatan. Gambar yang dikirim diberi nomor ulang agar sesuai urutan lampiran di Flow.
+- **Teks pose mengikuti panduan.** Tanpa panduan, pose dijelaskan lengkap lewat teks (batas D16). Dengan panduan, prompt menunjuk manekin dan teks hanya menyebut ekspresi, arah pandang, dan apa yang dipegang, karena analisis sering salah membaca arah badan dan kepala. Pergantian ini otomatis. Prompt yang sudah diedit pengguna tidak ditimpa; app memberi tahu bila panduan tidak ikut dikirim.
+- **Gambar yang dipakai.** Hasil terbaru tiap langkah terpilih otomatis. Pengguna bisa memilih hasil lain, gambar dari Galeri, atau unggahan dari Google Flow. Gambar yang diminta setelah pilihan itu menggantikannya. Panduan pose bisa dilepas lagi.
+- **Tetap manual.** Generate ditekan sendiri di tiap langkah (D22). Sebelum ada foto outfit, prompt gambar akhir bisa disalin tetapi Generate nonaktif.
 
-Risiko yang diterima: pose dan detail pakaian bisa sedikit berbeda dari foto asli, dan perlu satu gambar tambahan.
+Risiko yang diterima: detail pakaian dan pose bisa sedikit berbeda dari foto asli, dan perlu satu atau dua gambar tambahan.
 
-Ditolak: selalu dua langkah (menambah biaya saat tidak perlu), melampirkan foto pose di langkah 2 (membawa kembali wajah dan tubuh orang itu), dan generate kedua langkah otomatis (bertentangan dengan D22).
+Ditolak: selalu memakai langkah terpisah (menambah biaya saat tidak perlu), melampirkan foto pose asli di gambar akhir (membawa kembali wajah dan tubuh orang itu), dan generate semua langkah otomatis (bertentangan dengan D22).

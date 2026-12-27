@@ -40,7 +40,7 @@ function isSlotModified(a: Analysis, b: Analysis, slot: Slot, variantIndex: numb
       const cur = a.variants[variantIndex];
       const base = b.variants[variantIndex];
       if (!cur || !base) return false;
-      return cur.poseLead !== base.poseLead || cur.poseDetail !== base.poseDetail || cur.camera !== base.camera;
+      return cur.poseLead !== base.poseLead || cur.poseDetail !== base.poseDetail || cur.poseActions !== base.poseActions || cur.camera !== base.camera;
     }
     case "outfit":
       return JSON.stringify(a.outfit) !== JSON.stringify(b.outfit);
@@ -574,6 +574,9 @@ export function ComposerBlockEditor({
             >
               <Field label={t("Pose (singkat)", "Pose (lead)")} value={v.poseLead} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.poseLead = s))} rows={1} />
               <Field label={t("Detail pose", "Pose details")} value={v.poseDetail} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.poseDetail = s))} />
+              {v.poseActions !== undefined && (
+                <Field label={t("Ekspresi & tangan (dipakai bersama panduan pose)", "Expression & hands (used with the pose guide)")} value={v.poseActions} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.poseActions = s))} />
+              )}
               <Field label={t("Kamera", "Camera")} value={v.camera} onChange={(s) => patch((a) => void (a.variants[variantIndex]!.camera = s))} rows={2} />
             </Block>
           )}

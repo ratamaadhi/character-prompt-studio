@@ -243,7 +243,7 @@ export interface JobError {
 
 /** One prompt panel as the UI shows it. */
 export interface PromptPanel {
-  index: number; // 0-based; UI shows 01, 02…; Composer's outfit photo prompt is always OUTFIT_PANEL
+  index: number; // 0-based; UI shows 01, 02…; Composer's step prompts use STEP_PANELS
   /** Current text: the edited text if the user edited, else the assembled prompt. */
   text: string;
   edited: boolean;
@@ -274,10 +274,10 @@ export interface Job {
   finishedAt?: string;
   runner: RunnerSelection & { label: string };
   input: JobInput;
-  /** Uploads referenced by input or picked as the outfit photo, resolved for display. */
+  /** Uploads referenced by input or picked as a step photo, resolved for display. */
   uploads: Upload[];
-  /** The outfit photo picked for Composer's final prompts (D37). A photo generated after the pick replaces it. */
-  outfitPhoto?: { uploadId: string; chosenAt: string };
+  /** Photos picked for Composer's final prompts (D37); null = none. A photo generated after the pick replaces it. */
+  stepPhotos?: Partial<Record<composer.Step, { uploadId: string | null; chosenAt: string }>>;
   /** Latest analysis JSON (after slot regenerations / block edits). */
   analysis?: unknown;
   result?: PromptResult;

@@ -53,6 +53,7 @@ export interface PanelBlock {
 export function PromptPanel({
   index,
   numbered = true,
+  note,
   title,
   subtitle,
   text,
@@ -89,6 +90,8 @@ export function PromptPanel({
   index: number;
   /** False for a one-off panel that its title already names. */
   numbered?: boolean;
+  /** Something to know before using this prompt, shown above its text. */
+  note?: string | undefined;
   /** Job identity used to keep a raw-text draft for this panel in this browser session. */
   draftKey?: string;
   reverseManualHint?: boolean;
@@ -339,6 +342,7 @@ export function PromptPanel({
       <div className={cn("flex-1 px-5 pb-3", hasFrame ? "pt-4" : "pt-3")}>
         {raw === null ? (
           <>
+            {note && <p role="status" className="mb-3 max-w-[56ch] text-sm font-semibold text-pretty">{note}</p>}
             <p
               ref={caption}
               id={`panel-${index}-caption`}

@@ -14,7 +14,7 @@ import { RunnerError, type ImageInput } from '../core/runner/types.ts';
 import type { Store } from './store.server.ts';
 import { assertWorkAllowed } from './work-gate.server.ts';
 import { panelName, picksGenerateRatio } from '../lib/imagegen-names.ts';
-import { composerPanelMedia, needsOutfitPhoto, panelMediaReason } from '../lib/job-media.ts';
+import { composerPanelMedia, missingStepPhoto } from '../lib/job-media.ts';
 import type { Generation, ImagegenStatus, Job, Upload, UploadOrigin } from './contract.ts';
 
 /** What the server needs from Codex; tests inject a fake. */
@@ -118,7 +118,7 @@ function imagegenError(locale: Locale, kind: string): string {
 }
 
 export class Imagegen {
-  /** `images` are fixed when asked for, so a newer outfit photo cannot slip into a waiting request. */
+  /** `images` are fixed when asked for, so a newer step photo cannot slip into a waiting request. */
   private queue: Array<{ id: string; images: Attachment[] } | { id: string; approved: GenerationSnapshotAttachment[] }> = [];
   private active = new Map<string, AbortController>();
   private status?: { locale: Locale; promise: Promise<ImagegenStatus> };
@@ -392,7 +392,8 @@ export class Imagegen {
 
   /** Throws when an image is gone, so the user sees which one instead of a generic Codex failure. */
   private checkedAttachments(job: Job, panelIndex: number, locale: Locale): Attachment[] {
-    if (needsOutfitPhoto(job, panelIndex)) throw new Error(panelMediaReason(job, panelIndex, locale)!);
+    const waiting = missingStepPhoto(job, panelIndex, locale);
+    if (waiting) throw new Error(waiting);
     let images: Attachment[];
     try { images = this.attachments(job, panelIndex); } catch (e) { throw new Error(missingAttachment(locale), { cause: e }); }
     return this.present(images, locale);

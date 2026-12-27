@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start';
 import type { ConnectionInput, RunnerSelection, StartJobRequest, Job, ReversePartId, ReversePartSetting, FrameRatio, ImageRatio, RatioEdit } from './contract.ts';
 import type { ManagedAgentId } from '../core/agents/account.ts';
 import type { CliRunnerId } from '../core/runner/detect.ts';
+import type { Step } from '../core/prompt/composer.ts';
 import { resolveLocale, type Locale } from '../core/locale.ts';
 
 export const getAppLocale = createServerFn().handler(async () => (await import('./store.server.ts')).store().appLocale());
@@ -48,7 +49,7 @@ export const duplicateJob = createServerFn({method:'POST'}).validator((data:{id:
 export const regenerateSlot = createServerFn({method:'POST'}).validator((data:{jobId:string;slot:string;runner?:RunnerSelection})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().regenerate(data.jobId,data.slot,data.runner).then(serializableJob));
 export const updateAnalysis = createServerFn({method:'POST'}).validator((data:{jobId:string;analysis:unknown;ratios?:RatioEdit})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().update(data.jobId,data.analysis,undefined,data.ratios).then(serializableJob));
 export const setPanelText = createServerFn({method:'POST'}).validator((data:{jobId:string;index:number;text:string})=>data).handler(async ({data})=>serializableJob((await import('./service.server.ts')).service().panel(data.jobId,data.index,data.text)));
-export const chooseOutfitPhoto = createServerFn({method:'POST'}).validator((data:{jobId:string;uploadId:string})=>data).handler(async ({data})=>serializableJob((await import('./service.server.ts')).service().chooseOutfitPhoto(data.jobId,data.uploadId)));
+export const chooseStepPhoto = createServerFn({method:'POST'}).validator((data:{jobId:string;step:Step;uploadId:string|null})=>data).handler(async ({data})=>serializableJob((await import('./service.server.ts')).service().chooseStepPhoto(data.jobId,data.step,data.uploadId)));
 export const markCopied = createServerFn({method:'POST'}).validator((data:{jobId:string;index:number})=>data).handler(async ({data})=>serializableJob((await import('./service.server.ts')).service().panel(data.jobId,data.index)));
 export const listSavedCharacters = createServerFn().handler(async ()=>(await import('./store.server.ts')).store().characters());
 export const saveCharacter = createServerFn({method:'POST'}).validator((data:{jobId:string;name:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().saveCharacter(data.jobId,data.name));

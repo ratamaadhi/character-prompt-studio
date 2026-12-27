@@ -3,11 +3,11 @@ import { Dialog } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { defaultMappings, defaultRatio, OUTFIT_PANEL, separatesOutfit, type Analysis, type Mapping, type Preset } from "@/core/prompt/composer";
+import { defaultMappings, defaultRatio, isStepPanel, separatesOutfit, STEP_PANELS, type Analysis, type Mapping, type Preset, type Step } from "@/core/prompt/composer";
 import type { FrameRatio } from "@/core/prompt/ratio";
 import type { ImageLabel, Style, VariantCount } from "@/core/prompt/shared";
 import type { ComposerJobInput, PromptPanel as PromptPanelData, SavedCharacter, Upload } from "@/server/contract";
-import { availableUploads, cancelJob, chooseOutfitPhoto, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
+import { availableUploads, cancelJob, chooseStepPhoto, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { GooSegments, useCopyDrip } from "@/components/goo";
@@ -19,10 +19,10 @@ import { GettingStarted, GettingStartedSteps } from "@/components/workspace/gett
 import { ChipSelectTrigger, ChipTextarea, ControlRail, RailField, RailHeader, RailHint, RailNote, RailRow, RailRunButton, RailToggle } from "@/components/workspace/control-rail";
 import { FlowStrip, PromptPanel, type PanelBlock } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
-import { OutfitPhotoPicker, StepHeading } from "@/components/composer/outfit-steps";
+import { StepHeading, StepPhotoPicker } from "@/components/composer/outfit-steps";
 import { ComposerBlockEditor } from "@/components/composer/block-editor";
 import { SAVED_PREFIX, SavedCharacterOptions } from "@/components/composer/saved-character";
-import { jobAttachments, outfitPanelMeta } from "@/components/history/job-helpers";
+import { jobAttachments, poseBlockText, stepPanelMeta, unusedPoseGuideNote } from "@/components/history/job-helpers";
 import { useRunner } from "@/lib/runner-context";
 import { composerRunReason, presetMapping, presetSummary, sameComposerInput, policySwapWarning } from "@/lib/composer-input";
 import { formatBlockEditorError } from "@/lib/runner-error";
@@ -354,8 +354,8 @@ function ComposerPage() {
       toast.error(t("Clipboard tidak bisa diakses browser.", "Browser cannot access the clipboard."));
       return;
     }
-    // The Flow strip lists the final prompts' images, not the one the outfit photo needs.
-    if (index !== OUTFIT_PANEL) drip(button);
+    // The Flow strip lists the final prompts' images, not the one a step prompt needs.
+    if (!isStepPanel(index)) drip(button);
     if (job) {
       try {
         setJob(await markCopied({ data: { jobId: job.id, index } }));
@@ -373,33 +373,36 @@ function ComposerPage() {
   const swapWarning = policySwapWarning(result?.policySwaps ?? [], locale);
   const warningItems = [...new Set([...(result?.warnings ?? []), ...(swapWarning ? [swapWarning] : [])])];
   const jobCharacter = saved?.find((c) => c.id === jobInput?.savedCharacterId);
-  const attachments = useMemo(
-    () =>
-      (job ? jobAttachments(job, 0, locale) : []).map((a) =>
-        jobCharacter && result?.attachments.some((r) => r.label === a.label && (r.from ?? r.label) === jobInput?.mapping.identity) ? { ...a, name: jobCharacter.name } : a,
+  const attachmentsOf = useCallback(
+    (index: number) =>
+      (job ? jobAttachments(job, index, locale) : []).map((a) =>
+        jobCharacter && !isStepPanel(index) && result?.attachments.some((r) => r.label === a.label && (r.from ?? r.label) === jobInput?.mapping.identity) ? { ...a, name: jobCharacter.name } : a,
       ),
     [job, result, jobInput, jobCharacter, locale],
   );
-  const outfitPanel = job?.panels.find((p) => p.index === OUTFIT_PANEL);
-  const variantPanels = job?.panels.filter((p) => p.index !== OUTFIT_PANEL) ?? [];
+  const attachments = useMemo(() => attachmentsOf(0), [attachmentsOf]);
+  const outfitPanel = job?.panels.find((p) => p.index === STEP_PANELS.outfit);
+  const posePanel = job?.panels.find((p) => p.index === STEP_PANELS.pose);
+  const variantPanels = job?.panels.filter((p) => !isStepPanel(p.index)) ?? [];
   const outfitLabel = result?.attachments.find((a) => a.from && a.from === jobInput?.mapping.outfit)?.label;
 
-  async function chooseOutfit(upload: Upload) {
+  async function choosePhoto(step: Step, upload: Upload | null) {
     if (!job) return;
     try {
-      setJob(await chooseOutfitPhoto({ data: { jobId: job.id, uploadId: upload.id } }));
+      setJob(await chooseStepPhoto({ data: { jobId: job.id, step, uploadId: upload?.id ?? null } }));
     } catch (e) {
-      const { message, detail } = formatBlockEditorError(e, t("Foto outfit tidak bisa dipakai", "Could not use this outfit photo"), undefined, locale);
+      const { message, detail } = formatBlockEditorError(e, t("Foto tidak bisa dipakai", "Could not use this photo"), undefined, locale);
       toast.error(message, { description: detail });
     }
   }
 
-  /** What every result panel shares; the outfit photo prompt and the variants add their own parts. */
+  /** What every result panel shares; the step prompts and the variants add their own parts. */
   function panelProps(p: PromptPanelData) {
     return {
       imagegen: { job: job!, onChange: watch }, draftKey: job!.id, copyShortcut: true, warnings: result?.warnings, trimmedBlocks: result?.trimmedBlocks, inputChanged,
       index: p.index,
       text: p.text,
+      attachments: attachmentsOf(p.index),
       edited: p.edited,
       ...(p.copiedAt ? { copiedAt: p.copiedAt } : {}), ...(p.copiedHash ? { copiedHash: p.copiedHash } : {}),
       onCopy: (btn: HTMLElement) => void copy(p.index, p.text, btn),
@@ -595,7 +598,7 @@ function ComposerPage() {
         {outfitBorrowed && (
           <RailToggle
             label={t("Pisahkan outfit dari orangnya", "Separate the outfit from its wearer")}
-            description={t("Buat foto pakaian tanpa orang dulu, agar wajah dan tubuh karakter lebih terjaga. Perlu satu gambar tambahan.", "Create a photo of the clothes without a person first, so the character keeps their own face and body. Needs one extra image.")}
+            description={t("Buat foto pakaian tanpa orang dulu, agar wajah dan tubuh karakter lebih terjaga. Perlu satu atau dua gambar tambahan.", "Create a photo of the clothes without a person first, so the character keeps their own face and body. Needs one or two extra images.")}
             checked={separateOutfit}
             onChange={setSeparateOutfit}
           />
@@ -707,11 +710,22 @@ function ComposerPage() {
                       <StepHeading title={t("1. Foto outfit", "1. Outfit photo")}>
                         {t("Buat foto pakaian tanpa orang, lalu cek apakah semua barangnya lengkap. Di Flow, lampirkan hanya foto outfit asli.", "Create a photo of the clothes without a person, then check that every item is there. In Flow, attach only the original outfit photo.")}
                       </StepHeading>
-                      <PromptPanel {...panelProps(outfitPanel)} {...outfitPanelMeta(analysis, locale)} numbered={false} wide attachments={jobAttachments(job, OUTFIT_PANEL, locale)} />
-                      <StepHeading title={t("2. Gambar akhir", "2. Final image")}>
-                        {t("Karakter memakai pakaian dari foto outfit di bawah. Posenya dijelaskan lewat teks, jadi foto orang aslinya tidak ikut dikirim.", "The character wears the clothes in the outfit photo below. The pose is described in words, so the original person's photo is not sent.")}
+                      <PromptPanel {...panelProps(outfitPanel)} {...stepPanelMeta(outfitPanel.index, analysis, locale)} numbered={false} wide />
+                      {posePanel && (
+                        <>
+                          <StepHeading title={t("2. Panduan pose (opsional)", "2. Pose guide (optional)")}>
+                            {t("Buat manekin polos dengan pose yang sama agar posenya lebih mirip. Bisa dibuat bersamaan dengan foto outfit. Di Flow, lampirkan hanya foto pose asli.", "Create a plain mannequin in the same pose for a closer match. You can make it at the same time as the outfit photo. In Flow, attach only the original pose photo.")}
+                          </StepHeading>
+                          <PromptPanel {...panelProps(posePanel)} {...stepPanelMeta(posePanel.index, analysis, locale)} numbered={false} wide />
+                        </>
+                      )}
+                      <StepHeading title={posePanel ? t("3. Gambar akhir", "3. Final image") : t("2. Gambar akhir", "2. Final image")}>
+                        {t("Karakter memakai pakaian dari foto outfit di bawah. Foto orang aslinya tidak ikut dikirim.", "The character wears the clothes in the outfit photo below. The original person's photo is not sent.")}
                       </StepHeading>
-                      {outfitLabel && <OutfitPhotoPicker job={job} label={outfitLabel} onChoose={(upload) => void chooseOutfit(upload)} />}
+                      <div className="grid gap-4 @3xl:grid-cols-2">
+                        {outfitLabel && <StepPhotoPicker job={job} step="outfit" label={outfitLabel} onChoose={(upload) => void choosePhoto("outfit", upload)} />}
+                        {result.poseGuide && <StepPhotoPicker job={job} step="pose" label={result.poseGuide.label} onChoose={(upload) => void choosePhoto("pose", upload)} />}
+                      </div>
                     </>
                   )}
                   <div className={cn("grid gap-4", variantPanels.length > 1 && "@3xl:grid-cols-2")}>
@@ -719,7 +733,7 @@ function ComposerPage() {
                       const variant = analysis?.variants[p.index];
                       const blocks: PanelBlock[] = [
                         { name: t("Identitas", "Identity"), soft: !!jobInput?.savedCharacterId, text: jobInput?.savedIdentity ?? jobCharacter?.identity ?? analysis?.identity.identityString },
-                        { name: "Pose", text: variant ? `${variant.poseLead} ${variant.poseDetail}` : undefined },
+                        { name: "Pose", text: poseBlockText(job, p.index) },
                         { name: "Outfit", text: analysis?.outfit.join(", ") },
                         { name: t("Latar", "Background"), soft: true, text: analysis ? `${analysis.scene.verb} ${analysis.scene.objects.join(", ")}` : undefined },
                         { name: t("Cahaya & grade", "Light & grade"), soft: true, text: analysis ? `${analysis.light.description} ${analysis.light.grade}` : undefined },
@@ -730,7 +744,7 @@ function ComposerPage() {
                           key={p.index}
                           {...panelProps(p)}
                           wide={variantPanels.length === 1}
-                          attachments={attachments}
+                          note={unusedPoseGuideNote(job, p, locale)}
                           {...(variant?.camera ? { camera: variant.camera } : {})}
                           blocks={blocks}
                           // These prompts number their images on their own, so they do not light up the rail's slots.

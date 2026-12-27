@@ -6,7 +6,7 @@ import { isAbsolute, join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { loadEnvFile } from 'node:process';
 try { loadEnvFile(); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-import { inputMedia } from '../lib/job-media.ts';
+import { inputMedia, withPosePrompts } from '../lib/job-media.ts';
 import type { ConnectionInput, ConnectionView, Generation, Job, JobInput, SavedCharacter, StoredAgentAccount, Upload, VisionStatus } from './contract.ts';
 import type { StructuredMode } from '../core/runner/openai-compatible.ts';
 import type { CliRunnerId, RunnerOverrides } from '../core/runner/detect.ts';
@@ -171,7 +171,7 @@ export class Store {
   job(id: string): Job { const row = this.db.prepare('SELECT j.data, n.name FROM jobs j LEFT JOIN job_names n ON n.job_id=j.id WHERE j.id=?').get(id); if (!row) throw new Error(this.uiText('Job tidak ditemukan.', 'Job not found.')); return this.withDetails(row,this.deletedUploads()); }
   jobs(): Job[] { const deleted=this.deletedUploads(); return this.db.prepare('SELECT j.data, n.name FROM jobs j LEFT JOIN job_names n ON n.job_id=j.id ORDER BY j.number DESC').all().map(r => this.withDetails(r,deleted)); }
   /** The job record plus what is kept apart from it: its name, its generations, and which of its uploads are deleted. */
-  private withDetails(row: Record<string, unknown>, deleted: Map<string,string>): Job { const job=JSON.parse(row.data as string) as Job; job.uploads=job.uploads.map(({deletedAt:_,...upload})=>{ const deletedAt=deleted.get(upload.id); return deletedAt ? {...upload,deletedAt} : upload; }); const generations=this.generations(job.id); return {...job,...(typeof row.name==='string' ? {name:row.name} : {}),...(generations.length ? {generations} : {})}; }
+  private withDetails(row: Record<string, unknown>, deleted: Map<string,string>): Job { const job=JSON.parse(row.data as string) as Job; job.uploads=job.uploads.map(({deletedAt:_,...upload})=>{ const deletedAt=deleted.get(upload.id); return deletedAt ? {...upload,deletedAt} : upload; }); const generations=this.generations(job.id); return withPosePrompts({...job,...(typeof row.name==='string' ? {name:row.name} : {}),...(generations.length ? {generations} : {})}); }
   // Kept apart from the job record, so a save already in flight (panel edit, regenerate) cannot drop a generation.
   saveGeneration(g: Generation) { const {image:_, ...record}=g; this.db.prepare('INSERT INTO generations VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(g.id,g.jobId,JSON.stringify(record)); }
   private withGenerationImage(g: Generation): Generation {

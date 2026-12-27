@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import { JobProblem, JobStatusLine, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { FlowStrip, PromptPanel, ReverseGuide } from "@/components/workspace/prompt-panel";
-import { OUTFIT_PANEL } from "@/core/prompt/composer";
+import { isStepPanel } from "@/core/prompt/composer";
 import { policySwapWarning } from "@/lib/composer-input";
 import { useLocale } from "@/lib/locale";
 import { inputMedia } from "@/lib/job-media";
@@ -28,6 +28,7 @@ import {
   jobInputChips,
   jobMenuSubtitle,
   jobPanelMeta,
+  unusedPoseGuideNote,
   menuLabel,
   reverseGuideItems,
 } from "./job-helpers";
@@ -137,13 +138,14 @@ export function JobDetail({
                 <PromptPanel imagegen={{ job, onChange: onRefresh }} draftKey={job.id} reverseManualHint={job.menu === "reverse"} warnings={result?.warnings} trimmedBlocks={result?.trimmedBlocks}
                   key={`${job.id}-${p.index}`}
                   index={p.index}
-                  numbered={p.index !== OUTFIT_PANEL}
+                  numbered={!isStepPanel(p.index)}
+                  note={unusedPoseGuideNote(job, p, locale)}
                   {...(meta.title ? { title: meta.title } : {})}
                   {...(meta.subtitle ? { subtitle: meta.subtitle } : {})}
                   text={p.text}
                   edited={p.edited}
                   {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})} {...(p.copiedHash ? { copiedHash: p.copiedHash } : {})}
-                  attachments={p.index === OUTFIT_PANEL ? jobAttachments(job, p.index, locale) : attachments}
+                  attachments={jobAttachments(job, p.index, locale)}
                   {...(meta.camera ? { camera: meta.camera } : {})}
                   blocks={meta.blocks}
                   {...(job.menu === "reverse" && p.index === 2 ? { className: "@3xl:col-span-2" } : {})}

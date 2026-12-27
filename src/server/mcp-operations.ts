@@ -1,12 +1,12 @@
 import * as z from "zod";
 import { DEFAULT_LOCALE, type Locale } from "../core/locale.ts";
 import { sheetVariants } from "../core/prompt/character.ts";
-import { defaultMappings, OUTFIT_PANEL, type Preset as ComposerPreset } from "../core/prompt/composer.ts";
+import { defaultMappings, STEP_PANELS, type Preset as ComposerPreset } from "../core/prompt/composer.ts";
 import { attachmentGuideFor, motionSpeedOptions, styleOptions as motionStyleOptions } from "../core/prompt/motion.ts";
 import { frameRatios, IMAGE_RATIOS } from "../core/prompt/ratio.ts";
 import { replaceableOptions } from "../core/prompt/reverse.ts";
 import { styles } from "../core/prompt/shared.ts";
-import { composerPanelMedia } from "../lib/job-media.ts";
+import { composerPanelMedia, namesPoseGuide } from "../lib/job-media.ts";
 import type { RunnerId } from "../core/runner/types.ts";
 import type {
   GenerationStatus,
@@ -179,7 +179,7 @@ export const composerJobInputSchema = z
     variants: z.literal([1, 2, 3, 4]).optional().describe("Jumlah varian prompt (1–4)."),
     style: z.enum(styles).optional().describe("Preset kamera dan gaya."),
     ratio: z.enum(frameRatios).optional().describe("Rasio output di setiap prompt (bawaan 9:16)."),
-    separateOutfit: z.boolean().optional().describe(`Pisahkan outfit dari orang yang memakainya, agar wajah dan tubuhnya tidak terbawa. Hasilnya dua tahap: generate panel ${OUTFIT_PANEL} (foto outfit) dulu, lalu panel varian, yang otomatis memakai foto outfit terbaru. Hanya berlaku bila outfit berasal dari gambar selain identity.`),
+    separateOutfit: z.boolean().optional().describe(`Pisahkan outfit dari orang yang memakainya, agar wajah dan tubuhnya tidak terbawa. Hasilnya dua tahap: generate panel ${STEP_PANELS.outfit} (foto outfit) dulu, lalu panel varian, yang otomatis memakai foto outfit terbaru. Agar pose lebih mirip, generate juga panel ${STEP_PANELS.pose} (panduan pose, opsional) sebelum panel varian; teks panel varian ikut berubah setelah panduan jadi. Hanya berlaku bila outfit berasal dari gambar selain identity.`),
   })
   .superRefine((value, ctx) => {
     value.images.forEach((img, index) => {
@@ -458,7 +458,9 @@ function projectAttachments(job: Job): McpAttachmentView[] {
     ];
   }
 
-  return job.result.attachments.map((attachment) => {
+  const guide = namesPoseGuide(job, 0) ? job.result.poseGuide : undefined;
+  const guideUploadId = guide && resolveAttachmentUploadId(job, guide.label);
+  const attachments: McpAttachmentView[] = job.result.attachments.map((attachment) => {
     const uploadId = resolveAttachmentUploadId(job, attachment.label);
     // The stored image is the photo with the wearer; the final prompts send the outfit photo instead (D37).
     if (attachment.from && job.input.menu === "composer" && attachment.from === job.input.mapping.outfit) {
@@ -473,6 +475,7 @@ function projectAttachments(job: Job): McpAttachmentView[] {
       mimeType: attachment.image.mimeType,
     };
   });
+  return guide ? [...attachments, { order: attachments.length + 1, label: guide.label, kind: "image", ...(guideUploadId ? { uploadId: guideUploadId } : {}) }] : attachments;
 }
 
 function projectAttachmentGuide(job: Job, locale: Locale = DEFAULT_LOCALE): string[] {

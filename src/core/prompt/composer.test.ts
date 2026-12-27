@@ -27,7 +27,7 @@ const sample: Analysis = {
 
 describe("composer", () => {
   it("provides strict JSON schemas for full and per-slot analyses", () => {
-    expect(() => toStrictJsonSchema(analysisSchema)).not.toThrow();
+    expect(() => toStrictJsonSchema(buildAnalysisRequest(input).schema)).not.toThrow();
     expect(() => toStrictJsonSchema(buildSlotRequest("identity", input, sample).schema)).not.toThrow();
     expect(analysisSchema.safeParse({ ...sample, extra: 1 }).success).toBe(false);
     expect(analysisSchema.safeParse({ ...sample, refusal: undefined }).success).toBe(false);
@@ -250,7 +250,7 @@ describe("separate outfit photo", () => {
   });
 
   it("asks for the garments alone, leaving out what the identity image keeps", () => {
-    const outfit = ["a black dress", "a cream coat from @image_2", "clear glasses from @image_1"];
+    const outfit = ["a black dress.", "a cream coat from @image_2", "clear glasses from @image_1"];
     const result = assemble({ ...sample, outfit }, separate, "en");
     expect(result.outfitPrompt).toContain("A vertical 3:4 product photo of only the clothing and accessories worn in @image_1");
     expect(result.outfitPrompt).toContain("background: a black dress and a cream coat. ");
@@ -284,5 +284,32 @@ describe("separate outfit photo", () => {
     const own: Input = { ...input, preset: "pose", separateOutfit: true };
     expect(pose(own)).not.toContain("50 to 70 words");
     expect(assemble(sample, own)).toEqual(assemble(sample, { ...own, separateOutfit: false }));
+  });
+
+  it("offers a pose guide, and final prompts that copy the pose from it instead of the words", () => {
+    const [first, ...others] = sample.variants;
+    const analysis = { ...sample, variants: [{ ...first!, poseActions: "soft smile, gaze to camera, the hand on the left side of the frame holds a bag" }, ...others] };
+    const { poseGuide, prompts } = assemble(analysis, separate, "en");
+    expect(poseGuide!.prompt).toContain("mannequin in the exact pose of the person in @image_1");
+    expect(poseGuide!.label).toBe("@image_4");
+    expect(poseGuide!.prompts).toHaveLength(prompts.length);
+    const guided = poseGuide!.prompts[0]!;
+    expect(guided).toContain("in the exact pose of the grey mannequin in @image_4, not the pose of @image_1 and not mirrored");
+    expect(guided).toContain("Soft smile, gaze to camera, the hand on the left side of the frame holds a bag. @image_4 gives the pose only");
+    expect(guided).not.toContain("right knee raised");
+    expect(prompts[0]).not.toContain("mannequin");
+    // Everything but the pose stays the same.
+    expect(guided.split("The background,")[1]).toBe(prompts[0]!.split("The background,")[1]);
+  });
+
+  it("has no pose guide when the pose is the character's own", () => {
+    const own: Input = { ...separate, mapping: { ...separate.mapping!, pose: "@image_1" } };
+    expect(assemble(sample, own, "en").poseGuide).toBeUndefined();
+  });
+
+  it("asks for the words that go with a pose guide only when the outfit is separated", () => {
+    const variant = (i: Input) => JSON.stringify(toStrictJsonSchema(buildAnalysisRequest(i).schema));
+    expect(variant(separate)).toContain("poseActions");
+    expect(variant({ ...separate, separateOutfit: false })).not.toContain("poseActions");
   });
 });
