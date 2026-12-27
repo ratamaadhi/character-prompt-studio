@@ -1,5 +1,5 @@
 import { DEFAULT_LOCALE, intlLocale, translate, type Locale } from "@/core/locale";
-import type * as character from "@/core/prompt/character";
+import * as character from "@/core/prompt/character";
 import { isStepPanel, separatesOutfit, STEP_PANELS, type Analysis as ComposerAnalysis, type Mapping, type Preset } from "@/core/prompt/composer";
 import type * as motion from "@/core/prompt/motion";
 import type * as reverse from "@/core/prompt/reverse";
@@ -143,19 +143,12 @@ export function styleLabel(style: Style, locale: Locale = DEFAULT_LOCALE): strin
   }
 }
 
-export const SHEET_LABELS: Record<character.SheetVariant, string> = {
-  "4-panel": "4 panel",
-  "3-panel": "3 panel",
-  "2-panel": "2 panel",
-  "photo-style": "Gaya foto",
-};
-
-export function sheetLabel(variant: character.SheetVariant, locale: Locale = DEFAULT_LOCALE): string {
+export function sheetLabel(variant: character.StoredSheetVariant, locale: Locale = DEFAULT_LOCALE): string {
   switch (variant) {
-    case "4-panel": return translate(locale, "4 panel", "4-panel");
-    case "3-panel": return translate(locale, "3 panel", "3-panel");
+    case "4-panel": return translate(locale, "Lengkap", "Full sheet");
+    case "3-panel": return translate(locale, "Turnaround + wajah", "Turnaround + face");
     case "2-panel": return translate(locale, "2 panel", "2-panel");
-    case "photo-style": return translate(locale, "Gaya foto", "Photo style");
+    case "photo-style": return translate(locale, "Depan + close-up", "Front + close-up");
   }
 }
 
@@ -308,20 +301,28 @@ const CHARACTER_PANELS = [
   { title: "SHEET", blocks: [["Layout", "Layout"], ["Subjek", "Subject"], ["Pakaian", "Clothing"]] },
 ] as const;
 
-/** Base and Sheet blocks, read from the `[Field: …]` lines of the panel text. */
+/** Base and Sheet blocks: found in the panel text, or read from the `[Field: …]` lines of prompts made before D38. */
 export function characterPanelMeta(job: Job, panelIndex: number, locale: Locale = DEFAULT_LOCALE): { title?: string; blocks: PanelBlock[] } {
   const layout = CHARACTER_PANELS[panelIndex];
   const panel = job.panels[panelIndex];
   if (!layout || !panel) return { blocks: [] };
-  const neutralSheet = panelIndex === 1 && job.input.menu === "character" && !!job.input.options.sheetAsIdentityAnchor;
+  const options = job.input.menu === "character" ? job.input.options : {};
+  const neutralSheet = panelIndex === 1 && !!options.sheetAsIdentityAnchor;
+  const current: Partial<Record<string, string>> = job.analysis ? character.promptBlocks(job.analysis as character.Analysis, options) : {};
+  const textOf = (field: string) =>
+    panel.text.match(new RegExp(`^\\[${field}: (.*)\\]$`, "m"))?.[1] ??
+    (current[field] && panel.text.includes(current[field]) ? current[field] : undefined);
   return {
     title: layout.title,
-    blocks: layout.blocks.map(([idName, field]) => ({
-      name: translate(locale, idName, field),
-      text: panel.text.match(new RegExp(`^\\[${field}: (.*)\\]$`, "m"))?.[1],
-      // The neutral anchor outfit is fixed text, and a hand edit is not the trimmed line.
-      assembled: !panel.edited && !(neutralSheet && field === "Clothing"),
-    })),
+    blocks: layout.blocks.flatMap(([idName, field]) => {
+      const text = textOf(field);
+      return text === undefined ? [] : [{
+        name: translate(locale, idName, field),
+        text,
+        // The neutral anchor outfit is fixed text, and a hand edit is not the trimmed line.
+        assembled: !panel.edited && !(neutralSheet && field === "Clothing"),
+      }];
+    }),
   };
 }
 

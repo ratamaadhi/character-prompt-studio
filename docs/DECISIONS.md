@@ -50,6 +50,7 @@ Satu file ini, bukan folder ADR per keputusan.
 Spike runner (Desember 2026) membuktikan dua hal yang bertentangan dengan D4. Pertama, mode cetak `agy` menolak blok gambar, dan `@path` hanya jalan bila tool `read_file` diizinkan; satu-satunya jalur gambar tanpa tool adalah `agy acp`. Kedua, Claude Code, OpenCode, dan Antigravity tidak punya sandbox OS read-only. Maka: tiap runner CLI dijalankan non-interaktif dengan semua tool dimatikan, di folder sementara kosong per job yang dihapus setelahnya, dengan timeout. Sandbox OS dipakai bila runner menyediakannya. Antigravity memakai ACP (JSON-RPC lewat stdio) dan tanpa skema native, jadi JSON-nya dijaga oleh prompt plus validasi app dengan 1× retry. Ditolak: menunda Antigravity dari v1. Bukti: `spike/results/`.
 
 ## D15 — Pilihan produk modul prompt v1
+*Arti level intensitas dan isi level 0 diganti D38; default tetap level 2.*
 Diputuskan pemilik setelah modul prompt selesai (2026-12-07). Karakter: *intensity knob* memakai default skill sumber, level 2; level 0–3 tetap bisa dipilih. Karakter menerima hewan spesies apa pun memakai template hewan; field `animal.quadruped` memilih klausa anatomi supaya hewan bukan berkaki empat tidak diberi "four paws". Motion: foto karakter wajib di UI sesuai PRD; mode tanpa foto anchor di `src/core` tidak dipakai di v1. Ditolak: default level 0, dan menolak hewan bukan berkaki empat.
 
 
@@ -248,3 +249,58 @@ Disetujui pemilik 2026-12-27 setelah uji gambar dengan satu karakter dan satu ou
 Risiko yang diterima: detail pakaian dan pose bisa sedikit berbeda dari foto asli, dan perlu satu atau dua gambar tambahan.
 
 Ditolak: selalu memakai langkah terpisah (menambah biaya saat tidak perlu), melampirkan foto pose asli di gambar akhir (membawa kembali wajah dan tubuh orang itu), dan generate semua langkah otomatis (bertentangan dengan D22).
+
+## D38 — Prompt Karakter berupa narasi dengan peran foto; intensitas hanya mengatur bentuk tubuh (mengubah D15 dan D6 untuk format Karakter)
+
+Disetujui pemilik 2026-12-27 setelah uji gambar di Google Flow dan Codex dengan karakter fiktif. Dengan blok `[Subject: …]` lama, Codex melebih-lebihkan tubuh dan mengetatkan pakaian, sedangkan Flow hampir selalu menyalin tubuh di foto.
+
+- **Format.** Base dan Sheet dirakit sebagai kalimat, satu blok per baris, tanpa kurung siku. Baris pertama (setelah rasio) menyebut apa yang diambil dari foto dan apa yang tidak boleh disalin. Satu format dipakai untuk Flow dan Codex. Edit per blok dan batas 80 kata tetap. Prompt job lama tidak berubah sampai bloknya disimpan lagi.
+- **Intensitas.** Level 0 mengikuti tubuh di foto. Level 1–3 makin berlekuk dengan proporsi alami. Default tetap level 2, dan tetap hanya untuk subjek perempuan.
+- **Pakaian.** Potongan dan kelonggaran selalu mengikuti foto; intensitas tidak lagi mengetatkan atasan. Istilah jahit di level 3 hanya mengganti frasa bentuk tubuh.
+- **Pakaian yang tidak terlihat.** Keterangan seperti "not visible" dibuang. Bila bawahan atau alas kaki tidak ada di blok Pakaian, Base dan Sheet memakai celana gelap dan sneakers putih polos yang sama, dan app memberi tahu.
+- **Framing.** Base selalu seluruh badan, walau fotonya terpotong.
+- **Cahaya.** Gaya `raw-mobile` tidak lagi menyebut flash, karena bertabrakan dengan cahaya latar di foto.
+- **Saran dua tahap.** Di level 1–3 app menyarankan membuat Base di Codex dulu, lalu memakainya sebagai referensi di Flow.
+
+Risiko yang diterima: Flow dengan foto asli masih cenderung mempertahankan bentuk tubuh. Deteksi bawahan dan alas kaki memakai daftar kata, jadi nama pakaian yang tidak dikenal bisa membuat app menambah celana; pengguna bisa memperbaikinya di blok Pakaian.
+
+Ditolak: Base mengikuti framing foto, opsi terpisah "Ikuti foto" (level 0 sudah cukup), format berbeda per model, dan alat potong wajah (tidak terbukti membantu).
+
+## D39 — Subjek berambut tertutup tetap tertutup di prompt Karakter (pengecualian sempit dari D8)
+
+Diputuskan pemilik 2026-12-27. Dengan "Sheet sebagai anchor identitas", semua perempuan mendapat tank top dan celana pendek, termasuk yang berhijab.
+
+- **Outfit anchor.** Bila rambut subjek tertutup, Sheet memakai hijab abu-abu yang melilit rapat di kepala dan leher dengan ujung diselipkan, atasan kompresi abu-abu lengan panjang yang mengikuti bentuk badan dan diselipkan rata, dan legging abu-abu ketat semata kaki dengan pinggang tinggi di garis pinggang yang menutupi ujung atasan, tanpa alas kaki. Kata "base-layer", "jersey", dan "straight hem" tidak dipakai untuk atasan karena Flow membuatnya seperti kaus longgar. Perut tetap tertutup. Cara pakai hijab di foto sengaja tidak diikuti, supaya kain panjang tidak menutupi bentuk outfit. Hanya di Sheet ini teks Subjek berbeda dari Base, supaya warna asli penutup kepala tidak ikut. Subjek lain tetap memakai outfit netral lama.
+- **Rambut.** Base dan Sheet tidak lagi meminta helai rambut lepas atau panjang rambut, dan baris referensi menyebut penutup kepala, bukan rambut.
+- **Deteksi.** App membaca blok Rambut / penutup kepala: nama seperti hijab, jilbab, kerudung, atau headscarf, atau frasa "covering all hair". D8 tetap berlaku untuk aturan gaya hijab.
+
+## D40 — Gaya Base punya latar dan cahaya yang jelas berbeda (mengubah D20 untuk Karakter)
+
+Disetujui pemilik 2026-12-27. Sebelumnya tiap gaya hanya mengganti lensa dan jenis lampu, sehingga Studio bersih tetap berlatar tempat di foto dan hampir sama dengan Editorial.
+
+- **Studio bersih** memakai latar studio abu-abu polos. Blok Latar tidak masuk ke prompt, dan Edit blok memberi tahu hal itu.
+- **Sinematik** memakai latar foto yang lebih gelap dan blur, cahaya samping hangat, dan bayangan dingin. Rasio 2.39:1 dihapus karena karakter seluruh badan menjadi terlalu kecil; rasio hanya datang dari pilihan pengguna.
+- **Editorial** memakai latar foto dengan satu cahaya keras dari atas samping, kontras tinggi, dan warna tegas.
+- **Cahaya pengganti.** Di Sinematik dan Editorial, cahaya ditulis sebagai kalimat sendiri di awal prompt, cahaya foto dilarang disalin, dan keterangan cahaya di blok Latar dibuang. Saat cahaya hanya disebut di baris kamera, Flow tetap memakai cahaya foto.
+- **Raw mobile** tidak berubah. Gaya di Composer dan Motion juga tidak berubah.
+
+## D41 — Layout Sheet dinamai menurut isinya dan punya rasio sendiri; kacamata tetap di anchor (mengubah D28 untuk Sheet Karakter)
+
+Disetujui pemilik 2026-12-27.
+
+- **Lengkap** (dulu 4 panel): prompt menyebut arah hadap tiap tampak badan, karena dua profil sering menghadap arah yang sama. Rasio bawaan 3:4.
+- **Turnaround + wajah** (dulu 3 panel): depan, samping, belakang, ditambah close-up wajah sebagai Panel D. Rasio bawaan 3:2.
+- **Depan + close-up** (dulu Gaya foto): isi tidak berubah. Rasio bawaan 1:1.
+- **2 panel dihapus** karena sudah tercakup di Turnaround + wajah. Prompt job lama tidak berubah; bila bloknya disimpan lagi, Sheet dirakit dengan Turnaround + wajah.
+- **Rasio.** Untuk Sheet manusia, "auto" kini berarti rasio layout, bukan "tidak disebut". Pilihan pengguna tetap menang. Base dan Sheet hewan tidak berubah.
+- **Kacamata.** Di Sheet anchor identitas, kacamata dari blok Aksesori tetap dipakai karena bagian dari wajah. Kacamata hitam dan aksesori lain tetap dilepas.
+
+## D42 — Catatan Karakter diutamakan di atas foto
+
+Diminta pemilik 2026-12-28. Sebelumnya permintaan latar dan pose di Catatan diabaikan agent, dan pakaian atau rambut yang diganti tetap diminta "diambil dari foto" di prompt akhir.
+
+- **Analisis.** Catatan ditulis paling akhir dan menang atas foto serta aturan lain, kecuali aturan keselamatan. Hal yang tidak disebut tetap mengikuti foto.
+- **Prompt.** Perubahan pada orang dan pakaian ditulis tepat setelah baris referensi sebagai perubahan yang menang atas foto. Edit blok menampilkannya agar bisa disesuaikan. Sheet anchor identitas hanya memakai perubahan pada orangnya.
+- **Bentuk tubuh.** Bila Catatan mengatur bentuk tubuh, Intensitas tidak dipakai dan app memberi tahu.
+- **Yang tetap menang.** Pilihan eksplisit di app tetap berlaku: Base seluruh badan (D38), serta latar dan cahaya dari Gaya Base (D40).
+- **Job lama** tidak berubah. Composer, Motion, dan Reverse punya penanganan Catatan sendiri dan tidak ikut berubah.

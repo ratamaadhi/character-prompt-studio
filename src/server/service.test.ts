@@ -834,7 +834,7 @@ describe('manual analysis update locale and warning preservation', () => {
 
 describe('output ratio edits', () => {
  const image = {view:{id:'image',kind:'image' as const,name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg' as const}};
- const animal = {species:'animal',human:null,animal:{breed:'Shorthair cat',coat:'grey',skull:'round',ears:'small',eyes:'copper',build:'stocky',quadruped:true},pose:'sitting',heldItem:null,clothing:'None',wornItems:null,environment:'a sofa',refusal:null};
+ const animal = {species:'animal',noteChanges:null,human:null,animal:{breed:'Shorthair cat',coat:'grey',skull:'round',ears:'small',eyes:'copper',build:'stocky',quadruped:true},pose:'sitting',heldItem:null,clothing:'None',wornItems:null,environment:'a sofa',refusal:null};
  it('changes the ratio of finished jobs without calling the runner, and keeps it afterwards', async () => {
   const dir=mkdtempSync(join(tmpdir(),'studio-ratio-')); const db=new Store(dir);
   try {
@@ -852,8 +852,8 @@ describe('output ratio edits', () => {
    await s.update(composer,analysis,undefined,{ratio:'16:9'});
    expect((await s.update(composer,analysis)).panels[0]?.text).toContain('horizontal 16:9');
    const edited=await s.update(character,db.job(character).analysis,undefined,{ratio:'auto',sheetRatio:'3:2'});
-   expect(edited.panels[0]?.text).not.toContain('Aspect Ratio');
-   expect(edited.panels[1]?.text).toContain('[Aspect Ratio: horizontal 3:2.]');
+   expect(edited.panels[0]?.text).not.toContain('9:16');
+   expect(edited.panels[1]?.text).toContain('Horizontal 3:2 frame.');
    for(const bad of [{ratio:'auto'},{sheetRatio:'1:1'},{ratio:'wide'}]) await expect(s.update(composer,analysis,undefined,bad as never)).rejects.toThrow(/aspect ratio/);
    expect(calls).toBe(2);
   } finally { db.db.close(); rmSync(dir,{recursive:true,force:true}); }

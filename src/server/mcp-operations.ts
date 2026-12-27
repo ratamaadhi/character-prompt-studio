@@ -107,12 +107,12 @@ export const runnerSelectionSchema = z
   });
 
 export const characterOptionsSchema = z.strictObject({
-  notes: z.string().optional().describe("Catatan tambahan untuk analisis karakter."),
+  notes: z.string().optional().describe("Permintaan pengguna untuk karakter; diutamakan di atas foto (mis. ganti baju, latar, atau pose)."),
   style: z.enum(styles).optional().describe("Preset kamera dan gaya untuk prompt Base."),
   ratio: z.enum(IMAGE_RATIOS).optional().describe("Rasio output di prompt Base (bawaan auto: tidak disebut)."),
-  sheetRatio: z.enum(IMAGE_RATIOS).optional().describe("Rasio output di prompt Sheet (bawaan auto: tidak disebut)."),
-  sheetVariant: z.enum(sheetVariants).optional().describe("Tata letak sheet untuk karakter manusia."),
-  intensity: z.literal([0, 1, 2, 3]).optional().describe("Level intensitas siluet dan ketegangan kain (0–3)."),
+  sheetRatio: z.enum(IMAGE_RATIOS).optional().describe("Rasio output di prompt Sheet (bawaan auto: mengikuti layout; hewan: tidak disebut)."),
+  sheetVariant: z.enum(sheetVariants).optional().describe("Tata letak sheet untuk karakter manusia: 4-panel (lengkap), 3-panel (turnaround + close-up wajah), photo-style (depan + close-up)."),
+  intensity: z.literal([0, 1, 2, 3]).optional().describe("Bentuk tubuh subjek perempuan: 0 mengikuti foto, 1–3 makin berlekuk (bawaan 2). Pakaian selalu mengikuti foto."),
   sheetAsIdentityAnchor: z
     .boolean()
     .optional()
@@ -124,7 +124,7 @@ export const characterOptionsSchema = z.strictObject({
   tailoringWording: z
     .boolean()
     .optional()
-    .describe("Gunakan istilah jahitan pada level intensitas 3."),
+    .describe("Gunakan istilah jahit untuk bentuk tubuh pada level intensitas 3."),
 });
 
 export const characterJobInputSchema = z.strictObject({

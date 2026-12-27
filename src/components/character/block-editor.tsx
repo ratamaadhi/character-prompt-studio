@@ -3,7 +3,10 @@ import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "re
 import {
   CLOTHING_WORD_LIMIT,
   blockWordCounts,
+  defaultSheetRatio,
   intensityKnob,
+  replacesPhotoLight,
+  usesPhotoSetting,
   type Analysis,
   type Slot,
 } from "@/core/prompt/character";
@@ -72,7 +75,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
 
 /**
  * Edit the character analysis block by block. Saving re-assembles Base and Sheet on
- * the server, so [Subject] and [Clothing] stay identical in both.
+ * the server, so Subject and Clothing stay identical in both.
  */
 export function CharacterBlockEditor({
   job,
@@ -97,6 +100,10 @@ export function CharacterBlockEditor({
     ["skinTexture", t("Tekstur kulit", "Skin texture")],
     ["hair", t("Rambut / penutup kepala", "Hair / headwear")],
     ["face", t("Wajah", "Face")],
+  ];
+  const noteChangeFields: ["identity" | "outfit", string][] = [
+    ["identity", t("Wajah, rambut, tubuh", "Face, hair, body")],
+    ["outfit", t("Pakaian & aksesori", "Clothing & accessories")],
   ];
   const animalFields: [Exclude<keyof Animal, "quadruped">, string][] = [
     ["breed", t("Ras & spesies", "Breed & species")],
@@ -156,11 +163,7 @@ export function CharacterBlockEditor({
   const orNull = (key: string, value: string) => (NULLABLE.has(key) && !value.trim() ? null : value);
 
   const knob = intensityKnob(draft, options);
-  const clothingExtras = [
-    knob ? t("Pas atasan", "Top fit") : null,
-    draft.wornItems?.trim() ? t("Aksesori", "Accessories") : null,
-  ].filter(Boolean);
-  const clothingMeterNote = clothingExtras.length ? `${t("termasuk", "includes")} ${clothingExtras.join(" & ")}` : undefined;
+  const clothingMeterNote = draft.wornItems?.trim() ? t("termasuk Aksesori", "includes Accessories") : undefined;
   const anchorOn = !!options.sheetAsIdentityAnchor;
   const counts = blockWordCounts(draft, options);
   const isSlotDirty = (slot: Slot) => !deepEqual(draft[slot], analysis[slot]);
@@ -168,9 +171,9 @@ export function CharacterBlockEditor({
   const pronounNote =
     draft.species === "human" && draft.human && originalPronoun && draft.human.pronoun !== originalPronoun
       ? draft.human.pronoun === "she" && knob
-        ? t(`Intensitas job (level ${knob.level}) akan mengatur Postur dan Pas atasan.`, `Job intensity (level ${knob.level}) will control Build and Top fit.`)
+        ? t(`Intensitas job (level ${knob.level}) akan mengatur Postur.`, `Job intensity (level ${knob.level}) will control Build.`)
         : originalPronoun === "she"
-          ? t("Intensitas tidak berlaku; Postur diedit manual dan Pas atasan dilepas.", "Intensity does not apply; Build is edited manually and Top fit is removed.")
+          ? t("Intensitas tidak berlaku; Postur diedit manual.", "Intensity does not apply; Build is edited manually.")
           : null
       : null;
 
@@ -421,10 +424,32 @@ export function CharacterBlockEditor({
               disabled={saving || busySlot !== null}
               fields={[
                 { label: "Base", value: ratios.ratio, onChange: (ratio) => editRatios({ ratio }) },
-                { label: "Sheet", value: ratios.sheetRatio, onChange: (sheetRatio) => editRatios({ sheetRatio }) },
+                { label: "Sheet", value: ratios.sheetRatio, autoRatio: draft.species === "human" ? defaultSheetRatio(options.sheetVariant) : undefined, onChange: (sheetRatio) => editRatios({ sheetRatio }) },
               ]}
             />
             <h2 className="mt-2 -mb-1 px-1 text-xs font-bold text-muted-foreground">Base &amp; Sheet</h2>
+            {noteChangeFields.some(([key]) => analysis.noteChanges?.[key]) && (
+              <section className="rounded-[18px] bg-card p-4">
+                <h3 className="text-sm font-bold">{t("Perubahan dari Catatan", "Changes from Notes")}</h3>
+                <p className="mt-1 mb-2.5 text-xs leading-relaxed text-muted-foreground">
+                  {t(
+                    "Prompt menyebutnya sebagai perubahan yang menang atas foto. Sesuaikan bila blok Subjek atau Pakaian diubah; kosongkan bila tidak berlaku.",
+                    "The prompt states these as changes that win over the photo. Update them when you edit Subject or Clothing; clear them if they no longer apply.",
+                  )}
+                </p>
+                <div className="flex flex-col gap-3">
+                  {noteChangeFields.map(([key, label]) => (
+                    <Field
+                      key={key}
+                      label={label}
+                      rows={2}
+                      value={draft.noteChanges?.[key] ?? ""}
+                      onChange={(s) => updateDraft((d) => ({ ...d, noteChanges: d.noteChanges && { ...d.noteChanges, [key]: s.trim() ? s : null } }))}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
             {draft.species === "human" && draft.human && (
               <Block
                 title={t("Subjek", "Subject")}
@@ -631,17 +656,6 @@ export function CharacterBlockEditor({
                   updateDraft((d) => ({ ...d, clothing: s }));
                 }}
               />
-              {knob && (
-                <div className="flex flex-col gap-1.5">
-                  <div>
-                    <span className="block text-xs font-semibold text-foreground">{t("Pas atasan", "Top fit")}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {t(`Ditambahkan oleh Intensitas job ini (level ${knob.level}). Ubah di Intensitas lalu Analisis ulang.`, `Added by this job's Intensity (level ${knob.level}). Change Intensity and re-analyze.`)}
-                    </span>
-                  </div>
-                  <p className="rounded-[12px] bg-frame px-3 py-2 text-sm text-muted-foreground">{knob.fit}</p>
-                </div>
-              )}
               <SubField
                 title={t("Aksesori", "Accessories")}
                 hint={draft.species === "animal" ? t("Kalung, dasi, atau aksesori lain", "Collar, bandana, or other accessories") : t("Tas, jam, perhiasan, kacamata", "Bag, watch, jewelry, glasses")}
@@ -719,6 +733,22 @@ export function CharacterBlockEditor({
                   updateDraft((d) => ({ ...d, environment: s }));
                 }}
               />
+              {!usesPhotoSetting(options.style) && (
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    "Gaya Studio bersih memakai latar polos, jadi blok ini tidak masuk ke prompt.",
+                    "Clean studio uses a plain backdrop, so this block is not used in the prompt.",
+                  )}
+                </p>
+              )}
+              {replacesPhotoLight(options.style) && (
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    "Gaya ini mengatur cahayanya sendiri, jadi keterangan cahaya di blok ini tidak masuk ke prompt.",
+                    "This style sets its own light, so lighting details in this block are not used in the prompt.",
+                  )}
+                </p>
+              )}
             </Block>
             </RegenerateGate>
           </fieldset>

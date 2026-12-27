@@ -3,7 +3,14 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import type { Analysis, Intensity, SheetVariant } from "@/core/prompt/character";
+import {
+  currentSheetVariant,
+  defaultSheetRatio,
+  sheetVariants,
+  type Analysis,
+  type Intensity,
+  type SheetVariant,
+} from "@/core/prompt/character";
 import type { ImageRatio } from "@/core/prompt/ratio";
 import type { Style } from "@/core/prompt/shared";
 import type { CharacterJobInput, Job, SavedCharacter, Upload } from "@/server/contract";
@@ -19,7 +26,7 @@ import { RecentHistory } from "@/components/workspace/recent-history";
 import { notifySavedCharactersChanged } from "@/lib/saved-characters";
 import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
-import { characterPanelMeta } from "@/components/history/job-helpers";
+import { characterPanelMeta, sheetLabel } from "@/components/history/job-helpers";
 import { useLocale } from "@/lib/locale";
 import { CharacterBlockEditor } from "@/components/character/block-editor";
 import { CharacterRoster } from "@/components/character/roster";
@@ -36,27 +43,26 @@ export const Route = createFileRoute("/character")({
 });
 
 const STYLES: { id: Style; idLabel: string; enLabel: string; idHint: string; enHint: string }[] = [
-  { id: "raw-mobile", idLabel: "Raw mobile", enLabel: "Raw mobile", idHint: "Foto ponsel, flash langsung, kulit apa adanya.", enHint: "Phone snapshot, direct flash, natural skin." },
-  { id: "studio-clean", idLabel: "Studio bersih", enLabel: "Clean studio", idHint: "DSLR 85mm, softbox terang, warna natural.", enHint: "DSLR 85mm, bright softbox, natural color." },
-  { id: "cinematic", idLabel: "Sinematik", enLabel: "Cinematic", idHint: "Bingkai anamorfik, cahaya praktikal, fokus dangkal.", enHint: "Anamorphic frame, practical lighting, shallow depth." },
-  { id: "editorial", idLabel: "Editorial", enLabel: "Editorial", idHint: "Medium format, beauty dish, detail tajam.", enHint: "Medium format, beauty dish, crisp detail." },
+  { id: "raw-mobile", idLabel: "Raw mobile", enLabel: "Raw mobile", idHint: "Foto ponsel, cahaya mengikuti latar, kulit apa adanya.", enHint: "Phone snapshot, light from the setting, natural skin." },
+  { id: "studio-clean", idLabel: "Studio bersih", enLabel: "Clean studio", idHint: "Latar abu-abu polos menggantikan latar foto, softbox merata.", enHint: "Plain gray backdrop replaces the photo's setting, even softbox light." },
+  { id: "cinematic", idLabel: "Sinematik", enLabel: "Cinematic", idHint: "Cahaya samping hangat, bayangan dingin, latar gelap dan blur.", enHint: "Warm side light, cool shadows, dark blurred background." },
+  { id: "editorial", idLabel: "Editorial", enLabel: "Editorial", idHint: "Gaya majalah: satu cahaya keras, kontras tinggi, warna tegas.", enHint: "Magazine look: one hard light, high contrast, bold color." },
 ];
 
-const LAYOUTS: { id: SheetVariant; idLabel: string; enLabel: string; idHint: string; enHint: string }[] = [
-  { id: "4-panel", idLabel: "4 panel (A–D)", enLabel: "4 panels (A–D)", idHint: "Turnaround 4 sisi, kepala multi-sudut, grid wajah, makro.", enHint: "4-view turnaround, multi-angle headshots, expression grid, macro." },
-  { id: "3-panel", idLabel: "3 panel (A–C)", enLabel: "3 panels (A–C)", idHint: "Depan, samping, belakang seluruh badan; cocok untuk Motion.", enHint: "Full-body front, side, back; ideal for Motion." },
-  { id: "2-panel", idLabel: "2 panel (A–B)", enLabel: "2 panels (A–B)", idHint: "Depan dan samping seluruh badan.", enHint: "Full-body front and side." },
-  { id: "photo-style", idLabel: "Gaya foto, tanpa label", enLabel: "Photo style, no labels", idHint: "Hanya tampak depan, bukan turnaround; pilih 3 panel (A–C) bila dipakai untuk Motion.", enHint: "Front view only, not a turnaround; pick 3 panels (A–C) if used in Motion." },
-];
+const LAYOUTS: Record<SheetVariant, { idHint: string; enHint: string }> = {
+  "4-panel": { idHint: "Turnaround 4 sisi, kepala multi-sudut, grid wajah, makro.", enHint: "4-view turnaround, multi-angle headshots, expression grid, macro." },
+  "3-panel": { idHint: "Depan, samping, belakang seluruh badan, plus close-up wajah; cocok untuk Motion.", enHint: "Full-body front, side, back, plus a face close-up; ideal for Motion." },
+  "photo-style": { idHint: "Hanya tampak depan tanpa label, bukan turnaround; pilih Turnaround + wajah bila dipakai untuk Motion.", enHint: "Front view only, no labels, not a turnaround; pick Turnaround + face if used in Motion." },
+};
 
 const LEVELS: Intensity[] = [0, 1, 2, 3];
 const DEFAULT_LEVEL: Intensity = 2;
 
 const INTENSITY_DESCRIPTIONS: Record<Intensity, [string, string]> = {
-  0: ["Postur ramping, proporsi rata-rata, atasan pas. Hanya subjek perempuan.", "Slim build, average proportions, fitted top. Female subjects only."],
-  1: ["Postur berlekuk, pinggang tegas, atasan pas rapat. Hanya subjek perempuan.", "Curvy build, defined waist, snug top. Female subjects only."],
-  2: ["Jam pasir tegas, pinggang sempit, atasan ketat. Hanya subjek perempuan.", "Defined hourglass, narrow waist, tight top. Female subjects only."],
-  3: ["Jam pasir ekstrem, tarikan kain atasan intens. Hanya subjek perempuan.", "Extreme hourglass, strong top fabric tension. Female subjects only."],
+  0: ["Bentuk tubuh mengikuti foto. Hanya subjek perempuan.", "Body shape follows the photo. Female subjects only."],
+  1: ["Sedikit berlekuk, proporsi alami. Pakaian mengikuti foto. Hanya subjek perempuan.", "Slightly curvy, natural proportions. Clothing follows the photo. Female subjects only."],
+  2: ["Jam pasir jelas, proporsi alami. Pakaian mengikuti foto. Hanya subjek perempuan.", "Clear hourglass, natural proportions. Clothing follows the photo. Female subjects only."],
+  3: ["Sangat berlekuk, proporsi tetap alami. Pakaian mengikuti foto. Hanya subjek perempuan.", "Very curvy, still natural proportions. Clothing follows the photo. Female subjects only."],
 };
 
 function CharacterPage() {
@@ -187,7 +193,7 @@ function CharacterPage() {
     setStyle(options.style ?? "raw-mobile");
     setRatio(options.ratio ?? "auto");
     setSheetRatio(options.sheetRatio ?? "auto");
-    setSheetVariant(options.sheetVariant ?? "4-panel");
+    setSheetVariant(currentSheetVariant(options.sheetVariant));
     setIntensity(nextIntensity);
     setAnchor(nextAnchor);
     setFilterSwaps(nextFilterSwaps);
@@ -288,7 +294,7 @@ function CharacterPage() {
       style !== (characterInput.options.style ?? "raw-mobile") ||
       ratio !== (characterInput.options.ratio ?? "auto") ||
       sheetRatio !== (characterInput.options.sheetRatio ?? "auto") ||
-      (!isAnimal && sheetVariant !== (characterInput.options.sheetVariant ?? "4-panel")) ||
+      (!isAnimal && sheetVariant !== currentSheetVariant(characterInput.options.sheetVariant)) ||
       (!intensityNotApplicable && (
         intensity !== (characterInput.options.intensity ?? DEFAULT_LEVEL) ||
         (intensity === 3 && tailoring) !== (characterInput.options.tailoringWording ?? false)
@@ -424,9 +430,9 @@ function CharacterPage() {
                   <SelectValue />
                 </ChipSelectTrigger>
                 <SelectContent>
-                  {LAYOUTS.map((l) => (
-                    <SelectItem key={l.id} value={l.id}>
-                      {t(l.idLabel, l.enLabel)}
+                  {sheetVariants.map((variant) => (
+                    <SelectItem key={variant} value={variant}>
+                      {sheetLabel(variant, locale)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -435,17 +441,14 @@ function CharacterPage() {
           </RailRow>
           {!isAnimal && (
             <RailHint id={layoutHelpId} className="-mt-1">
-              {(() => {
-                const l = LAYOUTS.find((x) => x.id === sheetVariant);
-                return l ? t(l.idHint, l.enHint) : undefined;
-              })()}
+              {t(LAYOUTS[sheetVariant].idHint, LAYOUTS[sheetVariant].enHint)}
             </RailHint>
           )}
           <RailRow label={t("Rasio Base", "Base ratio")} htmlFor={ratioId}>
             <RatioSelect id={ratioId} value={ratio} options={characterRatioOptions} onChange={setRatio} />
           </RailRow>
           <RailRow label={t("Rasio Sheet", "Sheet ratio")} htmlFor={sheetRatioId}>
-            <RatioSelect id={sheetRatioId} value={sheetRatio} options={characterRatioOptions} onChange={setSheetRatio} />
+            <RatioSelect id={sheetRatioId} value={sheetRatio} options={characterRatioOptions} autoRatio={isAnimal ? undefined : defaultSheetRatio(sheetVariant)} onChange={setSheetRatio} />
           </RailRow>
           <RailRow label={t("Intensitas", "Intensity")}>
             {intensityNotApplicable ? (
@@ -485,8 +488,8 @@ function CharacterPage() {
                 <RailToggle
                   label={t("Pakai istilah jahit untuk level 3", "Use tailoring phrasing for level 3")}
                   description={t(
-                    "Hanya mengubah frasa bentuk tubuh dan pas atasan di level 3 ke istilah jahit (garis pinggang, jahitan torso, tarikan kain).",
-                    "Only changes level 3 body shape and top fit phrases to tailoring terms (waistline, torso seams, fabric pull).",
+                    "Hanya mengubah frasa bentuk tubuh di level 3 ke istilah jahit (garis pinggang, garis pinggul).",
+                    "Only changes the level 3 body shape phrase to tailoring terms (waistline, hip line).",
                   )}
                   checked={tailoring}
                   onChange={setTailoring}
@@ -500,14 +503,14 @@ function CharacterPage() {
           label={t("Catatan", "Notes")}
           htmlFor={notesId}
           hintId={notesHelpId}
-          hint={t("Memandu analisis; berlaku saat Analisis atau Analisis ulang dijalankan.", "Guides the analysis; applied when Analyze or Re-analyze is run.")}
+          hint={t("Diutamakan di atas foto. Berlaku saat Analisis atau Analisis ulang dijalankan.", "Takes priority over the photo. Applied when Analyze or Re-analyze is run.")}
         >
           <ChipTextarea
             id={notesId}
             aria-describedby={notesHelpId}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder={t("mis. pertahankan kacamata dan jam tangan", "e.g. keep glasses and wristwatch")}
+            placeholder={t("mis. ganti baju jadi kemeja putih, latar pantai sore", "e.g. change to a white shirt, beach at sunset")}
           />
         </RailField>
 
@@ -520,8 +523,8 @@ function CharacterPage() {
           <RailToggle
             label={t("Sheet sebagai anchor identitas (outfit netral)", "Use Sheet as identity anchor (neutral outfit)")}
             description={t(
-              "Base tetap memakai outfit foto; Sheet memakai tank top & celana pendek abu-abu polos tanpa aksesori.",
-              "Base keeps the photo outfit; Sheet uses a plain gray tank top & shorts with no accessories.",
+              "Base tetap memakai outfit foto; Sheet memakai tank top & celana pendek abu-abu polos tanpa aksesori selain kacamata. Subjek berhijab memakai hijab, atasan ketat lengan panjang & legging pinggang tinggi abu-abu.",
+              "Base keeps the photo outfit; Sheet uses a plain gray tank top & shorts with no accessories except glasses. Subjects in hijab wear a gray hijab, fitted long-sleeve top & high-waisted leggings.",
             )}
             checked={anchor}
             onChange={setAnchor}
