@@ -54,6 +54,7 @@ describe("composer", () => {
     expect(assemble(sample, { ...input, policySafe: false }).prompts[0]).toBe(
       "A raw vertical 9:16 amateur home photo, shot on iPhone 17 camera, f/2.2. Framing copied from @image_2. " +
       "The subject is an adult person with fair skin from character turnaround model @image_1, locked from @image_1 with a natural figure and long straight dark brown hair. " +
+      "The face, height, shoulders, chest, torso, waist and arms keep the proportions locked from @image_1, not those of the person in @image_2; clothing keeps its own cut, coverage and fit while draping over this body. " +
       "The subject is seated in the exact pose copied from @image_2: right knee raised, right arm resting across the knee, and left hand behind the neck. " +
       "The subject wears the exact clothing and accessories copied from @image_2: a white ribbed sleeveless top, loose light blue high-waisted denim jeans, a black smartwatch on the right wrist, and a thin silver bracelet on the left wrist. " +
       "The background, copied from @image_2, features a bright window on the left and dark black curtains on the right. " +
@@ -76,6 +77,7 @@ describe("composer", () => {
     expect(result.prompts[0]).toBe(
       "A raw vertical 9:16 amateur photo, shot on iPhone 17 camera, f/2.2. Framing locked from @image_1. " +
       "The subject is an adult person with warm light-medium skin tone from reference @image_1, locked from @image_1 with natural hourglass proportions. " +
+      "The face, height, shoulders, chest, torso, waist and arms keep the proportions locked from @image_1, not those of the person in @image_2; clothing keeps its own cut, coverage and fit while draping over this body. " +
       "The subject is standing in the exact pose locked from @image_1: right hand on the waist, left arm relaxed, and a gentle smile. " +
       "The subject wears the exact clothing and accessories copied from @image_2: an oversized cream trench coat, a mocha ribbed knit sweater, wide-leg khaki trousers, and white chunky sneakers. " +
       "The background, locked from @image_1, features a textured grey concrete wall. " +
@@ -132,9 +134,48 @@ describe("composer", () => {
       light: { description: "hard, direct sunlight from the upper left", grade: "The bright, warm and highly saturated grade" },
     };
     const prompt = assemble(loose, { ...input, policySafe: false }).prompts[0];
-    expect(prompt).toContain("Adult person is standing in the exact pose");
-    expect(prompt).toContain("Adult person wears the exact clothing");
+    expect(prompt).toContain("The adult person is standing in the exact pose");
+    expect(prompt).toContain("The adult person wears the exact clothing");
     expect(prompt).toContain("Hard, direct sunlight from the upper left, matching the bright, warm and highly saturated grade copied");
+  });
+  it("turns label-like model fragments into sentences", () => {
+    const labelled: Analysis = {
+      ...sample,
+      identity: { ...sample.identity, descriptor: "Adult subject", identityString: "Adult subject with light skin", traitString: "Slim build and black hair" },
+      variants: [{ poseLead: "Standing", poseDetail: "Head slightly tilted", camera: "Eye-level, full-body distance" }],
+      outfit: ["A black hijab", "A cream overlay"],
+      scene: { verb: "features", objects: ["A pale tiled floor below", "Plain light wall behind"] },
+    };
+    const prompt = assemble(labelled, input).prompts[0];
+    expect(prompt).toContain("Framing copied from @image_2: eye-level, full-body distance.");
+    expect(prompt).toContain("The subject is an adult subject with light skin from character turnaround model @image_1, locked from @image_1 with slim build and black hair.");
+    expect(prompt).toContain("The adult subject is standing in the exact pose copied from @image_2: head slightly tilted.");
+    expect(prompt).toContain("copied from @image_2: a black hijab and a cream overlay.");
+    expect(prompt).toContain("features a pale tiled floor below and plain light wall behind.");
+    expect(prompt).toContain("Realism copied from @image_2. High-resolution details and natural imperfections");
+  });
+  it("attributes eyewear kept from the identity image to that image", () => {
+    const glasses: Analysis = { ...sample, outfit: ["a black dress", "A pair of pink-tinted glasses from @image_1"] };
+    const prompt = assemble(glasses, input).prompts[0];
+    expect(prompt).toContain("accessories copied from @image_2: a black dress. The subject also wears a pair of pink-tinted glasses locked from @image_1.");
+    expect(buildAnalysisRequest(input).prompt).toContain('ending in "from @image_1"');
+    expect(buildAnalysisRequest({ ...input, preset: "background" }).prompt).not.toContain("eyewear kept");
+  });
+  it("locks body proportions to identity only when outfit or pose comes from another image", () => {
+    const lock = "keep the proportions locked from @image_1, not those of the person in";
+    const split: Input = { ...input, images, mapping: { identity: "@image_1", outfit: "@image_2", pose: "@image_3" } };
+    expect(assemble(sample, split).prompts[0]).toContain(`${lock} @image_2 and @image_3;`);
+    expect(assemble(sample, { ...input, preset: "pose" }).prompts[0]).toContain(`${lock} @image_2;`);
+    expect(assemble(sample, { ...input, preset: "background" }).prompts[0]).not.toContain(lock);
+  });
+  it("drops loose hair cues when headwear covers all hair", () => {
+    const covered: Analysis = { ...sample, outfit: ["a black headscarf wrapped around the neck, covering all hair", "a black dress"] };
+    const prompt = assemble(covered, input).prompts[0];
+    expect(prompt).toContain("covering all hair and the hairline, copied from @image_2.");
+    expect(prompt).not.toContain("flyaway");
+    const visible = assemble({ ...sample, outfit: ["a wool beret"] }, input).prompts[0];
+    expect(visible).toContain("flyaway");
+    expect(visible).not.toContain("hairline");
   });
   it("keeps verb agreement and sentence punctuation around safe swaps and the grade", () => {
     const hips: Analysis = {
