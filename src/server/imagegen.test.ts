@@ -7,6 +7,7 @@ import { Store } from './store.server.ts';
 import { Service } from './service.server.ts';
 import type { GenerateImageRequest } from '../core/runner/codex-imagegen.ts';
 import { RunnerError } from '../core/runner/types.ts';
+import { OUTFIT_PANEL } from '../core/prompt/composer.ts';
 import type { ImagegenBackend } from './imagegen.server.ts';
 import type { Job } from './contract.ts';
 
@@ -145,6 +146,58 @@ describe('image generation', () => {
     await service().imagegen.generate('job', 0, 'auto');
     await until(() => calls.length === 1);
     expect(calls[0]!.req.images.map((i) => i.path)).toEqual([prepared('face'), prepared('outfit')]);
+  });
+
+  describe('with a separate outfit photo', () => {
+    const attachment = (n: number, id: string) => ({ order: n, label: `@image_${n}`, from: `@image_${n}` as const, image: { path: prepared(id), mimeType: 'image/jpeg' as const } });
+    function outfitJob() {
+      for (const id of ['face', 'worn', 'wall', 'mine']) upload(id);
+      const input: Job['input'] = { menu: 'composer', separateOutfit: true, preset: 'matching', images: [{ label: '@image_1', uploadId: 'face' }, { label: '@image_2', uploadId: 'worn' }, { label: '@image_3', uploadId: 'wall' }], mapping: { identity: '@image_1', outfit: '@image_2', pose: '@image_2', background: '@image_3', light: '@image_3' } };
+      job({
+        menu: 'composer', input, uploads: ['face', 'worn', 'wall'].map((id) => db.upload(id).view),
+        panels: [{ index: 0, text: 'final', edited: false }, { index: OUTFIT_PANEL, text: 'garments', edited: false }],
+        result: { prompts: ['final'], outfitPrompt: 'garments', attachments: [attachment(1, 'face'), attachment(2, 'worn'), attachment(3, 'wall')], refusal: null },
+      });
+    }
+    const sentPaths = (i: number) => calls[i]!.req.images.map((image) => image.path);
+
+    it('makes the outfit photo first, then sends the latest one instead of the wearer', async () => {
+      outfitJob();
+      const s = service();
+      await expect(s.imagegen.generate('job', 0, 'auto')).rejects.toThrow('Create or choose an outfit photo first.');
+      const photo = await s.imagegen.generate('job', OUTFIT_PANEL, 'auto');
+      await until(() => calls.length === 1);
+      expect(calls[0]!.req.images).toMatchObject([{ path: prepared('worn'), label: '@image_1' }]);
+      calls[0]!.release();
+      await until(() => db.generation(photo.id).status === 'done');
+      const made = db.generation(photo.id).image!;
+      expect(made.name).toBe('JOB 001 Foto outfit 01.png');
+
+      await s.imagegen.generate('job', 0, 'auto');
+      await until(() => calls.length === 2);
+      expect(sentPaths(1)).toEqual([prepared('face'), db.upload(made.id).prepared!.path, prepared('wall')]);
+    });
+
+    it('keeps the photo a request was made with while a newer pick waits for the next one', async () => {
+      outfitJob();
+      const s = service();
+      s.chooseOutfitPhoto('job', 'mine');
+      for (let i = 0; i < 3; i++) await s.imagegen.generate('job', 0, 'auto');
+      await until(() => calls.length === 2);
+      s.chooseOutfitPhoto('job', 'wall');
+      calls[0]!.release();
+      await until(() => calls.length === 3);
+      expect(sentPaths(2)).toEqual([prepared('face'), prepared('mine'), prepared('wall')]);
+      // The pick is a reference, but not one of the job's inputs.
+      s.chooseOutfitPhoto('job', 'mine');
+      expect(s.db.uploadReferences().get('mine')!.jobs).toEqual([{ id: 'job', number: 1 }]);
+      expect(s.list()[0]!.thumbnails).toHaveLength(3);
+    });
+
+    it('refuses a pick for a job without the option', () => {
+      job();
+      expect(() => service().chooseOutfitPhoto('job', 'photo')).toThrow('This job does not use a separate outfit photo.');
+    });
   });
 
   it('takes a ratio for Reverse only; Character and Composer follow their prompt', async () => {

@@ -33,6 +33,7 @@ const schema = z.object({
   style: z.enum(styles),
   ratio: z.enum(frameRatios).default(defaultRatio),
   savedCharacterId: z.string().optional(),
+  separateOutfit: z.boolean().default(false),
 });
 export type ComposerDraft = z.infer<typeof schema>;
 export function serializeComposerDraft(draft: unknown): string { return JSON.stringify(schema.parse(draft)); }

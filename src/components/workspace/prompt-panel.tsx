@@ -52,6 +52,7 @@ export interface PanelBlock {
  */
 export function PromptPanel({
   index,
+  numbered = true,
   title,
   subtitle,
   text,
@@ -86,6 +87,8 @@ export function PromptPanel({
   /** Adds "Generate gambar" beside "Salin prompt" and the images it made below (D22). */
   imagegen?: Omit<PanelImagegenProps, "panelIndex">;
   index: number;
+  /** False for a one-off panel that its title already names. */
+  numbered?: boolean;
   /** Job identity used to keep a raw-text draft for this panel in this browser session. */
   draftKey?: string;
   reverseManualHint?: boolean;
@@ -315,7 +318,7 @@ export function PromptPanel({
             </div>
           )}
           <div className="absolute top-2.5 right-3 flex flex-col items-end">
-            <span className="font-numeral text-[44px] leading-none">{String(index + 1).padStart(2, "0")}</span>
+            {numbered && <span className="font-numeral text-[44px] leading-none">{String(index + 1).padStart(2, "0")}</span>}
             {title && <h2 className="mt-1 text-[11px] font-bold tracking-wide text-muted-foreground">{title}</h2>}
             {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
           </div>
@@ -329,7 +332,7 @@ export function PromptPanel({
               {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
             </div>
           ) : <span />}
-          <span className="font-numeral text-[44px] leading-none">{String(index + 1).padStart(2, "0")}</span>
+          {numbered && <span className="font-numeral text-[44px] leading-none">{String(index + 1).padStart(2, "0")}</span>}
         </div>
       )}
 

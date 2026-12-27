@@ -230,3 +230,59 @@ describe("output ratio", () => {
     }
   });
 });
+
+describe("separate outfit photo", () => {
+  const separate: Input = {
+    images: images.slice(0, 3), preset: "matching", separateOutfit: true,
+    mapping: { identity: "@image_1", outfit: "@image_2", pose: "@image_2", background: "@image_3", light: "@image_3" },
+  };
+
+  it("sends the final prompt without the wearer and describes the pose in words", () => {
+    const result = assemble(sample, separate, "en");
+    const prompt = result.prompts[0]!;
+    expect(prompt).toContain("is seated in this pose, not the pose of @image_1: right knee raised");
+    expect(prompt).toContain("accessories copied from @image_2: a white ribbed");
+    expect(prompt).toContain("The background, copied from @image_3, features");
+    expect(prompt).not.toContain("pose copied from");
+    expect(prompt).not.toContain("those of the person in");
+    expect(result.attachments.map(({ label, from }) => [label, from])).toEqual([["@image_1", "@image_1"], ["@image_2", "@image_2"], ["@image_3", "@image_3"]]);
+    expect(result.warnings).not.toContain("The background or light uses the same photo as the outfit or pose, so it is described in words only. Use a separate background photo for a closer match.");
+  });
+
+  it("asks for the garments alone, leaving out what the identity image keeps", () => {
+    const outfit = ["a black dress", "a cream coat from @image_2", "clear glasses from @image_1"];
+    const result = assemble({ ...sample, outfit }, separate, "en");
+    expect(result.outfitPrompt).toContain("A vertical 3:4 product photo of only the clothing and accessories worn in @image_1");
+    expect(result.outfitPrompt).toContain("background: a black dress and a cream coat. ");
+    expect(result.outfitPrompt).toContain("No person, no mannequin");
+    expect(result.prompts[0]).toContain("also wears clear glasses locked from @image_1");
+  });
+
+  it("renumbers the images that are sent when a pose photo is left out", () => {
+    const four: Input = { ...separate, images, mapping: { identity: "@image_1", outfit: "@image_2", pose: "@image_3", background: "@image_4", light: "@image_4" } };
+    const result = assemble(sample, four, "en");
+    expect(result.prompts[0]).toContain("The background, copied from @image_3, features");
+    expect(result.prompts[0]).not.toContain("@image_4");
+    expect(result.attachments.map(({ order, label, from }) => [order, label, from])).toEqual([[1, "@image_1", "@image_1"], [2, "@image_2", "@image_2"], [3, "@image_3", "@image_4"]]);
+    // A pose photo the notes ask for by name is still sent.
+    expect(assemble({ ...sample, direction: "Add the bag from @image_3" }, four, "en").attachments).toHaveLength(4);
+  });
+
+  it("describes the scene in words when it shares the outfit photo, and says so", () => {
+    const result = assemble(sample, { ...input, separateOutfit: true }, "en");
+    expect(result.prompts[0]).toContain("The background features a bright window");
+    expect(result.prompts[0]).toContain("with a moody, cinematic");
+    expect(result.prompts[0]).not.toContain("Realism copied");
+    expect(result.warnings).toContain("The background or light uses the same photo as the outfit or pose, so it is described in words only. Use a separate background photo for a closer match.");
+  });
+
+  it("asks the analysis for a full pose, and ignores the option when the outfit is the character's own", () => {
+    const pose = (i: Input) => JSON.stringify(toStrictJsonSchema(buildAnalysisRequest(i).schema));
+    expect(buildAnalysisRequest(separate).prompt).toContain("poseDetail must rebuild the pose from words alone");
+    expect(pose(separate)).toContain("50 to 70 words");
+    expect(JSON.stringify(toStrictJsonSchema(buildSlotRequest("variants", separate, sample).schema))).toContain("50 to 70 words");
+    const own: Input = { ...input, preset: "pose", separateOutfit: true };
+    expect(pose(own)).not.toContain("50 to 70 words");
+    expect(assemble(sample, own)).toEqual(assemble(sample, { ...own, separateOutfit: false }));
+  });
+});

@@ -9,7 +9,7 @@ describe("sameComposerInput", () => {
   });
   it.each([
     { preset: "pose" }, { mapping: { identity: "@image_2" } }, { images: [{ label: "@image_1", uploadId: "b" }, { label: "@image_2", uploadId: "a" }] },
-    { notes: "other" }, { variants: 2 }, { style: "cinematic" }, { ratio: "1:1" }, { savedCharacterId: "c" },
+    { notes: "other" }, { variants: 2 }, { style: "cinematic" }, { ratio: "1:1" }, { savedCharacterId: "c" }, { separateOutfit: true },
   ] as Partial<ComposerJobInput>[])("detects changed input %o", (change) => {
     expect(sameComposerInput(input, { ...input, ...change })).toBe(false);
   });

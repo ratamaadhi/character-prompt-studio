@@ -47,6 +47,11 @@ references below are matching (M) and outfit swap (O). The archive is read-only.
 | O worked example and M corrected reference sample, including typo/identity/token fixes | adapt | Golden fixtures use seven-slot architecture, gender-neutral terminology and safe mode. |
 | M companion skill, Hermes/chat instructions and external follow-up chatter | remove | Application has its own UI and workflow, not Hermes chat. |
 
+With `separateOutfit` (D37) one analysis yields two prompts. `outfitPrompt` asks for a flat lay of the garments
+from the outfit photo alone. The final prompts then attach that flat lay in the outfit's place, leave out the pose photo,
+describe the pose in words, and number the remaining images again. A scene or light that shares the outfit or pose
+photo is described in words, with a warning. A pose photo that the notes mention is still sent.
+
 Background preset derives from matching: identity, outfit and pose lock to image 1;
 scene and grade copy image 2. Pose preset locks identity, outfit, scene and grade
 to image 1, copying pose/camera from image 2. A remapping replaces either default;

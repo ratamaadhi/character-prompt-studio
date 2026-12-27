@@ -14,6 +14,7 @@ import { RunnerError, type ImageInput } from '../core/runner/types.ts';
 import type { Store } from './store.server.ts';
 import { assertWorkAllowed } from './work-gate.server.ts';
 import { panelName, picksGenerateRatio } from '../lib/imagegen-names.ts';
+import { composerPanelMedia, needsOutfitPhoto, panelMediaReason } from '../lib/job-media.ts';
 import type { Generation, ImagegenStatus, Job, Upload, UploadOrigin } from './contract.ts';
 
 /** What the server needs from Codex; tests inject a fake. */
@@ -117,7 +118,8 @@ function imagegenError(locale: Locale, kind: string): string {
 }
 
 export class Imagegen {
-  private queue: Array<{ id: string; approved?: GenerationSnapshotAttachment[] }> = [];
+  /** `images` are fixed when asked for, so a newer outfit photo cannot slip into a waiting request. */
+  private queue: Array<{ id: string; images: Attachment[] } | { id: string; approved: GenerationSnapshotAttachment[] }> = [];
   private active = new Map<string, AbortController>();
   private status?: { locale: Locale; promise: Promise<ImagegenStatus> };
 
@@ -219,7 +221,7 @@ export class Imagegen {
     if (!panel.text.trim()) throw new Error(this.db.uiText('Prompt kosong tidak dapat di-generate.', 'Enter a prompt before generating an image.'));
 
     const checked = this.checkedAttachments(job, panelIndex, locale);
-    const byLabel = this.attachmentUploadIds(job);
+    const byLabel = this.attachmentUploadIds(job, panelIndex);
     const attachments: GenerationSnapshotAttachment[] = [];
     for (let i = 0; i < checked.length; i++) {
       const att = checked[i]!;
@@ -339,13 +341,14 @@ export class Imagegen {
     this.checkRatio(job.menu, ratio);
     const panel = job.panels.find((p) => p.index === panelIndex);
     if (!panel) throw new Error(this.db.uiText('Prompt tidak ditemukan.', 'Prompt not found.'));
+    const images = this.checkedAttachments(job, panelIndex, locale);
     const generation: Generation = {
       locale,
       id: randomUUID(), jobId, panelIndex, status: 'queued', ratio, createdAt: new Date().toISOString(),
-      sent: { prompt: panel.text, attachments: this.checkedAttachments(job, panelIndex, locale).map((a, i) => ({ order: i + 1, name: a.name })) },
+      sent: { prompt: panel.text, attachments: images.map((a, i) => ({ order: i + 1, name: a.name })) },
     };
     this.db.saveGeneration(generation);
-    this.queue.push({ id: generation.id });
+    this.queue.push({ id: generation.id, images });
     this.pump();
     return generation;
   }
@@ -362,10 +365,10 @@ export class Imagegen {
    * Each image is read from the upload the job uses now, by label: paths stored in the result go stale when
    * uploads are merged (store migration v2) or replaced.
    */
-  private attachmentUploadIds(job: Job): Map<string, string> {
+  private attachmentUploadIds(job: Job, panelIndex: number): Map<string, string> {
     const input = job.input;
     if (input.menu === 'reverse') return new Map([['@image_1', input.uploadId]]);
-    if (input.menu === 'composer') return new Map(input.images.map((x) => [x.label, x.uploadId]));
+    if (input.menu === 'composer') return new Map(composerPanelMedia(job, panelIndex).flatMap((x) => x.uploadId ? [[x.label, x.uploadId]] : []));
     if (input.menu === 'character') return new Map([['@image_1', input.uploadId]]);
     return new Map();
   }
@@ -373,7 +376,8 @@ export class Imagegen {
   private attachments(job: Job, panelIndex: number): Attachment[] {
     const input = job.input;
     if (input.menu === 'reverse') return panelIndex === 2 ? [this.uploadImage(input.uploadId, '@image_1')] : [];
-    const byLabel = this.attachmentUploadIds(job);
+    const byLabel = this.attachmentUploadIds(job, panelIndex);
+    if (input.menu === 'composer') return [...byLabel].map(([label, id]) => this.uploadImage(id, label));
     return (job.result?.attachments ?? []).slice().sort((a, b) => a.order - b.order).map((a) => {
       const id = byLabel.get(a.label);
       return id ? this.uploadImage(id, a.label) : { path: a.image.path, mimeType: a.image.mimeType, label: a.label, name: a.name ?? a.label };
@@ -388,8 +392,13 @@ export class Imagegen {
 
   /** Throws when an image is gone, so the user sees which one instead of a generic Codex failure. */
   private checkedAttachments(job: Job, panelIndex: number, locale: Locale): Attachment[] {
+    if (needsOutfitPhoto(job, panelIndex)) throw new Error(panelMediaReason(job, panelIndex, locale)!);
     let images: Attachment[];
     try { images = this.attachments(job, panelIndex); } catch (e) { throw new Error(missingAttachment(locale), { cause: e }); }
+    return this.present(images, locale);
+  }
+
+  private present(images: Attachment[], locale: Locale): Attachment[] {
     const missing = images.find((a) => !existsSync(a.path));
     if (missing) throw new Error(missingAttachment(locale, missing.label));
     return images;
@@ -398,7 +407,7 @@ export class Imagegen {
   private pump() {
     while (this.active.size < MAX_RUNNING && this.queue.length) {
       const next = this.queue.shift()!;
-      void this.run(next.id, next.approved);
+      void this.run(next);
     }
   }
 
@@ -419,7 +428,8 @@ export class Imagegen {
     return images;
   }
 
-  private async run(id: string, approved?: GenerationSnapshotAttachment[]) {
+  private async run(request: (typeof this.queue)[number]) {
+    const { id } = request;
     const controller = new AbortController();
     this.active.set(id, controller);
     let g = this.db.generation(id);
@@ -431,7 +441,7 @@ export class Imagegen {
       this.db.saveGeneration(g);
       const job = this.db.job(g.jobId);
       const status = await this.getStatus();
-      const images = approved ? await this.approvedImages(approved, workDir, locale) : this.checkedAttachments(job, g.panelIndex, locale);
+      const images = 'approved' in request ? await this.approvedImages(request.approved, workDir, locale) : this.present(request.images, locale);
       const backend = await this.backend(this.db);
       controller.signal.throwIfAborted();
       const result = await backend.generate({ prompt: g.sent.prompt, images, ratio: g.ratio, workDir, signal: controller.signal, locale });

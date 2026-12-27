@@ -182,6 +182,8 @@ export interface ComposerJobInput {
   style?: Style;
   /** Output frame of every prompt; jobs from before this option used 9:16. */
   ratio?: FrameRatio;
+  /** Make a photo of the outfit without its wearer first (D37). */
+  separateOutfit?: boolean;
 }
 
 export interface CharacterJobInput {
@@ -241,7 +243,7 @@ export interface JobError {
 
 /** One prompt panel as the UI shows it. */
 export interface PromptPanel {
-  index: number; // 0-based; UI shows 01, 02…
+  index: number; // 0-based; UI shows 01, 02…; Composer's outfit photo prompt is always OUTFIT_PANEL
   /** Current text: the edited text if the user edited, else the assembled prompt. */
   text: string;
   edited: boolean;
@@ -272,8 +274,10 @@ export interface Job {
   finishedAt?: string;
   runner: RunnerSelection & { label: string };
   input: JobInput;
-  /** Uploads referenced by input, resolved for display. */
+  /** Uploads referenced by input or picked as the outfit photo, resolved for display. */
   uploads: Upload[];
+  /** The outfit photo picked for Composer's final prompts (D37). A photo generated after the pick replaces it. */
+  outfitPhoto?: { uploadId: string; chosenAt: string };
   /** Latest analysis JSON (after slot regenerations / block edits). */
   analysis?: unknown;
   result?: PromptResult;
