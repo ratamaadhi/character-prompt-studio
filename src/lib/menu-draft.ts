@@ -182,6 +182,7 @@ export function writeSlotToDraft(
     variants: 1,
     style: "raw-mobile",
     ratio: defaultRatio,
+    separateOutfit: false,
   };
   const clean = { ...toCleanUpload(upload), kind: "image" as const };
   const next: ComposerDraft = {

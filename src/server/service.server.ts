@@ -1,6 +1,6 @@
 import { translate, type Locale } from '../core/locale.ts';
 import { uploadRefReason } from '../lib/upload-ref-reason.ts';
-import { deletedMediaReason } from '../lib/job-media.ts';
+import { deletedMediaReason, stepPhoto, withPosePrompts } from '../lib/job-media.ts';
 import { randomUUID, createHash } from 'node:crypto';
 import sharp from 'sharp';
 import type * as z from 'zod';
@@ -30,13 +30,13 @@ import * as motion from '../core/prompt/motion.ts';
 import * as reverse from '../core/prompt/reverse.ts';
 import { isKnownComputedWarning } from '../core/prompt/computed-warnings.ts';
 import { IMAGE_RATIOS } from '../core/prompt/ratio.ts';
-import { promptTextHash, type LabeledImage } from '../core/prompt/shared.ts';
+import { promptTextHash, type LabeledImage, type PromptResult } from '../core/prompt/shared.ts';
 import { Store, store, uploadIds, type StoredUpload, type UploadReferences } from './store.server.ts';
 import type { MediaFile } from './media-response.server.ts';
 import { assertWorkAllowed } from './work-gate.server.ts';
 import { Imagegen, defaultImagegenBackend, type ImagegenBackendFactory } from './imagegen.server.ts';
 import { JOB_NAME_MAX } from './contract.ts';
-import type { ConnectionInput, FrameRatio, Job, JobInput, JobSummary, RatioEdit, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, StoredAgentAccount, Upload, UploadOrigin, ReversePartsResult, GalleryItem, DeleteResult, DeleteJobsResult } from './contract.ts';
+import type { ConnectionInput, FrameRatio, Job, JobInput, JobSummary, RatioEdit, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, StoredAgentAccount, Upload, UploadOrigin, PromptPanel, ReversePartsResult, GalleryItem, DeleteResult, DeleteJobsResult } from './contract.ts';
 // libvips keeps recently read files open; on Windows an open file cannot be deleted, so a media
 // folder would survive "Hapus permanen". Nothing here rereads a file often enough to need the cache.
 sharp.cache(false);
@@ -71,6 +71,19 @@ function assembleFor(input: PreparedInput, data: unknown, locale: Locale, errorL
   throw e;
  }
 }
+
+/** One panel per prompt, unedited. Copy marks carry over from the panels they replace. */
+function assembledPanels(result: PromptResult, previous: PromptPanel[] = []): PromptPanel[] {
+ const texts = result.prompts.map((text, index) => ({ index, text }));
+ if (result.outfitPrompt) texts.push({ index: composer.STEP_PANELS.outfit, text: result.outfitPrompt });
+ if (result.poseGuide) texts.push({ index: composer.STEP_PANELS.pose, text: result.poseGuide.prompt });
+ return texts.map(({ index, text }) => {
+  const { copiedAt, copiedHash } = previous.find(p => p.index === index) ?? {};
+  return { index, text, edited: false, ...(copiedAt ? { copiedAt } : {}), ...(copiedHash ? { copiedHash } : {}) };
+ });
+}
+/** The job's uploads without picked step photos. */
+function inputUploads(job: Job): Upload[] { const ids = new Set(uploadIds(job.input)); return job.uploads.filter(u => ids.has(u.id)); }
 
 const STALE_PARTS_NOTICES = new Set([reverse.stalePartsWarningFor('id'), reverse.stalePartsWarningFor('en')]);
 const STALE_COUNT_NOTICES = new Set([
@@ -375,7 +388,7 @@ export class Service {
     status: result.refusal ? 'failed' : 'done',
     analysis: output.data, result,
     ...(warningProvenance ? { warningProvenance } : {}),
-    panels: result.prompts.map((text, index) => ({ index, text, edited: false })),
+    panels: assembledPanels(result),
     usage: output.usage, durationMs: output.durationMs, attempts: output.attempts,
     finishedAt: new Date().toISOString(),
     ...(result.refusal ? { error: { kind: 'refused', message: result.refusal } } : {}),
@@ -446,7 +459,7 @@ export class Service {
  }
  /** Names or renames a job, running or not; an empty name clears it. Returns the stored name. */
  renameJob(id:string,name:string):string|null { const clean=name.trim().replace(/\s+/g,' '); if(clean.length>JOB_NAME_MAX) throw new Error(this.db.uiText(`Nama job maksimal ${JOB_NAME_MAX} karakter.`, `Job names can use up to ${JOB_NAME_MAX} characters.`)); this.db.job(id); this.db.setJobName(id,clean); return clean || null; }
- list():JobSummary[] {const hidden=this.db.archivedIds(); return this.db.jobs().map(j=>({...(hidden.has(j.id) ? {archived:true} : {}),...(j.name ? {name:j.name} : {}),id:j.id,number:j.number,menu:j.menu,status:j.status,createdAt:j.createdAt,runnerLabel:j.runner.label,thumbnails:j.uploads.map(x=>({url:x.url,...(x.deletedAt ? {deleted:true} : {})})),firstPromptExcerpt:j.panels[0]?.text.slice(0,160),...generationSummary(j),...(j.result?.refusal || j.error?.kind==='refused' ? {refused:true} : {})}));}
+ list():JobSummary[] {const hidden=this.db.archivedIds(); return this.db.jobs().map(j=>({...(hidden.has(j.id) ? {archived:true} : {}),...(j.name ? {name:j.name} : {}),id:j.id,number:j.number,menu:j.menu,status:j.status,createdAt:j.createdAt,runnerLabel:j.runner.label,thumbnails:inputUploads(j).map(x=>({url:x.url,...(x.deletedAt ? {deleted:true} : {})})),firstPromptExcerpt:j.panels[0]?.text.slice(0,160),...generationSummary(j),...(j.result?.refusal || j.error?.kind==='refused' ? {refused:true} : {})}));}
  /** Reassembles the prompts from edited analysis blocks and, for Character and Composer, new output ratios. */
  async update(id:string,analysis:unknown,locale?:Locale,ratios:RatioEdit={}) {
   const job=this.db.job(id); if(job.status!=='done') throw new Error(this.db.uiText('Job belum selesai.', 'The job has not finished.'));
@@ -485,7 +498,7 @@ export class Service {
    delete job.warningProvenance;
   }
   if (locale !== undefined) job.assemblyLocale = locale;
-  job.analysis=parsed; job.result=result; job.panels=result.prompts.map((text,index)=>({index,text,edited:false,copiedAt:job.panels[index]?.copiedAt,...(job.panels[index]?.copiedHash?{copiedHash:job.panels[index].copiedHash}:{})})); job.rawEdited=false; this.db.saveJob(job); return job;
+  job.analysis=parsed; job.result=result; job.panels=assembledPanels(result,job.panels); job.rawEdited=false; this.db.saveJob(job); return withPosePrompts(job);
  }
  private withRatios(input:JobInput,{ratio,sheetRatio}:RatioEdit):JobInput {
   if(ratio===undefined && sheetRatio===undefined) return input;
@@ -494,6 +507,20 @@ export class Service {
   if(valid && input.menu==='composer' && ratio && ratio!=='auto' && !sheetRatio) return {...input,ratio};
   throw new Error(this.db.uiText('Rasio tidak valid.', 'The aspect ratio is invalid.'));
  }
+ /** Picks the outfit photo or pose guide Composer's final prompts send (D37): a generated one, or any image in Galeri. Null drops the pose guide. */
+ chooseStepPhoto(id:string,step:composer.Step,uploadId:string|null):Job {
+  const job=this.db.job(id);
+  if(!job.panels.some(p=>p.index===composer.STEP_PANELS[step]) || job.menu!=='composer') throw new Error(this.db.uiText('Job ini tidak memakai foto terpisah untuk langkah ini.', 'This job does not use a separate photo for this step.'));
+  if(uploadId===null && step==='outfit') throw new Error(this.db.uiText('Foto outfit wajib ada.', 'An outfit photo is required.'));
+  const upload=uploadId===null ? undefined : this.db.upload(uploadId);
+  if(upload && (!upload.prepared || upload.view.trashedAt || upload.view.deletedAt)) throw new Error(this.db.uiText('Pilih gambar yang masih ada di Galeri.', 'Choose an image that is still in the Gallery.'));
+  job.stepPhotos={...job.stepPhotos,[step]:{uploadId,chosenAt:new Date().toISOString()}};
+  const picked=new Set(Object.values(job.stepPhotos).map(pick=>pick.uploadId)), inputs=inputUploads(job);
+  const known=new Map([...job.uploads,...(upload ? [upload.view] : [])].map(u=>[u.id,u]));
+  job.uploads=[...inputs,...[...known.values()].filter(u=>picked.has(u.id) && !inputs.some(input=>input.id===u.id))];
+  this.db.saveJob(job);
+  return this.db.job(id);
+ }
  async composerPreview(id:string,analysis:unknown,ratio?:FrameRatio) {
   const locale = this.db.appLocale();
   const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='composer') throw new Error(this.db.uiText('Job Composer belum selesai.', 'The Composer job has not finished.'));
@@ -501,7 +528,7 @@ export class Service {
   const parsed=composer.analysisSchema.parse(analysis);
   try {
    const result=composer.assemble(parsed,input.value,locale);
-   return {prompts:result.prompts,warnings:result.warnings??[],policySwaps:result.policySwaps??[],refusal:result.refusal};
+   return {prompts:result.poseGuide && stepPhoto(job,'pose') ? result.poseGuide.prompts : result.prompts,warnings:result.warnings??[],policySwaps:result.policySwaps??[],refusal:result.refusal};
   } catch(e) {
    if(e instanceof Error && e.message.startsWith('Unknown image mention: ')) {
     const reference = e.message.slice('Unknown image mention: '.length);
@@ -601,10 +628,10 @@ export class Service {
   } else {
    delete job.warningProvenance;
   }
-  job.result=result; job.panels=result.prompts.map((text,index)=>({index,text,edited:false,copiedAt:job.panels[index]?.copiedAt,...(job.panels[index]?.copiedHash?{copiedHash:job.panels[index].copiedHash}:{})})); job.rawEdited=false; this.db.saveJob(job); return job;
+  job.result=result; job.panels=assembledPanels(result,job.panels); job.rawEdited=false; this.db.saveJob(job); return job;
  }
  async refineReversePart(id:string,partId:reverse.PartId,text:string,selected?:RunnerSelection) {const locale=this.db.appLocale(); const job=this.db.job(id); const runner=selected ?? job.runner; if(job.status!=='done' || job.input.menu!=='reverse') throw new Error(this.db.uiText('Job Reverse belum selesai.', 'The Reverse job has not finished.')); const analysis=parseReverse(job.analysis).analysis; const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.')); const part=reverse.parts(analysis,input.value).find(p=>p.id===partId); if(!part) throw new Error(this.db.uiText('Bagian tidak dikenal.', 'Unknown part.')); if(part.group==='text') throw new Error(this.db.uiText('Teks tidak memerlukan perapian.', 'This text does not need refinement.')); if(!text.trim()) throw new Error(this.db.uiText('Teks wajib diisi.', 'Enter some text.')); const request=reverse.buildRefineRequest(part,text,analysis,input.value.agentNotes,locale); const output=await this.runEdit(job,request,locale,runner); return output.data; }
- panel(id:string,index:number,text?:string) {const job=this.db.job(id); const panel=job.panels[index]; if(!panel) throw new Error(this.db.uiText('Panel tidak ditemukan.', 'Panel not found.')); if(text===undefined) {panel.copiedAt=new Date().toISOString(); panel.copiedHash=promptTextHash(panel.text);} else {panel.text=text;panel.edited=true;job.rawEdited=true;} this.db.saveJob(job); return job;}
+ panel(id:string,index:number,text?:string) {const job=this.db.job(id); const panel=job.panels.find(p=>p.index===index); if(!panel) throw new Error(this.db.uiText('Panel tidak ditemukan.', 'Panel not found.')); if(text===undefined) {panel.copiedAt=new Date().toISOString(); panel.copiedHash=promptTextHash(panel.text);} else {panel.text=text;panel.edited=true;job.rawEdited=true;} this.db.saveJob(job); return job;}
  async saveCharacter(id:string,name:string):Promise<SavedCharacter> { const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='character') throw new Error(this.db.uiText('Job karakter belum selesai.', 'The Character job has not finished.')); this.assertMedia(job); const input=await this.input(job.input); if(input.menu!=='character') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.')); const identity=character.identityString(character.analysisSchema.parse(job.analysis),input.value); if(!identity || !job.panels[0] || !job.panels[1]) throw new Error(this.db.uiText('Identitas karakter tidak tersedia.', 'Character identity is unavailable.')); const saved={id:randomUUID(),name:name.trim() || this.db.uiText('Karakter', 'Character'),identity,sourceUpload:this.db.upload(job.input.uploadId).view,basePrompt:job.panels[0].text,sheetPrompt:job.panels[1].text,createdAt:new Date().toISOString()}; this.db.saveCharacter(saved); return saved; }
 }
 function refusedEditMessage(locale: Locale, reason: string): string {

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import { JobProblem, JobStatusLine, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { FlowStrip, PromptPanel, ReverseGuide } from "@/components/workspace/prompt-panel";
+import { isStepPanel } from "@/core/prompt/composer";
 import { policySwapWarning } from "@/lib/composer-input";
 import { useLocale } from "@/lib/locale";
 import { inputMedia } from "@/lib/job-media";
@@ -23,9 +24,11 @@ import {
   composerSlotLabels,
   formatJobTime,
   jobAttachments,
+  orderedPanels,
   jobInputChips,
   jobMenuSubtitle,
   jobPanelMeta,
+  unusedPoseGuideNote,
   menuLabel,
   reverseGuideItems,
 } from "./job-helpers";
@@ -55,7 +58,7 @@ export function JobDetail({
 }: JobDetailProps) {
   const { locale, intlLocale, t } = useLocale();
   const [lit, setLit] = useState<string | null>(null);
-  const attachments = useMemo(() => jobAttachments(job), [job]);
+  const attachments = useMemo(() => jobAttachments(job, 0, locale), [job, locale]);
   const motionGuide = useMemo(() => {
     if (job.input.menu !== "motion") return undefined;
     const { photoUploadId, videoUploadId } = job.input;
@@ -128,19 +131,21 @@ export function JobDetail({
       {job.status === "done" && !job.result?.refusal && job.panels.length > 0 && (
         <>
           <div className="grid gap-4 @3xl:grid-cols-2">
-            {job.panels.map((p) => {
+            {orderedPanels(job).map((p) => {
               const meta = jobPanelMeta(job, p.index, locale);
               const panelChanges = job.menu === "reverse" && !p.edited ? result?.changes?.filter((c) => c.panel === p.index) : undefined;
               return (
                 <PromptPanel imagegen={{ job, onChange: onRefresh }} draftKey={job.id} reverseManualHint={job.menu === "reverse"} warnings={result?.warnings} trimmedBlocks={result?.trimmedBlocks}
                   key={`${job.id}-${p.index}`}
                   index={p.index}
+                  numbered={!isStepPanel(p.index)}
+                  note={unusedPoseGuideNote(job, p, locale)}
                   {...(meta.title ? { title: meta.title } : {})}
                   {...(meta.subtitle ? { subtitle: meta.subtitle } : {})}
                   text={p.text}
                   edited={p.edited}
                   {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})} {...(p.copiedHash ? { copiedHash: p.copiedHash } : {})}
-                  attachments={attachments}
+                  attachments={jobAttachments(job, p.index, locale)}
                   {...(meta.camera ? { camera: meta.camera } : {})}
                   blocks={meta.blocks}
                   {...(job.menu === "reverse" && p.index === 2 ? { className: "@3xl:col-span-2" } : {})}

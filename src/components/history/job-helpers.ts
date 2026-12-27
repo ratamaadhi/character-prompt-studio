@@ -1,13 +1,13 @@
 import { DEFAULT_LOCALE, intlLocale, translate, type Locale } from "@/core/locale";
 import type * as character from "@/core/prompt/character";
-import type * as composer from "@/core/prompt/composer";
+import { isStepPanel, separatesOutfit, STEP_PANELS, type Analysis as ComposerAnalysis, type Mapping, type Preset } from "@/core/prompt/composer";
 import type * as motion from "@/core/prompt/motion";
 import type * as reverse from "@/core/prompt/reverse";
 import type { Style } from "@/core/prompt/shared";
 import type { PanelAttachment, PanelBlock } from "@/components/workspace/prompt-panel";
 import type { Job, JobStatus, Menu } from "@/server/contract";
 import { statedRatio } from "@/lib/imagegen";
-import { attachmentMedia } from "@/lib/job-media";
+import { attachmentMedia, composerPanelMedia, namesPoseGuide, stepPhoto } from "@/lib/job-media";
 import { clockTime } from "@/lib/use-job";
 
 export const MENU_LABELS: Record<Menu, string> = {
@@ -111,14 +111,14 @@ export function reverseGuideItems(
   return out;
 }
 
-export const PRESET_LABELS: Record<composer.Preset, string> = {
+export const PRESET_LABELS: Record<Preset, string> = {
   matching: "Matching",
   outfit: "Ganti Outfit",
   background: "Ganti Background",
   pose: "Ganti Pose",
 };
 
-export function presetLabel(preset: composer.Preset, locale: Locale = DEFAULT_LOCALE): string {
+export function presetLabel(preset: Preset, locale: Locale = DEFAULT_LOCALE): string {
   switch (preset) {
     case "matching": return "Matching";
     case "outfit": return translate(locale, "Ganti Outfit", "Swap Outfit");
@@ -173,7 +173,7 @@ export function motionSpeedLabel(speed: motion.MotionSpeed, locale: Locale = DEF
   }
 }
 
-export const COMPOSER_SLOT_LABELS: { key: keyof composer.Mapping; label: string }[] = [
+export const COMPOSER_SLOT_LABELS: { key: keyof Mapping; label: string }[] = [
   { key: "identity", label: "Identitas" },
   { key: "outfit", label: "Outfit" },
   { key: "pose", label: "Pose" },
@@ -181,7 +181,7 @@ export const COMPOSER_SLOT_LABELS: { key: keyof composer.Mapping; label: string 
   { key: "light", label: "Cahaya & grade" },
 ];
 
-export function composerSlotLabels(locale: Locale = DEFAULT_LOCALE): { key: keyof composer.Mapping; label: string }[] {
+export function composerSlotLabels(locale: Locale = DEFAULT_LOCALE): { key: keyof Mapping; label: string }[] {
   return [
     { key: "identity", label: translate(locale, "Identitas", "Identity") },
     { key: "outfit", label: "Outfit" },
@@ -228,7 +228,21 @@ export function formatJobTime(iso: string, locale: Locale = DEFAULT_LOCALE): str
   return `${dayMonth}, ${time}`;
 }
 
-export function jobAttachments(job: Job): PanelAttachment[] {
+/** Outfit photo and pose guide come first: the other prompts use them (D37). */
+export function orderedPanels(job: Job): Job["panels"] {
+  return job.panels.toSorted((a, b) => Number(isStepPanel(b.index)) - Number(isStepPanel(a.index)) || a.index - b.index);
+}
+
+/** What one prompt panel attaches in Flow; Composer's prompts can differ from each other. */
+export function jobAttachments(job: Job, panelIndex = 0, locale: Locale = DEFAULT_LOCALE): PanelAttachment[] {
+  if (job.input.menu === "composer" && job.result) {
+    return composerPanelMedia(job, panelIndex).map(({ label, upload, name }, i) => ({
+      order: i + 1,
+      label,
+      ...attachmentMedia(upload),
+      name: name ?? translate(locale, "Belum ada gambar", "No image yet"),
+    }));
+  }
   const list = baseAttachments(job);
   // Motion's result only lists image attachments; the reference video is always
   // attached second in Flow, so show it in the panel and strip too.
@@ -248,10 +262,7 @@ function baseAttachments(job: Job): PanelAttachment[] {
   if (resultAttachments.length > 0) {
     return resultAttachments.map((a) => {
       let upload = undefined;
-      if (job.input.menu === "composer") {
-        const id = job.input.images.find((i) => i.label === a.label)?.uploadId;
-        if (id) upload = uploadById.get(id);
-      } else if (job.input.menu === "character") {
+      if (job.input.menu === "character") {
         upload = uploadById.get(job.input.uploadId);
       } else if (job.input.menu === "motion") {
         upload = uploadById.get(job.input.photoUploadId);
@@ -314,19 +325,40 @@ export function characterPanelMeta(job: Job, panelIndex: number, locale: Locale 
   };
 }
 
+/** Composer's outfit photo and pose guide prompts (D37). */
+export function stepPanelMeta(panelIndex: number, analysis: ComposerAnalysis | undefined, locale: Locale): { title: string; blocks: PanelBlock[] } {
+  if (panelIndex === STEP_PANELS.pose) return { title: translate(locale, "PANDUAN POSE", "POSE GUIDE"), blocks: [] };
+  return { title: translate(locale, "FOTO OUTFIT", "OUTFIT PHOTO"), blocks: [{ name: "Outfit", text: analysis?.outfit?.join(", ") }] };
+}
+
+/** The pose words a final Composer prompt carries: fewer when a pose guide shows the rest. */
+export function poseBlockText(job: Job, panelIndex: number): string | undefined {
+  const variant = (job.analysis as ComposerAnalysis | undefined)?.variants?.[panelIndex];
+  if (!variant) return undefined;
+  return namesPoseGuide(job, panelIndex) ? variant.poseActions : `${variant.poseLead} ${variant.poseDetail}`;
+}
+
+/** An edited prompt is never rewritten, so say when it leaves the pose guide out. */
+export function unusedPoseGuideNote(job: Job, panel: Job["panels"][number], locale: Locale): string | undefined {
+  const guide = job.result?.poseGuide;
+  if (!guide || !panel.edited || isStepPanel(panel.index) || namesPoseGuide(job, panel.index) || !stepPhoto(job, "pose")) return undefined;
+  return translate(locale, `Teks ini hasil edit Anda, jadi panduan pose tidak ikut dikirim. Untuk memakainya, simpan lagi lewat Edit blok atau sebut ${guide.label} di teks.`, `You edited this text, so the pose guide is not sent with it. To use the guide, save again with Edit blocks or name ${guide.label} in the text.`);
+}
+
 export function jobPanelMeta(
   job: Job,
   panelIndex: number,
   locale: Locale = DEFAULT_LOCALE,
 ): { title?: string; subtitle?: string; camera?: string; blocks: PanelBlock[] } {
   if (job.input.menu === "composer") {
-    const analysis = job.analysis as composer.Analysis | undefined;
+    const analysis = job.analysis as ComposerAnalysis | undefined;
+    if (isStepPanel(panelIndex)) return stepPanelMeta(panelIndex, analysis, locale);
     const variant = analysis?.variants?.[panelIndex];
     return {
       ...(variant?.camera ? { camera: variant.camera } : {}),
       blocks: [
         { name: translate(locale, "Identitas", "Identity"), text: job.input.savedIdentity ?? analysis?.identity?.identityString },
-        { name: "Pose", text: variant ? `${variant.poseLead} ${variant.poseDetail}` : undefined },
+        { name: "Pose", text: poseBlockText(job, panelIndex) },
         { name: "Outfit", text: analysis?.outfit?.join(", ") },
       ],
     };
@@ -357,6 +389,7 @@ export function jobInputChips(job: Job, locale: Locale = DEFAULT_LOCALE): string
     ];
     chips.push(`${translate(locale, "Rasio:", "Ratio:")} ${statedRatio(job.input, 0)}`);
     if (job.input.savedCharacterId) chips.push(translate(locale, "Identitas: Karakter tersimpan", "Identity: Saved character"));
+    if (separatesOutfit(job.input)) chips.push(translate(locale, "Foto outfit terpisah", "Separate outfit photo"));
     return chips;
   }
 

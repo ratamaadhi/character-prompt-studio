@@ -233,3 +233,18 @@ Diputuskan pemilik 2026-12-26. Setiap pekerjaan yang dimulai dari app berjalan d
 - Bila akun yang dipilih logout atau dihapus, bilah atas menampilkan agent pertama yang tersedia. Ini bukan rotasi (D35): job yang sedang berjalan tidak dipindah, dan akun yang sedang dipakai tidak bisa di-logout atau dihapus.
 - MCP tidak punya bilah atas. Tanpa pilihan dari klien, `duplicate_job` dan proses ulang per bagian tetap memakai agent job itu.
 - Generate gambar tidak ikut bilah atas karena hanya bisa lewat Codex. Akunnya diatur terpisah. Bila akun itu dihapus, Generate berhenti dan menampilkan alasannya; app tidak pindah ke akun lain.
+
+## D37 — Foto outfit dan panduan pose terpisah di Composer (memperluas D7 dan D22)
+
+Disetujui pemilik 2026-12-27 setelah uji gambar dengan satu karakter dan satu outfit. Bila outfit berasal dari foto orang lain, wajah dan bentuk tubuh orang itu ikut terbawa, dan mengubah kata-kata prompt saja tidak menghilangkannya. Karena itu Composer punya opsi **Pisahkan outfit dari orangnya**.
+
+- **Opsi.** Mati secara default dan dipilih sebelum analisis. Hanya tampil bila outfit berasal dari gambar selain identitas. Job lama tidak berubah.
+- **Tiga langkah dari satu analisis.** (1) **Foto outfit**: pakaian tanpa orang, hanya dari foto outfit. (2) **Panduan pose**, opsional: manekin abu-abu polos dengan pose yang sama, hanya dari foto pose. (3) **Gambar akhir**, 1–4 varian, dengan karakter, latar, dan hasil kedua langkah itu. Langkah 1 dan 2 tidak saling menunggu. Satu foto outfit dan satu panduan pose dipakai semua varian. Langkah 2 tidak ada bila pose berasal dari identitas.
+- **Foto orang tidak dikirim di gambar akhir.** Bila latar atau cahaya memakai foto yang sama dengan outfit atau pose, bagian itu hanya lewat teks dan app memberi peringatan. Gambar yang dikirim diberi nomor ulang agar sesuai urutan lampiran di Flow.
+- **Teks pose mengikuti panduan.** Tanpa panduan, pose dijelaskan lengkap lewat teks (batas D16). Dengan panduan, prompt menunjuk manekin dan teks hanya menyebut ekspresi, arah pandang, dan apa yang dipegang, karena analisis sering salah membaca arah badan dan kepala. Pergantian ini otomatis. Prompt yang sudah diedit pengguna tidak ditimpa; app memberi tahu bila panduan tidak ikut dikirim.
+- **Gambar yang dipakai.** Hasil terbaru tiap langkah terpilih otomatis. Pengguna bisa memilih hasil lain, gambar dari Galeri, atau unggahan dari Google Flow. Gambar yang diminta setelah pilihan itu menggantikannya. Panduan pose bisa dilepas lagi.
+- **Tetap manual.** Generate ditekan sendiri di tiap langkah (D22). Sebelum ada foto outfit, prompt gambar akhir bisa disalin tetapi Generate nonaktif.
+
+Risiko yang diterima: detail pakaian dan pose bisa sedikit berbeda dari foto asli, dan perlu satu atau dua gambar tambahan.
+
+Ditolak: selalu memakai langkah terpisah (menambah biaya saat tidak perlu), melampirkan foto pose asli di gambar akhir (membawa kembali wajah dan tubuh orang itu), dan generate semua langkah otomatis (bertentangan dengan D22).

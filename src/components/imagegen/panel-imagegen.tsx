@@ -14,10 +14,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ImagePreview } from "@/components/workspace/image-preview";
-import type { Locale } from "@/core/locale";
 import { IMAGE_RATIOS } from "@/core/prompt/ratio";
 import { isActiveGeneration, ratioLabel as formatRatioLabel, readiness, picksGenerateRatio, readRatio, useImagegenStatus, writeRatio } from "@/lib/imagegen";
-import { deletedMediaReason } from "@/lib/job-media";
+import { panelMediaReason } from "@/lib/job-media";
 import { useLocale } from "@/lib/locale";
 import { trashGalleryItems, useGalleryChanged } from "@/lib/media-trash";
 import { cn } from "@/lib/utils";
@@ -31,11 +30,6 @@ export interface PanelImagegenProps {
   onChange: () => void;
 }
 
-/** Why this prompt's images can no longer be sent. Of the Reverse prompts, only the edit instruction is sent with one. */
-function missingMedia(job: Job, panelIndex: number, locale: Locale): string | null {
-  return job.menu === "reverse" && panelIndex !== 2 ? null : deletedMediaReason(job, locale);
-}
-
 /** "Generate gambar" beside "Salin prompt", with a ratio menu where the prompt has no ratio setting (Reverse). Hidden when switched off or for Motion. */
 export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps) {
   const { locale, t } = useLocale();
@@ -46,7 +40,7 @@ export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps
   const picksRatio = picksGenerateRatio(job.menu);
   useEffect(() => setRatio(picksRatio ? readRatio(job.menu) : "auto"), [job.menu, picksRatio]);
   if (!state.show) return null;
-  const blocked = state.ready ? missingMedia(job, panelIndex, locale) : state.reason;
+  const blocked = state.ready ? panelMediaReason(job, panelIndex, locale) : state.reason;
 
   async function generate() {
     setBusy(true);
@@ -118,7 +112,7 @@ export function GenerationStrip({ job, panelIndex, onChange }: PanelImagegenProp
   const now = useClock(generations.some((g) => g.status === "running"));
 
   if (!state.show) return null;
-  const mediaReason = state.ready ? missingMedia(job, panelIndex, locale) : null;
+  const mediaReason = state.ready ? panelMediaReason(job, panelIndex, locale) : null;
   if (!tiles.length && !failure && !mediaReason && state.ready) return null;
 
   return (

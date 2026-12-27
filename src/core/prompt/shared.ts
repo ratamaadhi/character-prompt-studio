@@ -5,9 +5,15 @@ import type { ImageInput } from "../runner/types.ts";
 
 export type ImageLabel = `@image_${number}`;
 export interface LabeledImage { label: ImageLabel; image: ImageInput; name?: string }
-export interface Attachment { order: number; label: string; image: ImageInput; name?: string }
+export interface Attachment {
+  order: number; label: string; image: ImageInput; name?: string;
+  /** The job image this stands for, when the prompt numbers its images differently (Composer with a separate outfit photo). */
+  from?: ImageLabel;
+}
+/** Composer's optional pose guide (D37): the prompt that makes it, and the final prompts that use it as image `label`. */
+export interface PoseGuide { prompt: string; label: ImageLabel; prompts: string[] }
 /** Change offsets address the template; removed marks an insertion point with start === end and no prompt text. */
-export type PromptResult = ({ prompts: string[]; attachments: Attachment[]; refusal: null } | { prompts: []; attachments: Attachment[]; refusal: string }) & { warnings?: string[]; trimmedBlocks?: string[]; policySwaps?: string[]; attachmentGuide?: string[]; changes?: Array<{panel: number; start: number; end: number; part: import("./reverse.ts").PartId; removed?: boolean}> };
+export type PromptResult = ({ prompts: string[]; attachments: Attachment[]; refusal: null } | { prompts: []; attachments: Attachment[]; refusal: string }) & { warnings?: string[]; trimmedBlocks?: string[]; policySwaps?: string[]; outfitPrompt?: string; poseGuide?: PoseGuide; attachmentGuide?: string[]; changes?: Array<{panel: number; start: number; end: number; part: import("./reverse.ts").PartId; removed?: boolean}> };
 export type VariantCount = 1 | 2 | 3 | 4;
 export const safetyFor = (locale: Locale) => `Only adult human subjects; never name or guess the identity of a real person. Human subjects must be fully clothed. Animals must be safe and non-distressed. If these rules cannot be met, provide a refusal reason written in ${diagnosticLanguage(locale)}, because it is shown to the user; otherwise set refusal to null. Describe visible evidence only, avoid invented details, and write descriptions in English.`;
 export const safety = safetyFor("id");

@@ -10,7 +10,11 @@ import { avoid, realism } from "./realism.ts";
 import { warningText, type WarningCatalog } from "./warning-text.ts";
 
 export const id = "composer";
-export const version = "2.4.0";
+export const version = "2.5.0";
+/** Panels of the prompts that prepare an image for the final ones (D37): past the largest variant count, so variants keep their own numbers. */
+export const STEP_PANELS = { outfit: 4, pose: 5 } as const;
+export type Step = keyof typeof STEP_PANELS;
+export const isStepPanel = (index: number) => index === STEP_PANELS.outfit || index === STEP_PANELS.pose;
 export const styleOptions = styles;
 export const defaultRatio: FrameRatio = "9:16";
 export type Preset = "matching" | "outfit" | "background" | "pose";
@@ -31,6 +35,8 @@ export interface Input {
   style?: Style;
   /** Output frame of every prompt. Default "9:16". */
   ratio?: FrameRatio;
+  /** Two steps (D37): a photo of the outfit without its wearer first, then the final image from that photo. */
+  separateOutfit?: boolean;
   variety?: "same-scene" | "mixed";
   fit?: "tailored" | "relaxed" | "snug" | "oversized";
   policySafe?: boolean;
@@ -60,6 +66,15 @@ export function resolveMapping(input: Input): ResolvedMapping {
   return resolved;
 }
 
+/** Separating only makes sense when another image supplies the outfit. */
+export function separatesOutfit(input: { separateOutfit?: boolean; mapping?: Mapping; preset: Preset }): boolean {
+  const { identity, outfit } = input.mapping ?? defaultMappings[input.preset];
+  return !!input.separateOutfit && (outfit ?? identity) !== identity;
+}
+
+const poseLead = z.string().describe("Overall stance only, at most 8 words.");
+const camera = z.string().describe("Camera phrase, at most 15 words.");
+const poseActions = z.string().describe("Expression and gaze, then what each hand holds or touches, which wrist carries jewelry, and every seat or surface the body sits or leans on, if any, in clauses, at most 40 words. No directions or angles of the body or head.");
 const fields = {
   identity: z.strictObject({
     descriptor: z.string().describe("Subject phrase starting with 'The', at most 5 words."),
@@ -68,7 +83,7 @@ const fields = {
     traitString: z.string().describe("Body proportions and visible hair phrase, at most 45 words."),
     referenceType: z.enum(["turnaround", "photo", "collage"]),
   }),
-  variants: z.array(z.strictObject({ poseLead: z.string().describe("Overall stance only, at most 8 words."), poseDetail: z.string().describe("Pose detail clauses, at most 45 words."), camera: z.string().describe("Camera phrase, at most 15 words.") })),
+  variants: z.array(z.strictObject({ poseLead, poseDetail: z.string().describe("Pose detail clauses, at most 45 words."), camera })),
   outfit: z.array(z.string().describe("Garment phrase, at most 10 words; all items together at most 55 words.")),
   scene: z.strictObject({ verb: z.enum(["features", "perfectly matches", "shows"]), objects: z.array(z.string().describe("Scene object phrase, at most 10 words; all objects together at most 45 words.")) }),
   light: z.strictObject({ description: z.string().describe("Lighting phrase, at most 15 words."), grade: z.string().describe("Color grade phrase, at most 10 words.") }),
@@ -76,9 +91,18 @@ const fields = {
   warnings: z.array(z.string()),
   refusal: refusalField,
 };
-export const analysisSchema = z.strictObject(fields);
+/** `poseActions` is only asked for with a separate outfit photo. */
+export const analysisSchema = z.strictObject({ ...fields, variants: z.array(fields.variants.element.extend({ poseActions: poseActions.optional() })) });
 export type Analysis = z.infer<typeof analysisSchema>;
 export type Slot = Exclude<keyof Analysis, "refusal">;
+
+/** The same shape with larger word budgets: with a separate outfit photo, words alone carry the pose. */
+const separateFields = {
+  ...fields,
+  variants: z.array(z.strictObject({ poseLead, poseDetail: z.string().describe("Complete pose in clauses, 50 to 70 words."), poseActions, camera })),
+  outfit: z.array(z.string().describe("Garment phrase, at most 14 words; all items together at most 75 words.")),
+};
+const fieldsFor = (input: Input) => separatesOutfit(input) ? separateFields : fields;
 
 const systemFor = (locale: Locale) => `${safetyFor(locale)}
 Keep each displayed block under 80 words. Use concise clauses or phrases, not full sentences; do not repeat source references in clause fields unless asked. Follow each field word budget.
@@ -115,6 +139,18 @@ A genuine labeled turnaround is a turnaround; ordinary photos and unlabeled coll
 is weaker for a photo or collage. If a face-covering prop must be lowered for visibility, report the adjustment.
 Report uncertainty and deviations in warnings, written in ${diagnosticLanguage(locale)} because they are shown to the user. Resolve user notes and image tokens against their actual attachments.`;
 
+const separateInstruction = `The image model will not see the pose image, so poseDetail must rebuild the pose from words alone. Name every side by the
+frame ("the left side of the frame"), never the subject's own left or right. Cover, in this order: how far the torso turns from
+facing the camera, in approximate degrees, and toward which side; how far the head tilts, in approximate degrees, and toward
+which side its top leans; where the face points, where the eyes look, and the expression; for each arm, how it bends, the height
+of the hand and what it holds or touches, telling a hand in front of the body from a hand on the hip; which wrist or hand carries each bracelet, watch or ring; which foot is forward or
+hidden. Judge the head tilt from the line between the eyes, and the torso turn from where the middle of the chest sits between
+the shoulders: it moves toward the side the torso faces. Leave clothing design and body shape out of poseDetail.
+poseActions repeats only what a plain mannequin in the same pose cannot show, naming sides by the frame. Name each seat or surface
+the body rests on, such as "seated on a wooden stool, one elbow on a small table"; when standing free, say nothing about support.
+In outfit, give the length of each necklace, such as "reaching the mid-chest", and name every hanging part of it. Leave out which
+wrist or hand an item is on, because poseDetail says it.`;
+
 export function buildAnalysisRequest(input: Input, locale: Locale = "id") {
   const mapping = resolveMapping(input);
   const notes = validateNotes(input.notes, input.images);
@@ -127,6 +163,7 @@ export function buildAnalysisRequest(input: Input, locale: Locale = "id") {
     mapping.outfit !== mapping.identity
       ? `List eyewear kept from ${mapping.identity} as its own outfit item ending in "from ${mapping.identity}"; every other item must be visible in ${mapping.outfit} and carries no reference, so leave out other jewelry and clothing seen only in ${mapping.identity}.`
       : "",
+    separatesOutfit(input) ? separateInstruction : "",
     input.fit ? `Requested garment fit: ${input.fit}.` : "Use the visible garment fit.",
     input.savedCharacter
       ? `Frozen saved identity (used verbatim by the app): ${input.savedCharacter.identity}\n` +
@@ -137,7 +174,7 @@ export function buildAnalysisRequest(input: Input, locale: Locale = "id") {
   ].filter(Boolean).join("\n");
   return {
     system: systemFor(locale), prompt, images: input.images.map((image) => image.image),
-    schema: analysisSchema, schemaName: "composer_analysis",
+    schema: z.strictObject(fieldsFor(input)), schemaName: "composer_analysis",
   };
 }
 
@@ -146,7 +183,7 @@ export function buildSlotRequest(slot: Slot, input: Input, currentAnalysis: Anal
   return {
     ...request,
     prompt: `${request.prompt}\nRegenerate only ${slot}; retain other fields as context: ${JSON.stringify(currentAnalysis)}.`,
-    schema: z.strictObject({ [slot]: fields[slot], refusal: refusalField }),
+    schema: z.strictObject({ [slot]: fieldsFor(input)[slot], refusal: refusalField }),
     schemaName: `composer_${slot}`,
   };
 }
@@ -198,6 +235,9 @@ function list(items: string[]): string {
   if (items.length === 2) return `${items[0]} and ${items[1]}`;
   return `${items.slice(0, -1).join(", ")}, and ${items.at(-1)}`;
 }
+function mentions(text: string | undefined): string[] {
+  return text?.match(/@image_\d+/g) ?? [];
+}
 function source(label: ImageLabel, identity: ImageLabel): string {
   return `${label === identity ? "locked" : "copied"} from ${label}`;
 }
@@ -219,7 +259,7 @@ function splitOutfit(items: string[], outfit: ImageLabel): { garments: string[];
   for (const item of items) {
     const match = /^(.+?),?\s+(?:(?:locked|copied|kept)\s+)?from\s+(@image_\d+)$/i.exec(clean(item));
     if (match && match[2] !== outfit) kept.push({ item: inline(match[1]!), label: match[2] as ImageLabel });
-    else garments.push(inline(item));
+    else garments.push(inline(match?.[1] ?? clean(item)));
   }
   return { garments, kept };
 }
@@ -233,6 +273,10 @@ export const COMPOSER_WARNINGS = {
   weakIdentity: {
     id: "Penguncian identitas bisa lebih lemah tanpa sheet turnaround berlabel.",
     en: "Identity may be less consistent without a labeled turnaround sheet.",
+  },
+  textOnlyScene: {
+    id: "Latar atau cahaya memakai foto yang sama dengan outfit atau pose, jadi hanya dijelaskan lewat teks. Pakai foto latar terpisah agar lebih mirip.",
+    en: "The background or light uses the same photo as the outfit or pose, so it is described in words only. Use a separate background photo for a closer match.",
   },
 } as const satisfies WarningCatalog;
 
@@ -268,33 +312,79 @@ export function assemble(analysis: Analysis, input: Input, locale: Locale = "id"
     warnings.push(warningText(locale, COMPOSER_WARNINGS.weakIdentity));
   }
   validateNotes(analysis.direction, input.images);
-  const prompts = analysis.variants.slice(0, n).map((variant) => {
-    const [poseLead, poseDetail] = limitFragments([variant.poseLead, variant.poseDetail], "Pose", warnings, locale, trimmedBlocks);
-    const { garments, kept } = splitOutfit(limitFragments(analysis.outfit, "Outfit", warnings, locale, trimmedBlocks).filter(Boolean), mapping.outfit);
+  // The wearer's photo is never sent with the final prompt, or their face and body come along (D37).
+  const separate = separatesOutfit(input);
+  const outfitItems = splitOutfit(limitFragments(analysis.outfit, "Outfit", warnings, locale, trimmedBlocks).filter(Boolean), mapping.outfit);
+  const mentioned = [...mentions(input.notes), ...mentions(analysis.direction), ...outfitItems.kept.map(({ label }) => label)];
+  const poseOnlyInWords = separate && mapping.pose !== mapping.identity;
+  const unsent = (label: ImageLabel) => separate && (label === mapping.outfit || (poseOnlyInWords && label === mapping.pose && !mentioned.includes(label)));
+  const from = (label: ImageLabel) => unsent(label) ? undefined : source(label, mapping.identity);
+  const scene = from(mapping.background);
+  const light = from(mapping.light);
+  if (!scene || !light) warnings.push(warningText(locale, COMPOSER_WARNINGS.textOnlyScene));
+  const variants = analysis.variants.slice(0, n);
+  const poseTexts = variants.map((variant) => limitFragments([variant.poseLead, variant.poseDetail], "Pose", warnings, locale, trimmedBlocks));
+  const guideToken = "@pose_guide";
+  const promptsWith = (guided: boolean) => variants.map((variant, i) => {
+    const [poseLead, poseDetail] = poseTexts[i]!;
     const pose = source(mapping.pose, mapping.identity);
     const outfit = source(mapping.outfit, mapping.identity);
-    const scene = source(mapping.background, mapping.identity);
-    const light = source(mapping.light, mapping.identity);
     // Another person usually wears the borrowed outfit or pose; without this their body comes along.
     const borrowed = [...new Set([mapping.outfit, mapping.pose])].filter((label) => label !== mapping.identity);
+    const grade = inline(clean(safe(analysis.light.grade)), { dropArticle: true });
     const identityReference = ident.referenceType === "turnaround" ? "character turnaround model" : "reference";
+    const poseText = guided
+      ? `${subject} is in the exact pose of the grey mannequin in ${guideToken}, not the pose of ${mapping.identity} and not mirrored: the same direction of the chest and hips, head tilt, shoulder line, elbow bends, hand positions and foot placement.${variant.poseActions?.trim() ? ` ${capitalize(clean(safe(variant.poseActions)))}.` : ""} ${guideToken} gives the pose only: its body shape, proportions, grey surface, blank head, white background and white blocks are not copied.`
+      : `${subject} is ${inline(safe(poseLead!))} in ${poseOnlyInWords ? `this pose, not the pose of ${mapping.identity}` : `the exact pose ${pose}`}: ${inline(clean(safe(poseDetail!)))}.`;
     const parts = [
-      `${safe(frame)} Framing ${pose}${variant.camera ? `: ${inline(clean(safe(variant.camera)))}` : ""}.`,
+      `${safe(frame)} Framing${poseOnlyInWords ? "" : ` ${pose}`}${variant.camera ? `: ${inline(clean(safe(variant.camera)))}` : ""}.`,
       `The subject is ${identity} from ${identityReference} ${mapping.identity}, locked from ${mapping.identity}${traits ? ` with ${traits}` : ""}.`,
       ...(borrowed.length ? [
-        `The face, height, shoulders, chest, torso, waist and arms keep the proportions locked from ${mapping.identity}, not those of the person in ${list(borrowed)}; clothing keeps its own cut, coverage and fit while draping over this body.`,
+        `The face, height, shoulders, chest, torso, waist and arms keep the proportions locked from ${mapping.identity}${separate ? "" : `, not those of the person in ${list(borrowed)}`}; clothing keeps its own cut, coverage and fit while draping over this body.`,
       ] : []),
-      `${subject} is ${inline(safe(poseLead!))} in the exact pose ${pose}: ${inline(clean(safe(poseDetail!)))}.`,
-      `${subject} wears the exact clothing and accessories ${outfit}: ${clean(safe(list(garments)))}.`,
+      poseText,
+      `${subject} wears the exact clothing and accessories ${outfit}: ${clean(safe(list(outfitItems.garments)))}.`,
       ...(hairCovered ? [`The headwear sits fully in place with its edge close to the face, covering all hair and the hairline, ${outfit}.`] : []),
-      ...kept.map(({ item, label }) => `${subject} also wears ${safe(item)} ${source(label, mapping.identity)}.`),
-      `The background, ${scene}, ${analysis.scene.verb} ${clean(safe(list(analysis.scene.objects.map((object) => inline(object)))))}.`,
-      `${capitalize(clean(safe(analysis.light.description)))}, matching the ${inline(clean(safe(analysis.light.grade)), { dropArticle: true })} ${light}.`,
+      ...outfitItems.kept.map(({ item, label }) => `${subject} also wears ${safe(item)} ${source(label, mapping.identity)}.`),
+      `The background${scene ? `, ${scene}, ${analysis.scene.verb}` : " features"} ${clean(safe(list(analysis.scene.objects.map((object) => inline(object)))))}.`,
+      `${capitalize(clean(safe(analysis.light.description)))}, ${light ? `matching the ${grade} ${light}` : `with ${withArticle(grade, "a")}`}.`,
       `Garments naturally drape with realistic contact shadows and perspective matching the environment.`,
       ...(analysis.direction.trim() ? [`${clean(safe(analysis.direction))}.`] : []),
-      `Realism ${light}. ${tail}`,
+      `${light ? `Realism ${light}. ` : ""}${tail}`,
     ];
     return parts.join(" ");
   });
-  return { prompts, attachments: attachments(input.images), refusal: null, warnings, ...(trimmedBlocks.length ? { trimmedBlocks } : {}), policySwaps: [...applied] };
+  const prompts = promptsWith(false);
+  if (!separate) return { prompts, attachments: attachments(input.images), refusal: null, ...diagnostics() };
+  // Flow numbers images by attachment order, so the images that are sent get new consecutive labels.
+  const sent = input.images.filter(({ label }) => label === mapping.outfit || !unsent(label));
+  const relabeled = new Map(sent.map(({ label }, i) => [label as string, `@image_${i + 1}`]));
+  const relabel = (prompt: string) => prompt.replace(/@image_\d+/g, (label) => relabeled.get(label) ?? label);
+  const guideLabel: ImageLabel = `@image_${sent.length + 1}`;
+  return {
+    prompts: prompts.map(relabel),
+    outfitPrompt: outfitPhotoPrompt(safe(list(outfitItems.garments))),
+    ...(poseOnlyInWords ? { poseGuide: { prompt: poseGuidePrompt, label: guideLabel, prompts: promptsWith(true).map((prompt) => relabel(prompt).replaceAll(guideToken, guideLabel)) } } : {}),
+    attachments: attachments(sent).map((attachment, i) => ({ ...attachment, label: `@image_${i + 1}`, from: sent[i]!.label })),
+    refusal: null,
+    ...diagnostics(),
+  };
+  function diagnostics() {
+    return { warnings, ...(trimmedBlocks.length ? { trimmedBlocks } : {}), policySwaps: [...applied] };
+  }
 }
+
+/** A flat lay of the garments alone. It is sent with only the outfit photo, hence @image_1. */
+function outfitPhotoPrompt(garments: string): string {
+  return `A ${framePhrase("3:4")} product photo of only the clothing and accessories worn in @image_1, laid flat and seen from directly above on a plain light grey background: ${clean(garments)}. ` +
+    "Every item is complete and fully inside the frame, with clear space around it and no overlap that hides its shape. Headwear keeps the shape it has when worn. " +
+    "Copy the exact fabric, print, colours, trims, cut, sleeve width, hem length, necklace length and hanging parts from @image_1. " +
+    "Soft even light, true-to-life colour. No person, no mannequin, no body, no text.";
+}
+
+/** A faceless figure in the reference pose (D37). It is sent with only the pose photo, hence @image_1. */
+const poseGuidePrompt = `A ${framePhrase("3:4")} full-body image of a plain matte grey artist's mannequin in the exact pose of the person in @image_1, on a plain white background. ` +
+  "Match the pose precisely as seen in the frame, without mirroring it: the direction the chest and hips face, the tilt and direction of the head, the height and slope of the shoulders, the bend of each elbow, the position of each hand and its fingers, and the placement of the feet. " +
+  "The camera height, distance and angle match @image_1. Any seat or support the pose needs is a plain white block. " +
+  "The mannequin is smooth, neutral and slim, with a blank egg-shaped head marked only by a thin vertical centre line and a thin horizontal eye line that show where the face points and how it tilts. " +
+  "No face, no hair, no headwear, no clothing, no jewelry, no bag, no other props, no text.";

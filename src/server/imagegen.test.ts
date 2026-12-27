@@ -7,6 +7,7 @@ import { Store } from './store.server.ts';
 import { Service } from './service.server.ts';
 import type { GenerateImageRequest } from '../core/runner/codex-imagegen.ts';
 import { RunnerError } from '../core/runner/types.ts';
+import { STEP_PANELS } from '../core/prompt/composer.ts';
 import type { ImagegenBackend } from './imagegen.server.ts';
 import type { Job } from './contract.ts';
 
@@ -145,6 +146,101 @@ describe('image generation', () => {
     await service().imagegen.generate('job', 0, 'auto');
     await until(() => calls.length === 1);
     expect(calls[0]!.req.images.map((i) => i.path)).toEqual([prepared('face'), prepared('outfit')]);
+  });
+
+  describe('with a separate outfit photo', () => {
+    const attachment = (n: number, id: string) => ({ order: n, label: `@image_${n}`, from: `@image_${n}` as const, image: { path: prepared(id), mimeType: 'image/jpeg' as const } });
+    function outfitJob() {
+      for (const id of ['face', 'worn', 'wall', 'mine']) upload(id);
+      const input: Job['input'] = { menu: 'composer', separateOutfit: true, preset: 'matching', images: [{ label: '@image_1', uploadId: 'face' }, { label: '@image_2', uploadId: 'worn' }, { label: '@image_3', uploadId: 'wall' }], mapping: { identity: '@image_1', outfit: '@image_2', pose: '@image_2', background: '@image_3', light: '@image_3' } };
+      job({
+        menu: 'composer', input, uploads: ['face', 'worn', 'wall'].map((id) => db.upload(id).view),
+        panels: [{ index: 0, text: 'final', edited: false }, { index: STEP_PANELS.outfit, text: 'garments', edited: false }, { index: STEP_PANELS.pose, text: 'mannequin', edited: false }],
+        result: { prompts: ['final'], outfitPrompt: 'garments', poseGuide: { prompt: 'mannequin', label: '@image_4', prompts: ['final posed like @image_4'] }, attachments: [attachment(1, 'face'), attachment(2, 'worn'), attachment(3, 'wall')], refusal: null },
+      });
+    }
+    const sentPaths = (i: number) => calls[i]!.req.images.map((image) => image.path);
+
+    it('makes the outfit photo first, then sends the latest one instead of the wearer', async () => {
+      outfitJob();
+      const s = service();
+      await expect(s.imagegen.generate('job', 0, 'auto')).rejects.toThrow('Create or choose an outfit photo first.');
+      const photo = await s.imagegen.generate('job', STEP_PANELS.outfit, 'auto');
+      await until(() => calls.length === 1);
+      expect(calls[0]!.req.images).toMatchObject([{ path: prepared('worn'), label: '@image_1' }]);
+      calls[0]!.release();
+      await until(() => db.generation(photo.id).status === 'done');
+      const made = db.generation(photo.id).image!;
+      expect(made.name).toBe('JOB 001 Foto outfit 01.png');
+
+      await s.imagegen.generate('job', 0, 'auto');
+      await until(() => calls.length === 2);
+      expect(sentPaths(1)).toEqual([prepared('face'), db.upload(made.id).prepared!.path, prepared('wall')]);
+    });
+
+    it('keeps the photo a request was made with while a newer pick waits for the next one', async () => {
+      outfitJob();
+      const s = service();
+      s.chooseStepPhoto('job', 'outfit', 'mine');
+      for (let i = 0; i < 3; i++) await s.imagegen.generate('job', 0, 'auto');
+      await until(() => calls.length === 2);
+      s.chooseStepPhoto('job', 'outfit', 'wall');
+      calls[0]!.release();
+      await until(() => calls.length === 3);
+      expect(sentPaths(2)).toEqual([prepared('face'), prepared('mine'), prepared('wall')]);
+      // The pick is a reference, but not one of the job's inputs.
+      s.chooseStepPhoto('job', 'outfit', 'mine');
+      expect(s.db.uploadReferences().get('mine')!.jobs).toEqual([{ id: 'job', number: 1 }]);
+      expect(s.list()[0]!.thumbnails).toHaveLength(3);
+    });
+
+    it('switches the final prompt to the pose guide once there is one, and back when it is dropped', async () => {
+      outfitJob();
+      const s = service();
+      s.chooseStepPhoto('job', 'outfit', 'mine');
+      const guide = await s.imagegen.generate('job', STEP_PANELS.pose, 'auto');
+      await until(() => calls.length === 1);
+      expect(sentPaths(0)).toEqual([prepared('worn')]);
+      expect(db.job('job').panels[0]!.text).toBe('final');
+      calls[0]!.release();
+      await until(() => db.generation(guide.id).status === 'done');
+      const made = db.generation(guide.id).image!;
+      expect(made.name).toBe('JOB 001 Panduan pose 01.png');
+
+      expect(db.job('job').panels[0]!.text).toBe('final posed like @image_4');
+      await s.imagegen.generate('job', 0, 'auto');
+      await until(() => calls.length === 2);
+      expect(calls[1]!.req.prompt).toBe('final posed like @image_4');
+      expect(sentPaths(1)).toEqual([prepared('face'), prepared('mine'), prepared('wall'), db.upload(made.id).prepared!.path]);
+
+      expect(s.chooseStepPhoto('job', 'pose', null).panels[0]!.text).toBe('final');
+      const picked = s.chooseStepPhoto('job', 'pose', 'wall');
+      expect(picked.panels[0]!.text).toBe('final posed like @image_4');
+      // Picking for one step keeps the other step's picture.
+      expect(picked.uploads.map((u) => u.id)).toEqual(['face', 'worn', 'wall', 'mine']);
+      expect(() => s.chooseStepPhoto('job', 'outfit', null)).toThrow('An outfit photo is required.');
+    });
+
+    it('leaves an edited final prompt alone, and sends the guide only when the text names it', async () => {
+      outfitJob();
+      const s = service();
+      s.chooseStepPhoto('job', 'outfit', 'mine');
+      s.panel('job', 0, 'my own words');
+      s.chooseStepPhoto('job', 'pose', 'wall');
+      expect(db.job('job').panels[0]!.text).toBe('my own words');
+      await s.imagegen.generate('job', 0, 'auto');
+      await until(() => calls.length === 1);
+      expect(sentPaths(0)).toHaveLength(3);
+
+      s.panel('job', 0, 'my own pose from @image_4');
+      s.chooseStepPhoto('job', 'pose', null);
+      await expect(s.imagegen.generate('job', 0, 'auto')).rejects.toThrow('This prompt names the pose guide @image_4, but there is none.');
+    });
+
+    it('refuses a pick for a job without the option', () => {
+      job();
+      expect(() => service().chooseStepPhoto('job', 'outfit', 'photo')).toThrow('This job does not use a separate photo for this step.');
+    });
   });
 
   it('takes a ratio for Reverse only; Character and Composer follow their prompt', async () => {

@@ -3,11 +3,11 @@ import { Dialog } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { defaultMappings, defaultRatio, type Analysis, type Mapping, type Preset } from "@/core/prompt/composer";
+import { defaultMappings, defaultRatio, isStepPanel, separatesOutfit, STEP_PANELS, type Analysis, type Mapping, type Preset, type Step } from "@/core/prompt/composer";
 import type { FrameRatio } from "@/core/prompt/ratio";
 import type { ImageLabel, Style, VariantCount } from "@/core/prompt/shared";
-import type { ComposerJobInput, SavedCharacter, Upload } from "@/server/contract";
-import { availableUploads, cancelJob, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
+import type { ComposerJobInput, PromptPanel as PromptPanelData, SavedCharacter, Upload } from "@/server/contract";
+import { availableUploads, cancelJob, chooseStepPhoto, listSavedCharacters, markCopied, setPanelText, startJob } from "@/server/api";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { GooSegments, useCopyDrip } from "@/components/goo";
@@ -16,17 +16,19 @@ import { MediaTile } from "@/components/workspace/media-tile";
 import { composerRatioOptions, RatioSelect } from "@/components/workspace/ratio-select";
 import { RecentHistory } from "@/components/workspace/recent-history";
 import { GettingStarted, GettingStartedSteps } from "@/components/workspace/getting-started";
-import { ChipSelectTrigger, ChipTextarea, ControlRail, RailField, RailHeader, RailHint, RailNote, RailRow, RailRunButton } from "@/components/workspace/control-rail";
-import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
+import { ChipSelectTrigger, ChipTextarea, ControlRail, RailField, RailHeader, RailHint, RailNote, RailRow, RailRunButton, RailToggle } from "@/components/workspace/control-rail";
+import { FlowStrip, PromptPanel, type PanelBlock } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
+import { StepHeading, StepPhotoPicker } from "@/components/composer/outfit-steps";
 import { ComposerBlockEditor } from "@/components/composer/block-editor";
 import { SAVED_PREFIX, SavedCharacterOptions } from "@/components/composer/saved-character";
+import { jobAttachments, poseBlockText, stepPanelMeta, unusedPoseGuideNote } from "@/components/history/job-helpers";
 import { useRunner } from "@/lib/runner-context";
 import { composerRunReason, presetMapping, presetSummary, sameComposerInput, policySwapWarning } from "@/lib/composer-input";
 import { formatBlockEditorError } from "@/lib/runner-error";
 import { thumbnailUrl } from "@/lib/media-url";
 import { isOverlayOpen, isTypingTarget } from "@/lib/shortcuts";
-import { attachmentMedia, usableUpload } from "@/lib/job-media";
+import { usableUpload } from "@/lib/job-media";
 import { useJob } from "@/lib/use-job";
 import { useLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
@@ -85,6 +87,7 @@ function ComposerPage() {
   const [variants, setVariants] = useState<VariantCount>(1);
   const [style, setStyle] = useState<Style>("raw-mobile");
   const [ratio, setRatio] = useState<FrameRatio>(defaultRatio);
+  const [separateOutfit, setSeparateOutfit] = useState(false);
   // undefined while loading, so a restored choice is not reported as deleted too early.
   const [saved, setSaved] = useState<SavedCharacter[]>();
   const [savedError, setSavedError] = useState(false);
@@ -117,12 +120,12 @@ function ComposerPage() {
     try { draft = parseComposerDraft(localStorage.getItem(jobId ? COMPOSER_JOB_DRAFT_PREFIX + jobId : composerDraftKey(characterParam))); } catch { /* Storage may be unavailable. */ }
     if (!draft && job && jobId && job.input.menu === "composer") {
       const input = job.input;
-      draft = parseComposerDraft(serializeComposerDraft({ version: 1 as const, uploads: LABELS.map((label) => usableUpload(job, input.images.find((i) => i.label === label)?.uploadId) ?? null).map((u) => u?.kind === "image" ? { ...u, kind: "image" as const } : null), preset: input.preset, mapping: input.mapping, notes: input.notes ?? "", variants: input.variants ?? 1, style: input.style ?? "raw-mobile", ratio: input.ratio ?? defaultRatio, ...(input.savedCharacterId ? { savedCharacterId: input.savedCharacterId } : {}) }));
+      draft = parseComposerDraft(serializeComposerDraft({ version: 1 as const, uploads: LABELS.map((label) => usableUpload(job, input.images.find((i) => i.label === label)?.uploadId) ?? null).map((u) => u?.kind === "image" ? { ...u, kind: "image" as const } : null), preset: input.preset, mapping: input.mapping, notes: input.notes ?? "", variants: input.variants ?? 1, style: input.style ?? "raw-mobile", ratio: input.ratio ?? defaultRatio, separateOutfit: input.separateOutfit, ...(input.savedCharacterId ? { savedCharacterId: input.savedCharacterId } : {}) }));
     }
     const initial = draft;
     setUploads(initial ? initial.uploads.map((u) => u ?? undefined) : [undefined, undefined, undefined, undefined]);
     setPreset(initial?.preset ?? "matching"); setMapping(initial?.mapping ?? defaultMappings.matching);
-    setNotes(initial?.notes ?? ""); setVariants(initial?.variants ?? 1); setStyle(initial?.style ?? "raw-mobile"); setRatio(initial?.ratio ?? defaultRatio);
+    setNotes(initial?.notes ?? ""); setVariants(initial?.variants ?? 1); setStyle(initial?.style ?? "raw-mobile"); setRatio(initial?.ratio ?? defaultRatio); setSeparateOutfit(initial?.separateOutfit ?? false);
     setSavedCharacterId(initial?.savedCharacterId); setSeededFrom(jobId);
     const ids = initial?.uploads.flatMap((u) => u ? [u.id] : []) ?? [];
     if (!initial || !ids.length) { setReadyContext(context); return; }
@@ -148,9 +151,9 @@ function ComposerPage() {
 
   useEffect(() => {
     if (!draftReady) return;
-    const current: ComposerJobInput = { menu: "composer", images: LABELS.flatMap((label, i) => uploads[i] ? [{ label, uploadId: uploads[i]!.id }] : []), preset, mapping, notes, variants, style, ratio, ...(savedCharacterId ? { savedCharacterId } : {}) };
+    const current: ComposerJobInput = { menu: "composer", images: LABELS.flatMap((label, i) => uploads[i] ? [{ label, uploadId: uploads[i]!.id }] : []), preset, mapping, notes, variants, style, ratio, separateOutfit, ...(savedCharacterId ? { savedCharacterId } : {}) };
     try {
-      const value = serializeComposerDraft({ version: 1, uploads: uploads.map((u) => u?.kind === "image" ? u : null), mapping, preset, notes, variants, style, ratio, ...(savedCharacterId ? { savedCharacterId } : {}) });
+      const value = serializeComposerDraft({ version: 1, uploads: uploads.map((u) => u?.kind === "image" ? u : null), mapping, preset, notes, variants, style, ratio, separateOutfit, ...(savedCharacterId ? { savedCharacterId } : {}) });
       if (!jobId) {
         const key = composerDraftKey(characterParam);
         localStorage.setItem(key, value);
@@ -174,7 +177,7 @@ function ComposerPage() {
     } catch {
       if (!draftSaveWarningShown) { draftSaveWarningShown = true; toast.error(tRef.current("Draf tidak bisa disimpan di browser ini", "Draft cannot be saved in this browser")); }
     }
-  }, [draftReady, jobId, characterParam, job, uploads, mapping, preset, notes, variants, style, ratio, savedCharacterId]);
+  }, [draftReady, jobId, characterParam, job, uploads, mapping, preset, notes, variants, style, ratio, separateOutfit, savedCharacterId]);
 
   const loadSaved = useCallback(async () => {
     setSavedError(false);
@@ -240,13 +243,6 @@ function ComposerPage() {
   const pasteSlot = Math.max(0, uploads.findIndex((upload) => !upload));
 
   const present = LABELS.filter((_, i) => uploads[i]);
-  const urlOf = useCallback(
-    (label: string) => {
-      const i = LABELS.indexOf(label as (typeof LABELS)[number]);
-      return i >= 0 ? uploads[i]?.url : undefined;
-    },
-    [uploads],
-  );
 
   const missing = SLOTS.filter((s) => {
     const v = mapping[s.key];
@@ -288,6 +284,9 @@ function ComposerPage() {
     }
   }
 
+  const outfitBorrowed = separatesOutfit({ separateOutfit: true, mapping, preset });
+  const outfitSeparated = separateOutfit && outfitBorrowed;
+
   async function run() {
     if (!canRun || !selection) {
       toast.error(t("Periksa runner, gambar, dan pemetaan slot sebelum menjalankan analisis.", "Check the runner, images, and slot mapping before running analysis."));
@@ -303,6 +302,7 @@ function ComposerPage() {
       variants,
       style,
       ratio,
+      ...(outfitSeparated ? { separateOutfit: true } : {}),
     };
     setStarting(true);
     try {
@@ -354,7 +354,8 @@ function ComposerPage() {
       toast.error(t("Clipboard tidak bisa diakses browser.", "Browser cannot access the clipboard."));
       return;
     }
-    drip(button);
+    // The Flow strip lists the final prompts' images, not the one a step prompt needs.
+    if (!isStepPanel(index)) drip(button);
     if (job) {
       try {
         setJob(await markCopied({ data: { jobId: job.id, index } }));
@@ -367,37 +368,59 @@ function ComposerPage() {
   const result = job?.status === "done" ? job.result : undefined;
   const analysis = job?.analysis as Analysis | undefined;
   const jobInput = job?.input.menu === "composer" ? job.input : undefined;
-  const currentInput: ComposerJobInput = { menu: "composer", images: LABELS.flatMap((label, i) => uploads[i] ? [{ label, uploadId: uploads[i]!.id }] : []), preset, mapping, notes, variants, style, ratio, ...(savedCharacterId ? { savedCharacterId } : {}) };
+  const currentInput: ComposerJobInput = { menu: "composer", images: LABELS.flatMap((label, i) => uploads[i] ? [{ label, uploadId: uploads[i]!.id }] : []), preset, mapping, notes, variants, style, ratio, separateOutfit, ...(savedCharacterId ? { savedCharacterId } : {}) };
   const inputChanged = !!jobInput && seededFrom === job?.id && !sameComposerInput(currentInput, jobInput);
   const swapWarning = policySwapWarning(result?.policySwaps ?? [], locale);
   const warningItems = [...new Set([...(result?.warnings ?? []), ...(swapWarning ? [swapWarning] : [])])];
   const jobCharacter = saved?.find((c) => c.id === jobInput?.savedCharacterId);
-  const attachments: PanelAttachment[] = useMemo(
-    () =>
-      (result?.attachments ?? []).map((a) => {
-        const name = jobCharacter && a.label === jobInput?.mapping.identity ? jobCharacter.name : a.name;
-        const upload = job?.uploads.find((u) => u.id === jobInput?.images.find((i) => i.label === a.label)?.uploadId);
-        return {
-          order: a.order,
-          label: a.label,
-          ...(upload ? attachmentMedia(upload) : { url: urlOf(a.label) }),
-          ...(name ? { name } : {}),
-        };
-      }),
-    [result, job, jobInput, jobCharacter, urlOf],
+  const attachmentsOf = useCallback(
+    (index: number) =>
+      (job ? jobAttachments(job, index, locale) : []).map((a) =>
+        jobCharacter && !isStepPanel(index) && result?.attachments.some((r) => r.label === a.label && (r.from ?? r.label) === jobInput?.mapping.identity) ? { ...a, name: jobCharacter.name } : a,
+      ),
+    [job, result, jobInput, jobCharacter, locale],
   );
+  const attachments = useMemo(() => attachmentsOf(0), [attachmentsOf]);
+  const outfitPanel = job?.panels.find((p) => p.index === STEP_PANELS.outfit);
+  const posePanel = job?.panels.find((p) => p.index === STEP_PANELS.pose);
+  const variantPanels = job?.panels.filter((p) => !isStepPanel(p.index)) ?? [];
+  const outfitLabel = result?.attachments.find((a) => a.from && a.from === jobInput?.mapping.outfit)?.label;
+
+  async function choosePhoto(step: Step, upload: Upload | null) {
+    if (!job) return;
+    try {
+      setJob(await chooseStepPhoto({ data: { jobId: job.id, step, uploadId: upload?.id ?? null } }));
+    } catch (e) {
+      const { message, detail } = formatBlockEditorError(e, t("Foto tidak bisa dipakai", "Could not use this photo"), undefined, locale);
+      toast.error(message, { description: detail });
+    }
+  }
+
+  /** What every result panel shares; the step prompts and the variants add their own parts. */
+  function panelProps(p: PromptPanelData) {
+    return {
+      imagegen: { job: job!, onChange: watch }, draftKey: job!.id, copyShortcut: true, warnings: result?.warnings, trimmedBlocks: result?.trimmedBlocks, inputChanged,
+      index: p.index,
+      text: p.text,
+      attachments: attachmentsOf(p.index),
+      edited: p.edited,
+      ...(p.copiedAt ? { copiedAt: p.copiedAt } : {}), ...(p.copiedHash ? { copiedHash: p.copiedHash } : {}),
+      onCopy: (btn: HTMLElement) => void copy(p.index, p.text, btn),
+      onSaveText: async (text: string) => setJob(await setPanelText({ data: { jobId: job!.id, index: p.index, text } })),
+    };
+  }
 
   /** Puts the rail back to the opened job's input, with an undo toast. */
   function restoreJobInput() {
     if (!job || !jobInput) return;
-    const before = { uploads, preset, mapping, notes, variants, style, ratio, savedCharacterId, unverified };
+    const before = { uploads, preset, mapping, notes, variants, style, ratio, separateOutfit, savedCharacterId, unverified };
     setUploads(LABELS.map((label) => usableUpload(job, jobInput.images.find((image) => image.label === label)?.uploadId)));
     setPreset(jobInput.preset); setMapping(jobInput.mapping); setNotes(jobInput.notes ?? "");
-    setVariants(jobInput.variants ?? 1); setStyle(jobInput.style ?? "raw-mobile"); setRatio(jobInput.ratio ?? defaultRatio);
+    setVariants(jobInput.variants ?? 1); setStyle(jobInput.style ?? "raw-mobile"); setRatio(jobInput.ratio ?? defaultRatio); setSeparateOutfit(jobInput.separateOutfit ?? false);
     setSavedCharacterId(jobInput.savedCharacterId); setUnverified([]);
     toast.info(t("Input dikembalikan ke isi job.", "Inputs restored from the job."), { action: { label: t("Urungkan", "Undo"), onClick: () => {
       setUploads(before.uploads); setPreset(before.preset); setMapping(before.mapping); setNotes(before.notes);
-      setVariants(before.variants); setStyle(before.style); setRatio(before.ratio); setSavedCharacterId(before.savedCharacterId); setUnverified(before.unverified);
+      setVariants(before.variants); setStyle(before.style); setRatio(before.ratio); setSeparateOutfit(before.separateOutfit); setSavedCharacterId(before.savedCharacterId); setUnverified(before.unverified);
     } } });
   }
 
@@ -572,6 +595,15 @@ function ComposerPage() {
           )}
         </RailField>
 
+        {outfitBorrowed && (
+          <RailToggle
+            label={t("Pisahkan outfit dari orangnya", "Separate the outfit from its wearer")}
+            description={t("Buat foto pakaian tanpa orang dulu, agar wajah dan tubuh karakter lebih terjaga. Perlu satu atau dua gambar tambahan.", "Create a photo of the clothes without a person first, so the character keeps their own face and body. Needs one or two extra images.")}
+            checked={separateOutfit}
+            onChange={setSeparateOutfit}
+          />
+        )}
+
         <div className="flex gap-2">
           <Select value={String(variants)} onValueChange={(v) => setVariants(Number(v) as VariantCount)}>
             <ChipSelectTrigger aria-label={t("Jumlah varian", "Variant count")}>
@@ -672,35 +704,56 @@ function ComposerPage() {
               <>
                 <div role="status" className="sr-only">{inputChanged ? t("Input berubah · hasil belum diperbarui", "Inputs changed · results not yet updated") : ""}</div>
                 {warningItems.length > 0 && <a href="#composer-warnings" className="inline-flex min-h-8 items-center self-start rounded-full text-sm font-semibold underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring">{t(`${warningItems.length} perlu dicek`, `${warningItems.length} to check`)}</a>}
-                <section ref={resultRef} tabIndex={-1} aria-label={t("Hasil Composer", "Composer results")} aria-keyshortcuts="g" className={cn("grid gap-4 outline-none focus-visible:ring-2 focus-visible:ring-ring", job.panels.length > 1 && "@3xl:grid-cols-2")}>
-                  {job.panels.map((p) => {
-                    const variant = analysis?.variants[p.index];
-                    return (
-                      <PromptPanel imagegen={{ job, onChange: watch }} draftKey={job.id} copyShortcut warnings={result?.warnings} trimmedBlocks={result?.trimmedBlocks} inputChanged={inputChanged}
-                        key={p.index}
-                        index={p.index}
-                        wide={job.panels.length === 1}
-                        text={p.text}
-                        edited={p.edited}
-                        {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})} {...(p.copiedHash ? { copiedHash: p.copiedHash } : {})}
-                        attachments={attachments}
-                        {...(variant?.camera ? { camera: variant.camera } : {})}
-                        blocks={[
-                          { name: t("Identitas", "Identity"), soft: !!jobInput?.savedCharacterId, text: (job?.input.menu === "composer" ? job.input.savedIdentity : undefined) ?? jobCharacter?.identity ?? analysis?.identity.identityString },
-                          { name: "Pose", text: variant ? `${variant.poseLead} ${variant.poseDetail}` : undefined },
-                          { name: "Outfit", text: analysis?.outfit.join(", ") },
-                          { name: t("Latar", "Background"), soft: true, text: analysis ? `${analysis.scene.verb} ${analysis.scene.objects.join(", ")}` : undefined },
-                          { name: t("Cahaya & grade", "Light & grade"), soft: true, text: analysis ? `${analysis.light.description} ${analysis.light.grade}` : undefined },
-                          ...(analysis?.direction.trim() ? [{ name: t("Arahan", "Direction"), soft: true, text: analysis.direction }] : []),
-                        ]}
-                        litLabel={lit}
-                        onHoverLabel={setLit}
-                        onCopy={(btn) => void copy(p.index, p.text, btn)}
-                        onEditBlocks={() => setEditing(p.index)}
-                        onSaveText={async (text) => setJob(await setPanelText({ data: { jobId: job.id, index: p.index, text } }))}
-                      />
-                    );
-                  })}
+                <section ref={resultRef} tabIndex={-1} aria-label={t("Hasil Composer", "Composer results")} aria-keyshortcuts="g" className="flex flex-col gap-4 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  {outfitPanel && (
+                    <>
+                      <StepHeading title={t("1. Foto outfit", "1. Outfit photo")}>
+                        {t("Buat foto pakaian tanpa orang, lalu cek apakah semua barangnya lengkap. Di Flow, lampirkan hanya foto outfit asli.", "Create a photo of the clothes without a person, then check that every item is there. In Flow, attach only the original outfit photo.")}
+                      </StepHeading>
+                      <PromptPanel {...panelProps(outfitPanel)} {...stepPanelMeta(outfitPanel.index, analysis, locale)} numbered={false} wide />
+                      {posePanel && (
+                        <>
+                          <StepHeading title={t("2. Panduan pose (opsional)", "2. Pose guide (optional)")}>
+                            {t("Buat manekin polos dengan pose yang sama agar posenya lebih mirip. Bisa dibuat bersamaan dengan foto outfit. Di Flow, lampirkan hanya foto pose asli.", "Create a plain mannequin in the same pose for a closer match. You can make it at the same time as the outfit photo. In Flow, attach only the original pose photo.")}
+                          </StepHeading>
+                          <PromptPanel {...panelProps(posePanel)} {...stepPanelMeta(posePanel.index, analysis, locale)} numbered={false} wide />
+                        </>
+                      )}
+                      <StepHeading title={posePanel ? t("3. Gambar akhir", "3. Final image") : t("2. Gambar akhir", "2. Final image")}>
+                        {t("Karakter memakai pakaian dari foto outfit di bawah. Foto orang aslinya tidak ikut dikirim.", "The character wears the clothes in the outfit photo below. The original person's photo is not sent.")}
+                      </StepHeading>
+                      <div className="grid gap-4 @3xl:grid-cols-2">
+                        {outfitLabel && <StepPhotoPicker job={job} step="outfit" label={outfitLabel} onChoose={(upload) => void choosePhoto("outfit", upload)} />}
+                        {result.poseGuide && <StepPhotoPicker job={job} step="pose" label={result.poseGuide.label} onChoose={(upload) => void choosePhoto("pose", upload)} />}
+                      </div>
+                    </>
+                  )}
+                  <div className={cn("grid gap-4", variantPanels.length > 1 && "@3xl:grid-cols-2")}>
+                    {variantPanels.map((p) => {
+                      const variant = analysis?.variants[p.index];
+                      const blocks: PanelBlock[] = [
+                        { name: t("Identitas", "Identity"), soft: !!jobInput?.savedCharacterId, text: jobInput?.savedIdentity ?? jobCharacter?.identity ?? analysis?.identity.identityString },
+                        { name: "Pose", text: poseBlockText(job, p.index) },
+                        { name: "Outfit", text: analysis?.outfit.join(", ") },
+                        { name: t("Latar", "Background"), soft: true, text: analysis ? `${analysis.scene.verb} ${analysis.scene.objects.join(", ")}` : undefined },
+                        { name: t("Cahaya & grade", "Light & grade"), soft: true, text: analysis ? `${analysis.light.description} ${analysis.light.grade}` : undefined },
+                        ...(analysis?.direction.trim() ? [{ name: t("Arahan", "Direction"), soft: true, text: analysis.direction }] : []),
+                      ];
+                      return (
+                        <PromptPanel
+                          key={p.index}
+                          {...panelProps(p)}
+                          wide={variantPanels.length === 1}
+                          note={unusedPoseGuideNote(job, p, locale)}
+                          {...(variant?.camera ? { camera: variant.camera } : {})}
+                          blocks={blocks}
+                          // These prompts number their images on their own, so they do not light up the rail's slots.
+                          {...(outfitPanel ? {} : { litLabel: lit, onHoverLabel: setLit })}
+                          onEditBlocks={() => setEditing(p.index)}
+                        />
+                      );
+                    })}
+                  </div>
                 </section>
                 <FlowStrip attachments={attachments} {...(result.attachmentGuide ? { guide: result.attachmentGuide } : {})} pulse={pulse} />
                 <Warnings id="composer-warnings" items={warningItems} />

@@ -1,11 +1,12 @@
 import * as z from "zod";
 import { DEFAULT_LOCALE, type Locale } from "../core/locale.ts";
 import { sheetVariants } from "../core/prompt/character.ts";
-import { defaultMappings, type Preset as ComposerPreset } from "../core/prompt/composer.ts";
+import { defaultMappings, STEP_PANELS, type Preset as ComposerPreset } from "../core/prompt/composer.ts";
 import { attachmentGuideFor, motionSpeedOptions, styleOptions as motionStyleOptions } from "../core/prompt/motion.ts";
 import { frameRatios, IMAGE_RATIOS } from "../core/prompt/ratio.ts";
 import { replaceableOptions } from "../core/prompt/reverse.ts";
 import { styles } from "../core/prompt/shared.ts";
+import { composerPanelMedia, namesPoseGuide } from "../lib/job-media.ts";
 import type { RunnerId } from "../core/runner/types.ts";
 import type {
   GenerationStatus,
@@ -178,6 +179,7 @@ export const composerJobInputSchema = z
     variants: z.literal([1, 2, 3, 4]).optional().describe("Jumlah varian prompt (1–4)."),
     style: z.enum(styles).optional().describe("Preset kamera dan gaya."),
     ratio: z.enum(frameRatios).optional().describe("Rasio output di setiap prompt (bawaan 9:16)."),
+    separateOutfit: z.boolean().optional().describe(`Pisahkan outfit dari orang yang memakainya, agar wajah dan tubuhnya tidak terbawa. Hasilnya dua tahap: generate panel ${STEP_PANELS.outfit} (foto outfit) dulu, lalu panel varian, yang otomatis memakai foto outfit terbaru. Agar pose lebih mirip, generate juga panel ${STEP_PANELS.pose} (panduan pose, opsional) sebelum panel varian; teks panel varian ikut berubah setelah panduan jadi. Hanya berlaku bila outfit berasal dari gambar selain identity.`),
   })
   .superRefine((value, ctx) => {
     value.images.forEach((img, index) => {
@@ -421,13 +423,12 @@ export function projectUpload(upload: Upload): McpUploadView {
   return mcpUploadOutputSchema.parse(upload);
 }
 
-function resolveAttachmentUploadId(input: JobInput, label: string): string | undefined {
+function resolveAttachmentUploadId(job: Job, label: string): string | undefined {
+  const { input } = job;
   if (input.menu === "character" || input.menu === "reverse") {
     return label === "@image_1" ? input.uploadId : undefined;
   }
-  if (input.menu === "composer") {
-    return input.images.find((image) => image.label === label)?.uploadId;
-  }
+  if (input.menu === "composer") return composerPanelMedia(job, 0).find((media) => media.label === label)?.uploadId;
   if (label === "@image_1") return input.photoUploadId;
   if (label === "@video_1") return input.videoUploadId;
   return undefined;
@@ -457,8 +458,14 @@ function projectAttachments(job: Job): McpAttachmentView[] {
     ];
   }
 
-  return job.result.attachments.map((attachment) => {
-    const uploadId = resolveAttachmentUploadId(job.input, attachment.label);
+  const guide = namesPoseGuide(job, 0) ? job.result.poseGuide : undefined;
+  const guideUploadId = guide && resolveAttachmentUploadId(job, guide.label);
+  const attachments: McpAttachmentView[] = job.result.attachments.map((attachment) => {
+    const uploadId = resolveAttachmentUploadId(job, attachment.label);
+    // The stored image is the photo with the wearer; the final prompts send the outfit photo instead (D37).
+    if (attachment.from && job.input.menu === "composer" && attachment.from === job.input.mapping.outfit) {
+      return { order: attachment.order, label: attachment.label, kind: "image" as const, ...(uploadId !== undefined ? { uploadId } : {}) };
+    }
     return {
       order: attachment.order,
       label: attachment.label,
@@ -468,6 +475,7 @@ function projectAttachments(job: Job): McpAttachmentView[] {
       mimeType: attachment.image.mimeType,
     };
   });
+  return guide ? [...attachments, { order: attachments.length + 1, label: guide.label, kind: "image", ...(guideUploadId ? { uploadId: guideUploadId } : {}) }] : attachments;
 }
 
 function projectAttachmentGuide(job: Job, locale: Locale = DEFAULT_LOCALE): string[] {
