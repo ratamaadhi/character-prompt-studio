@@ -44,7 +44,7 @@ export const Route = createFileRoute("/character")({
 
 const STYLES: { id: Style; idLabel: string; enLabel: string; idHint: string; enHint: string }[] = [
   { id: "raw-mobile", idLabel: "Raw mobile", enLabel: "Raw mobile", idHint: "Foto ponsel, cahaya mengikuti latar, kulit apa adanya.", enHint: "Phone snapshot, light from the setting, natural skin." },
-  { id: "studio-clean", idLabel: "Studio bersih", enLabel: "Clean studio", idHint: "Latar abu-abu polos menggantikan latar foto, softbox merata.", enHint: "Plain grey backdrop replaces the photo's setting, even softbox light." },
+  { id: "studio-clean", idLabel: "Studio bersih", enLabel: "Clean studio", idHint: "Latar abu-abu polos menggantikan latar foto, softbox merata.", enHint: "Plain gray backdrop replaces the photo's setting, even softbox light." },
   { id: "cinematic", idLabel: "Sinematik", enLabel: "Cinematic", idHint: "Cahaya samping hangat, bayangan dingin, latar gelap dan blur.", enHint: "Warm side light, cool shadows, dark blurred background." },
   { id: "editorial", idLabel: "Editorial", enLabel: "Editorial", idHint: "Gaya majalah: satu cahaya keras, kontras tinggi, warna tegas.", enHint: "Magazine look: one hard light, high contrast, bold color." },
 ];
