@@ -72,7 +72,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
 
 /**
  * Edit the character analysis block by block. Saving re-assembles Base and Sheet on
- * the server, so [Subject] and [Clothing] stay identical in both.
+ * the server, so Subject and Clothing stay identical in both.
  */
 export function CharacterBlockEditor({
   job,
@@ -156,11 +156,7 @@ export function CharacterBlockEditor({
   const orNull = (key: string, value: string) => (NULLABLE.has(key) && !value.trim() ? null : value);
 
   const knob = intensityKnob(draft, options);
-  const clothingExtras = [
-    knob ? t("Pas atasan", "Top fit") : null,
-    draft.wornItems?.trim() ? t("Aksesori", "Accessories") : null,
-  ].filter(Boolean);
-  const clothingMeterNote = clothingExtras.length ? `${t("termasuk", "includes")} ${clothingExtras.join(" & ")}` : undefined;
+  const clothingMeterNote = draft.wornItems?.trim() ? t("termasuk Aksesori", "includes Accessories") : undefined;
   const anchorOn = !!options.sheetAsIdentityAnchor;
   const counts = blockWordCounts(draft, options);
   const isSlotDirty = (slot: Slot) => !deepEqual(draft[slot], analysis[slot]);
@@ -168,9 +164,9 @@ export function CharacterBlockEditor({
   const pronounNote =
     draft.species === "human" && draft.human && originalPronoun && draft.human.pronoun !== originalPronoun
       ? draft.human.pronoun === "she" && knob
-        ? t(`Intensitas job (level ${knob.level}) akan mengatur Postur dan Pas atasan.`, `Job intensity (level ${knob.level}) will control Build and Top fit.`)
+        ? t(`Intensitas job (level ${knob.level}) akan mengatur Postur.`, `Job intensity (level ${knob.level}) will control Build.`)
         : originalPronoun === "she"
-          ? t("Intensitas tidak berlaku; Postur diedit manual dan Pas atasan dilepas.", "Intensity does not apply; Build is edited manually and Top fit is removed.")
+          ? t("Intensitas tidak berlaku; Postur diedit manual.", "Intensity does not apply; Build is edited manually.")
           : null
       : null;
 
@@ -631,17 +627,6 @@ export function CharacterBlockEditor({
                   updateDraft((d) => ({ ...d, clothing: s }));
                 }}
               />
-              {knob && (
-                <div className="flex flex-col gap-1.5">
-                  <div>
-                    <span className="block text-xs font-semibold text-foreground">{t("Pas atasan", "Top fit")}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {t(`Ditambahkan oleh Intensitas job ini (level ${knob.level}). Ubah di Intensitas lalu Analisis ulang.`, `Added by this job's Intensity (level ${knob.level}). Change Intensity and re-analyze.`)}
-                    </span>
-                  </div>
-                  <p className="rounded-[12px] bg-frame px-3 py-2 text-sm text-muted-foreground">{knob.fit}</p>
-                </div>
-              )}
               <SubField
                 title={t("Aksesori", "Accessories")}
                 hint={draft.species === "animal" ? t("Kalung, dasi, atau aksesori lain", "Collar, bandana, or other accessories") : t("Tas, jam, perhiasan, kacamata", "Bag, watch, jewelry, glasses")}

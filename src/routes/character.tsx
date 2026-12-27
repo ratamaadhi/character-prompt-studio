@@ -53,10 +53,10 @@ const LEVELS: Intensity[] = [0, 1, 2, 3];
 const DEFAULT_LEVEL: Intensity = 2;
 
 const INTENSITY_DESCRIPTIONS: Record<Intensity, [string, string]> = {
-  0: ["Postur ramping, proporsi rata-rata, atasan pas. Hanya subjek perempuan.", "Slim build, average proportions, fitted top. Female subjects only."],
-  1: ["Postur berlekuk, pinggang tegas, atasan pas rapat. Hanya subjek perempuan.", "Curvy build, defined waist, snug top. Female subjects only."],
-  2: ["Jam pasir tegas, pinggang sempit, atasan ketat. Hanya subjek perempuan.", "Defined hourglass, narrow waist, tight top. Female subjects only."],
-  3: ["Jam pasir ekstrem, tarikan kain atasan intens. Hanya subjek perempuan.", "Extreme hourglass, strong top fabric tension. Female subjects only."],
+  0: ["Bentuk tubuh mengikuti foto. Hanya subjek perempuan.", "Body shape follows the photo. Female subjects only."],
+  1: ["Sedikit berlekuk, proporsi alami. Pakaian mengikuti foto. Hanya subjek perempuan.", "Slightly curvy, natural proportions. Clothing follows the photo. Female subjects only."],
+  2: ["Jam pasir jelas, proporsi alami. Pakaian mengikuti foto. Hanya subjek perempuan.", "Clear hourglass, natural proportions. Clothing follows the photo. Female subjects only."],
+  3: ["Sangat berlekuk, proporsi tetap alami. Pakaian mengikuti foto. Hanya subjek perempuan.", "Very curvy, still natural proportions. Clothing follows the photo. Female subjects only."],
 };
 
 function CharacterPage() {
@@ -485,8 +485,8 @@ function CharacterPage() {
                 <RailToggle
                   label={t("Pakai istilah jahit untuk level 3", "Use tailoring phrasing for level 3")}
                   description={t(
-                    "Hanya mengubah frasa bentuk tubuh dan pas atasan di level 3 ke istilah jahit (garis pinggang, jahitan torso, tarikan kain).",
-                    "Only changes level 3 body shape and top fit phrases to tailoring terms (waistline, torso seams, fabric pull).",
+                    "Hanya mengubah frasa bentuk tubuh di level 3 ke istilah jahit (garis pinggang, garis pinggul).",
+                    "Only changes the level 3 body shape phrase to tailoring terms (waistline, hip line).",
                   )}
                   checked={tailoring}
                   onChange={setTailoring}

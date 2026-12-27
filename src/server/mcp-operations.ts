@@ -112,7 +112,7 @@ export const characterOptionsSchema = z.strictObject({
   ratio: z.enum(IMAGE_RATIOS).optional().describe("Rasio output di prompt Base (bawaan auto: tidak disebut)."),
   sheetRatio: z.enum(IMAGE_RATIOS).optional().describe("Rasio output di prompt Sheet (bawaan auto: tidak disebut)."),
   sheetVariant: z.enum(sheetVariants).optional().describe("Tata letak sheet untuk karakter manusia."),
-  intensity: z.literal([0, 1, 2, 3]).optional().describe("Level intensitas siluet dan ketegangan kain (0–3)."),
+  intensity: z.literal([0, 1, 2, 3]).optional().describe("Bentuk tubuh subjek perempuan: 0 mengikuti foto, 1–3 makin berlekuk (bawaan 2). Pakaian selalu mengikuti foto."),
   sheetAsIdentityAnchor: z
     .boolean()
     .optional()
@@ -124,7 +124,7 @@ export const characterOptionsSchema = z.strictObject({
   tailoringWording: z
     .boolean()
     .optional()
-    .describe("Gunakan istilah jahitan pada level intensitas 3."),
+    .describe("Gunakan istilah jahit untuk bentuk tubuh pada level intensitas 3."),
 });
 
 export const characterJobInputSchema = z.strictObject({

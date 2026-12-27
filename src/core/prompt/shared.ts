@@ -57,6 +57,11 @@ export function inline(text: string, { dropArticle = false } = {}): string {
   if (!/^[A-Z][^A-Z]*$/.test(first) || /^[A-Z]/.test(second)) return value;
   return value.charAt(0).toLowerCase() + value.slice(1);
 }
+/** Put "a" or "an" before a noun phrase, unless it already starts with an article. */
+export function withIndefiniteArticle(phrase: string): string {
+  if (/^(?:an?|the|one)\s/i.test(phrase)) return phrase.charAt(0).toLowerCase() + phrase.slice(1);
+  return `${/^(?:[aeiou]|8|1[18]\b)/i.test(phrase) ? "an" : "a"} ${phrase}`;
+}
 /** Start a sentence with a fragment the model may have written in lowercase. */
 export function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);

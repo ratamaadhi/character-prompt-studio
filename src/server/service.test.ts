@@ -852,8 +852,8 @@ describe('output ratio edits', () => {
    await s.update(composer,analysis,undefined,{ratio:'16:9'});
    expect((await s.update(composer,analysis)).panels[0]?.text).toContain('horizontal 16:9');
    const edited=await s.update(character,db.job(character).analysis,undefined,{ratio:'auto',sheetRatio:'3:2'});
-   expect(edited.panels[0]?.text).not.toContain('Aspect Ratio');
-   expect(edited.panels[1]?.text).toContain('[Aspect Ratio: horizontal 3:2.]');
+   expect(edited.panels[0]?.text).not.toContain('9:16');
+   expect(edited.panels[1]?.text).toContain('Horizontal 3:2 frame.');
    for(const bad of [{ratio:'auto'},{sheetRatio:'1:1'},{ratio:'wide'}]) await expect(s.update(composer,analysis,undefined,bad as never)).rejects.toThrow(/aspect ratio/);
    expect(calls).toBe(2);
   } finally { db.db.close(); rmSync(dir,{recursive:true,force:true}); }

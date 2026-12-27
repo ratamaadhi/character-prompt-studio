@@ -3,8 +3,7 @@ import * as z from "zod";
 import {
   attachments, capitalize, count, inline, limitFragments, notesInstruction, refused, refusalField, safetyFor, styles,
   validateImages, validateNotes,
-  type ImageLabel, type LabeledImage, type PromptResult, type Style, type VariantCount,
-} from "./shared.ts";
+  type ImageLabel, type LabeledImage, type PromptResult, type Style, type VariantCount, withIndefiniteArticle } from "./shared.ts";
 import { framePhrase, type FrameRatio } from "./ratio.ts";
 import { avoid, realism } from "./realism.ts";
 import { warningText, type WarningCatalog } from "./warning-text.ts";
@@ -247,8 +246,8 @@ function clean(text: string): string {
 /** Fit a model-written noun phrase into a sentence, adding the article the model left out. */
 function withArticle(text: string, article: "a" | "the"): string {
   const phrase = inline(text);
-  if (/^(?:an?|the|one)\s/i.test(phrase)) return phrase;
-  return `${article === "a" && /^[aeiou]/i.test(phrase) ? "an" : article} ${phrase}`;
+  if (article === "a") return withIndefiniteArticle(phrase);
+  return /^(?:an?|the|one)\s/i.test(phrase) ? phrase : `the ${phrase}`;
 }
 /** The analysis marks headwear that hides the hair with this phrase, so assembly needs no garment names (D8). */
 const COVERS_HAIR = /\bcover(?:ing|s) all (?:the )?hair\b/i;

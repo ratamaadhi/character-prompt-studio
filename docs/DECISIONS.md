@@ -50,6 +50,7 @@ Satu file ini, bukan folder ADR per keputusan.
 Spike runner (Desember 2026) membuktikan dua hal yang bertentangan dengan D4. Pertama, mode cetak `agy` menolak blok gambar, dan `@path` hanya jalan bila tool `read_file` diizinkan; satu-satunya jalur gambar tanpa tool adalah `agy acp`. Kedua, Claude Code, OpenCode, dan Antigravity tidak punya sandbox OS read-only. Maka: tiap runner CLI dijalankan non-interaktif dengan semua tool dimatikan, di folder sementara kosong per job yang dihapus setelahnya, dengan timeout. Sandbox OS dipakai bila runner menyediakannya. Antigravity memakai ACP (JSON-RPC lewat stdio) dan tanpa skema native, jadi JSON-nya dijaga oleh prompt plus validasi app dengan 1× retry. Ditolak: menunda Antigravity dari v1. Bukti: `spike/results/`.
 
 ## D15 — Pilihan produk modul prompt v1
+*Arti level intensitas dan isi level 0 diganti D38; default tetap level 2.*
 Diputuskan pemilik setelah modul prompt selesai (2026-12-07). Karakter: *intensity knob* memakai default skill sumber, level 2; level 0–3 tetap bisa dipilih. Karakter menerima hewan spesies apa pun memakai template hewan; field `animal.quadruped` memilih klausa anatomi supaya hewan bukan berkaki empat tidak diberi "four paws". Motion: foto karakter wajib di UI sesuai PRD; mode tanpa foto anchor di `src/core` tidak dipakai di v1. Ditolak: default level 0, dan menolak hewan bukan berkaki empat.
 
 
@@ -248,3 +249,19 @@ Disetujui pemilik 2026-12-27 setelah uji gambar dengan satu karakter dan satu ou
 Risiko yang diterima: detail pakaian dan pose bisa sedikit berbeda dari foto asli, dan perlu satu atau dua gambar tambahan.
 
 Ditolak: selalu memakai langkah terpisah (menambah biaya saat tidak perlu), melampirkan foto pose asli di gambar akhir (membawa kembali wajah dan tubuh orang itu), dan generate semua langkah otomatis (bertentangan dengan D22).
+
+## D38 — Prompt Karakter berupa narasi dengan peran foto; intensitas hanya mengatur bentuk tubuh (mengubah D15 dan D6 untuk format Karakter)
+
+Disetujui pemilik 2026-12-27 setelah uji gambar di Google Flow dan Codex dengan karakter fiktif. Dengan blok `[Subject: …]` lama, Codex melebih-lebihkan tubuh dan mengetatkan pakaian, sedangkan Flow hampir selalu menyalin tubuh di foto.
+
+- **Format.** Base dan Sheet dirakit sebagai kalimat, satu blok per baris, tanpa kurung siku. Baris pertama (setelah rasio) menyebut apa yang diambil dari foto dan apa yang tidak boleh disalin. Satu format dipakai untuk Flow dan Codex. Edit per blok dan batas 80 kata tetap. Prompt job lama tidak berubah sampai bloknya disimpan lagi.
+- **Intensitas.** Level 0 mengikuti tubuh di foto. Level 1–3 makin berlekuk dengan proporsi alami. Default tetap level 2, dan tetap hanya untuk subjek perempuan.
+- **Pakaian.** Potongan dan kelonggaran selalu mengikuti foto; intensitas tidak lagi mengetatkan atasan. Istilah jahit di level 3 hanya mengganti frasa bentuk tubuh.
+- **Pakaian yang tidak terlihat.** Keterangan seperti "not visible" dibuang. Bila bawahan atau alas kaki tidak ada di blok Pakaian, Base dan Sheet memakai celana gelap dan sneakers putih polos yang sama, dan app memberi tahu.
+- **Framing.** Base selalu seluruh badan, walau fotonya terpotong.
+- **Cahaya.** Gaya `raw-mobile` tidak lagi menyebut flash, karena bertabrakan dengan cahaya latar di foto.
+- **Saran dua tahap.** Di level 1–3 app menyarankan membuat Base di Codex dulu, lalu memakainya sebagai referensi di Flow.
+
+Risiko yang diterima: Flow dengan foto asli masih cenderung mempertahankan bentuk tubuh. Deteksi bawahan dan alas kaki memakai daftar kata, jadi nama pakaian yang tidak dikenal bisa membuat app menambah celana; pengguna bisa memperbaikinya di blok Pakaian.
+
+Ditolak: Base mengikuti framing foto, opsi terpisah "Ikuti foto" (level 0 sudah cukup), format berbeda per model, dan alat potong wajah (tidak terbukti membantu).

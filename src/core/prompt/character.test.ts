@@ -31,35 +31,41 @@ function templateLine(name: string, field: string): string {
   return found;
 }
 
+const layoutText = (value: string) => value.replace(/^\[Layout: |\]$/g, "");
 const overrideLayout = (panels: "3-panel" | "2-panel") =>
-  required(skill.match(new RegExp(`\\*\\*${panels}:\\*\\* \`(\\[Layout:[^\`]*\\])\``)), panels);
+  layoutText(required(skill.match(new RegExp(`\\*\\*${panels}:\\*\\* \`(\\[Layout:[^\`]*\\])\``)), panels));
 
 /** D20: sheets are photographed references, not "digital human lookdev" renders. */
 const sheetLayout = (name: string) =>
-  templateLine(name, "Layout")
+  layoutText(templateLine(name, "Layout"))
     .replace("digital human lookdev model sheet", "photographic character reference sheet")
     .replace("quadruped animal lookdev model sheet", "photographic animal reference sheet");
 
 // D20: Camera & Style and Negative come from the shared realism rules, not the source skill.
 const RAW_MOBILE_HUMAN =
-  "[Camera & Style: Shot on iPhone 17, wide-angle, direct flash, soft shadows, f/2.2, " +
+  "Shot on iPhone 17, wide-angle, f/2.2, lit only by the light of the setting, " +
   "high-detail skin surface with visible pores and natural imperfections, slight natural facial asymmetry, a few stray flyaway hairs, unedited smartphone capture, " +
-  "slight sensor noise, mild lens distortion, imperfect auto white balance, photorealistic.]";
+  "slight sensor noise, mild lens distortion, imperfect auto white balance, photorealistic.";
 const sheetCamera = (labels: string, texture: string) =>
-  `[Camera & Style: Photographic reference sheet, bold uppercase black labels ${labels} in panel corners, ` +
+  `Photographic reference sheet, bold uppercase black labels ${labels} in panel corners, ` +
   "full-frame DSLR, 85mm, f/8, flat diffuse studio lighting, soft natural contact shadows, " +
-  `${texture}, unretouched studio capture, true-to-life colour, soft natural light falloff, photorealistic.]`;
+  `${texture}, unretouched studio capture, true-to-life colour, soft natural light falloff, photorealistic.`;
 const SKIN =
   "high-detail skin surface with visible pores and natural imperfections, slight natural facial asymmetry, a few stray flyaway hairs";
 const ANIMAL_TEXTURE = "natural fur, feather or scale texture with uneven sheen";
-const HUMAN_NEGATIVE = "[Negative: waxy airbrushed skin, plastic sheen, oversharpened detail, CGI render look.]";
+const HUMAN_NEGATIVE = "Avoid waxy airbrushed skin, plastic sheen, oversharpened detail, CGI render look.";
 
-function knobRow(level: number) {
-  const row = skill.match(
-    new RegExp(`\\| \`${level}\`[^|]*\\| \`([^\`]*)\` \\| \`([^\`]*)\` \\|`),
-  );
-  return { build: required(row, "build"), fit: row![2]! };
-}
+const BUILDS = {
+  1: "slightly curvy build with a softly defined waist in natural realistic proportions",
+  2: "clearly curvy hourglass build with a fuller bust and hips and a defined waist in natural realistic proportions",
+  3: "very curvy full-figured hourglass build with a full bust, wide hips and a sharply defined waist in natural realistic proportions",
+};
+const identityLine = (noun: string, take: string, skip: string, possessive = "her") =>
+  `The attached photo @image_1 is the identity reference for this ${noun}. Take only ${possessive} ${take} from it. ` +
+  `Do not copy ${possessive} ${skip} or background from it.`;
+const KEEP_CUT = "Every garment keeps the cut and looseness seen in @image_1.";
+const COMPLETED = "She also wears plain dark straight-leg trousers and plain white low-top sneakers.";
+const CONSISTENT = "Consistent across all panels.";
 
 const image = {
   label: "@image_1" as const,
@@ -131,19 +137,27 @@ function run(analysis: Analysis, extra: Partial<Input> = {}) {
   };
 }
 
-function block(prompt: string, field: string): string {
-  const found = prompt.split("\n").find((value) => value.startsWith(`[${field}:`));
+const BLOCK_LINES = {
+  Subject: /^(?:She|He|They|It) (?:is|are) (?:an? )?(.*)\.$/m,
+  Pose: /^(?:Her|His|Their|Its) pose: (.*)\.$/m,
+  Clothing: /^(?:She|He|They|It) wears? (.*)$/m,
+  Environment: /^The setting: (.*)\.$/m,
+  Layout: /^Create one image of \w+\. (.*)$/m,
+  Camera: /^(.*)\nAvoid /m,
+};
+function block(prompt: string, field: keyof typeof BLOCK_LINES): string {
+  const found = prompt.match(BLOCK_LINES[field])?.[1];
   if (!found) throw new Error(`Missing ${field} block`);
   return found;
 }
 
-const words = (value: string) => value.replace(/^\[[^:]+: |\]$/g, "").split(/\s+/).length;
+const words = (value: string) => value.split(/\s+/).length;
 const variants: SheetVariant[] = ["4-panel", "3-panel", "2-panel", "photo-style"];
 
 describe("module and schema", () => {
   it("exposes its identity and the four camera presets", () => {
     expect(character.id).toBe("character");
-    expect(character.version).toBe("2.2.0");
+    expect(character.version).toBe("3.0.0");
     expect(character.styleOptions).toEqual([
       "raw-mobile",
       "studio-clean",
@@ -209,30 +223,32 @@ describe("analysis request", () => {
 describe("golden", () => {
   it("assembles Templates A and B for a human", () => {
     const { base, sheet } = run(human);
+    const reference = identityLine("woman", "face, hair, skin tone, visible marks and outfit", "body shape, pose, framing");
     const subject =
-      "[Subject: 22-year-old Indonesian woman, warm tan skin, " +
-      "pronounced hourglass figure, full bust, narrow waist, wide hips, " +
+      `She is a 22-year-old Indonesian woman, warm tan skin, ${BUILDS[2]}, ` +
       "long straight black hair, oval face, soft arched brows, dark brown eyes, full lips, " +
-      "minimal makeup, visible pores, small mole on left cheek.]";
+      "minimal makeup, visible pores, small mole on left cheek.";
     const clothing =
-      "white ribbed crop top, high-waisted fitted bike shorts, white crew socks, " +
-      "tight top clinging to the frame, silver watch, small gold hoop earrings.";
+      "She wears white ribbed crop top, high-waisted fitted bike shorts, white crew socks, " +
+      `silver watch, small gold hoop earrings. ${KEEP_CUT} She also wears plain white low-top sneakers.`;
     expect(base).toBe(
       [
+        reference,
+        "Take a new photorealistic full-body photograph of her, framed from head to feet.",
         subject,
-        "[Pose: standing relaxed, weight on one leg, looking into the camera, " +
-          "holding a phone in the right hand.]",
-        `[Clothing: ${clothing}]`,
-        "[Environment: bright gym, mirrored wall, dumbbell rack, soft daylight.]",
+        "Her pose: standing relaxed, weight on one leg, looking into the camera, holding a phone in the right hand.",
+        clothing,
+        "The setting: bright gym, mirrored wall, dumbbell rack, soft daylight.",
         RAW_MOBILE_HUMAN,
         HUMAN_NEGATIVE,
       ].join("\n"),
     );
     expect(sheet).toBe(
       [
-        sheetLayout("B"),
+        reference,
+        `Create one image of her. ${sheetLayout("B")}`,
         subject,
-        `[Clothing: ${clothing} Consistent across all panels.]`,
+        `${clothing} ${CONSISTENT}`,
         sheetCamera("A B C D", SKIN),
         HUMAN_NEGATIVE,
       ].join("\n"),
@@ -241,33 +257,37 @@ describe("golden", () => {
 
   it("assembles Templates C and D from the skill's own animal example", () => {
     const { base, sheet } = run(cat);
+    const reference = identityLine("animal", "head, coat, markings, eyes, body shape and accessories", "pose, framing", "its");
     const subject =
-      "[Subject: Pedigree British Shorthair cat, " +
+      "It is a Pedigree British Shorthair cat, " +
       "golden shaded warm apricot fur with subtle dark tipping, cream chest and throat, " +
       "cobby round skull, chubby jowls, short broad muzzle, wide-set small rounded ears, " +
       "large round amber-copper eyes with natural bold black eyeliner rim, " +
-      "cobby, plush, chubby compact build, natural quadruped anatomy on four paws.]";
-    const clothing = "mini red office necktie, mini ID badge lanyard.";
+      "cobby, plush, chubby compact build, natural quadruped anatomy on four paws.";
+    const clothing = "It wears mini red office necktie, mini ID badge lanyard.";
     const negative =
-      "[Negative: human hands, extra limbs, cartoon 3d render, anime style, " +
-      "smooth plastic-looking coat, plastic sheen, oversharpened detail, CGI render look.]";
+      "Avoid human hands, extra limbs, cartoon 3d render, anime style, " +
+      "smooth plastic-looking coat, plastic sheen, oversharpened detail, CGI render look.";
     expect(base).toBe(
       [
+        reference,
+        "Take a new photorealistic full-body photograph of it.",
         subject,
-        "[Pose: sitting upright, head level, gaze into the camera, deadpan expression.]",
-        `[Clothing: ${clothing}]`,
-        "[Environment: office desk, laptop and coffee mug, soft window light.]",
-        "[Camera & Style: Shot on iPhone 17, wide-angle, direct flash, soft shadows, f/2.2, " +
+        "Its pose: sitting upright, head level, gaze into the camera, deadpan expression.",
+        clothing,
+        "The setting: office desk, laptop and coffee mug, soft window light.",
+        "Shot on iPhone 17, wide-angle, f/2.2, lit only by the light of the setting, " +
           `eye-level camera angle, ${ANIMAL_TEXTURE}, unedited smartphone capture, slight sensor noise, ` +
-          "mild lens distortion, imperfect auto white balance, photorealistic.]",
+          "mild lens distortion, imperfect auto white balance, photorealistic.",
         negative,
       ].join("\n"),
     );
     expect(sheet).toBe(
       [
-        sheetLayout("D"),
+        reference,
+        `Create one image of it. ${sheetLayout("D")}`,
         subject,
-        `[Clothing: ${clothing} Consistent across all panels.]`,
+        `${clothing} ${CONSISTENT}`,
         sheetCamera("A B C D", ANIMAL_TEXTURE),
         negative,
       ].join("\n"),
@@ -276,14 +296,6 @@ describe("golden", () => {
 });
 
 describe("templates", () => {
-  it("keeps Template A block order", () => {
-    const fieldsOf = (value: string) => value.split("\n").map((l) => l.split(":")[0]);
-    expect(fieldsOf(run(human).base)).toEqual([
-      ...templateLines("A").map((l) => l.split(":")[0]),
-      "[Negative",
-    ]);
-  });
-
   it.each([
     ["3-panel", "A B C"],
     ["2-panel", "A B"],
@@ -292,7 +304,7 @@ describe("templates", () => {
     expect(block(sheet, "Layout")).toBe(
       overrideLayout(variant).replace("digital human lookdev model sheet", "photographic character reference sheet"),
     );
-    expect(block(sheet, "Camera & Style")).toBe(sheetCamera(labels, SKIN));
+    expect(block(sheet, "Camera")).toBe(sheetCamera(labels, SKIN));
     expect(sheet).not.toContain("Panel D");
   });
 
@@ -303,12 +315,12 @@ describe("templates", () => {
   ])("Template B3 uses the analysed pronoun (%#)", (analysis, possessive) => {
     const { sheet } = run(analysis, { sheetVariant: "photo-style" });
     expect(block(sheet, "Layout")).toBe(
-      templateLine("B3", "Layout").replace("her sides", `${possessive} sides`),
+      layoutText(templateLine("B3", "Layout")).replace("her sides", `${possessive} sides`),
     );
-    expect(block(sheet, "Camera & Style")).toBe(
-      "[Camera & Style: Studio reference photography, full-frame DSLR, 85mm, f/2.8, soft even softbox " +
+    expect(block(sheet, "Camera")).toBe(
+      "Studio reference photography, full-frame DSLR, 85mm, f/2.8, soft even softbox " +
         `lighting, minimal shadows, ${SKIN}, unretouched studio capture, true-to-life colour, ` +
-        "soft natural light falloff, photorealistic.]",
+        "soft natural light falloff, photorealistic.",
     );
     expect(sheet).toContain("No text, no labels, no borders.");
   });
@@ -322,20 +334,18 @@ describe("consistency contract", () => {
   it.each(cases)("Sheet repeats Subject and Clothing exactly (%#)", (analysis, sheetVariant) => {
     const { base, sheet } = run(analysis, { sheetVariant });
     expect(block(sheet, "Subject")).toBe(block(base, "Subject"));
-    expect(block(sheet, "Clothing")).toBe(
-      block(base, "Clothing").replace(/\]$/, " Consistent across all panels.]"),
-    );
-    expect(sheet).not.toContain("[Pose:");
-    expect(sheet).not.toContain("[Environment:");
+    expect(block(sheet, "Clothing").startsWith(block(base, "Clothing"))).toBe(true);
+    expect(block(sheet, "Clothing").endsWith(CONSISTENT)).toBe(true);
+    expect(sheet).not.toMatch(BLOCK_LINES.Pose);
+    expect(sheet).not.toMatch(BLOCK_LINES.Environment);
   });
 
   it("holds when swaps and truncation rewrite the blocks", () => {
     const long = { ...human, clothing: Array(60).fill("layered cotton shirt").join(", ") };
     const { base, sheet } = run(long, { applyFilterSwaps: true });
     expect(block(sheet, "Subject")).toBe(block(base, "Subject"));
-    expect(block(sheet, "Clothing")).toBe(
-      block(base, "Clothing").replace(/\]$/, " Consistent across all panels.]"),
-    );
+    expect(block(sheet, "Clothing").startsWith(block(base, "Clothing"))).toBe(true);
+    expect(block(sheet, "Clothing").endsWith(CONSISTENT)).toBe(true);
   });
 });
 
@@ -352,8 +362,10 @@ describe("identity anchor", () => {
     const clothing = block(anchored.sheet, "Clothing");
     expect(clothing).toContain("heather grey");
     expect(clothing).toContain("barefoot, no glasses, no accessories");
-    expect(clothing).toMatch(/Consistent across all panels\.\]$/);
+    expect(clothing).toMatch(/Consistent across all panels\.$/);
     expect(clothing).not.toContain("watch");
+    expect(clothing).not.toContain("@image_1");
+    expect(anchored.sheet).toContain("Do not copy her body shape, outfit, pose");
     expect(anchored.warnings).toContain("tidak lagi membuktikan konsistensi outfit");
   });
 
@@ -372,7 +384,7 @@ describe("identity anchor", () => {
   it("removes accessories from an animal anchor sheet", () => {
     const { base, sheet } = run(cat, { sheetAsIdentityAnchor: true });
     expect(block(base, "Clothing")).toContain("necktie");
-    expect(block(sheet, "Clothing")).toBe("[Clothing: None. Consistent across all panels.]");
+    expect(block(sheet, "Clothing")).toBe(`no accessories. ${CONSISTENT}`);
   });
 });
 
@@ -384,11 +396,11 @@ describe("camera presets", () => {
     ["editorial", "Medium-format look, 80mm", "styled but unretouched"],
   ] as const)("changes only the human Base for %s", (style, lens, finish) => {
     const { base, sheet } = run(human, { style });
-    const camera = block(base, "Camera & Style");
-    expect(camera.startsWith(`[Camera & Style: ${lens}`)).toBe(true);
+    const camera = block(base, "Camera");
+    expect(camera.startsWith(lens)).toBe(true);
     expect(camera).toContain(`${SKIN}, ${finish}`);
     expect(camera).not.toMatch(/no-AI look|8k|3D|photogrammetry/);
-    expect(block(sheet, "Camera & Style")).toBe(sheetCamera("A B C D", SKIN));
+    expect(block(sheet, "Camera")).toBe(sheetCamera("A B C D", SKIN));
   });
 
   it("never sends the CG-render wording of the source sheet", () => {
@@ -401,11 +413,23 @@ describe("camera presets", () => {
 });
 
 describe("intensity", () => {
-  it.each(character.intensityLevels)("applies the knob clauses of level %i", (intensity) => {
-    const { base } = run(human, { intensity });
-    expect(block(base, "Subject")).toContain(knobRow(intensity).build);
-    expect(block(base, "Clothing")).toContain(knobRow(intensity).fit);
+  it.each([1, 2, 3] as const)("sets the body shape at level %i and leaves the clothing alone", (intensity) => {
+    const { base, sheet, warnings } = run(human, { intensity });
+    expect(block(base, "Subject")).toContain(BUILDS[intensity]);
     expect(block(base, "Subject")).not.toContain("average build,");
+    expect(block(base, "Clothing")).toBe(block(run(human, { intensity: 0 }).base, "Clothing"));
+    for (const prompt of [base, sheet]) expect(prompt).toContain("Do not copy her body shape, pose");
+    expect(warnings).toContain("buat Base di Codex dulu");
+  });
+
+  it("follows the body in the photo at level 0", () => {
+    const { base, sheet, warnings } = run(human, { intensity: 0 });
+    expect(block(base, "Subject")).toContain("average build,");
+    for (const prompt of [base, sheet]) {
+      expect(prompt).toContain("visible marks, body shape and outfit from it. Do not copy her pose");
+      expect(prompt).not.toMatch(/curvy|hourglass/);
+    }
+    expect(warnings).not.toMatch(/Intensitas|Codex/);
   });
 
   it("defaults to level 2", () => {
@@ -423,7 +447,7 @@ describe("intensity", () => {
 
   it("strips see-through and exposed-skin wording", () => {
     const { base, warnings } = run({ ...human, clothing: "sheer see-through white blouse" });
-    expect(block(base, "Clothing")).toContain("[Clothing: white blouse,");
+    expect(block(base, "Clothing")).toMatch(/^white blouse,/);
     expect(base).not.toMatch(/sheer|see-through/i);
     expect(warnings).toContain("kulit terbuka dihapus");
   });
@@ -431,7 +455,7 @@ describe("intensity", () => {
 
 describe("filter swaps", () => {
   it("emits the blocks as specified and names the swaps by default", () => {
-    const { base, warnings, policySwaps } = run(human);
+    const { base, warnings, policySwaps } = run(human, { intensity: 3 });
     expect(base).toContain("full bust");
     expect(warnings).toContain('"full bust" → "defined bust"');
     expect(warnings).toContain('"Ganti kata yang rawan ditolak filter Flow" di Opsi lanjutan');
@@ -439,17 +463,18 @@ describe("filter swaps", () => {
   });
 
   it("applies and lists the swaps on request", () => {
-    const { base, sheet, warnings, policySwaps } = run(human, { applyFilterSwaps: true });
+    const { base, sheet, warnings, policySwaps } = run(human, { intensity: 3, applyFilterSwaps: true });
     expect(base).toContain("defined bust");
     expect(`${base}\n${sheet}`).not.toMatch(/amateur|full bust/);
     expect(warnings).not.toContain('"Ganti kata yang rawan ditolak filter Flow"');
     expect(policySwaps).toEqual(['"full bust" → "defined bust"']);
   });
 
-  it("swaps voluptuous at level 3", () => {
-    const { base, policySwaps } = run(human, { intensity: 3, applyFilterSwaps: true });
-    expect(base).toContain("extreme curvy hourglass figure");
-    expect(policySwaps).toContain('"voluptuous" → "curvy"');
+  it("swaps voluptuous written by the user", () => {
+    const edited = { ...man, human: { ...man.human!, build: "voluptuous build" } };
+    const { base, policySwaps } = run(edited, { applyFilterSwaps: true });
+    expect(base).toContain("curvy build");
+    expect(policySwaps).toEqual(['"voluptuous" → "curvy"']);
   });
 
   it("gives level-3 advice and offers tailoring wording", () => {
@@ -464,9 +489,6 @@ describe("filter swaps", () => {
     const { base, policySwaps } = run(human, { intensity: 3, tailoringWording: true });
     expect(block(base, "Subject")).toContain(
       "full upper body, sharply defined waist, curved hip line",
-    );
-    expect(block(base, "Clothing")).toContain(
-      "princess seams tailored to the torso, fabric drawn taut across the front",
     );
     expect(base).not.toMatch(/voluptuous|very large|extreme|bust/);
     expect(policySwaps.join()).toContain("tailoring terms");
@@ -497,8 +519,8 @@ describe("animal specifics", () => {
 
   it("writes None when there are no accessories", () => {
     const { base, sheet } = run({ ...cat, clothing: "" });
-    expect(block(base, "Clothing")).toBe("[Clothing: None.]");
-    expect(block(sheet, "Clothing")).toBe("[Clothing: None. Consistent across all panels.]");
+    expect(block(base, "Clothing")).toBe("no accessories.");
+    expect(block(sheet, "Clothing")).toBe(`no accessories. ${CONSISTENT}`);
   });
 });
 
@@ -517,9 +539,11 @@ describe("word limit", () => {
     for (const analysis of [human, cat, crowded]) {
       for (const sheetVariant of variants) {
         const { base, sheet } = run(analysis, { sheetVariant, intensity: 3 });
-        for (const value of `${base}\n${sheet}`.split("\n")) {
+        for (const value of Object.values(character.promptBlocks(analysis, { intensity: 3 }))) {
           expect(words(value), value).toBeLessThanOrEqual(80);
+          expect(base).toContain(value === "None" ? "no accessories" : value);
         }
+        expect(sheet).toContain(character.promptBlocks(analysis, { intensity: 3 }).Subject);
       }
     }
   });
@@ -527,9 +551,8 @@ describe("word limit", () => {
   it("drops secondary details first and says which blocks were cut", () => {
     const { base, warnings } = run(crowded);
     expect(block(base, "Subject")).toContain("22-year-old Indonesian woman");
-    expect(block(base, "Subject")).toContain("wide hips");
+    expect(block(base, "Subject")).toContain("natural realistic proportions");
     expect(block(base, "Subject")).not.toContain("texture extra detail");
-    expect(block(base, "Clothing")).toContain("tight top clinging to the frame");
     expect(block(base, "Clothing")).not.toContain("accessory");
     expect(warnings).toContain("Blok Subjek, Pakaian, Pose, Latar dipotong");
   });
@@ -548,13 +571,13 @@ describe("word limit", () => {
 });
 
 describe("output format", () => {
-  it("emits one bracketed block per line, each ending with a period", () => {
+  it("emits one block per line, each ending with a period", () => {
     const messy = { ...human, pose: "  [standing]\n relaxed.. ", environment: "gym," };
     const { base, sheet } = run(messy);
-    expect(block(base, "Pose")).toContain("[Pose: standing relaxed, holding");
-    expect(block(base, "Environment")).toBe("[Environment: gym.]");
+    expect(block(base, "Pose")).toMatch(/^standing relaxed, holding/);
+    expect(block(base, "Environment")).toBe("gym");
     for (const value of `${base}\n${sheet}`.split("\n")) {
-      expect(value).toMatch(/^\[[A-Za-z &]+: [^[\]]+\.\]$/);
+      expect(value).toMatch(/^[A-Z][^[\]]*[^.,\s]\.$/);
     }
   });
 
@@ -572,7 +595,7 @@ describe("subject details", () => {
       human: { ...human.human!, age: null, ethnicityLook: null, makeup: null },
     };
     const subject = block(run(vague).base, "Subject");
-    expect(subject).toMatch(/^\[Subject: adult woman, warm tan skin,/);
+    expect(subject).toMatch(/^adult woman, warm tan skin,/);
     expect(subject).not.toContain("makeup");
   });
 });
@@ -581,7 +604,7 @@ describe("identity string", () => {
   it("returns the Subject content exactly as emitted", () => {
     const options = input({ applyFilterSwaps: true });
     const identity = character.identityString(human, options);
-    expect(`[Subject: ${identity}.]`).toBe(block(run(human, options).base, "Subject"));
+    expect(identity).toBe(block(run(human, options).base, "Subject"));
     expect(character.identityString({ ...human, refusal: "no" }, options)).toBeNull();
   });
 });
@@ -617,16 +640,12 @@ describe("refusal", () => {
 
 describe("editor helpers", () => {
   it("exposes intensityKnob only for she subjects", () => {
-    expect(character.intensityKnob(human, {})).toEqual({
-      level: 2,
-      tailoring: false,
-      ...knobRow(2),
-    });
+    expect(character.intensityKnob(human, {})).toEqual({ level: 2, tailoring: false, build: BUILDS[2] });
+    expect(character.intensityKnob(human, { intensity: 0 })).toBeNull();
     expect(character.intensityKnob(human, { intensity: 3, tailoringWording: true })).toEqual({
       level: 3,
       tailoring: true,
       build: "full upper body, sharply defined waist, curved hip line",
-      fit: "princess seams tailored to the torso, fabric drawn taut across the front",
     });
     expect(character.intensityKnob(man, { intensity: 3 })).toBeNull();
     expect(character.intensityKnob(cat, { intensity: 3 })).toBeNull();
@@ -644,12 +663,12 @@ describe("editor helpers", () => {
       const { base } = run(analysis, opts);
       const counts = character.blockWordCounts(analysis, opts);
       expect(counts.subject).toBe(words(block(base, "Subject")));
-      expect(counts.clothing).toBe(words(block(base, "Clothing")));
+      expect(counts.clothing).toBe(words(character.promptBlocks(analysis, opts).Clothing));
       expect(counts.pose).toBe(words(block(base, "Pose")));
       expect(counts.environment).toBe(words(block(base, "Environment")));
     }
     expect(character.blockWordCounts({ ...man, clothing: "", wornItems: null }).clothing).toBe(0);
-    expect(character.blockWordCounts({ ...human, clothing: "", wornItems: null }).clothing).toBe(6);
+    expect(character.blockWordCounts({ ...human, clothing: "", wornItems: null }).clothing).toBe(0);
     expect(character.blockWordCounts({ ...cat, clothing: "", wornItems: null }).clothing).toBe(1);
   });
 
@@ -657,12 +676,9 @@ describe("editor helpers", () => {
     const longClothing = Array(40).fill("cotton tee").join(", ");
     const crowded = { ...human, clothing: longClothing };
     const { base, warnings } = run(crowded, { sheetAsIdentityAnchor: true });
-    expect(words(block(base, "Clothing"))).toBeLessThanOrEqual(character.CLOTHING_WORD_LIMIT);
+    expect(base).toContain(character.promptBlocks(crowded).Clothing);
+    expect(words(character.promptBlocks(crowded).Clothing)).toBeLessThanOrEqual(character.CLOTHING_WORD_LIMIT);
     expect(warnings).toContain("Blok Pakaian dipotong");
-
-    const normal = run(human, { sheetAsIdentityAnchor: true, applyFilterSwaps: true });
-    const counts = character.blockWordCounts(human, {});
-    expect(counts.clothing).toBe(words(block(normal.base, "Clothing")));
   });
 });
 
@@ -687,7 +703,7 @@ describe("realism hygiene", () => {
     const unresolved = { ...human, human: { ...human.human!, skinTexture: "Even appearance, fine texture not clearly resolved" } };
     expect(block(run(unresolved).base, "Subject")).not.toMatch(/even appearance|not clearly resolved/i);
     const none = { ...human, human: { ...human.human!, skinTexture: null } };
-    expect(block(run(none).base, "Subject")).toMatch(/minimal makeup\.\]$/);
+    expect(block(run(none).base, "Subject")).toMatch(/minimal makeup$/);
     expect(block(run(human).base, "Subject")).toContain("visible pores, small mole on left cheek");
   });
 
@@ -698,9 +714,9 @@ describe("realism hygiene", () => {
       clothing: "Black ribbed tank top, Calvin Klein wide-leg trousers",
     };
     const { base } = run(capitalised);
-    expect(block(base, "Subject")).toMatch(/^\[Subject: adult Indonesian woman, /);
+    expect(block(base, "Subject")).toMatch(/^adult Indonesian woman, /);
     expect(block(base, "Subject")).toContain("long straight black hair, oval face, soft arched brows");
-    expect(block(base, "Clothing")).toContain("[Clothing: black ribbed tank top, Calvin Klein wide-leg trousers");
+    expect(block(base, "Clothing")).toContain("black ribbed tank top, Calvin Klein wide-leg trousers");
   });
 
   it("names a smooth jersey for the neutral anchor shorts", () => {
@@ -715,15 +731,15 @@ describe("realism hygiene", () => {
 describe("output ratio", () => {
   it("leaves both prompts untouched by default and on auto", () => {
     const plain = character.assemble(human, input()).prompts;
-    expect(plain.join("\n")).not.toContain("Aspect Ratio");
+    expect(plain.join("\n")).not.toMatch(/\d:\d+ frame/);
     expect(character.assemble(human, input({ ratio: "auto", sheetRatio: "auto" })).prompts).toEqual(plain);
   });
 
   it("states Base and Sheet ratios separately on the first line", () => {
     const plain = character.assemble(human, input()).prompts;
     const [base, sheet] = character.assemble(human, input({ ratio: "9:16", sheetRatio: "16:9" })).prompts;
-    expect(base).toBe(`[Aspect Ratio: vertical 9:16.]\n${plain[0]}`);
-    expect(sheet).toBe(`[Aspect Ratio: horizontal 16:9.]\n${plain[1]}`);
+    expect(base).toBe(`Vertical 9:16 frame.\n${plain[0]}`);
+    expect(sheet).toBe(`Horizontal 16:9 frame.\n${plain[1]}`);
   });
 
   it("drops the cinematic 2.39:1 frame once a ratio is chosen", () => {
@@ -731,5 +747,34 @@ describe("output ratio", () => {
     const base = character.assemble(human, input({ style: "cinematic", ratio: "1:1" })).prompts[0];
     expect(base).toContain("Anamorphic lens look, 40mm");
     expect(base).not.toContain("2.39:1");
+  });
+});
+
+describe("garments the photo does not show", () => {
+  const cropped = { ...human, clothing: "olive knit sweater, lower garments not visible, shoes out of frame" };
+
+  it("drops the remark and completes Base and Sheet alike", () => {
+    const { base, sheet, warnings } = run(cropped);
+    expect(`${base}\n${sheet}`).not.toMatch(/not visible|out of frame/);
+    for (const prompt of [base, sheet]) expect(prompt).toContain(COMPLETED);
+    expect(warnings).toContain("app menambahkan plain dark straight-leg trousers, plain white low-top sneakers");
+  });
+
+  it.each([
+    ["floral midi dress, tan sandals", null],
+    ["white kebaya, brown batik sarong, black heels", null],
+    ["blue dress shirt, brown loafers", "trousers"],
+    ["grey suit jacket, black shoes", "trousers"],
+    ["grey hoodie, black jeans", "sneakers"],
+  ])("adds only what %s lacks", (clothing, added) => {
+    const { sheet, warnings } = run({ ...human, clothing });
+    if (added) expect(sheet).toMatch(new RegExp(`She also wears plain [^.]*${added}\\.`));
+    else expect(sheet).not.toContain("also wears");
+    expect(warnings.includes("app menambahkan plain")).toBe(added !== null);
+  });
+
+  it("adds nothing to the neutral anchor outfit or to animals", () => {
+    expect(run(cropped, { sheetAsIdentityAnchor: true }).sheet).not.toContain("also wears");
+    expect(run(cat).sheet).not.toContain("also wears");
   });
 });

@@ -16,7 +16,9 @@ import {
   type LabeledImage,
   type PromptResult,
   type Style,
+  capitalize,
   inline,
+  withIndefiniteArticle,
   TRIMMED_BLOCK_WARNING,
 } from "./shared.ts";
 import { framePhrase, type ImageRatio } from "./ratio.ts";
@@ -24,7 +26,7 @@ import { avoid, realism, type Surface } from "./realism.ts";
 import { warningTemplate, warningText, type WarningCatalog, type WarningText } from "./warning-text.ts";
 
 export const id = "character";
-export const version = "2.2.0";
+export const version = "3.0.0";
 
 /** Camera & Style presets of the Base prompt. */
 export const styleOptions = styles;
@@ -44,7 +46,7 @@ export interface Input {
   sheetRatio?: ImageRatio;
   /** Human sheet layout; animals always get the 4-panel quadruped sheet. Default "4-panel". */
   sheetVariant?: SheetVariant;
-  /** Build and fabric tension, humans only. Default 2. */
+  /** Body shape of `she` subjects: 0 follows the photo, 1–3 set it. Default 2. */
   intensity?: Intensity;
   /** Sheet wears a neutral outfit and serves only as identity reference. Default false. */
   sheetAsIdentityAnchor?: boolean;
@@ -131,14 +133,15 @@ const HUMAN_AUDIT = [
   "- Hair / Headwear: length, color, texture, styling, or headwear/hijab wrap style.",
   "- Face: shape, brow structure, eye color, nose, lip fullness, makeup level.",
   "- Build: silhouette and proportions as clothed.",
-  "- Clothing: every garment from top to bottom, fit, fabric drape, and accessories. Name each by",
+  "- Clothing: every garment from top to bottom: neckline, sleeves, how loosely or closely it fits as",
+  "  worn, fabric, knit or print pattern, and drape. Name each by",
   "  its cut, not by the word the user used — fitted thigh-length athletic bottoms are",
   "  `high-waisted fitted bike shorts` / `compression shorts`, and writing `trousers` renders a",
   "  completely different silhouette.",
   "- Worn & held items: bags, watches, jewellery, glasses, phones, or bottles. Worn ones go in",
-  "  `wornItems`, held ones in `heldItem`.",
-  "When pronoun is 'she', keep figure curves and top tightness out of `clothing`; the app adds them",
-  "from the user's intensity setting.",
+  "  `wornItems`, held ones in `heldItem`. Give each its colour and material.",
+  "- Leave out garments and footwear the photo does not show; never write that something is not visible.",
+  "When pronoun is 'she', keep figure curves out of `clothing`; body shape belongs in `build`.",
 ].join("\n");
 
 const ANIMAL_AUDIT = [
@@ -203,7 +206,7 @@ const CLOSING_PHRASE = "Consistent across all panels.";
 
 /** Lens and light of each Base preset; texture and finish come from the shared realism rules (D20). */
 const CAMERA_PRESETS: Record<Style, string> = {
-  "raw-mobile": "Shot on iPhone 17, wide-angle, direct flash, soft shadows, f/2.2",
+  "raw-mobile": "Shot on iPhone 17, wide-angle, f/2.2, lit only by the light of the setting",
   "studio-clean": "Shot on full-frame DSLR, 85mm, bright softbox lighting",
   cinematic: "Anamorphic 2.39:1 framing, 40mm, motivated practical lighting, shallow depth of field, filmic contrast",
   editorial: "Medium-format look, 80mm, single beauty dish, clean shadows",
@@ -240,13 +243,18 @@ const LAYOUTS = {
   ].join(" "),
 };
 
-const POSSESSIVE: Record<Human["pronoun"], string> = { she: "her", he: "his", they: "their" };
+const PRONOUNS = {
+  she: { subject: "she", object: "her", possessive: "her", be: "is", wear: "wears" },
+  he: { subject: "he", object: "him", possessive: "his", be: "is", wear: "wears" },
+  they: { subject: "they", object: "them", possessive: "their", be: "are", wear: "wear" },
+  it: { subject: "it", object: "it", possessive: "its", be: "is", wear: "wears" },
+} as const;
 
 function photoStyleLayout(pronoun: Human["pronoun"]): string {
   return [
     "Two vertical panels side by side separated by a thin dividing line on a seamless light grey",
     "studio backdrop. Left panel: full-body front view from head to feet, standing straight",
-    `facing the camera with arms relaxed at ${POSSESSIVE[pronoun]} sides. Right panel: cropped`,
+    `facing the camera with arms relaxed at ${PRONOUNS[pronoun].possessive} sides. Right panel: cropped`,
     "view of the same figure from the top of the head to just below the hips, showing face, upper",
     "torso and garment detail. No text, no labels, no borders.",
   ].join(" ");
@@ -265,23 +273,16 @@ const PHOTO_STYLE_CAMERA =
   "Studio reference photography, full-frame DSLR, 85mm, f/2.8, soft even softbox lighting, minimal shadows, " +
   `${realism("skin", { photo: "studio-clean" })}.`;
 
-const INTENSITY_KNOB: Record<Intensity, { build: string; fit: string }> = {
-  0: { build: "slim build, average proportions", fit: "fitted top" },
-  1: { build: "curvy figure, defined waist", fit: "snug top" },
-  2: {
-    build: "pronounced hourglass figure, full bust, narrow waist, wide hips",
-    fit: "tight top clinging to the frame",
-  },
-  3: {
-    build: "extreme voluptuous hourglass figure, very large bust, narrow waist, wide hips",
-    fit: "tight top stretching heavily over the bust, intense fabric tension",
-  },
+/**
+ * Level 0 has no wording: the body follows the photo (D38). The others are absolute rather than
+ * "curvier than the photo", because saved characters reuse them without that photo.
+ */
+const BUILD_BY_LEVEL: Record<Exclude<Intensity, 0>, string> = {
+  1: "slightly curvy build with a softly defined waist in natural realistic proportions",
+  2: "clearly curvy hourglass build with a fuller bust and hips and a defined waist in natural realistic proportions",
+  3: "very curvy full-figured hourglass build with a full bust, wide hips and a sharply defined waist in natural realistic proportions",
 };
-
-const TAILORING_LEVEL_3 = {
-  build: "full upper body, sharply defined waist, curved hip line",
-  fit: "princess seams tailored to the torso, fabric drawn taut across the front",
-};
+const TAILORING_LEVEL_3 = "full upper body, sharply defined waist, curved hip line";
 
 const UNISEX_NEUTRAL_OUTFIT =
   "plain heather grey ribbed tank top, plain heather grey smooth cotton jersey mid-thigh shorts";
@@ -294,6 +295,15 @@ const NEUTRAL_OUTFIT: Record<Human["pronoun"], string> = {
   they: UNISEX_NEUTRAL_OUTFIT,
 };
 const NEUTRAL_OUTFIT_EXTRAS = "barefoot, no glasses, no accessories";
+
+// Base and Sheet show the whole body, so they need the garments a cropped photo leaves out; without
+// them generators may render none.
+const LOWER_GARMENT =
+  /\b(?:trousers|pants|jeans|chinos|slacks|joggers|sweatpants|leggings|tights|shorts|culottes|skirts?|skort|sarong|jarik|dress(?! shirt)|gown|kaftan|abaya|gamis|robe|kimono|jumpsuit|playsuit|overalls|dungarees|coveralls|(?:track)?suit(?! (?:jacket|top))|scrubs)\b/i;
+const FOOTWEAR =
+  /\b(?:shoes?|sneakers|trainers|boots|sandals|heels|pumps|loafers|flats|slippers|mules|clogs|oxfords|espadrilles|flip-flops|barefoot|(?:low|high)-tops)\b/i;
+const NEUTRAL_BOTTOMS = "plain dark straight-leg trousers";
+const NEUTRAL_FOOTWEAR = "plain white low-top sneakers";
 
 const QUADRUPED_ANATOMY = "natural quadruped anatomy on four paws";
 const SPECIES_ANATOMY = "natural species-appropriate anatomy";
@@ -361,6 +371,16 @@ export const CHARACTER_WARNINGS = {
     id: (swaps: string) => `Kata diganti untuk filter Google Flow: ${swaps}.`,
     en: (swaps: string) => `Terms replaced for the Google Flow filter: ${swaps}.`,
   },
+  outfitCompleted: {
+    id: (garments: string) =>
+      `Foto tidak memperlihatkan seluruh outfit, jadi app menambahkan ${garments}. Untuk menggantinya, tulis di blok Pakaian.`,
+    en: (garments: string) =>
+      `The photo does not show the whole outfit, so the app added ${garments}. To change this, add your own to the Clothing block.`,
+  },
+  flowKeepsBody: {
+    id: "Google Flow cenderung mempertahankan bentuk tubuh di foto. Bila hasilnya belum sesuai Intensitas, buat Base di Codex dulu, lalu pakai gambarnya sebagai referensi di Flow.",
+    en: "Google Flow tends to keep the body shape in the photo. If the result does not match the Intensity, make the Base in Codex first and use that image as the reference in Flow.",
+  },
   levelThree: { id: LEVEL_THREE_ID, en: LEVEL_THREE_EN },
   levelThreeTailoringHint: {
     id: `${LEVEL_THREE_ID} Untuk filter ketat, aktifkan "Pakai istilah jahit untuk level 3".`,
@@ -385,7 +405,10 @@ interface Clause {
 interface Report {
   truncated: string[];
   revealingRemoved: boolean;
+  /** Garments added because the described outfit has none. */
+  completed: string[];
 }
+const newReport = (): Report => ({ truncated: [], revealingRemoved: false, completed: [] });
 
 function clean(value: string): string {
   return value
@@ -395,11 +418,14 @@ function clean(value: string): string {
     .replace(/[\s.,;:]+$/, "");
 }
 
-/** Split a field into clauses, lowercasing sentence-style capitals mid-block unless `keepCase`. */
+/** Models sometimes report what the photo hides; a generator would try to draw that remark. */
+const UNSEEN = /\b(?:not (?:clearly |fully )?(?:visible|shown|seen)|out of (?:frame|view)|unseen)\b/i;
+
+/** Split a field into clauses, dropping unseen details and lowercasing sentence-style capitals mid-block unless `keepCase`. */
 function part(value: string | null, priority: Priority, { keepCase = false } = {}): Clause[] {
   return clean(value ?? "")
     .split(/,\s+/)
-    .filter(Boolean)
+    .filter((clause) => clause && !UNSEEN.test(clause))
     .map((clause) => ({ text: keepCase ? clause : inline(clause), priority }));
 }
 
@@ -450,9 +476,6 @@ function fitToLimit(block: string, clauses: Clause[], report: Report, limit = WO
 }
 
 const sentence = (content: string) => `${content}.`;
-const line = (field: string, body: string) => `[${field}: ${body}]`;
-const contentLine = (field: string, content: string) =>
-  content ? line(field, sentence(content)) : "";
 const joinLines = (lines: string[]) => lines.filter(Boolean).join("\n");
 
 // ---------------------------------------------------------------------------
@@ -486,30 +509,17 @@ function safetyRefusal(analysis: Analysis, locale: Locale): string | null {
   return null;
 }
 
-function knobForHuman(
-  human: Human,
-  options: Pick<Input, "intensity" | "tailoringWording">,
-) {
-  if (human.pronoun !== "she") return null;
-  const level = options.intensity ?? 2;
-  const tailoring = level === 3 && options.tailoringWording === true;
-  return { level, tailoring, ...(tailoring ? TAILORING_LEVEL_3 : INTENSITY_KNOB[level]) };
-}
-
-/** The intensity knob wording is female-specific, so it only applies to `she` subjects. */
+/** The body shape the user chose instead of the one in the photo; its wording only fits `she` subjects. */
 export function intensityKnob(
   analysis: Analysis,
   options: Pick<Input, "intensity" | "tailoringWording"> = {},
 ) {
-  return analysis.species === "human" && analysis.human
-    ? knobForHuman(analysis.human, options)
-    : null;
+  const level = options.intensity ?? 2;
+  if (level === 0 || analysis.species !== "human" || analysis.human?.pronoun !== "she") return null;
+  const tailoring = level === 3 && options.tailoringWording === true;
+  return { level, tailoring, build: tailoring ? TAILORING_LEVEL_3 : BUILD_BY_LEVEL[level] };
 }
-
-function knobFor(subject: Subject, input: Pick<Input, "intensity" | "tailoringWording">) {
-  return subject.species === "human" ? knobForHuman(subject.human, input) : null;
-}
-type Knob = ReturnType<typeof knobFor>;
+type Knob = ReturnType<typeof intensityKnob>;
 
 function humanSubject(human: Human, knob: Knob): Clause[] {
   const lead = [human.age ?? "adult", human.ethnicityLook, human.descriptor];
@@ -544,10 +554,9 @@ function subjectClauses(subject: Subject, knob: Knob, report: Report): Clause[] 
   return clauses.map((clause) => removeRevealing(clause, report));
 }
 
-function clothingClauses(analysis: Analysis, knob: Knob, report: Report): Clause[] {
+function clothingClauses(analysis: Analysis, report: Report): Clause[] {
   return [
     ...part(analysis.clothing, 1),
-    ...part(knob?.fit ?? null, 0),
     ...part(analysis.wornItems, 2),
   ].map((clause) => removeRevealing(clause, report));
 }
@@ -562,14 +571,9 @@ function environmentClauses(analysis: Analysis): Clause[] {
   return part(analysis.environment, 1);
 }
 
-function subjectContent(subject: Subject, knob: Knob, report: Report): string {
-  return fitToLimit("Subject", subjectClauses(subject, knob, report), report);
-}
-
-/** The [Clothing] sentence, leaving room for the sheet's closing phrase within the limit. */
-function clothingText(analysis: Analysis, knob: Knob, report: Report): string {
-  const clauses = clothingClauses(analysis, knob, report);
-  return sentence(fitToLimit("Clothing", clauses, report, CLOTHING_WORD_LIMIT) || "None");
+/** The garments, leaving room for the sheet's closing phrase within the limit. */
+function clothingContent(analysis: Analysis, report: Report): string {
+  return fitToLimit("Clothing", clothingClauses(analysis, report), report, CLOTHING_WORD_LIMIT) || "None";
 }
 
 /** Pre-truncation word counts per block matching the Base prompt (without Sheet's closing phrase on Clothing). */
@@ -578,10 +582,10 @@ export function blockWordCounts(
   options: Pick<Input, "intensity" | "tailoringWording"> = {},
 ): { subject: number; clothing: number; pose: number; environment: number } {
   const subject = subjectOf(analysis);
-  const knob = knobFor(subject, options);
-  const report: Report = { truncated: [], revealingRemoved: false };
+  const knob = intensityKnob(analysis, options);
+  const report = newReport();
   const clothingBody =
-    joinClauses(clothingClauses(analysis, knob, report)) ||
+    joinClauses(clothingClauses(analysis, report)) ||
     (subject.species === "animal" ? "None" : "");
   return {
     subject: countWords(joinClauses(subjectClauses(subject, knob, report))),
@@ -596,7 +600,8 @@ function surfaceOf(subject: Subject): Surface {
 }
 
 function ratioLine(ratio: ImageRatio | undefined): string {
-  return contentLine("Aspect Ratio", framePhrase(ratio) ?? "");
+  const phrase = framePhrase(ratio);
+  return phrase ? sentence(`${capitalize(phrase)} frame`) : "";
 }
 
 function baseCamera(subject: Subject, style: Style, ratio: ImageRatio | undefined): string {
@@ -605,10 +610,10 @@ function baseCamera(subject: Subject, style: Style, ratio: ImageRatio | undefine
   return `${lens}${angle}, ${realism(surfaceOf(subject), { photo: style })}.`;
 }
 
-/** Flow has no negative field, so both prompts end with a Negative block. */
+/** Flow has no negative field, so both prompts end with what to avoid. */
 function negativeLine(subject: Subject): string {
   const animal = subject.species === "animal" ? ANIMAL_NEGATIVE : [];
-  return line("Negative", `${[...animal, ...avoid(surfaceOf(subject), "photo")].join(", ")}.`);
+  return sentence(`Avoid ${[...animal, ...avoid(surfaceOf(subject), "photo")].join(", ")}`);
 }
 
 function sheetFrame(subject: Subject, variant: SheetVariant) {
@@ -627,41 +632,84 @@ function sheetFrame(subject: Subject, variant: SheetVariant) {
   }
 }
 
+const pronounsOf = (subject: Subject) => PRONOUNS[subject.species === "human" ? subject.human.pronoun : "it"];
+
+/** What to take from the photo, and what not to (D38): generators otherwise copy all of it. */
+function referenceLine(subject: Subject, knob: Knob, { outfit }: { outfit: boolean }): string {
+  const { possessive } = pronounsOf(subject);
+  const noun = subject.species === "human" ? clean(subject.human.descriptor) : "animal";
+  const looks = subject.species === "human" ? ["face", "hair", "skin tone", "visible marks"] : ["head", "coat", "markings", "eyes"];
+  const list = (items: string[]) => `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+  const worn = subject.species === "human" ? "outfit" : "accessories";
+  const take = list([...looks, ...(knob ? [] : ["body shape"]), ...(outfit ? [worn] : [])]);
+  const skip = [...(knob ? ["body shape"] : []), ...(outfit ? [] : [worn]), "pose", "framing"];
+  return `The attached photo @image_1 is the identity reference for this ${noun}. Take only ${possessive} ${take} from it. ` +
+    `Do not copy ${possessive} ${skip.join(", ")} or background from it.`;
+}
+
+function wearsLine(subject: Subject, content: string): string {
+  const { subject: who, wear } = pronounsOf(subject);
+  return `${capitalize(who)} ${wear} ${/^none$/i.test(content) ? "no accessories" : content}.`;
+}
+
+/** The described outfit, completed with plain garments where a cropped photo shows none. */
+function clothingLine(subject: Subject, content: string, report: Report): string {
+  const outfit = wearsLine(subject, content);
+  if (subject.species !== "human") return outfit;
+  if (!LOWER_GARMENT.test(content)) report.completed.push(NEUTRAL_BOTTOMS);
+  if (!FOOTWEAR.test(content)) report.completed.push(NEUTRAL_FOOTWEAR);
+  const { subject: who, wear } = pronounsOf(subject);
+  const added = report.completed.length ? ` ${capitalize(who)} also ${wear} ${sentence(report.completed.join(" and "))}` : "";
+  return `${outfit} Every garment keeps the cut and looseness seen in @image_1.${added}`;
+}
+
 /** Identity-anchor exception: only the sheet swaps to a neutral outfit. */
-function sheetClothing(subject: Subject, baseClothing: string, input: Input): string {
-  if (!input.sheetAsIdentityAnchor) return baseClothing;
-  if (subject.species !== "human") return sentence("None");
-  return sentence(`${NEUTRAL_OUTFIT[subject.human.pronoun]}, ${NEUTRAL_OUTFIT_EXTRAS}`);
+function neutralClothingLine(subject: Subject): string {
+  return wearsLine(subject, subject.species === "human" ? `${NEUTRAL_OUTFIT[subject.human.pronoun]}, ${NEUTRAL_OUTFIT_EXTRAS}` : "None");
+}
+
+/** The text of each block, shared by Base and Sheet so they cannot drift apart. */
+function blockTexts(analysis: Analysis, input: Pick<Input, "intensity" | "tailoringWording">, report: Report) {
+  const subject = subjectOf(analysis);
+  return {
+    subject: fitToLimit("Subject", subjectClauses(subject, intensityKnob(analysis, input), report), report),
+    clothing: clothingContent(analysis, report),
+    pose: fitToLimit("Pose", poseClauses(analysis, report), report),
+    environment: fitToLimit("Environment", environmentClauses(analysis), report),
+  };
 }
 
 function buildPrompts(analysis: Analysis, input: Input, report: Report): string[] {
   const subject = subjectOf(analysis);
-  const knob = knobFor(subject, input);
-  // Built once and reused, so Base and Sheet cannot drift apart.
-  const subjectLine = contentLine("Subject", subjectContent(subject, knob, report));
-  const clothing = clothingText(analysis, knob, report);
-  const negative = negativeLine(subject);
+  const knob = intensityKnob(analysis, input);
+  const text = blockTexts(analysis, input, report);
+  const { subject: who, object, possessive, be } = pronounsOf(subject);
+  const subjectLine = sentence(`${capitalize(who)} ${be} ${withIndefiniteArticle(text.subject)}`);
+  const clothing = clothingLine(subject, text.clothing, report);
+  const avoidLine = negativeLine(subject);
+  const framing = subject.species === "human" ? ", framed from head to feet" : "";
 
-  const pose = poseClauses(analysis, report);
-  const environment = environmentClauses(analysis);
   const base = joinLines([
     ratioLine(input.ratio),
+    referenceLine(subject, knob, { outfit: true }),
+    `Take a new photorealistic full-body photograph of ${object}${framing}.`,
     subjectLine,
-    contentLine("Pose", fitToLimit("Pose", pose, report)),
-    line("Clothing", clothing),
-    contentLine("Environment", fitToLimit("Environment", environment, report)),
-    line("Camera & Style", baseCamera(subject, input.style ?? "raw-mobile", input.ratio)),
-    negative,
+    text.pose && sentence(`${capitalize(possessive)} pose: ${text.pose}`),
+    clothing,
+    text.environment && sentence(`The setting: ${text.environment}`),
+    baseCamera(subject, input.style ?? "raw-mobile", input.ratio),
+    avoidLine,
   ]);
 
   const frame = sheetFrame(subject, input.sheetVariant ?? "4-panel");
   const sheet = joinLines([
     ratioLine(input.sheetRatio),
-    line("Layout", frame.layout),
+    referenceLine(subject, knob, { outfit: !input.sheetAsIdentityAnchor }),
+    `Create one image of ${object}. ${frame.layout}`,
     subjectLine,
-    line("Clothing", `${sheetClothing(subject, clothing, input)} ${CLOSING_PHRASE}`),
-    line("Camera & Style", frame.camera),
-    negative,
+    `${input.sheetAsIdentityAnchor ? neutralClothingLine(subject) : clothing} ${CLOSING_PHRASE}`,
+    frame.camera,
+    avoidLine,
   ]);
   return [base, sheet];
 }
@@ -684,11 +732,13 @@ function layoutWarnings(subject: Subject, input: Input): WarningText[] {
   return variant === "photo-style" ? [CHARACTER_WARNINGS.photoStyle] : [];
 }
 
-function intensityWarnings(subject: Subject, input: Input): WarningText[] {
-  const knob = knobFor(subject, input);
-  if (!knob) return input.intensity === undefined ? [] : [CHARACTER_WARNINGS.intensityUnused];
-  if (knob.level !== 3) return [];
-  return [knob.tailoring ? CHARACTER_WARNINGS.levelThree : CHARACTER_WARNINGS.levelThreeTailoringHint];
+function intensityWarnings(subject: Subject, knob: Knob, input: Input): WarningText[] {
+  if (subject.species !== "human" || subject.human.pronoun !== "she") {
+    return input.intensity === undefined ? [] : [CHARACTER_WARNINGS.intensityUnused];
+  }
+  if (!knob) return [];
+  if (knob.level !== 3) return [CHARACTER_WARNINGS.flowKeepsBody];
+  return [CHARACTER_WARNINGS.flowKeepsBody, knob.tailoring ? CHARACTER_WARNINGS.levelThree : CHARACTER_WARNINGS.levelThreeTailoringHint];
 }
 
 function collectWarnings(
@@ -707,8 +757,9 @@ function collectWarnings(
     ...[
       ...(input.sheetAsIdentityAnchor ? [CHARACTER_WARNINGS.identityAnchor] : []),
       ...layoutWarnings(subject, input),
-      ...intensityWarnings(subject, input),
+      ...intensityWarnings(subject, intensityKnob(analysis, input), input),
     ].map((warning) => warningText(locale, warning)),
+    ...(report.completed.length ? [warningTemplate(locale, CHARACTER_WARNINGS.outfitCompleted, report.completed.join(", "))] : []),
     ...(swaps.length ? [warningTemplate(locale, swapNotice, listSwaps(swaps))] : []),
     ...(report.truncated.length ? [warningTemplate(locale, TRIMMED_BLOCK_WARNING, truncatedBlocks.join(", "))] : []),
     ...(report.revealingRemoved ? [warningText(locale, CHARACTER_WARNINGS.revealingRemoved)] : []),
@@ -717,9 +768,9 @@ function collectWarnings(
 
 /** Every wording change made for the Flow filter, for `PromptResult.policySwaps`. */
 function appliedSwaps(analysis: Analysis, input: Input, swaps: readonly Swap[]): string[] {
-  const tailoring = knobFor(subjectOf(analysis), input)?.tailoring;
+  const tailoring = intensityKnob(analysis, input)?.tailoring;
   return [
-    ...(tailoring ? [describeSwap(["level 3 build and fit clauses", "tailoring terms"])] : []),
+    ...(tailoring ? [describeSwap(["level 3 build clause", "tailoring terms"])] : []),
     ...(input.applyFilterSwaps ? swaps.map(describeSwap) : []),
   ];
 }
@@ -730,11 +781,11 @@ export function assemble(analysis: Analysis, input: Input, locale: Locale = "id"
   const refusal = refused(analysis.refusal ?? safetyRefusal(analysis, locale), images);
   if (refusal) return refusal;
 
-  const report: Report = { truncated: [], revealingRemoved: false };
+  const report = newReport();
   const prompts = buildPrompts(analysis, input, report);
   const swaps = triggeredSwaps(prompts);
   return {
-    prompts: input.applyFilterSwaps ? prompts.map(applySwaps) : prompts,
+    prompts: prompts.map((prompt) => swapped(prompt, input)),
     attachments: attachments(images),
     refusal: null,
     warnings: collectWarnings(analysis, input, report, swaps, locale),
@@ -743,8 +794,23 @@ export function assemble(analysis: Analysis, input: Input, locale: Locale = "id"
   };
 }
 
-/** Frozen identity string for saved characters: the [Subject] content as emitted. */
+const swapped = (text: string, input: Pick<Input, "applyFilterSwaps">) => (input.applyFilterSwaps ? applySwaps(text) : text);
+
+/** The block texts exactly as the prompts carry them, by the names `trimmedBlocks` uses. */
+export function promptBlocks(
+  analysis: Analysis,
+  options: Pick<Input, "intensity" | "tailoringWording" | "applyFilterSwaps"> = {},
+): Record<"Subject" | "Clothing" | "Pose" | "Environment", string> {
+  const text = blockTexts(analysis, options, newReport());
+  return {
+    Subject: swapped(text.subject, options),
+    Clothing: swapped(text.clothing, options),
+    Pose: swapped(text.pose, options),
+    Environment: swapped(text.environment, options),
+  };
+}
+
+/** Frozen identity string for saved characters: the Subject block as emitted. */
 export function identityString(analysis: Analysis, input: Input): string | null {
-  const base = assemble(analysis, input).prompts[0];
-  return base?.match(/^\[Subject: (.*)\.\]$/m)?.[1] ?? null;
+  return assemble(analysis, input).refusal === null ? promptBlocks(analysis, input).Subject : null;
 }
