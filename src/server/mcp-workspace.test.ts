@@ -36,6 +36,7 @@ const sampleCharacterAnalysis = {
   heldItem: null,
   clothing: "cream linen shirt and navy trousers",
   wornItems: null,
+  noteChanges: null,
   environment: "plain studio backdrop with soft daylight",
   refusal: null,
 };

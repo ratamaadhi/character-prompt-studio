@@ -88,6 +88,9 @@ App addition, not in the source skill: `Input.ratio` (Base) and `Input.sheetRati
 ratio sentence such as `Vertical 9:16 frame.` first (`ratioLine`). Both default to `auto`: Base then states none, and a human Sheet states the ratio of its layout (`defaultSheetRatio`, D41).
 No style states a ratio of its own (D40).
 
+User notes (`Input.notes`) outrank the photo and every analysis rule except safety (`notesPriority`, D42). What they
+change about the person or outfit is kept in `noteChanges` and stated by `changesLine`; `setsBody` turns Intensity off.
+
 ## Pitfalls and quality gates
 
 | # | Source item | Class | Reason | Code | Test |

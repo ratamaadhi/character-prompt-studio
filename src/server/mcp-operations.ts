@@ -107,7 +107,7 @@ export const runnerSelectionSchema = z
   });
 
 export const characterOptionsSchema = z.strictObject({
-  notes: z.string().optional().describe("Catatan tambahan untuk analisis karakter."),
+  notes: z.string().optional().describe("Permintaan pengguna untuk karakter; diutamakan di atas foto (mis. ganti baju, latar, atau pose)."),
   style: z.enum(styles).optional().describe("Preset kamera dan gaya untuk prompt Base."),
   ratio: z.enum(IMAGE_RATIOS).optional().describe("Rasio output di prompt Base (bawaan auto: tidak disebut)."),
   sheetRatio: z.enum(IMAGE_RATIOS).optional().describe("Rasio output di prompt Sheet (bawaan auto: mengikuti layout; hewan: tidak disebut)."),

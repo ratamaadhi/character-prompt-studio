@@ -834,7 +834,7 @@ describe('manual analysis update locale and warning preservation', () => {
 
 describe('output ratio edits', () => {
  const image = {view:{id:'image',kind:'image' as const,name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg' as const}};
- const animal = {species:'animal',human:null,animal:{breed:'Shorthair cat',coat:'grey',skull:'round',ears:'small',eyes:'copper',build:'stocky',quadruped:true},pose:'sitting',heldItem:null,clothing:'None',wornItems:null,environment:'a sofa',refusal:null};
+ const animal = {species:'animal',noteChanges:null,human:null,animal:{breed:'Shorthair cat',coat:'grey',skull:'round',ears:'small',eyes:'copper',build:'stocky',quadruped:true},pose:'sitting',heldItem:null,clothing:'None',wornItems:null,environment:'a sofa',refusal:null};
  it('changes the ratio of finished jobs without calling the runner, and keeps it afterwards', async () => {
   const dir=mkdtempSync(join(tmpdir(),'studio-ratio-')); const db=new Store(dir);
   try {

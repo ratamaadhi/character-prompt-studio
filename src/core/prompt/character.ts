@@ -6,7 +6,6 @@ import { translate, type Locale } from "../locale.ts";
 import * as z from "zod";
 import {
   attachments,
-  notesInstruction,
   refusalField,
   refused,
   safetyFor,
@@ -48,6 +47,7 @@ export type Intensity = (typeof intensityLevels)[number];
 
 export interface Input {
   image: LabeledImage;
+  /** The user's wishes; they outrank the photo in the analysis (D42). */
   notes?: string;
   /** Camera preset of the Base prompt. Default "raw-mobile". */
   style?: Style;
@@ -97,6 +97,12 @@ const animalSchema = z.strictObject({
   quadruped: z.boolean().describe("True for four-legged animals (cats, dogs, horses); false otherwise"),
 });
 
+const noteChangesSchema = z.strictObject({
+  identity: maybeText("What the notes change about face, hair, skin, marks or body shape, e.g. 'shoulder-length copper-red hair'; null if nothing"),
+  outfit: maybeText("What the notes change about garments, footwear, headwear, glasses or accessories, e.g. 'white linen shirt instead of the sweater, no glasses'; null if nothing"),
+  setsBody: z.boolean().describe("True only when the notes ask for a body shape, or to keep the body shape of the photo"),
+});
+
 const fields = {
   species: z.enum(["human", "animal"]),
   human: humanSchema.nullable(),
@@ -106,12 +112,14 @@ const fields = {
   clothing: text("Garments top to bottom; for animals the collar/necktie/harness, or 'None'"),
   wornItems: maybeText("Worn accessories: bags, watches, jewellery, glasses; null if none"),
   environment: text("Location, backdrop, background objects, lighting context"),
+  noteChanges: noteChangesSchema.nullable().describe("How the user notes differ from the photo; null without notes"),
   refusal: refusalField,
 };
 
-export const analysisSchema = z.strictObject(fields);
+/** Analyses stored before D42 have no `noteChanges`. */
+export const analysisSchema = z.strictObject({ ...fields, noteChanges: fields.noteChanges.optional() });
 export type Analysis = z.infer<typeof analysisSchema>;
-export type Slot = Exclude<keyof Analysis, "refusal" | "species">;
+export type Slot = Exclude<keyof Analysis, "refusal" | "species" | "noteChanges">;
 
 type Human = z.infer<typeof humanSchema>;
 type Animal = z.infer<typeof animalSchema>;
@@ -124,7 +132,8 @@ const systemFor = (locale: Locale) => [
   safetyFor(locale),
   "You perform the visual audit for a character prompt generator. The app assembles a Base hero",
   "shot and a turnaround model sheet from your fields.",
-  "Describe only what is visible or directly inferable. Never invent facial features, marks, or",
+  "The user notes, when given, outrank the photo and every other rule here except safety.",
+  "Otherwise describe only what is visible or directly inferable. Never invent facial features, marks, or",
   "background elements.",
   "Never name the real-world person and never guess a real-world identity. Use visual appearance",
   "only.",
@@ -173,6 +182,19 @@ const WRITING_RULES = [
   "markdown. Be concise: each assembled block must stay under 60–80 words.",
 ].join(" ");
 
+/** Comes last, so it is read as the final word over the audit rules (D42). */
+const notesPriority = (notes: string) => notes && [
+  "USER NOTES. These come first: where they conflict with the photo or with the rules above, follow the notes.",
+  "- Write what they ask for into the matching field as if the photo showed it: hair, face, build, clothing,",
+  "  `wornItems`, `heldItem`, `pose`, `environment` and its light. This includes things the photo does not show.",
+  "- Leave out of every field what they remove, and make sure what they ask to keep is written down.",
+  "- Keep describing the photo for everything they do not mention.",
+  "- Put changes to the person or the outfit in `noteChanges` too, in English. Pose, held item, setting and anything",
+  "  they only ask to keep do not go there.",
+  "- Only the safety rules outrank the notes. If the notes ask for something those rules forbid, set refusal.",
+  `Notes (resolve @image_1 against the attached image): ${notes}`,
+].join("\n");
+
 function setup(input: Input) {
   const images = [input.image];
   validateImages(images, 1);
@@ -187,13 +209,13 @@ export function buildAnalysisRequest(input: Input, locale: Locale = "id") {
     HUMAN_AUDIT,
     ANIMAL_AUDIT,
     WRITING_RULES,
-    notesInstruction(notes),
+    notesPriority(notes) || "There are no user notes: set `noteChanges` to null.",
   ];
   return {
     system: systemFor(locale),
     prompt: prompt.filter(Boolean).join("\n\n"),
     images: images.map((labeled) => labeled.image),
-    schema: analysisSchema,
+    schema: z.strictObject(fields),
     schemaName: "character_analysis",
   };
 }
@@ -396,6 +418,10 @@ export const CHARACTER_WARNINGS = {
     id: "Intensitas hanya berlaku untuk subjek manusia perempuan; diabaikan.",
     en: "Intensity applies to female human subjects only. The selected intensity was skipped.",
   },
+  notesSetBody: {
+    id: "Catatan mengatur bentuk tubuh, jadi Intensitas tidak dipakai.",
+    en: "The notes set the body shape, so Intensity is not used.",
+  },
   revealingRemoved: {
     id: "Kata bernuansa transparan atau kulit terbuka dihapus dari prompt.",
     en: "Wording about transparent clothing or exposed skin was removed from the prompt.",
@@ -549,13 +575,13 @@ function safetyRefusal(analysis: Analysis, locale: Locale): string | null {
   return null;
 }
 
-/** The body shape the user chose instead of the one in the photo; its wording only fits `she` subjects. */
+/** The body shape the user chose instead of the one in the photo; its wording only fits `she` subjects, and notes outrank it. */
 export function intensityKnob(
   analysis: Analysis,
   options: Pick<Input, "intensity" | "tailoringWording"> = {},
 ) {
   const level = options.intensity ?? 2;
-  if (level === 0 || analysis.species !== "human" || analysis.human?.pronoun !== "she") return null;
+  if (level === 0 || analysis.noteChanges?.setsBody || analysis.species !== "human" || analysis.human?.pronoun !== "she") return null;
   const tailoring = level === 3 && options.tailoringWording === true;
   return { level, tailoring, build: tailoring ? TAILORING_LEVEL_3 : BUILD_BY_LEVEL[level] };
 }
@@ -701,15 +727,21 @@ function wearsLine(subject: Subject, content: string): string {
   return `${capitalize(who)} ${wear} ${/^none$/i.test(content) ? "no accessories" : content}.`;
 }
 
+/** Names what the notes change, right after the line that says what to take from the photo (D42). */
+function changesLine(changes: (string | null)[]): string {
+  const given = changes.filter((change) => change !== null);
+  return given.length ? sentence(`These changes win over the photo: ${given.join(", ")}`) : "";
+}
+
 /** The described outfit, completed with plain garments where a cropped photo shows none. */
-function clothingLine(subject: Subject, content: string, report: Report): string {
+function clothingLine(subject: Subject, content: string, changed: boolean, report: Report): string {
   const outfit = wearsLine(subject, content);
   if (subject.species !== "human") return outfit;
   if (!LOWER_GARMENT.test(content)) report.completed.push(NEUTRAL_BOTTOMS);
   if (!FOOTWEAR.test(content)) report.completed.push(NEUTRAL_FOOTWEAR);
   const { subject: who, wear } = pronounsOf(subject);
   const added = report.completed.length ? ` ${capitalize(who)} also ${wear} ${sentence(report.completed.join(" and "))}` : "";
-  return `${outfit} Every garment keeps the cut and looseness seen in @image_1.${added}`;
+  return `${outfit} Every ${changed ? "other " : ""}garment keeps the cut and looseness seen in @image_1.${added}`;
 }
 
 /** Identity-anchor exception: only the sheet swaps to a neutral outfit. */
@@ -734,11 +766,14 @@ function blockTexts(analysis: Analysis, input: Pick<Input, "style" | "intensity"
 
 function buildPrompts(analysis: Analysis, input: Input, report: Report): string[] {
   const subject = subjectOf(analysis);
+  const change = (value: string | null | undefined) =>
+    joinClauses(part(value ?? null, 0).map((clause) => removeRevealing(clause, report))) || null;
+  const changes = { identity: change(analysis.noteChanges?.identity), outfit: change(analysis.noteChanges?.outfit) };
   const knob = intensityKnob(analysis, input);
   const text = blockTexts(analysis, input, report);
   const { subject: who, object, possessive, be } = pronounsOf(subject);
   const subjectLine = (content: string) => sentence(`${capitalize(who)} ${be} ${withIndefiniteArticle(content)}`);
-  const clothing = clothingLine(subject, text.clothing, report);
+  const clothing = clothingLine(subject, text.clothing, !!changes.outfit, report);
   const avoidLine = negativeLine(subject);
   const style = input.style ?? "raw-mobile";
   const framing = subject.species === "human" ? ", framed from head to feet" : "";
@@ -746,6 +781,7 @@ function buildPrompts(analysis: Analysis, input: Input, report: Report): string[
   const base = joinLines([
     ratioLine(input.ratio),
     referenceLine(subject, knob, { outfit: true, relit: replacesPhotoLight(style) }),
+    changesLine([changes.identity, changes.outfit]),
     `Take a new photorealistic full-body photograph of ${object}${framing}.`,
     RELIGHT[style] ?? "",
     subjectLine(text.subject),
@@ -765,6 +801,7 @@ function buildPrompts(analysis: Analysis, input: Input, report: Report): string[
   const sheet = joinLines([
     ratioLine(sheetRatio),
     referenceLine(subject, knob, { outfit: !input.sheetAsIdentityAnchor }),
+    changesLine([changes.identity, input.sheetAsIdentityAnchor ? null : changes.outfit]),
     `Create one image of ${object}. ${frame.layout}`,
     subjectLine(sheetSubject),
     `${input.sheetAsIdentityAnchor ? neutralClothingLine(subject, analysis.wornItems) : clothing} ${CLOSING_PHRASE}`,
@@ -792,11 +829,11 @@ function layoutWarnings(subject: Subject, input: Input): WarningText[] {
   return variant === "photo-style" ? [CHARACTER_WARNINGS.photoStyle] : [];
 }
 
-function intensityWarnings(subject: Subject, knob: Knob, input: Input): WarningText[] {
+function intensityWarnings(analysis: Analysis, subject: Subject, knob: Knob, input: Input): WarningText[] {
   if (subject.species !== "human" || subject.human.pronoun !== "she") {
     return input.intensity === undefined ? [] : [CHARACTER_WARNINGS.intensityUnused];
   }
-  if (!knob) return [];
+  if (!knob) return analysis.noteChanges?.setsBody && input.intensity !== 0 ? [CHARACTER_WARNINGS.notesSetBody] : [];
   if (knob.level !== 3) return [CHARACTER_WARNINGS.flowKeepsBody];
   return [CHARACTER_WARNINGS.flowKeepsBody, knob.tailoring ? CHARACTER_WARNINGS.levelThree : CHARACTER_WARNINGS.levelThreeTailoringHint];
 }
@@ -817,7 +854,7 @@ function collectWarnings(
     ...[
       ...(input.sheetAsIdentityAnchor ? [CHARACTER_WARNINGS.identityAnchor] : []),
       ...layoutWarnings(subject, input),
-      ...intensityWarnings(subject, intensityKnob(analysis, input), input),
+      ...intensityWarnings(analysis, subject, intensityKnob(analysis, input), input),
     ].map((warning) => warningText(locale, warning)),
     ...(report.completed.length ? [warningTemplate(locale, CHARACTER_WARNINGS.outfitCompleted, report.completed.join(", "))] : []),
     ...(swaps.length ? [warningTemplate(locale, swapNotice, listSwaps(swaps))] : []),

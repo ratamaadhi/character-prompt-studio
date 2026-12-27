@@ -164,7 +164,7 @@ describe("module and schema", () => {
   });
 
   it("converts to a strict JSON schema and accepts both species", () => {
-    expect(() => toStrictJsonSchema(character.analysisSchema)).not.toThrow();
+    expect(() => toStrictJsonSchema(character.buildAnalysisRequest(input()).schema)).not.toThrow();
     for (const fixture of [human, cat]) {
       expect(character.analysisSchema.parse(fixture)).toEqual(fixture);
     }
@@ -205,6 +205,14 @@ describe("analysis request", () => {
     expect(() => character.assemble(human, input({ notes: "@image_3" }))).toThrow(
       "Unknown image mention",
     );
+  });
+
+  it("puts notes last and above every rule but safety", () => {
+    const noted = character.buildAnalysisRequest(input({ notes: "white linen shirt" }));
+    expect(noted.system).toContain("outrank the photo and every other rule here except safety");
+    expect(noted.prompt).toContain("follow the notes");
+    expect(noted.prompt.endsWith("white linen shirt")).toBe(true);
+    expect(request.prompt).toContain("There are no user notes: set `noteChanges` to null.");
   });
 
   it("does not depend on the identity-anchor toggle", () => {
@@ -845,6 +853,40 @@ describe("garments the photo does not show", () => {
   it("adds nothing to the neutral anchor outfit or to animals", () => {
     expect(run(cropped, { sheetAsIdentityAnchor: true }).sheet).not.toContain("also wears");
     expect(run(cat).sheet).not.toContain("also wears");
+  });
+});
+
+describe("changes from notes", () => {
+  const changed = (noteChanges: Partial<NonNullable<Analysis["noteChanges"]>>) =>
+    ({ ...human, noteChanges: { identity: null, outfit: null, setsBody: false, ...noteChanges } });
+
+  it("states them right after the reference line of Base and Sheet", () => {
+    const { base, sheet } = run(changed({ identity: "copper-red hair", outfit: "white linen shirt instead of the top" }));
+    const line = "These changes win over the photo: copper-red hair, white linen shirt instead of the top.";
+    expect(base.split("\n")[1]).toBe(line);
+    expect(sheet.split("\n")[2]).toBe(line);
+    expect(base).toContain("Every other garment keeps the cut");
+  });
+
+  it("leaves outfit changes out of the anchor Sheet", () => {
+    const { sheet } = run(changed({ identity: "copper-red hair", outfit: "white linen shirt" }), { sheetAsIdentityAnchor: true });
+    expect(sheet).toContain("These changes win over the photo: copper-red hair.");
+    expect(sheet).not.toContain("linen");
+  });
+
+  it("changes nothing when the notes change neither person nor outfit", () => {
+    expect(run(changed({})).base).toBe(run(human).base);
+  });
+
+  it("lets a body shape from the notes win over Intensity", () => {
+    const { base, warnings } = run(changed({ setsBody: true }), { intensity: 3 });
+    expect(base).toBe(run(human, { intensity: 0 }).base);
+    expect(warnings).toContain("Catatan mengatur bentuk tubuh");
+    expect(run(changed({ setsBody: true }), { intensity: 0 }).warnings).not.toContain("Catatan mengatur");
+  });
+
+  it("strips revealing wording", () => {
+    expect(run(changed({ outfit: "sheer white blouse" })).base).toContain("win over the photo: white blouse.");
   });
 });
 

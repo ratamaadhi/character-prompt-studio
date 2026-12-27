@@ -503,14 +503,14 @@ function CharacterPage() {
           label={t("Catatan", "Notes")}
           htmlFor={notesId}
           hintId={notesHelpId}
-          hint={t("Memandu analisis; berlaku saat Analisis atau Analisis ulang dijalankan.", "Guides the analysis; applied when Analyze or Re-analyze is run.")}
+          hint={t("Diutamakan di atas foto. Berlaku saat Analisis atau Analisis ulang dijalankan.", "Takes priority over the photo. Applied when Analyze or Re-analyze is run.")}
         >
           <ChipTextarea
             id={notesId}
             aria-describedby={notesHelpId}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder={t("mis. pertahankan kacamata dan jam tangan", "e.g. keep glasses and wristwatch")}
+            placeholder={t("mis. ganti baju jadi kemeja putih, latar pantai sore", "e.g. change to a white shirt, beach at sunset")}
           />
         </RailField>
 

@@ -294,3 +294,13 @@ Disetujui pemilik 2026-12-27.
 - **2 panel dihapus** karena sudah tercakup di Turnaround + wajah. Prompt job lama tidak berubah; bila bloknya disimpan lagi, Sheet dirakit dengan Turnaround + wajah.
 - **Rasio.** Untuk Sheet manusia, "auto" kini berarti rasio layout, bukan "tidak disebut". Pilihan pengguna tetap menang. Base dan Sheet hewan tidak berubah.
 - **Kacamata.** Di Sheet anchor identitas, kacamata dari blok Aksesori tetap dipakai karena bagian dari wajah. Kacamata hitam dan aksesori lain tetap dilepas.
+
+## D42 — Catatan Karakter diutamakan di atas foto
+
+Diminta pemilik 2026-12-28. Sebelumnya permintaan latar dan pose di Catatan diabaikan agent, dan pakaian atau rambut yang diganti tetap diminta "diambil dari foto" di prompt akhir.
+
+- **Analisis.** Catatan ditulis paling akhir dan menang atas foto serta aturan lain, kecuali aturan keselamatan. Hal yang tidak disebut tetap mengikuti foto.
+- **Prompt.** Perubahan pada orang dan pakaian ditulis tepat setelah baris referensi sebagai perubahan yang menang atas foto. Edit blok menampilkannya agar bisa disesuaikan. Sheet anchor identitas hanya memakai perubahan pada orangnya.
+- **Bentuk tubuh.** Bila Catatan mengatur bentuk tubuh, Intensitas tidak dipakai dan app memberi tahu.
+- **Yang tetap menang.** Pilihan eksplisit di app tetap berlaku: Base seluruh badan (D38), serta latar dan cahaya dari Gaya Base (D40).
+- **Job lama** tidak berubah. Composer, Motion, dan Reverse punya penanganan Catatan sendiri dan tidak ikut berubah.

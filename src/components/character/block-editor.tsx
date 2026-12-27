@@ -101,6 +101,10 @@ export function CharacterBlockEditor({
     ["hair", t("Rambut / penutup kepala", "Hair / headwear")],
     ["face", t("Wajah", "Face")],
   ];
+  const noteChangeFields: ["identity" | "outfit", string][] = [
+    ["identity", t("Wajah, rambut, tubuh", "Face, hair, body")],
+    ["outfit", t("Pakaian & aksesori", "Clothing & accessories")],
+  ];
   const animalFields: [Exclude<keyof Animal, "quadruped">, string][] = [
     ["breed", t("Ras & spesies", "Breed & species")],
     ["coat", t("Bulu / kulit", "Coat / skin")],
@@ -424,6 +428,28 @@ export function CharacterBlockEditor({
               ]}
             />
             <h2 className="mt-2 -mb-1 px-1 text-xs font-bold text-muted-foreground">Base &amp; Sheet</h2>
+            {noteChangeFields.some(([key]) => analysis.noteChanges?.[key]) && (
+              <section className="rounded-[18px] bg-card p-4">
+                <h3 className="text-sm font-bold">{t("Perubahan dari Catatan", "Changes from Notes")}</h3>
+                <p className="mt-1 mb-2.5 text-xs leading-relaxed text-muted-foreground">
+                  {t(
+                    "Prompt menyebutnya sebagai perubahan yang menang atas foto. Sesuaikan bila blok Subjek atau Pakaian diubah; kosongkan bila tidak berlaku.",
+                    "The prompt states these as changes that win over the photo. Update them when you edit Subject or Clothing; clear them if they no longer apply.",
+                  )}
+                </p>
+                <div className="flex flex-col gap-3">
+                  {noteChangeFields.map(([key, label]) => (
+                    <Field
+                      key={key}
+                      label={label}
+                      rows={2}
+                      value={draft.noteChanges?.[key] ?? ""}
+                      onChange={(s) => updateDraft((d) => ({ ...d, noteChanges: d.noteChanges && { ...d.noteChanges, [key]: s.trim() ? s : null } }))}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
             {draft.species === "human" && draft.human && (
               <Block
                 title={t("Subjek", "Subject")}
