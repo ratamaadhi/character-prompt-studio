@@ -349,10 +349,10 @@ const NEUTRAL_OUTFIT: Record<Human["pronoun"], string> = {
 const GLASSES = /\b(?:eye)?glasses\b|\bspectacles\b/i;
 /** For subjects whose hair is covered (D39): same colour and close fit, but the hair, arms and legs stay covered. */
 const COVERED_NEUTRAL_OUTFIT =
-  "plain heather grey form-fitting long-sleeve crew-neck base-layer top in thin stretchy cotton-spandex jersey, " +
-  "close against the body with small natural stretch creases and no loose fabric, its straight hem ending just above the waist, " +
-  "plain heather grey ankle-length form-fitting leggings in the same jersey, " +
-  "their high waistband reaching up over the hem of the top so the midriff is fully covered";
+  "plain heather grey skin-tight long-sleeve athletic compression top with a crew neck, in stretchy ribless spandex knit " +
+  "that follows the shape of the shoulders, bust, ribs, waist and arms with no gap between fabric and body, tucked flat under the waistband, " +
+  "plain heather grey ankle-length skin-tight leggings in the same fabric, " +
+  "their high waistband sitting at the natural waist over the top so the midriff is fully covered";
 /** Replaces the described headwear in that Sheet; wrapped at the neck so it does not hide the outfit's shape. */
 const NEUTRAL_HEAD_COVERING =
   "plain heather grey jersey hijab covering all hair, wrapped closely around the head and neck, ends tucked in above the shoulders";

@@ -902,8 +902,8 @@ describe("covered hair", () => {
     expect(sheet).not.toContain("sage green");
     expect(block(sheet, "Subject")).toContain("plain heather grey jersey hijab covering all hair, wrapped closely around the head and neck");
     expect(clothing).toContain("barefoot");
-    expect(clothing).toContain("form-fitting long-sleeve");
-    expect(clothing).toContain("ankle-length form-fitting leggings");
+    expect(clothing).toContain("skin-tight long-sleeve athletic compression top");
+    expect(clothing).toContain("ankle-length skin-tight leggings");
     expect(clothing).toContain("midriff is fully covered");
     expect(clothing).not.toMatch(/tank top|shorts|cropped|socks/);
     expect(sheet).toContain("Do not copy her body shape, head covering, outfit, pose");
