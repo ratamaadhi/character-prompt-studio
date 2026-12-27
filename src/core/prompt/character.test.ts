@@ -785,3 +785,40 @@ describe("garments the photo does not show", () => {
     expect(run(cat).sheet).not.toContain("also wears");
   });
 });
+
+describe("covered hair", () => {
+  const covered = (hair: string, extra: Partial<Analysis["human"] & object> = {}) =>
+    ({ ...human, human: { ...human.human!, hair, ...extra } });
+  const hijab = covered("sage green hijab wrapped around head and neck");
+
+  it.each(variants)("keeps the anchor Sheet covered (%s)", (sheetVariant) => {
+    const { base, sheet } = run(hijab, { sheetVariant, sheetAsIdentityAnchor: true });
+    const clothing = block(sheet, "Clothing");
+    expect(block(base, "Subject")).toContain("sage green hijab");
+    expect(sheet).not.toContain("sage green");
+    expect(block(sheet, "Subject")).toContain("plain heather grey jersey hijab covering all hair, wrapped closely around the head and neck");
+    expect(clothing).toContain("barefoot");
+    expect(clothing).toContain("form-fitting long-sleeve");
+    expect(clothing).toContain("ankle-length form-fitting leggings");
+    expect(clothing).toContain("midriff is fully covered");
+    expect(clothing).not.toMatch(/tank top|shorts|cropped|socks/);
+    expect(sheet).toContain("Do not copy her body shape, head covering, outfit, pose");
+  });
+
+  it.each(variants)("never asks for visible hair (%s)", (sheetVariant) => {
+    const { base, sheet } = run(hijab, { sheetVariant });
+    for (const prompt of [base, sheet]) {
+      expect(prompt).not.toMatch(/flyaway|hair length/);
+      expect(prompt).toContain("Take only her face, head covering, skin tone");
+    }
+  });
+
+  it("recognizes other head coverings and leaves visible hair alone", () => {
+    for (const hair of ["black turban covering all hair", "beige headscarf"]) {
+      expect(run(covered(hair), { sheetAsIdentityAnchor: true }).sheet).toContain("long-sleeve");
+    }
+    for (const hair of ["long black hair under a red cap", "short curly hair"]) {
+      expect(run(covered(hair), { sheetAsIdentityAnchor: true }).sheet).toContain("tank top");
+    }
+  });
+});

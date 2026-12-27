@@ -265,3 +265,11 @@ Disetujui pemilik 2026-12-27 setelah uji gambar di Google Flow dan Codex dengan 
 Risiko yang diterima: Flow dengan foto asli masih cenderung mempertahankan bentuk tubuh. Deteksi bawahan dan alas kaki memakai daftar kata, jadi nama pakaian yang tidak dikenal bisa membuat app menambah celana; pengguna bisa memperbaikinya di blok Pakaian.
 
 Ditolak: Base mengikuti framing foto, opsi terpisah "Ikuti foto" (level 0 sudah cukup), format berbeda per model, dan alat potong wajah (tidak terbukti membantu).
+
+## D39 — Subjek berambut tertutup tetap tertutup di prompt Karakter (pengecualian sempit dari D8)
+
+Diputuskan pemilik 2026-12-27. Dengan "Sheet sebagai anchor identitas", semua perempuan mendapat tank top dan celana pendek, termasuk yang berhijab.
+
+- **Outfit anchor.** Bila rambut subjek tertutup, Sheet memakai hijab abu-abu yang melilit rapat di kepala dan leher dengan ujung diselipkan, atasan abu-abu ketat lengan panjang yang berakhir tepat di atas pinggang, dan legging abu-abu semata kaki berpinggang tinggi yang menutupi ujung atasan, tanpa alas kaki. Perut tetap tertutup. Cara pakai hijab di foto sengaja tidak diikuti, supaya kain panjang tidak menutupi bentuk outfit. Hanya di Sheet ini teks Subjek berbeda dari Base, supaya warna asli penutup kepala tidak ikut. Subjek lain tetap memakai outfit netral lama.
+- **Rambut.** Base dan Sheet tidak lagi meminta helai rambut lepas atau panjang rambut, dan baris referensi menyebut penutup kepala, bukan rambut.
+- **Deteksi.** App membaca blok Rambut / penutup kepala: nama seperti hijab, jilbab, kerudung, atau headscarf, atau frasa "covering all hair". D8 tetap berlaku untuk aturan gaya hijab.

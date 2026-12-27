@@ -130,7 +130,8 @@ const HUMAN_AUDIT = [
   "- Ethnicity / Look (only if visually clear).",
   "- Skin: tone and visible micro-texture (pores, freckles, moles, marks). When fine texture is",
   "  not clearly visible, set `skinTexture` to null; never describe skin as smooth, even or flawless.",
-  "- Hair / Headwear: length, color, texture, styling, or headwear/hijab wrap style.",
+  "- Hair / Headwear: length, color, texture, styling, or headwear/hijab wrap style. When headwear hides",
+  "  the hair, say it is `covering all hair`.",
   "- Face: shape, brow structure, eye color, nose, lip fullness, makeup level.",
   "- Build: silhouette and proportions as clothed.",
   "- Clothing: every garment from top to bottom: neckline, sleeves, how loosely or closely it fits as",
@@ -265,14 +266,14 @@ function photoStyleLayout(pronoun: Human["pronoun"]): string {
 // sheets are now photographed references under flat studio light (D20).
 const SHEET_LENS = "full-frame DSLR, 85mm, f/8, flat diffuse studio lighting, soft natural contact shadows";
 
-function turnaroundCamera(labels: "A B C D" | "A B C" | "A B", surface: Surface): string {
+function turnaroundCamera(labels: "A B C D" | "A B C" | "A B", surface: Surface, hairCovered = false): string {
   return `Photographic reference sheet, bold uppercase black labels ${labels} in panel corners, ` +
-    `${SHEET_LENS}, ${realism(surface, { photo: "studio-clean" })}.`;
+    `${SHEET_LENS}, ${realism(surface, { photo: "studio-clean" }, { hairCovered })}.`;
 }
 
-const PHOTO_STYLE_CAMERA =
+const photoStyleCamera = (hairCovered: boolean) =>
   "Studio reference photography, full-frame DSLR, 85mm, f/2.8, soft even softbox lighting, minimal shadows, " +
-  `${realism("skin", { photo: "studio-clean" })}.`;
+  `${realism("skin", { photo: "studio-clean" }, { hairCovered })}.`;
 
 /**
  * Level 0 has no wording: the body follows the photo (D38). The others are absolute rather than
@@ -296,6 +297,16 @@ const NEUTRAL_OUTFIT: Record<Human["pronoun"], string> = {
   they: UNISEX_NEUTRAL_OUTFIT,
 };
 const NEUTRAL_OUTFIT_EXTRAS = "barefoot, no glasses, no accessories";
+/** For subjects whose hair is covered (D39): same colour and close fit, but the hair, arms and legs stay covered. */
+const COVERED_NEUTRAL_OUTFIT =
+  "plain heather grey form-fitting long-sleeve crew-neck base-layer top in thin stretchy cotton-spandex jersey, " +
+  "close against the body with small natural stretch creases and no loose fabric, its straight hem ending just above the waist, " +
+  "plain heather grey ankle-length form-fitting leggings in the same jersey, " +
+  "their high waistband reaching up over the hem of the top so the midriff is fully covered";
+/** Replaces the described headwear in that Sheet; wrapped at the neck so it does not hide the outfit's shape. */
+const NEUTRAL_HEAD_COVERING =
+  "plain heather grey jersey hijab covering all hair, wrapped closely around the head and neck, ends tucked in above the shoulders";
+const COVERED_HAIR = /\b(?:hijab|jilbab|kerudung|headscarf|khimar|chador|niqab|burqa)\b|\bcover(?:ing|s) all (?:the )?hair\b/i;
 
 // Base and Sheet show the whole body, so they need the garments a cropped photo leaves out; without
 // them generators may render none.
@@ -596,6 +607,8 @@ export function blockWordCounts(
   };
 }
 
+const hairCovered = (subject: Subject) => subject.species === "human" && COVERED_HAIR.test(subject.human.hair);
+
 function surfaceOf(subject: Subject): Surface {
   return subject.species === "human" ? "skin" : "animal";
 }
@@ -608,7 +621,7 @@ function ratioLine(ratio: ImageRatio | undefined): string {
 function baseCamera(subject: Subject, style: Style, ratio: ImageRatio | undefined): string {
   const angle = subject.species === "human" ? "" : ", eye-level camera angle";
   const lens = style === "cinematic" && framePhrase(ratio) ? CINEMATIC_WITH_RATIO : CAMERA_PRESETS[style];
-  return `${lens}${angle}, ${realism(surfaceOf(subject), { photo: style })}.`;
+  return `${lens}${angle}, ${realism(surfaceOf(subject), { photo: style }, { hairCovered: hairCovered(subject) })}.`;
 }
 
 /** Flow has no negative field, so both prompts end with what to avoid. */
@@ -621,15 +634,19 @@ function sheetFrame(subject: Subject, variant: SheetVariant) {
   if (subject.species === "animal") {
     return { layout: LAYOUTS.animal, camera: turnaroundCamera("A B C D", "animal") };
   }
+  const covered = hairCovered(subject);
   switch (variant) {
     case "4-panel":
-      return { layout: LAYOUTS[variant], camera: turnaroundCamera("A B C D", "skin") };
+      return { layout: LAYOUTS[variant], camera: turnaroundCamera("A B C D", "skin", covered) };
     case "3-panel":
-      return { layout: LAYOUTS[variant], camera: turnaroundCamera("A B C", "skin") };
+      return {
+        layout: covered ? LAYOUTS[variant].replace(" and hair length", "") : LAYOUTS[variant],
+        camera: turnaroundCamera("A B C", "skin", covered),
+      };
     case "2-panel":
-      return { layout: LAYOUTS[variant], camera: turnaroundCamera("A B", "skin") };
+      return { layout: LAYOUTS[variant], camera: turnaroundCamera("A B", "skin", covered) };
     case "photo-style":
-      return { layout: photoStyleLayout(subject.human.pronoun), camera: PHOTO_STYLE_CAMERA };
+      return { layout: photoStyleLayout(subject.human.pronoun), camera: photoStyleCamera(covered) };
   }
 }
 
@@ -639,11 +656,13 @@ const pronounsOf = (subject: Subject) => PRONOUNS[subject.species === "human" ? 
 function referenceLine(subject: Subject, knob: Knob, { outfit }: { outfit: boolean }): string {
   const { possessive } = pronounsOf(subject);
   const noun = subject.species === "human" ? clean(subject.human.descriptor) : "animal";
-  const looks = subject.species === "human" ? ["face", "hair", "skin tone", "visible marks"] : ["head", "coat", "markings", "eyes"];
+  const covered = hairCovered(subject);
+  const head = !covered ? ["hair"] : outfit ? ["head covering"] : [];
+  const looks = subject.species === "human" ? ["face", ...head, "skin tone", "visible marks"] : ["head", "coat", "markings", "eyes"];
   const list = (items: string[]) => `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
   const worn = subject.species === "human" ? "outfit" : "accessories";
   const take = list([...looks, ...(knob ? [] : ["body shape"]), ...(outfit ? [worn] : [])]);
-  const skip = [...(knob ? ["body shape"] : []), ...(outfit ? [] : [worn]), "pose", "framing"];
+  const skip = [...(knob ? ["body shape"] : []), ...(outfit ? [] : [...(covered ? ["head covering"] : []), worn]), "pose", "framing"];
   return `The attached photo @image_1 is the identity reference for this ${noun}. Take only ${possessive} ${take} from it. ` +
     `Do not copy ${possessive} ${skip.join(", ")} or background from it.`;
 }
@@ -666,7 +685,9 @@ function clothingLine(subject: Subject, content: string, report: Report): string
 
 /** Identity-anchor exception: only the sheet swaps to a neutral outfit. */
 function neutralClothingLine(subject: Subject): string {
-  return wearsLine(subject, subject.species === "human" ? `${NEUTRAL_OUTFIT[subject.human.pronoun]}, ${NEUTRAL_OUTFIT_EXTRAS}` : "None");
+  if (subject.species !== "human") return wearsLine(subject, "None");
+  const outfit = hairCovered(subject) ? COVERED_NEUTRAL_OUTFIT : NEUTRAL_OUTFIT[subject.human.pronoun];
+  return wearsLine(subject, `${outfit}, ${NEUTRAL_OUTFIT_EXTRAS}`);
 }
 
 /** The text of each block, shared by Base and Sheet so they cannot drift apart. */
@@ -685,7 +706,7 @@ function buildPrompts(analysis: Analysis, input: Input, report: Report): string[
   const knob = intensityKnob(analysis, input);
   const text = blockTexts(analysis, input, report);
   const { subject: who, object, possessive, be } = pronounsOf(subject);
-  const subjectLine = sentence(`${capitalize(who)} ${be} ${withIndefiniteArticle(text.subject)}`);
+  const subjectLine = (content: string) => sentence(`${capitalize(who)} ${be} ${withIndefiniteArticle(content)}`);
   const clothing = clothingLine(subject, text.clothing, report);
   const avoidLine = negativeLine(subject);
   const framing = subject.species === "human" ? ", framed from head to feet" : "";
@@ -694,7 +715,7 @@ function buildPrompts(analysis: Analysis, input: Input, report: Report): string[
     ratioLine(input.ratio),
     referenceLine(subject, knob, { outfit: true }),
     `Take a new photorealistic full-body photograph of ${object}${framing}.`,
-    subjectLine,
+    subjectLine(text.subject),
     text.pose && sentence(`${capitalize(possessive)} pose: ${text.pose}`),
     clothing,
     text.environment && sentence(`The setting: ${text.environment}`),
@@ -702,12 +723,15 @@ function buildPrompts(analysis: Analysis, input: Input, report: Report): string[
     avoidLine,
   ]);
 
+  const sheetSubject = input.sheetAsIdentityAnchor && analysis.human && hairCovered(subject)
+    ? blockTexts({ ...analysis, human: { ...analysis.human, hair: NEUTRAL_HEAD_COVERING } }, input, newReport()).subject
+    : text.subject;
   const frame = sheetFrame(subject, input.sheetVariant ?? "4-panel");
   const sheet = joinLines([
     ratioLine(input.sheetRatio),
     referenceLine(subject, knob, { outfit: !input.sheetAsIdentityAnchor }),
     `Create one image of ${object}. ${frame.layout}`,
-    subjectLine,
+    subjectLine(sheetSubject),
     `${input.sheetAsIdentityAnchor ? neutralClothingLine(subject) : clothing} ${CLOSING_PHRASE}`,
     frame.camera,
     avoidLine,

@@ -121,7 +121,8 @@ Hijab Harmony, "pinned hijab" and hardcoded She/Woman. The only occurrence in th
 3. **Neutral anchor outfit (row 18).** Owner chose it (2026-12-08): heather grey ribbed top and fitted
    shorts only, barefoot, no glasses or accessories. Fixed text; `she` gets a cropped scoop-neck top and
    bike shorts, `he`/`they` a tank top and mid-thigh shorts. The shorts name a smooth cotton(-spandex)
-   jersey (D20) because generators otherwise render them ribbed like the top.
+   jersey (D20) because generators otherwise render them ribbed like the top. Subjects whose hair is covered
+   wear a closely wrapped grey hijab, a fitted long-sleeve top and leggings instead (D39).
 4. **Tailoring wording (rows 56, 57).** The skill lists terms but no finished level-3 clause; the app
    composes one from them.
 5. **Extra code guards (rows 12, 13, 44).** Minor-age wording and empty human clothing refuse; banned

@@ -520,8 +520,8 @@ function CharacterPage() {
           <RailToggle
             label={t("Sheet sebagai anchor identitas (outfit netral)", "Use Sheet as identity anchor (neutral outfit)")}
             description={t(
-              "Base tetap memakai outfit foto; Sheet memakai tank top & celana pendek abu-abu polos tanpa aksesori.",
-              "Base keeps the photo outfit; Sheet uses a plain gray tank top & shorts with no accessories.",
+              "Base tetap memakai outfit foto; Sheet memakai tank top & celana pendek abu-abu polos tanpa aksesori. Subjek berhijab memakai hijab, atasan ketat lengan panjang & legging pinggang tinggi abu-abu.",
+              "Base keeps the photo outfit; Sheet uses a plain gray tank top & shorts with no accessories. Subjects in hijab wear a gray hijab, fitted long-sleeve top & high-waisted leggings.",
             )}
             checked={anchor}
             onChange={setAnchor}
