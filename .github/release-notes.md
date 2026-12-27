@@ -5,12 +5,12 @@
      names. The website shows only that section, and the release job fails if it names another version. -->
 Character Prompt Studio {{VERSION}} untuk macOS, Windows, dan Linux.
 
-## Yang baru di 0.9.0
+## Yang baru di 0.10.0
 
-- **Belum punya agent AI?** Codex dan Antigravity sekarang bisa dipasang langsung dari aplikasi. Pilih Antigravity jika Anda berlangganan Google AI, atau Codex jika berlangganan ChatGPT, lalu masuk lewat browser.
-- **Beberapa akun:** simpan lebih dari satu akun Codex atau Antigravity, lalu pilih yang dipakai di bilah atas. Aplikasi tidak pernah berpindah akun sendiri.
-- **Proses ulang mengikuti bilah atas:** mengulang job atau satu bagian sekarang memakai agent dan akun yang sedang dipilih, bukan agent yang pertama kali membuatnya.
-- **Pesan lebih jelas:** aplikasi memberi tahu saat kuota agent habis, dan menandai akun ChatGPT Free yang tidak bisa dipakai untuk Generate gambar.
+- **Composer: pisahkan outfit dari orangnya.** Saat outfit diambil dari foto orang lain, nyalakan opsi ini agar wajah dan tubuh orang itu tidak terbawa. Aplikasi membuat foto pakaiannya dulu, lalu memakaikannya ke karakter Anda.
+- **Panduan pose:** ubah foto referensi menjadi manekin polos agar pose hasilnya lebih mirip. Langkah ini opsional, dan satu panduan dipakai untuk semua varian.
+- **Bebas memilih gambar:** foto outfit dan panduan pose terbaru terpilih otomatis. Anda juga bisa memakai hasil lain, gambar dari Galeri, atau unggahan dari Google Flow.
+- **Karakter lebih terjaga:** prompt Composer sekarang lebih rinci soal wajah, bentuk tubuh, dan penutup kepala.
 
 ## Unduh
 
@@ -90,3 +90,4 @@ Server akun hanya menerima data akun Google Anda (nama dan email) serta nama dan
 - Video berformat AV1 belum bisa diproses.
 - Memasang Codex dari aplikasi bisa ditolak sementara di jaringan yang dipakai banyak orang, karena GitHub membatasi permintaan per jaringan. Coba lagi sekitar satu jam kemudian atau pakai jaringan lain.
 - Linux: masuk ke Antigravity dari aplikasi tidak bisa dilakukan dalam sesi SSH, dan belum diuji di desktop dengan keyring (misalnya GNOME Keyring).
+- Composer: tanpa panduan pose, arah badan dan kepala bisa berbeda dari foto referensi. Bentuk tubuh karakter juga bisa sedikit berubah saat memakai pakaian longgar.
