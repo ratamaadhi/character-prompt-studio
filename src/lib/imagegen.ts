@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { DEFAULT_LOCALE, translate, type Locale } from "@/core/locale";
 import { defaultRatio } from "@/core/prompt/composer";
 import { IMAGE_RATIOS } from "@/core/prompt/ratio";
-import { unavailableReason } from "@/core/runner/imagegen-availability";
+import { failedTestBlocks, unavailableReason } from "@/core/runner/imagegen-availability";
 import { getImagegenStatus } from "@/server/api";
 import type { FrameRatio, Generation, ImageRatio, ImagegenStatus, Job, JobInput, Menu } from "@/server/contract";
 
@@ -84,7 +84,7 @@ export function readiness(s: ImagegenStatus | null, menu: Menu, locale: Locale =
   if (menu === "motion" || !s?.enabled) return { show: false };
   const reason = unavailableReason(s, locale);
   if (reason) return { show: true, ready: false, reason };
-  if (s.test && !s.test.passed) return { show: true, ready: false, reason: s.test.reason ?? translate(locale, "Akun ini tidak mendapat generate gambar.", "This account does not have image generation.") };
+  if (failedTestBlocks(s)) return { show: true, ready: false, reason: s.test?.reason ?? translate(locale, "Akun ini tidak mendapat generate gambar.", "This account does not have image generation.") };
   return { show: true, ready: true };
 }
 

@@ -37,3 +37,8 @@ export function unavailableReason({ state, reason }: Pick<ImagegenAvailability, 
   if (state === "ready") return undefined;
   return (state === "incomplete" && reason) || availabilityReason(state, locale);
 }
+
+/** A failed test closes Generate for Codex, whose account may have no image generation; on ComfyUI the next try can work. */
+export function failedTestBlocks({ engine, test }: { engine: ImageEngineId; test?: { passed: boolean } }): boolean {
+  return engine === "codex" && test?.passed === false;
+}

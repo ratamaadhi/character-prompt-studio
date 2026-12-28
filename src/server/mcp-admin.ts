@@ -7,6 +7,7 @@ import { IMAGE_RATIOS } from "../core/prompt/ratio.ts";
 import type { CliRunnerId } from "../core/runner/detect.ts";
 import { affectedJobsText, uploadRefReason } from "../lib/upload-ref-reason.ts";
 import type { ConnectionView, DeleteResult, GalleryItem, JobSummary, Upload } from "./contract.ts";
+import { failedTestBlocks } from "../core/runner/imagegen-availability.ts";
 import { mcpImagegenStatusOutputSchema, type McpImagegenStatusView } from "./mcp-imagegen.ts";
 import { isAbsoluteLocalPath } from "./mcp-operations.ts";
 import { confirmationLabel, isConfirmationBusy } from "./mcp-services.ts";
@@ -579,7 +580,7 @@ function projectImagegenStatus(
     engine: status.engine,
     state: status.state,
     ...(status.accountId !== undefined ? { accountId: status.accountId } : {}),
-    ready: status.enabled && status.state === "ready" && status.test?.passed !== false,
+    ready: status.enabled && status.state === "ready" && !failedTestBlocks(status),
     canTest: status.state === "ready",
     ...(status.version !== undefined ? { version: status.version } : {}),
     ...(reason !== undefined ? { reason } : {}),

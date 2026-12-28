@@ -207,7 +207,7 @@ function resultImage(entry: HistoryEntry, locale: Locale) {
     const error = messages.get("execution_error");
     const reason = String(error?.exception_message ?? "").trim();
     if (/OutOfMemory/i.test(String(error?.exception_type)) || /out of memory|allocation on device/i.test(reason)) {
-      throw failure("runner-failed", translate(locale, "Memori GPU tidak cukup untuk ComfyUI. Tutup aplikasi lain yang memakai GPU, lalu coba lagi.", "ComfyUI ran out of GPU memory. Close other apps that use the GPU, then try again."), { detail: reason });
+      throw failure("runner-failed", translate(locale, "Memori GPU tidak cukup untuk ComfyUI. Tutup aplikasi lain yang memakai GPU.", "ComfyUI ran out of GPU memory. Close other apps that use the GPU."), { detail: reason });
     }
     throw failure("runner-failed", reason ? translate(locale, `ComfyUI gagal: ${reason}`, `ComfyUI failed: ${reason}`) : translate(locale, "ComfyUI gagal tanpa menyebut alasan.", "ComfyUI failed without saying why."));
   }

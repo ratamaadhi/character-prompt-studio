@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { IMAGE_RATIOS, type ImageRatio } from "../core/prompt/ratio.ts";
-import { IMAGE_ENGINES, IMAGEGEN_STATES } from "../core/runner/imagegen-availability.ts";
+import { failedTestBlocks, IMAGE_ENGINES, IMAGEGEN_STATES } from "../core/runner/imagegen-availability.ts";
 import type { Generation, ImagegenStatus, Job } from "./contract.ts";
 import { IMAGEGEN_TEST_PROMPT, type GenerationSnapshot } from "./imagegen.server.ts";
 import { mcpGenerationSchema } from "./mcp-operations.ts";
@@ -250,7 +250,7 @@ function projectImagegenStatus(
     engine: status.engine,
     state: status.state,
     ...(status.accountId !== undefined ? { accountId: status.accountId } : {}),
-    ready: status.enabled && status.state === "ready" && status.test?.passed !== false,
+    ready: status.enabled && status.state === "ready" && !failedTestBlocks(status),
     canTest: status.state === "ready",
     ...(status.version !== undefined ? { version: status.version } : {}),
     ...(reason !== undefined ? { reason } : {}),

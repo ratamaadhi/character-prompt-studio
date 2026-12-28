@@ -22,6 +22,10 @@ describe("readiness", () => {
     expect(readiness({ ...ready, engine: "comfyui", state: "incomplete", reason: "ComfyUI is missing model files: a.safetensors." }, "character")).toMatchObject({ reason: "ComfyUI is missing model files: a.safetensors." });
     expect(readiness({ ...ready, test: { passed: false, reason: "Paket Free.", testedAt: "x" } }, "character")).toEqual({ show: true, ready: false, reason: "Paket Free." });
   });
+
+  it("stays ready after a failed ComfyUI test, which may have been a passing problem", () => {
+    expect(readiness({ ...ready, engine: "comfyui", test: { passed: false, testedAt: "x" } }, "character")).toEqual({ show: true, ready: true });
+  });
 });
 
 it("reads the ratio each panel's prompt states", () => {
