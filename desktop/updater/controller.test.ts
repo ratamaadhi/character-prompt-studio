@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createKey } from "../../scripts/release-keygen.ts";
 import { signDetached } from "../../scripts/release-sign.ts";
-import { RELEASE_DOWNLOAD_BASE, RELEASES_URL, UpdaterController, type NativeUpdater, type UpdaterDeps } from "./controller.ts";
+import { LATEST_STABLE_MANIFEST_URL, PUBLIC_FEED_URL, RELEASE_DOWNLOAD_BASE, RELEASES_URL, UpdaterController, type NativeUpdater, type UpdaterDeps } from "./controller.ts";
 import { InstallFailed } from "./mac-install.ts";
 import { APP_ID, buildManifest, classify, serializeManifest, type ManifestFile } from "./manifest.ts";
 import { loadSettings, saveSettings } from "./settings.ts";
@@ -125,6 +125,63 @@ describe("UpdaterController", () => {
     const state = await controller.check();
     expect(state.status).toMatchObject({ state: "idle" });
     expect(gh.requested.some((url) => url.endsWith(".zip"))).toBe(false);
+  });
+
+  describe("when the GitHub API does not answer", () => {
+    const PAGE = "https://site.test";
+    const limited = async () => new Response("{}", { status: 403 });
+    const offline = async () => { throw new Error("net::ERR_INTERNET_DISCONNECTED"); };
+
+    /** The API answers with `api`; the public addresses serve `tags`, of which only V is published. */
+    function publicFeed(api: () => Promise<Response>, tags = [`v${V}`]) {
+      const gh = fakeGitHub();
+      const published = `${RELEASE_DOWNLOAD_BASE}/v${V}/`;
+      return vi.fn(async (url: string) => {
+        if (url === RELEASES_URL) return api();
+        if (url === PUBLIC_FEED_URL) return new Response(tags.map((tag) => `<id>tag:github.com,2008:Repository/1/${tag}</id>`).join(""));
+        if (url === LATEST_STABLE_MANIFEST_URL) return gh.fetch("https://dl.test/update-manifest.json");
+        return url.startsWith(published) ? gh.fetch(url.replace(published, "https://dl.test/")) : new Response("missing", { status: 404 });
+      });
+    }
+
+    it.runIf(posix)("still finds, verifies and prepares the update", async () => {
+      const { controller } = setup({ fetch: publicFeed(limited) });
+      expect((await controller.check()).status).toMatchObject({ state: "ready", version: V });
+    });
+
+    it.runIf(posix)("passes over a tag that is not published yet", async () => {
+      const { controller } = setup({ fetch: publicFeed(limited, ["v0.3.0", `v${V}`]) });
+      expect((await controller.check()).status).toMatchObject({ state: "ready", version: V });
+    });
+
+    it.runIf(posix)("uses only the latest stable release when pre-releases are off", async () => {
+      const fetch = publicFeed(limited);
+      const { controller } = setup({ fetch });
+      controller.setAllowPrerelease(false);
+      expect((await controller.check()).status).toMatchObject({ state: "ready", version: V });
+      expect(fetch).not.toHaveBeenCalledWith(PUBLIC_FEED_URL);
+    });
+
+    it("still refuses an untrusted signature, without pointing at a manual download", async () => {
+      const { controller } = setup({ fetch: publicFeed(limited), keys: [otherKey.entry], downloadPage: PAGE });
+      expect((await controller.check()).status).toMatchObject({ state: "error", message: "Invalid update signature.", downloadUrl: null });
+    });
+
+    it("tells a rate limit from a missing connection, and links the download page", async () => {
+      const check = async (fetch: UpdaterDeps["fetch"]) => (await setup({ fetch, downloadPage: PAGE }).controller.check()).status;
+      expect(await check(limited)).toMatchObject({ state: "error", message: expect.stringContaining("limiting requests"), downloadUrl: PAGE });
+      expect(await check(offline)).toMatchObject({ state: "error", message: expect.stringContaining("Could not reach"), downloadUrl: PAGE });
+    });
+  });
+
+  it.runIf(posix)("says which version failed when the download breaks off", async () => {
+    const gh = fakeGitHub();
+    const fetch = async (url: string) => {
+      if (url.endsWith(".zip")) throw new Error("net::ERR_CONNECTION_RESET");
+      return gh.fetch(url);
+    };
+    const { controller } = setup({ fetch });
+    expect((await controller.check()).status).toMatchObject({ state: "error", message: expect.stringContaining(`Version ${V} could not be downloaded`) });
   });
 
   it.runIf(posix)("macOS: downloads, verifies and stages the zip next to the bundle, then installs on request", async () => {

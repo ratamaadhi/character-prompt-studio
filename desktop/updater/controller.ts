@@ -13,13 +13,16 @@ import { checkMacBundleLocationDetail, linuxUpdateKind } from "./install-locatio
 import { InstallFailed, bundleNameOf, downloadVerified, installError, launchSwap, stageMacUpdate, verifyMacBundle, type Fetch, type Runner } from "./mac-install.ts";
 import { bilingual, formatBilingual, type BilingualText } from "./messages.ts";
 import type { TrustedKey } from "./keys.ts";
-import { MANIFEST_FILE, SIGNATURE_FILE, type Arch } from "./manifest.ts";
-import { parseReleases, pickUpdate, type FeedRelease } from "./release-feed.ts";
+import { MANIFEST_FILE, SIGNATURE_FILE, parseManifest, type Arch } from "./manifest.ts";
+import { parseAtomTags, parseReleases, pickUpdate, releaseFromTag, withManifestFiles, type FeedRelease, type PickOptions } from "./release-feed.ts";
 import { effectiveAllowPrerelease, loadSettings, resolvePending, saveSettings, type SwapOutcome, type UpdaterSettings } from "./settings.ts";
 import { UpdateRejected, verifyRelease, type UpdateTarget, type VerifiedUpdate } from "./verify-release.ts";
 import type { UpdateState, UpdateStatus } from "../ipc.ts";
 
 export const RELEASES_URL = "https://api.github.com/repos/ratamaadhi/character-prompt-studio/releases?per_page=30";
+/** Used when the API refuses or cannot be reached: these are outside its limit of 60 requests an hour per IP address. */
+export const PUBLIC_FEED_URL = "https://github.com/ratamaadhi/character-prompt-studio/releases.atom";
+export const LATEST_STABLE_MANIFEST_URL = `https://github.com/ratamaadhi/character-prompt-studio/releases/latest/download/${MANIFEST_FILE}`;
 const FIRST_CHECK_MS = 30_000;
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const STAGING_PREFIX = ".cps-update-";
@@ -64,6 +67,18 @@ const CHECK_FAILED_TEXT = bilingual(
   "Gagal memeriksa pembaruan. Coba lagi nanti.",
   "Failed to check for updates. Try again later.",
 );
+const OFFLINE_TEXT = bilingual(
+  "Tidak bisa terhubung ke server pembaruan. Periksa internet, VPN, atau firewall, lalu coba lagi.",
+  "Could not reach the update server. Check your internet connection, VPN or firewall, then try again.",
+);
+const RATE_LIMITED_TEXT = bilingual(
+  "Server pembaruan membatasi permintaan dari jaringan ini. Coba lagi sekitar satu jam lagi, atau pakai jaringan lain.",
+  "The update server is limiting requests from this network. Try again in about an hour, or use another network.",
+);
+const downloadFailedText = (version: string) => bilingual(
+  `Versi ${version} gagal diunduh atau disiapkan. Periksa internet dan ruang disk, lalu coba lagi.`,
+  `Version ${version} could not be downloaded or prepared. Check your internet connection and disk space, then try again.`,
+);
 const INCOMPLETE_RELEASE_TEXT = bilingual(
   "Rilis pembaruan tidak lengkap.",
   "Update release is incomplete.",
@@ -82,6 +97,23 @@ const NATIVE_HASH_MISMATCH_TEXT = bilingual(
 );
 
 export type { UpdateState, UpdateStatus } from "../ipc.ts";
+
+/** Looking for a release failed. `message` goes to the log, `bilingual` to the user. */
+class CheckFailed extends Error {
+  readonly bilingual: BilingualText;
+  constructor(message: string, text: BilingualText) {
+    super(message);
+    this.name = "CheckFailed";
+    this.bilingual = text;
+  }
+}
+
+function httpFailure(what: string, ...statuses: number[]): CheckFailed {
+  const limited = statuses.some((status) => status === 403 || status === 429);
+  return new CheckFailed(`${what} HTTP ${statuses.join("/")}`, limited ? RATE_LIMITED_TEXT : CHECK_FAILED_TEXT);
+}
+
+const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /** electron-updater, reduced to what the controller needs (see native.ts). */
 export interface NativeUpdater {
@@ -309,7 +341,7 @@ export class UpdaterController {
       const text = err instanceof InstallFailed ? (err.bilingual ?? null) : INSTALL_FAILED_TEXT;
       const message = text ? formatBilingual(text, this.currentLocale()) : (err as Error).message;
       this.deps.log.error(`updater: install failed: ${err instanceof Error ? err.message : String(err)}`);
-      this.set({ state: "error", message, lastChecked: null }, text);
+      this.set({ state: "error", message, lastChecked: null, downloadUrl: this.downloadPage() }, text);
       return false;
     }
   }
@@ -418,7 +450,7 @@ export class UpdaterController {
             state: "manual",
             version: release.version,
             notes: release.notes,
-            downloadUrl: this.deps.downloadPage ?? null,
+            downloadUrl: this.downloadPage(),
             reason: formatBilingual(TARGET_UNSUPPORTED_TEXT, this.currentLocale()),
           },
           TARGET_UNSUPPORTED_TEXT,
@@ -428,24 +460,80 @@ export class UpdaterController {
       const verified = await this.verify(release, target);
       await this.prepare(release, verified, checkedAt);
     } catch (err) {
-      const text = err instanceof UpdateRejected || err instanceof InstallFailed ? (err.bilingual ?? null) : CHECK_FAILED_TEXT;
-      const message = text ? formatBilingual(text, this.currentLocale()) : (err as Error).message;
-      this.deps.log.warn(`updater: ${err instanceof Error ? err.message : String(err)}`);
-      this.set({ state: "error", message, lastChecked: checkedAt }, text);
+      const known = err instanceof UpdateRejected || err instanceof InstallFailed || err instanceof CheckFailed;
+      const fallback = this.status.state === "downloading" ? downloadFailedText(this.status.version) : CHECK_FAILED_TEXT;
+      const text = known ? (err.bilingual ?? null) : fallback;
+      const message = text ? formatBilingual(text, this.currentLocale()) : messageOf(err);
+      this.deps.log.warn(`updater: ${messageOf(err)}`);
+      // A release that failed verification is not worked around by downloading it by hand.
+      const downloadUrl = err instanceof UpdateRejected ? null : this.downloadPage();
+      this.set({ state: "error", message, lastChecked: checkedAt, downloadUrl }, text);
     }
     return this.state();
   }
 
+  private async request(url: string): Promise<Response> {
+    try {
+      return await this.deps.fetch(url);
+    } catch (err) {
+      throw new CheckFailed(messageOf(err), OFFLINE_TEXT);
+    }
+  }
+
   private async findRelease(): Promise<FeedRelease | null> {
-    const res = await this.deps.fetch(RELEASES_URL);
-    if (!res.ok) throw new Error(`releases HTTP ${res.status}`);
-    const releases = parseReleases(await res.json());
-    return pickUpdate(releases, {
+    const opts: PickOptions = {
       current: this.deps.current,
       allowPrerelease: effectiveAllowPrerelease(this.settings, this.deps.current),
       skipVersions: this.settings.failedVersions,
       updatesBelow: this.deps.updatesBelow?.(),
-    });
+    };
+    try {
+      const res = await this.request(RELEASES_URL);
+      if (!res.ok) throw httpFailure("releases", res.status);
+      return pickUpdate(parseReleases(await res.json()), opts);
+    } catch (err) {
+      this.deps.log.warn(`updater: ${messageOf(err)}; trying the public feed`);
+      try {
+        return await this.findPublicRelease(opts);
+      } catch (feedErr) {
+        this.deps.log.warn(`updater: public feed: ${messageOf(feedErr)}`);
+        throw err;
+      }
+    }
+  }
+
+  /** The same search without the API: the Atom feed, or only the latest stable release when prereleases are off. */
+  private async findPublicRelease(opts: PickOptions): Promise<FeedRelease | null> {
+    if (!opts.allowPrerelease) {
+      const manifest = await this.fetchManifest(LATEST_STABLE_MANIFEST_URL);
+      if (!manifest) return null;
+      const release = releaseFromTag(`v${manifest.version}`, RELEASE_DOWNLOAD_BASE, false);
+      return pickUpdate([withManifestFiles(release, manifest, RELEASE_DOWNLOAD_BASE)], opts);
+    }
+    const res = await this.request(PUBLIC_FEED_URL);
+    if (!res.ok) throw httpFailure("feed", res.status);
+    // The feed does not say which releases are prereleases, so all count as one.
+    let releases = parseAtomTags(await res.text()).map((tag) => releaseFromTag(tag, RELEASE_DOWNLOAD_BASE, true));
+    for (;;) {
+      const release = pickUpdate(releases, opts);
+      if (!release) return null;
+      const manifest = await this.fetchManifest(`${RELEASE_DOWNLOAD_BASE}/${release.tag}/${MANIFEST_FILE}`);
+      if (manifest) return withManifestFiles(release, manifest, RELEASE_DOWNLOAD_BASE);
+      // Tagged but not published yet: offer the next one down.
+      releases = releases.filter((r) => r !== release);
+    }
+  }
+
+  /** Null when the release has no manifest (yet). */
+  private async fetchManifest(url: string) {
+    const res = await this.request(url);
+    if (res.status === 404) return null;
+    if (!res.ok) throw httpFailure("manifest", res.status);
+    return parseManifest(await res.text());
+  }
+
+  private downloadPage(): string | null {
+    return this.deps.downloadPage ?? null;
   }
 
   private target(): UpdateTarget | null {
@@ -467,8 +555,8 @@ export class UpdaterController {
     if (!manifestAsset || !sigAsset) {
       throw new UpdateRejected(formatBilingual(INCOMPLETE_RELEASE_TEXT, locale), INCOMPLETE_RELEASE_TEXT);
     }
-    const [manifestRes, sigRes] = await Promise.all([this.deps.fetch(manifestAsset.url), this.deps.fetch(sigAsset.url)]);
-    if (!manifestRes.ok || !sigRes.ok) throw new Error(`manifest HTTP ${manifestRes.status}/${sigRes.status}`);
+    const [manifestRes, sigRes] = await Promise.all([this.request(manifestAsset.url), this.request(sigAsset.url)]);
+    if (!manifestRes.ok || !sigRes.ok) throw httpFailure("manifest", manifestRes.status, sigRes.status);
     const verified = verifyRelease({
       manifestBytes: new Uint8Array(await manifestRes.arrayBuffer()),
       signatureText: await sigRes.text(),
@@ -488,7 +576,7 @@ export class UpdaterController {
       return;
     }
     this.offerPrerelease = prerelease;
-    this.set({ state: "manual", version, notes, downloadUrl: this.deps.downloadPage ?? null, reason: formatBilingual(text, this.currentLocale()) }, text);
+    this.set({ state: "manual", version, notes, downloadUrl: this.downloadPage(), reason: formatBilingual(text, this.currentLocale()) }, text);
   }
 
   private async prepare(release: FeedRelease, v: VerifiedUpdate, checkedAt: string): Promise<void> {

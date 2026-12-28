@@ -40,7 +40,8 @@ export type UpdateStatus =
   | { state: "ready"; version: string; notes: string }
   /** `downloadUrl` is the product website once it exists, otherwise null. */
   | { state: "manual"; version: string; notes: string; downloadUrl: string | null; reason: string }
-  | { state: "error"; message: string; lastChecked: string | null };
+  /** `downloadUrl` as for "manual"; also null when the release failed verification. */
+  | { state: "error"; message: string; lastChecked: string | null; downloadUrl: string | null };
 
 export interface UpdateState {
   current: string;

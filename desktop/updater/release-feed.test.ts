@@ -1,7 +1,7 @@
 // Tests for the pure updater release-feed module.
 import { describe, expect, it } from "vitest";
 import { MANIFEST_FILE, SIGNATURE_FILE } from "./manifest.ts";
-import { parseReleases, pickUpdate, withinUpdates } from "./release-feed.ts";
+import { parseAtomTags, parseReleases, pickUpdate, withinUpdates } from "./release-feed.ts";
 
 const asset = (name: string) => ({ name, browser_download_url: `https://example.com/${name}`, size: 12 });
 const entry = (tag: string, extra = {}) => ({ tag_name: tag, draft: false, prerelease: false, assets: [asset(MANIFEST_FILE), asset(SIGNATURE_FILE)], ...extra });
@@ -15,6 +15,11 @@ describe("release feed", () => {
   it("carries the release body as capped notes", () => {
     expect(parseReleases([entry("v1.0.0", { body: "## Changes" })])[0]?.notes).toBe("## Changes");
     expect(parseReleases([entry("v1.0.0", { body: "x".repeat(30_000) })])[0]?.notes).toHaveLength(20_000);
+  });
+  it("reads release tags from the Atom feed, not other ids", () => {
+    const id = (value: string) => `<id>tag:github.com,2008:${value}</id>`;
+    expect(parseAtomTags(`${id("https://github.com/o/r/releases")}<entry>${id("Repository/12/v1.1.0")}</entry><entry>${id("Repository/12/nightly")}</entry><entry>${id("Repository/12/v1.0.0")}</entry>`)).toEqual(["v1.1.0", "v1.0.0"]);
+    expect(parseAtomTags("<html>")).toEqual([]);
   });
   it("selects the highest eligible release, respecting signatures, skips and prereleases", () => {
     const releases = parseReleases([entry("v1.1.0"), entry("v1.4.0", { assets: [asset(MANIFEST_FILE)] }), entry("v1.3.0-beta.1"), entry("v1.2.0"), entry("v1.0.0")]);

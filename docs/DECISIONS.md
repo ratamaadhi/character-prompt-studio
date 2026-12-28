@@ -312,3 +312,11 @@ Dibuat 2026-12-28 setelah uji lumba-lumba, buaya, kuda, dan kucing di Google Flo
 - **Posisi.** Hewan berkaki empat berdiri alami di keempat kakinya. Hewan lain memakai posisi alami spesiesnya, dan hewan yang berenang melayang tanpa menyentuh lantai. Anatomi disebut "four legs", bukan "four paws".
 - **Panel.** Ekspresi ditulis sebagai keadaan mata dan mulut, tanpa tulisan nama ekspresi. Makro menunjukkan permukaan tubuh, mata, dan moncong.
 - **Analisis.** Tanda permanen seperti bekas luka, takik, atau gigi patah ikut dicatat beserta letaknya. Hal yang tidak terlihat atau tidak pasti tidak ditulis.
+
+## D44 — Pemeriksaan update tidak bergantung pada API GitHub saja (memperluas D18)
+
+Disetujui pemilik 2026-12-28 setelah laporan pengguna yang gagal memeriksa update. API GitHub tanpa login dibatasi 60 permintaan per jam per alamat IP, sehingga jaringan yang dipakai bersama bisa mendapat HTTP 403.
+
+- **Jalur cadangan.** Bila API menolak atau tidak bisa dihubungi, app membaca feed Atom rilis yang publik. Bila pra-rilis dimatikan, app hanya membaca manifest rilis stabil terbaru. Tag yang belum diterbitkan dilewati.
+- **Keamanan tetap.** Update dari jalur cadangan melewati pemeriksaan tanda tangan, ukuran, dan SHA-256 yang sama. Catatan rilis tidak tersedia di jalur ini.
+- **Pesan.** Batas permintaan, koneksi gagal, dan unduhan gagal punya pesan sendiri, dengan tautan ke halaman unduhan di situs (D30). Tautan itu tidak muncul bila verifikasi rilis gagal.
