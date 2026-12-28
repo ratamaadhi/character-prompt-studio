@@ -8,7 +8,7 @@ describe("describeUpdate", () => {
     expect(describeUpdate({ state: "downloading", version: "0.2.0", percent: 42 })).toMatchObject({ label: "Mengunduh 42%", busy: true });
     expect(describeUpdate({ state: "ready", version: "0.2.0", notes: "" }).detail).toContain("0.2.0");
     expect(describeUpdate({ state: "manual", version: "0.2.0", notes: "", downloadUrl: null, reason: "Paket .deb." })).toMatchObject({ label: "Unduh manual", detail: "Paket .deb." });
-    expect(describeUpdate({ state: "error", message: "Gagal.", lastChecked: null })).toMatchObject({ tone: "error", detail: "Gagal. Belum pernah dicek." });
+    expect(describeUpdate({ state: "error", message: "Gagal.", lastChecked: null, downloadUrl: null })).toMatchObject({ tone: "error", detail: "Gagal. Belum pernah dicek." });
     expect(describeUpdate({ state: "unsupported", reason: "Dev." })).toMatchObject({ tone: "muted", detail: "Dev." });
   });
 
@@ -19,7 +19,7 @@ describe("describeUpdate", () => {
 
   it("allows a check only when nothing is in progress or prepared", () => {
     expect(canCheck({ state: "idle", lastChecked: null })).toBe(true);
-    expect(canCheck({ state: "error", message: "x", lastChecked: null })).toBe(true);
+    expect(canCheck({ state: "error", message: "x", lastChecked: null, downloadUrl: null })).toBe(true);
     expect(canCheck({ state: "checking" })).toBe(false);
     expect(canCheck({ state: "ready", version: "1", notes: "" })).toBe(false);
     expect(canCheck({ state: "unsupported", reason: "x" })).toBe(false);

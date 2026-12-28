@@ -43,7 +43,7 @@ export const Route = createFileRoute("/character")({
 });
 
 const STYLES: { id: Style; idLabel: string; enLabel: string; idHint: string; enHint: string }[] = [
-  { id: "raw-mobile", idLabel: "Raw mobile", enLabel: "Raw mobile", idHint: "Foto ponsel, cahaya mengikuti latar, kulit apa adanya.", enHint: "Phone snapshot, light from the setting, natural skin." },
+  { id: "raw-mobile", idLabel: "Raw mobile", enLabel: "Raw mobile", idHint: "Foto ponsel, cahaya mengikuti latar, tanpa retouch.", enHint: "Phone snapshot, light from the setting, unretouched." },
   { id: "studio-clean", idLabel: "Studio bersih", enLabel: "Clean studio", idHint: "Latar abu-abu polos menggantikan latar foto, softbox merata.", enHint: "Plain gray backdrop replaces the photo's setting, even softbox light." },
   { id: "cinematic", idLabel: "Sinematik", enLabel: "Cinematic", idHint: "Cahaya samping hangat, bayangan dingin, latar gelap dan blur.", enHint: "Warm side light, cool shadows, dark blurred background." },
   { id: "editorial", idLabel: "Editorial", enLabel: "Editorial", idHint: "Gaya majalah: satu cahaya keras, kontras tinggi, warna tegas.", enHint: "Magazine look: one hard light, high contrast, bold color." },
@@ -521,8 +521,13 @@ function CharacterPage() {
           onOpenChange={setAdvancedOpen}
         >
           <RailToggle
-            label={t("Sheet sebagai anchor identitas (outfit netral)", "Use Sheet as identity anchor (neutral outfit)")}
-            description={t(
+            label={isAnimal
+              ? t("Sheet sebagai anchor identitas (tanpa aksesori)", "Use Sheet as identity anchor (no accessories)")
+              : t("Sheet sebagai anchor identitas (outfit netral)", "Use Sheet as identity anchor (neutral outfit)")}
+            description={isAnimal ? t(
+              "Base tetap memakai kalung dan aksesori di foto; Sheet menampilkan hewan tanpa keduanya.",
+              "Base keeps the collar and accessories from the photo; Sheet shows the animal without them.",
+            ) : t(
               "Base tetap memakai outfit foto; Sheet memakai tank top & celana pendek abu-abu polos tanpa aksesori selain kacamata. Subjek berhijab memakai hijab, atasan ketat lengan panjang & legging pinggang tinggi abu-abu.",
               "Base keeps the photo outfit; Sheet uses a plain gray tank top & shorts with no accessories except glasses. Subjects in hijab wear a gray hijab, fitted long-sleeve top & high-waisted leggings.",
             )}

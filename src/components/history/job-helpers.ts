@@ -192,9 +192,16 @@ export function statusLabel(status: JobStatus, refused?: boolean, locale: Locale
   return translate(locale, "Gagal", "Failed");
 }
 
+const isAnimalJob = (job: Job) => (job.analysis as character.Analysis | undefined)?.species === "animal";
+
+/** Animals always get their own Sheet, whatever layout was picked. */
+function jobSheetLabel(job: Job, options: { sheetVariant?: character.StoredSheetVariant }, locale: Locale): string {
+  return isAnimalJob(job) ? translate(locale, "4 panel hewan", "4-panel animal") : sheetLabel(options.sheetVariant ?? "4-panel", locale);
+}
+
 export function jobMenuSubtitle(job: Job, locale: Locale = DEFAULT_LOCALE): string {
   if (job.input.menu === "composer") return presetLabel(job.input.preset, locale);
-  if (job.input.menu === "character") return sheetLabel(job.input.options.sheetVariant ?? "4-panel", locale);
+  if (job.input.menu === "character") return jobSheetLabel(job, job.input.options, locale);
   if (job.input.menu === "reverse") {
     const kind = (job.analysis as reverse.Analysis | undefined)?.kind;
     return kind ? reverseKindLabel(kind, locale) : translate(locale, "Gaya", "Style");
@@ -396,16 +403,19 @@ export function jobInputChips(job: Job, locale: Locale = DEFAULT_LOCALE): string
 
   if (job.input.menu === "character") {
     const opts = job.input.options;
+    const animal = isAnimalJob(job);
     const chips = [
-      `Sheet: ${sheetLabel(opts.sheetVariant ?? "4-panel", locale)}`,
+      `Sheet: ${jobSheetLabel(job, opts, locale)}`,
       `${translate(locale, "Gaya:", "Style:")} ${styleLabel(opts.style ?? "raw-mobile", locale)}`,
-      `${translate(locale, "Intensitas:", "Intensity:")} ${opts.intensity ?? 2}`,
+      ...(animal ? [] : [`${translate(locale, "Intensitas:", "Intensity:")} ${opts.intensity ?? 2}`]),
     ];
     for (const [index, name] of ["Base", "Sheet"].entries()) {
       const ratio = statedRatio(job.input, index);
       if (ratio) chips.push(`${translate(locale, `Rasio ${name}:`, `${name} ratio:`)} ${ratio}`);
     }
-    if (opts.sheetAsIdentityAnchor) chips.push(translate(locale, "Anchor identitas (outfit netral)", "Identity anchor (neutral outfit)"));
+    if (opts.sheetAsIdentityAnchor) chips.push(animal
+      ? translate(locale, "Anchor identitas (tanpa aksesori)", "Identity anchor (no accessories)")
+      : translate(locale, "Anchor identitas (outfit netral)", "Identity anchor (neutral outfit)"));
     if (opts.applyFilterSwaps) chips.push(translate(locale, "Filter kata Flow", "Flow word filter"));
     return chips;
   }

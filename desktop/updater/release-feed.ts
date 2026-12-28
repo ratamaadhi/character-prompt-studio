@@ -1,5 +1,5 @@
 // GitHub release feed parsing and selection of signed update candidates. No Electron dependencies.
-import { MANIFEST_FILE, SIGNATURE_FILE } from "./manifest.ts";
+import { MANIFEST_FILE, SIGNATURE_FILE, type UpdateManifest } from "./manifest.ts";
 import { compareVersions, isNewer, parseVersion } from "./version.ts";
 
 export interface FeedAsset { name: string; url: string; size: number }
@@ -28,6 +28,23 @@ export function parseReleases(json: unknown): FeedRelease[] {
   return releases;
 }
 
+/** Release tags in GitHub's public Atom feed. It carries no assets or prerelease flags, and may name a tag not published yet. */
+export function parseAtomTags(xml: string): string[] {
+  return [...xml.matchAll(/<id>tag:github\.com,2008:Repository\/\d+\/(v[^<]+)<\/id>/g)].map((match) => match[1]!);
+}
+
+/** A release known only by its tag, with its signed metadata at the usual address under `downloadBase`. */
+export function releaseFromTag(tag: string, downloadBase: string, prerelease: boolean): FeedRelease {
+  const asset = (name: string): FeedAsset => ({ name, url: `${downloadBase}/${tag}/${name}`, size: 0 });
+  return { tag, version: tag.slice(1), prerelease, notes: "", assets: [asset(MANIFEST_FILE), asset(SIGNATURE_FILE)] };
+}
+
+/** Adds the installers a manifest lists. The manifest is still untrusted here; verifyRelease checks its signature. */
+export function withManifestFiles(release: FeedRelease, manifest: UpdateManifest, downloadBase: string): FeedRelease {
+  const files = manifest.files.map(({ name, size }) => ({ name, size, url: `${downloadBase}/${release.tag}/${name}` }));
+  return { ...release, assets: [...release.assets, ...files] };
+}
+
 /**
  * Whether a release is covered by the purchase (D29: updates stop before `updatesBelow`, "2.0.0").
  * Prereleases count by their core version, so 2.0.0-beta.1 is outside a "2.0.0" limit.
@@ -37,7 +54,9 @@ export function withinUpdates(version: string, updatesBelow: string): boolean {
   return compareVersions(core, updatesBelow) < 0;
 }
 
-export function pickUpdate(releases: readonly FeedRelease[], opts: { current: string; allowPrerelease: boolean; skipVersions?: readonly string[]; updatesBelow?: string }): FeedRelease | null {
+export interface PickOptions { current: string; allowPrerelease: boolean; skipVersions?: readonly string[]; updatesBelow?: string }
+
+export function pickUpdate(releases: readonly FeedRelease[], opts: PickOptions): FeedRelease | null {
   let best: FeedRelease | null = null;
   for (const release of releases) {
     const version = parseVersion(release.version);

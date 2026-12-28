@@ -57,26 +57,23 @@ export function UpdatesSection() {
             {summary.detail}
           </p>
 
-          {(status.state === "ready" || status.state === "manual") && (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              {status.state === "ready" ? (
-                <Button onClick={() => void install()} disabled={installing}>
-                  {installing ? <Loader2Icon className="animate-spin" /> : <RotateCwIcon />}
-                  {installing
-                    ? t("Memulai ulang…", "Restarting…")
-                    : t(`Mulai ulang & perbarui ke ${status.version}`, `Restart & update to ${status.version}`)}
-                </Button>
-              ) : (
-                status.downloadUrl && (
-                  <Button asChild>
-                    <a href={status.downloadUrl} target="_blank" rel="noreferrer">
-                      <DownloadIcon />
-                      {t(`Unduh versi ${status.version}`, `Download version ${status.version}`)}
-                    </a>
-                  </Button>
-                )
-              )}
-            </div>
+          {status.state === "ready" && (
+            <Button className="mt-3" onClick={() => void install()} disabled={installing}>
+              {installing ? <Loader2Icon className="animate-spin" /> : <RotateCwIcon />}
+              {installing
+                ? t("Memulai ulang…", "Restarting…")
+                : t(`Mulai ulang & perbarui ke ${status.version}`, `Restart & update to ${status.version}`)}
+            </Button>
+          )}
+          {(status.state === "manual" || status.state === "error") && status.downloadUrl && (
+            <Button asChild className="mt-3" variant={status.state === "error" ? "secondary" : "default"}>
+              <a href={status.downloadUrl} target="_blank" rel="noreferrer">
+                <DownloadIcon />
+                {status.state === "manual"
+                  ? t(`Unduh versi ${status.version}`, `Download version ${status.version}`)
+                  : t("Buka halaman unduhan", "Open the download page")}
+              </a>
+            </Button>
           )}
 
           {release && notes && (
