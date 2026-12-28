@@ -5,12 +5,13 @@
      names. The website shows only that section, and the release job fails if it names another version. -->
 Character Prompt Studio {{VERSION}} untuk macOS, Windows, dan Linux.
 
-## Yang baru di 0.11.1
+## Yang baru di 0.12.0
 
-- **Pemeriksaan pembaruan lebih andal:** aplikasi tetap bisa menemukan versi baru di jaringan yang dipakai banyak orang, misalnya VPN atau kantor. Sebelumnya pemeriksaan bisa gagal di jaringan seperti itu.
-- **Pesan gagal lebih jelas:** aplikasi membedakan masalah internet, batas permintaan, dan unduhan yang gagal, lalu memberi tombol ke halaman unduhan.
-- **Sisa pembaruan dibersihkan (macOS):** file versi lama yang tertinggal setelah pembaruan sekarang ikut terhapus.
-- **Sheet hewan lebih tepat:** kuda dan hewan berkaki empat lain berdiri alami, dan hewan yang berenang seperti lumba-lumba tampil melayang. Tanda khas seperti bekas luka lebih diperhatikan.
+- **Generate gambar lewat ComfyUI:** kalau punya ComfyUI sendiri, Anda bisa memilihnya di **Pengaturan › Generate gambar** agar tidak memakai kuota Codex. Hasilnya cocok untuk draf pakaian dan latar. Codex tetap menjadi pilihan bawaan.
+- **Gaya Composer benar-benar berbeda:** Studio bersih memakai latar abu-abu polos, Sinematik bercahaya hangat dan gelap, dan Editorial bercahaya keras dengan kontras tinggi. Raw mobile tetap mengikuti latar dan cahaya foto Anda.
+- **Zoom gambar:** perbesar pratinjau sampai 8 kali dengan tombol, scroll, cubit, atau klik dua kali, lalu geser untuk melihat detailnya.
+- **Geser antar gambar:** semua gambar dalam satu job bisa dilihat bergantian di pratinjau lewat tombol panah, usapan, atau gambar kecil di bawahnya.
+- **Label mesin:** Galeri dan pratinjau menunjukkan apakah gambar dibuat dengan Codex atau ComfyUI.
 
 ## Unduh
 
@@ -82,7 +83,7 @@ Mulai versi 0.2.0, aplikasi memeriksa versi baru saat dibuka lalu sehari sekali,
 
 ## Data Anda
 
-Riwayat, karakter, dan media disimpan di komputer Anda di folder `~/.prompt-studio` (Windows: `C:\Users\<nama>\.prompt-studio`). Folder ini sama dengan yang dipakai versi web, jadi riwayat lama Anda tetap terbaca. Foto, video, prompt, Riwayat, dan Galeri tidak pernah dikirim ke server kami. Gambar dan video hanya dikirim ke agent AI yang Anda pilih.
+Riwayat, karakter, dan media disimpan di komputer Anda di folder `~/.prompt-studio` (Windows: `C:\Users\<nama>\.prompt-studio`). Folder ini sama dengan yang dipakai versi web, jadi riwayat lama Anda tetap terbaca. Foto, video, prompt, Riwayat, dan Galeri tidak pernah dikirim ke server kami. Gambar dan video hanya dikirim ke agent AI yang Anda pilih. Jika Anda memilih ComfyUI, foto dan prompt untuk Generate dikirim ke alamat ComfyUI Anda dan bisa tersimpan di sana.
 
 Server akun hanya menerima data akun Google Anda (nama dan email) serta nama dan sistem operasi komputer, untuk trial dan batas perangkat. Rinciannya ada di [Kebijakan Privasi](https://cps.tamaspace.web.id/privacy).
 
@@ -92,4 +93,5 @@ Server akun hanya menerima data akun Google Anda (nama dan email) serta nama dan
 - Memasang Codex dari aplikasi bisa ditolak sementara di jaringan yang dipakai banyak orang, karena GitHub membatasi permintaan per jaringan. Coba lagi sekitar satu jam kemudian atau pakai jaringan lain.
 - Linux: masuk ke Antigravity dari aplikasi tidak bisa dilakukan dalam sesi SSH, dan belum diuji di desktop dengan keyring (misalnya GNOME Keyring).
 - Composer: tanpa panduan pose, arah badan dan kepala bisa berbeda dari foto referensi. Bentuk tubuh karakter juga bisa sedikit berubah saat memakai pakaian longgar.
+- ComfyUI: wajah biasanya tidak sama dengan foto referensi, dan pose atau tangan bisa salah. Pakai Codex bila itu harus tepat. Workflow ComfyUI buatan sendiri belum bisa dipakai.
 - Karakter di Google Flow: perubahan bentuk tubuh dan panjang rambut sering kurang terlihat. Untuk bentuk tubuh, buat Base di Codex dulu, lalu pakai gambarnya sebagai referensi di Flow.
