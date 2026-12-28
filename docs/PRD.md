@@ -160,7 +160,7 @@ Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md). Pil
 - **Riwayat:** kartu job menampilkan thumbnail hasil terbaru dan jumlah hasil.
 - **Data per hasil:** teks prompt persis yang dikirim, urutan lampiran, rasio, versi Codex, model, waktu, dan durasi.
 - **Pengaturan → Generate gambar:**
-  - Pilihan mesin. Untuk ComfyUI ada kolom alamat, peringatan bahwa foto dikirim ke alamat itu dan tersimpan di sana, serta catatan bahwa wajah bisa kurang mirip.
+  - Pilihan mesin. Untuk ComfyUI ada kolom alamat, peringatan bahwa foto dikirim ke alamat itu dan tersimpan di sana, serta catatan bahwa hasilnya cocok untuk draf dan wajah biasanya tidak sama dengan foto referensi.
   - Status otomatis. Codex: terpasang, versi cukup, dan jenis login. ComfyUI: bisa dihubungi, serta file model dan node yang belum ada. Dicek saat app mulai dan saat Pengaturan dibuka; ComfyUI yang belum siap dicek lagi saat user kembali ke jendela app.
   - Tombol **Uji generate** opsional; lewat Codex memakai kuota.
   - Saklar untuk menyembunyikan fitur.

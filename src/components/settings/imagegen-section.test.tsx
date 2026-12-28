@@ -31,7 +31,7 @@ it("saves the address and names what ComfyUI lacks", async () => {
   show({ ...codex, engine: "comfyui", state: "no-address", version: undefined });
   const field = screen.getByLabelText("ComfyUI address");
   expect(screen.getByText(/photos stay in ComfyUI's input folder/)).toBeTruthy();
-  expect(screen.getByText(/faces can match the reference photos less closely/)).toBeTruthy();
+  expect(screen.getByText(/Faces usually do not match the reference photos/)).toBeTruthy();
   api.setComfyUrl.mockResolvedValue({ ...codex, engine: "comfyui", comfyUrl: "http://127.0.0.1:8188", state: "incomplete", reason: "ComfyUI is missing model files: models/vae/flux2-vae.safetensors." });
   await waitFor(() => expect(screen.getByRole("button", { name: "Recheck" })).toHaveProperty("disabled", false));
   fireEvent.change(field, { target: { value: "127.0.0.1:8188" } });
