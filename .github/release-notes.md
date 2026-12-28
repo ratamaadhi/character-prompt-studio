@@ -5,13 +5,11 @@
      names. The website shows only that section, and the release job fails if it names another version. -->
 Character Prompt Studio {{VERSION}} untuk macOS, Windows, dan Linux.
 
-## Yang baru di 0.11.0
+## Yang baru di 0.11.1
 
-- **Karakter lebih mirip dan lebih alami:** prompt Karakter ditulis ulang agar cocok untuk Google Flow dan Codex. Base selalu menampilkan seluruh badan, dan pengaturan Intensitas hanya mengubah bentuk tubuh, bukan potongan pakaian.
-- **Catatan diutamakan:** permintaan di Catatan, misalnya ganti baju, warna rambut, pose, atau latar, sekarang menang atas foto. Perubahannya bisa dilihat di Edit blok.
-- **Gaya Base lebih berbeda:** Studio bersih memakai latar polos, sedangkan Sinematik dan Editorial punya cahaya sendiri.
-- **Layout Sheet baru:** pilih Lengkap, Turnaround + wajah, atau Depan + close-up. Tiap layout punya rasio bawaan.
-- **Anchor identitas:** karakter berhijab tetap tertutup, dan kacamata tetap dipakai.
+- **Pemeriksaan pembaruan lebih andal:** aplikasi tetap bisa menemukan versi baru di jaringan yang dipakai banyak orang, misalnya VPN atau kantor. Sebelumnya pemeriksaan bisa gagal di jaringan seperti itu.
+- **Pesan gagal lebih jelas:** aplikasi membedakan masalah internet, batas permintaan, dan unduhan yang gagal, lalu memberi tombol ke halaman unduhan.
+- **Sheet hewan lebih tepat:** kuda dan hewan berkaki empat lain berdiri alami, dan hewan yang berenang seperti lumba-lumba tampil melayang. Tanda khas seperti bekas luka lebih diperhatikan.
 
 ## Unduh
 
@@ -76,6 +74,7 @@ Mulai versi 0.5.1, pesan ini dan perintah per agent juga ada di **Pengaturan ›
 
 Mulai versi 0.2.0, aplikasi memeriksa versi baru saat dibuka lalu sehari sekali, mengunduhnya di latar belakang, dan menawarkan **Mulai ulang & perbarui**. Hanya rilis yang tanda tangannya cocok yang dipasang. Pengaturannya ada di **Pengaturan › Pembaruan**.
 
+- Jika pemeriksaan pembaruan gagal di versi 0.11.0 atau sebelumnya, coba jaringan lain atau pasang versi ini secara manual satu kali.
 - Jika Anda masih memakai versi 0.1.x, pasang versi ini secara manual satu kali. Setelah itu pembaruan berjalan dari dalam aplikasi.
 - **macOS:** aplikasi harus berada di folder **Applications**, dan akun Mac Anda harus akun admin. Pembaruan tidak meminta **Open Anyway** lagi.
 - **Linux `.deb`:** aplikasi memberi tahu versi baru, tetapi pemasangannya tetap manual. Pakai AppImage jika ingin pembaruan otomatis.
