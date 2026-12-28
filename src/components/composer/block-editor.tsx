@@ -1,10 +1,11 @@
 import { ChevronDownIcon, Loader2Icon, RefreshCwIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { defaultRatio, type Analysis, type Mapping, type Slot } from "@/core/prompt/composer";
+import { defaultRatio, slotsSetByStyle, type Analysis, type Mapping, type Slot } from "@/core/prompt/composer";
 import type { FrameRatio } from "@/core/prompt/ratio";
 import type { Job } from "@/server/contract";
 import { RegenerateGate, useRegenerateBlocked } from "@/components/workspace/regenerate-gate";
+import { settingStyleNote } from "@/components/workspace/style-note";
 import { previewComposerAnalysis, regenerateComposerDraft, updateAnalysis } from "@/server/api";
 import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog";
 import { prefersReducedMotion } from "@/components/goo";
@@ -60,7 +61,7 @@ function slotSource(job: Job, key: keyof Mapping, t: (id: string, en: string) =>
   if (job.input.menu !== "composer") return undefined;
   const mapping = job.input.mapping;
   const label = mapping[key] ?? mapping.identity;
-  if (!label) return undefined;
+  if (!label || slotsSetByStyle(job.input.style).includes(key)) return undefined;
   const locked = key === "identity" || label === mapping.identity;
   return { locked, text: locked ? t(`terkunci ${label}`, `locked ${label}`) : t(`dari ${label}`, `from ${label}`) };
 }
@@ -87,6 +88,7 @@ export function ComposerBlockEditor({
 }) {
   const { locale, t } = useLocale();
   const { choice, selection } = useRunner();
+  const style = job.input.menu === "composer" ? job.input.style : undefined;
   const runnerLabel = choice?.label ?? job.runner.label;
   const localeRef = useRef(locale);
   localeRef.current = locale;
@@ -597,6 +599,7 @@ export function ComposerBlockEditor({
             title={t("Latar", "Scene")}
             slot="scene"
             source={slotSource(job, "background", t)}
+            note={settingStyleNote(style, locale)}
             limit="soft"
             busy={busySlot}
             sectionRef={setSectionRef("scene")}
@@ -642,6 +645,7 @@ export function ComposerBlockEditor({
             title={t("Cahaya & grade", "Light & grade")}
             slot="light"
             source={slotSource(job, "light", t)}
+            note={slotsSetByStyle(style).includes("light") ? t("Gaya ini mengatur cahayanya sendiri, jadi blok ini tidak masuk ke prompt.", "This style sets its own light, so this block is not used in the prompt.") : undefined}
             limit="soft"
             busy={busySlot}
             sectionRef={setSectionRef("light")}
@@ -782,7 +786,7 @@ function Block({
   slot: Slot;
   source?: { locked: boolean; text: string } | undefined;
   text: string;
-  note?: string;
+  note?: string | undefined;
   limit?: "hard" | "soft" | "none";
   busy: Slot | null;
   sectionRef?: (el: HTMLElement | null) => void;

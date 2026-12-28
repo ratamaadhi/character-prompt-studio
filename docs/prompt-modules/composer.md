@@ -54,6 +54,11 @@ photo and number the remaining images again. `prompts` describe the pose in word
 from the mannequin, sent last as `poseGuide.label`, and only add `poseActions`. A scene or light that shares the outfit or
 pose photo is described in words, with a warning. A pose photo that the notes mention is still sent.
 
+Styles set their own look (D46), with sentences shared with Character in `look.ts`. `studio-clean` replaces the scene and
+light slots with a plain backdrop and softbox light; `cinematic` and `editorial` replace the light slot and drop light from
+the scene objects. The look is its own sentence right after the frame. An image that only filled a replaced slot is not
+attached, and the rest are numbered again; `slotsSetByStyle` records the replaced slots. `raw-mobile` copies both.
+
 Background preset derives from matching: identity, outfit and pose lock to image 1;
 scene and grade copy image 2. Pose preset locks identity, outfit, scene and grade
 to image 1, copying pose/camera from image 2. A remapping replaces either default;

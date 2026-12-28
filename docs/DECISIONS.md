@@ -282,7 +282,7 @@ Disetujui pemilik 2026-12-27. Sebelumnya tiap gaya hanya mengganti lensa dan jen
 - **Sinematik** memakai latar foto yang lebih gelap dan blur, cahaya samping hangat, dan bayangan dingin. Rasio 2.39:1 dihapus karena karakter seluruh badan menjadi terlalu kecil; rasio hanya datang dari pilihan pengguna.
 - **Editorial** memakai latar foto dengan satu cahaya keras dari atas samping, kontras tinggi, dan warna tegas.
 - **Cahaya pengganti.** Di Sinematik dan Editorial, cahaya ditulis sebagai kalimat sendiri di awal prompt, cahaya foto dilarang disalin, dan keterangan cahaya di blok Latar dibuang. Saat cahaya hanya disebut di baris kamera, Flow tetap memakai cahaya foto.
-- **Raw mobile** tidak berubah. Gaya di Composer dan Motion juga tidak berubah.
+- **Raw mobile** tidak berubah. Gaya di Composer dan Motion juga tidak berubah (Composer berubah di D46).
 
 ## D41 — Layout Sheet dinamai menurut isinya dan punya rasio sendiri; kacamata tetap di anchor (mengubah D28 untuk Sheet Karakter)
 
@@ -333,3 +333,16 @@ Disetujui pemilik 2026-12-28 setelah uji di RTX 3060 12 GB dengan satu job Compo
 - **Keamanan.** ComfyUI tidak punya login bawaan. Panduan menyarankan alamat lokal atau jaringan privat, bukan membuka port ke semua jaringan. App memberi tahu bahwa foto dikirim ke alamat itu dan bisa tersimpan di sana.
 - **Hasil uji.** Klein 4B menghasilkan gambar 768 × 1360 dalam 35–53 detik. Pakaian dan latarnya dekat dengan referensi, tetapi wajahnya belum mirip, sehingga Codex tetap bawaan dan batas ini disebut di Pengaturan. Token `@image_N` dan `image N` memberi hasil hampir sama, jadi tidak ada varian prompt per model. MOSS kehabisan VRAM untuk tiga foto di 1 megapiksel; pada setengah ukuran hasilnya tidak mengikuti referensi. MOSS bisa dipakai lewat workflow sendiri.
 - **Mesin lain.** Batas antara Generate dan mesinnya dibuat umum agar API seperti OpenAI Images, Kling, MiniMax, dan Higgsfield bisa menyusul lewat keputusan tersendiri. Larangan integrasi Google Flow (D11) tetap berlaku.
+
+## D46 — Gaya Composer mengatur latar dan cahaya (mengubah D20 dan D40 untuk Composer)
+
+Disetujui pemilik 2026-12-28. Sebelumnya gaya hanya mengganti kalimat kamera dan akhir prompt, sedangkan latar, cahaya, dan warna tetap disalin dari foto. Pada uji lima gambar, perbedaan antargaya tidak lebih besar daripada perbedaan dua hasil Raw mobile.
+
+- **Raw mobile** (bawaan) tidak berubah: latar dan cahaya mengikuti foto.
+- **Studio bersih** memakai latar abu-abu polos dan cahaya softbox. Foto di slot Background dan Cahaya tidak dipakai.
+- **Sinematik** dan **Editorial** memakai latar dari foto dengan cahaya yang sama seperti D40. Foto di slot Cahaya tidak dipakai, dan keterangan cahaya di daftar objek latar dibuang.
+- **Aturan bersama.** Kalimat cahaya dan latar studio dipakai bersama Karakter lewat `src/core/prompt/look.ts`.
+- **Lampiran.** Foto yang hanya mengisi slot yang diganti gaya tidak dikirim, dan gambar sisanya dinomori ulang seperti di D37. Foto itu tetap dikirim bila disebut di Catatan.
+- **Pemberitahuan.** Composer menandai slot itu dengan label GAYA dan menjelaskannya di bawah pilihan gaya. Edit blok dan Riwayat juga menunjukkannya.
+- **Job lama** tidak berubah sampai bloknya disimpan lagi atau dianalisis ulang.
+- **Hasil uji.** Tiga gambar dari job yang sama menunjukkan latar dan cahaya yang jelas berbeda; wajah, pose, dan pakaian tetap terjaga.

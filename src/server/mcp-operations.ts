@@ -2,7 +2,7 @@ import { IMAGE_ENGINES } from "../core/runner/imagegen-availability.ts";
 import * as z from "zod";
 import { DEFAULT_LOCALE, type Locale } from "../core/locale.ts";
 import { sheetVariants } from "../core/prompt/character.ts";
-import { defaultMappings, STEP_PANELS, type Preset as ComposerPreset } from "../core/prompt/composer.ts";
+import { defaultMappings, isOutfitPhoto, STEP_PANELS, type Preset as ComposerPreset } from "../core/prompt/composer.ts";
 import { attachmentGuideFor, motionSpeedOptions, styleOptions as motionStyleOptions } from "../core/prompt/motion.ts";
 import { frameRatios, IMAGE_RATIOS } from "../core/prompt/ratio.ts";
 import { replaceableOptions } from "../core/prompt/reverse.ts";
@@ -178,7 +178,7 @@ export const composerJobInputSchema = z
       .describe("ID Karakter Tersimpan sebagai identitas beku."),
     notes: z.string().optional().describe("Catatan tambahan untuk Composer."),
     variants: z.literal([1, 2, 3, 4]).optional().describe("Jumlah varian prompt (1–4)."),
-    style: z.enum(styles).optional().describe("Preset kamera dan gaya."),
+    style: z.enum(styles).optional().describe("Gaya gambar. raw-mobile: latar dan cahaya dari foto; studio-clean: latar abu-abu polos dan softbox, foto background dan light tidak dipakai; cinematic dan editorial: latar dari foto, cahaya diatur gaya."),
     ratio: z.enum(frameRatios).optional().describe("Rasio output di setiap prompt (bawaan 9:16)."),
     separateOutfit: z.boolean().optional().describe(`Pisahkan outfit dari orang yang memakainya, agar wajah dan tubuhnya tidak terbawa. Hasilnya dua tahap: generate panel ${STEP_PANELS.outfit} (foto outfit) dulu, lalu panel varian, yang otomatis memakai foto outfit terbaru. Agar pose lebih mirip, generate juga panel ${STEP_PANELS.pose} (panduan pose, opsional) sebelum panel varian; teks panel varian ikut berubah setelah panduan jadi. Hanya berlaku bila outfit berasal dari gambar selain identity.`),
   })
@@ -465,7 +465,7 @@ function projectAttachments(job: Job): McpAttachmentView[] {
   const attachments: McpAttachmentView[] = job.result.attachments.map((attachment) => {
     const uploadId = resolveAttachmentUploadId(job, attachment.label);
     // The stored image is the photo with the wearer; the final prompts send the outfit photo instead (D37).
-    if (attachment.from && job.input.menu === "composer" && attachment.from === job.input.mapping.outfit) {
+    if (job.input.menu === "composer" && isOutfitPhoto(job.input, attachment.from)) {
       return { order: attachment.order, label: attachment.label, kind: "image" as const, ...(uploadId !== undefined ? { uploadId } : {}) };
     }
     return {

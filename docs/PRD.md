@@ -71,6 +71,7 @@ Persyaratan runner:
 - Varian 1–4 (default 1): identitas dibekukan sekali, pose/kamera divariasikan.
 - **Rasio output**: 1:1, 4:5, 5:4, 3:4, 4:3, 2:3, 3:2, 9:16 (default), atau 16:9. Berlaku untuk semua varian, ditulis di slot Frame, dan bisa diubah lewat Edit blok tanpa memanggil runner.
 - **Pisahkan outfit dari orangnya** (D37, default mati): tampil bila outfit bukan dari gambar Identitas. Hasilnya: prompt **Foto outfit** (pakaian saja, tanpa orang), prompt **Panduan pose** (manekin polos, opsional), lalu **Gambar akhir** 1–4 varian yang memakai keduanya. Hasil terbaru tiap langkah terpilih otomatis dan bisa diganti dari hasil lain, Galeri, atau unggahan. Tanpa panduan, pose dijelaskan lewat teks.
+- **Gaya** (D46): Raw mobile (default) mengikuti latar dan cahaya foto. Studio bersih memakai latar abu-abu polos dan softbox. Sinematik dan Editorial memakai latar foto dengan cahaya sendiri. Slot yang diatur gaya ditandai GAYA dan fotonya tidak dikirim bila tidak dipakai di bagian lain.
 - Prompt dibangun dari arsitektur 7 slot hasil generalisasi `matching`: Frame, Identitas, Pose, Outfit, Scene, Cahaya & grade, Realism tail. Tiap slot dinyatakan *locked from @image_k* atau *copied from @image_k*.
 
 ### 3. Motion

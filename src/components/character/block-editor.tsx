@@ -5,14 +5,13 @@ import {
   blockWordCounts,
   defaultSheetRatio,
   intensityKnob,
-  replacesPhotoLight,
-  usesPhotoSetting,
   type Analysis,
   type Slot,
 } from "@/core/prompt/character";
 import type { ImageRatio } from "@/core/prompt/ratio";
 import type { Job } from "@/server/contract";
 import { RegenerateGate, useRegenerateBlocked } from "@/components/workspace/regenerate-gate";
+import { settingStyleNote } from "@/components/workspace/style-note";
 import { regenerateSlot, updateAnalysis } from "@/server/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -88,7 +87,7 @@ export function CharacterBlockEditor({
   onClose: () => void;
   onSaved: (job: Job) => void;
 }) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const { selection } = useRunner();
   const humanShortFields: [Exclude<keyof Human, "pronoun">, string][] = [
     ["descriptor", t("Sebutan subjek", "Subject descriptor")],
@@ -162,6 +161,7 @@ export function CharacterBlockEditor({
   const canSave = dirty || job.rawEdited;
   const orNull = (key: string, value: string) => (NULLABLE.has(key) && !value.trim() ? null : value);
 
+  const settingNote = settingStyleNote(options.style, locale);
   const knob = intensityKnob(draft, options);
   const clothingMeterNote = draft.wornItems?.trim() ? t("termasuk Aksesori", "includes Accessories") : undefined;
   const anchorOn = !!options.sheetAsIdentityAnchor;
@@ -733,22 +733,7 @@ export function CharacterBlockEditor({
                   updateDraft((d) => ({ ...d, environment: s }));
                 }}
               />
-              {!usesPhotoSetting(options.style) && (
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    "Gaya Studio bersih memakai latar polos, jadi blok ini tidak masuk ke prompt.",
-                    "Clean studio uses a plain backdrop, so this block is not used in the prompt.",
-                  )}
-                </p>
-              )}
-              {replacesPhotoLight(options.style) && (
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    "Gaya ini mengatur cahayanya sendiri, jadi keterangan cahaya di blok ini tidak masuk ke prompt.",
-                    "This style sets its own light, so lighting details in this block are not used in the prompt.",
-                  )}
-                </p>
-              )}
+              {settingNote && <p className="text-xs text-muted-foreground">{settingNote}</p>}
             </Block>
             </RegenerateGate>
           </fieldset>

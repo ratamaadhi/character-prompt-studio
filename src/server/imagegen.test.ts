@@ -149,6 +149,20 @@ describe('image generation', () => {
     expect(calls[0]!.req.images.map((i) => i.path)).toEqual([prepared('face'), prepared('outfit')]);
   });
 
+  it('sends the photos a style still uses, with the outfit from its own photo (D46)', async () => {
+    for (const id of ['face', 'worn', 'lamp', 'wall']) upload(id);
+    const sent = [['face', 1], ['worn', 2], ['wall', 4]] as const;
+    job({
+      menu: 'composer', uploads: ['face', 'worn', 'lamp', 'wall'].map((id) => db.upload(id).view),
+      input: { menu: 'composer', style: 'cinematic', preset: 'matching', images: [{ label: '@image_1', uploadId: 'face' }, { label: '@image_2', uploadId: 'worn' }, { label: '@image_3', uploadId: 'lamp' }, { label: '@image_4', uploadId: 'wall' }], mapping: { identity: '@image_1', outfit: '@image_2', pose: '@image_2', background: '@image_4', light: '@image_3' } },
+      panels: [{ index: 0, text: 'final', edited: false }],
+      result: { prompts: ['final'], slotsSetByStyle: ['light'], refusal: null, attachments: sent.map(([id, n], i) => ({ order: i + 1, label: `@image_${i + 1}`, from: `@image_${n}` as const, image: { path: prepared(id), mimeType: 'image/jpeg' as const } })) },
+    });
+    await service().imagegen.generate('job', 0, 'auto');
+    await until(() => calls.length === 1);
+    expect(calls[0]!.req.images.map((image) => image.path)).toEqual(sent.map(([id]) => prepared(id)));
+  });
+
   describe('with a separate outfit photo', () => {
     const attachment = (n: number, id: string) => ({ order: n, label: `@image_${n}`, from: `@image_${n}` as const, image: { path: prepared(id), mimeType: 'image/jpeg' as const } });
     function outfitJob() {
