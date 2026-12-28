@@ -31,3 +31,12 @@ export function promptWithRatio(prompt: string, ratio: ImageRatio): string {
   const phrase = framePhrase(ratio);
   return phrase ? `${capitalize(phrase)} frame.\n${prompt}` : prompt;
 }
+
+const STATED_FRAME = /\b(?:square|vertical|horizontal) (\d{1,2}):(\d{1,2})\b/i;
+
+/** Width divided by height of the first frame a prompt states, e.g. "vertical 9:16"; undefined when it states none. */
+export function statedAspect(prompt: string): number | undefined {
+  const match = STATED_FRAME.exec(prompt);
+  const aspect = match ? Number(match[1]) / Number(match[2]) : 0;
+  return Number.isFinite(aspect) && aspect > 0 ? aspect : undefined;
+}

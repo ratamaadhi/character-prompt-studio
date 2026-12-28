@@ -18,7 +18,7 @@ import { RunnerError } from "./types.ts";
 import type { GeneratedImage, GenerateImageRequest, ImageGenerator } from "./imagegen.ts";
 import { promptWithRatio } from "../prompt/ratio.ts";
 
-import { IMAGEGEN_MIN_VERSION, availabilityReason, type ImagegenState } from "./imagegen-availability.ts";
+import { IMAGEGEN_MIN_VERSION, availabilityReason, type ImagegenAvailability, type ImagegenState } from "./imagegen-availability.ts";
 
 const DEFAULT_TIMEOUT_MS = 6 * 60_000;
 
@@ -114,13 +114,6 @@ function statusReason(events: Event[]): string | undefined {
 }
 
 // ---------- Availability ----------
-
-export interface ImagegenAvailability {
-  state: ImagegenState;
-  version?: string;
-  /** For display, absent when ready. */
-  reason?: string;
-}
 
 /** Installed, new enough, and logged in with a ChatGPT plan that includes images. */
 export async function imagegenAvailability(opts: { command?: string; env?: NodeJS.ProcessEnv; timeoutMs?: number; locale?: Locale } = {}): Promise<ImagegenAvailability> {

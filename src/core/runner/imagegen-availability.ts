@@ -1,8 +1,15 @@
 import { translate, type Locale } from "../locale.ts";
 
 export const IMAGEGEN_MIN_VERSION = "0.175.0";
-export const IMAGEGEN_STATES = ["ready", "not-installed", "account-missing", "outdated", "not-logged-in", "api-key", "free-plan", "unknown"] as const;
+export const IMAGEGEN_STATES = ["ready", "not-installed", "account-missing", "outdated", "not-logged-in", "api-key", "free-plan", "unknown", "no-address", "unreachable", "incomplete"] as const;
 export type ImagegenState = (typeof IMAGEGEN_STATES)[number];
+
+export interface ImagegenAvailability {
+  state: ImagegenState;
+  version?: string;
+  /** For display, absent when ready. */
+  reason?: string;
+}
 
 const REASONS: Record<Exclude<ImagegenState, "ready">, [string, string]> = {
   "not-installed": ["Codex CLI tidak terpasang.", "Codex CLI is not installed."],
@@ -12,6 +19,9 @@ const REASONS: Record<Exclude<ImagegenState, "ready">, [string, string]> = {
   "api-key": ["Perlu login ChatGPT berbayar (login API key tidak mendapat generate gambar).", "Image generation requires signing in with a paid ChatGPT account."],
   "free-plan": ["Paket ChatGPT Free tidak mendapat generate gambar. Upgrade paketnya, atau pilih akun Codex lain di Pengaturan.", "The ChatGPT Free plan does not include image generation. Upgrade it, or choose another Codex account in Settings."],
   unknown: ["Status login Codex tidak terbaca.", "Could not read Codex sign-in status."],
+  "no-address": ["Alamat ComfyUI belum diisi di Pengaturan.", "Enter the ComfyUI address in Settings."],
+  unreachable: ["ComfyUI tidak dapat dihubungi. Pastikan ComfyUI berjalan dan alamatnya benar.", "Could not reach ComfyUI. Make sure it is running and the address is correct."],
+  incomplete: ["File model atau node yang diperlukan belum ada di ComfyUI.", "ComfyUI is missing model files or nodes that image generation needs."],
 };
 
 export function availabilityReason(state: Exclude<ImagegenState, "ready">, locale: Locale): string {

@@ -17,7 +17,10 @@ export type ImagegenBackendFactory = (db: Store) => Promise<ImagegenBackend>;
 type Text = [string, string];
 
 /** An engine's limits and wording. */
+export type ImageEngineId = 'codex' | 'comfyui';
+
 export interface ImageEngine {
+  id: ImageEngineId;
   /** Images generated at the same time. */
   maxRunning: number;
   /** Shown when a check finds the engine not ready without saying why. */
@@ -26,8 +29,18 @@ export interface ImageEngine {
   errors: Record<'unavailable' | 'auth' | 'runner-failed', Text>;
   /** Whether a failure message only says the engine stopped, so `errors` reads better. */
   isBareFailure(message: string): boolean;
+  /** Whether a failure before the first image can mean the user has no image generation at all. */
+  failureMayMeanNoAccess: boolean;
 }
 
 export const IMAGEGEN_SETTINGS_KEY = 'imagegen';
-/** `accountId`: Codex account that generates; absent = the system login. */
-export interface ImagegenSettings { enabled: boolean; accountId?: string; test?: ImagegenStatus['test'] }
+export interface ImagegenSettings {
+  enabled: boolean;
+  /** Absent = Codex. */
+  engine?: ImageEngineId;
+  /** Codex account that generates; absent = the system login. */
+  accountId?: string;
+  /** Address of the user's ComfyUI. */
+  comfyUrl?: string;
+  test?: ImagegenStatus['test'];
+}

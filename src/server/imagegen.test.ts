@@ -8,8 +8,9 @@ import { Service } from './service.server.ts';
 import type { GenerateImageRequest } from '../core/runner/imagegen.ts';
 import { RunnerError } from '../core/runner/types.ts';
 import { STEP_PANELS } from '../core/prompt/composer.ts';
-import type { ImagegenBackend } from './image-engine.server.ts';
+import { IMAGEGEN_SETTINGS_KEY, type ImagegenBackend } from './image-engine.server.ts';
 import type { Job } from './contract.ts';
+import { fakeComfy } from '../core/runner/comfyui.fake.ts';
 
 let dir: string;
 let db: Store;
@@ -342,5 +343,62 @@ describe('image generation', () => {
     db.saveGeneration({ id: 'old', jobId: 'job', panelIndex: 0, status: 'running', ratio: 'auto', createdAt: new Date().toISOString(), sent: { prompt: 'p', attachments: [] } });
     service();
     expect(db.generation('old')).toMatchObject({ status: 'cancelled', error: 'Dihentikan karena app ditutup.' });
+  });
+});
+
+describe('ComfyUI as the engine', () => {
+  const choose = (comfyUrl?: string) => db.setSetting(IMAGEGEN_SETTINGS_KEY, { enabled: true, engine: 'comfyui', ...(comfyUrl ? { comfyUrl } : {}) });
+
+  it('generates one image at a time on the chosen address and stores it', async () => {
+    const comfy = await fakeComfy();
+    try {
+      comfy.state.image = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#a03020' } }).png().toBuffer();
+      comfy.state.mode = 'hold';
+      choose(comfy.url);
+      job();
+      await sharp({ create: { width: 30, height: 20, channels: 3, background: '#203040' } }).jpeg().toFile(prepared('photo'));
+      const s = new Service(db);
+      const first = await s.imagegen.generate('job', 0, 'auto');
+      const second = await s.imagegen.generate('job', 1, 'auto');
+      await until(() => comfy.state.prompts.length === 1);
+      expect(db.generation(second.id).status).toBe('queued');
+
+      comfy.state.mode = 'run';
+      s.imagegen.cancel(first.id);
+      await until(() => db.generation(second.id).status === 'done');
+      expect(db.generation(first.id).status).toBe('cancelled');
+      expect(comfy.state.interrupted).toEqual([comfy.state.prompts[0]!.id]);
+      expect(db.generation(second.id)).toMatchObject({ sent: { prompt: 'sheet prompt' }, uploadId: expect.any(String) });
+      expect(db.generation(second.id).codexVersion).toBeUndefined();
+    } finally {
+      await comfy.close();
+    }
+  });
+
+  it('keeps Generate available after a failed run and never falls back to Codex', async () => {
+    const comfy = await fakeComfy();
+    try {
+      comfy.state.history = { status: { status_str: 'error', messages: [['execution_error', { exception_type: 'ValueError', exception_message: 'bad shape' }]] } };
+      choose(comfy.url);
+      job();
+      await sharp({ create: { width: 30, height: 20, channels: 3, background: '#203040' } }).jpeg().toFile(prepared('photo'));
+      const s = new Service(db);
+      const { id } = await s.imagegen.generate('job', 0, 'auto');
+      await until(() => db.generation(id).status === 'failed');
+      expect(db.generation(id).error).toContain('bad shape');
+      const status = await s.imagegen.getStatus(true);
+      expect(status).toMatchObject({ state: 'ready' });
+      expect(status.test).toBeUndefined();
+    } finally {
+      await comfy.close();
+    }
+  });
+
+  it('asks for an address first', async () => {
+    choose();
+    job();
+    const s = new Service(db);
+    expect(await s.imagegen.getStatus()).toMatchObject({ state: 'no-address' });
+    await expect(s.imagegen.generate('job', 0, 'auto')).rejects.toThrow(/ComfyUI/);
   });
 });

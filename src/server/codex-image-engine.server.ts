@@ -9,6 +9,7 @@ import { accountFolder, accountTarget, holdAccount } from './runner-lookup.serve
 import type { Store } from './store.server.ts';
 
 export const codexImageEngine: ImageEngine = {
+  id: 'codex',
   maxRunning: 2,
   notReady: ['Codex belum siap.', 'Codex is not ready.'],
   errors: {
@@ -17,6 +18,7 @@ export const codexImageEngine: ImageEngine = {
     'runner-failed': ['Codex tidak menghasilkan gambar.', 'Codex did not produce an image.'],
   },
   isBareFailure: (message) => /^Codex (failed|gagal)|^Could not run Codex/.test(message),
+  failureMayMeanNoAccess: true,
 };
 
 /** The chosen Codex account. Without a choice: the system login, or the first account when Codex is not on this system. */
