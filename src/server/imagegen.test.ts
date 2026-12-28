@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { Store } from './store.server.ts';
 import { Service } from './service.server.ts';
-import type { GenerateImageRequest } from '../core/runner/codex-imagegen.ts';
+import type { GenerateImageRequest } from '../core/runner/imagegen.ts';
 import { RunnerError } from '../core/runner/types.ts';
 import { STEP_PANELS } from '../core/prompt/composer.ts';
-import type { ImagegenBackend } from './imagegen.server.ts';
+import type { ImagegenBackend } from './image-engine.server.ts';
 import type { Job } from './contract.ts';
 
 let dir: string;

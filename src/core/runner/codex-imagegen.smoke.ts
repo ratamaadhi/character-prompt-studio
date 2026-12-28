@@ -4,7 +4,8 @@ import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createCodexImageGenerator, IMAGE_RATIOS, imagegenAvailability, type ImageRatio } from "./codex-imagegen.ts";
+import { IMAGE_RATIOS, type ImageRatio } from "../prompt/ratio.ts";
+import { createCodexImageGenerator, imagegenAvailability } from "./codex-imagegen.ts";
 
 const ratio = (process.argv[2] ?? "auto") as ImageRatio;
 if (!IMAGE_RATIOS.includes(ratio)) throw new Error(`Ratio must be one of ${IMAGE_RATIOS.join(", ")}.`);

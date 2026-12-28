@@ -14,13 +14,11 @@ import { asRunnerError, failureText, runLocked, type Event } from "./codex.ts";
 import { withRpcSession } from "./json-rpc.ts";
 import { runProcess, type ProcessResult } from "./process.ts";
 import { withQuotaKind } from "./quota.ts";
-import { RunnerError, type ImageInput } from "./types.ts";
-import { promptWithRatio, type ImageRatio } from "../prompt/ratio.ts";
+import { RunnerError } from "./types.ts";
+import type { GeneratedImage, GenerateImageRequest, ImageGenerator } from "./imagegen.ts";
+import { promptWithRatio } from "../prompt/ratio.ts";
 
 import { IMAGEGEN_MIN_VERSION, availabilityReason, type ImagegenState } from "./imagegen-availability.ts";
-
-export { IMAGEGEN_MIN_VERSION, type ImagegenState } from "./imagegen-availability.ts";
-export { IMAGE_RATIOS, promptWithRatio, type ImageRatio } from "../prompt/ratio.ts";
 
 const DEFAULT_TIMEOUT_MS = 6 * 60_000;
 
@@ -37,34 +35,7 @@ const STATUS_SCHEMA = {
   properties: { status: { type: "string", enum: ["generated", "failed"] }, reason: { type: ["string", "null"] } },
 };
 
-export interface GenerateImageRequest {
-  /** The prompt exactly as the app shows it. */
-  prompt: string;
-  /** Reference images in attachment order (@image_1 first). */
-  images: ImageInput[];
-  ratio: ImageRatio;
-  /** Fresh empty directory; the generated image is copied here. The caller deletes it. */
-  workDir: string;
-  signal: AbortSignal;
-  /** Codex model that drives the tool call; undefined = Codex's default. */
-  model?: string;
-  timeoutMs?: number;
-  locale?: Locale;
-}
-
-export interface GeneratedImage {
-  /** Image inside workDir. */
-  path: string;
-  /** The exact prompt sent, ratio sentence included. */
-  sentPrompt: string;
-  durationMs: number;
-}
-
-export interface CodexImageGenerator {
-  generateImage(req: GenerateImageRequest): Promise<GeneratedImage>;
-}
-
-export function createCodexImageGenerator(opts: { command?: string; env?: NodeJS.ProcessEnv } = {}): CodexImageGenerator {
+export function createCodexImageGenerator(opts: { command?: string; env?: NodeJS.ProcessEnv } = {}): ImageGenerator {
   const command = opts.command ?? "codex";
   const codexHome = opts.env?.CODEX_HOME ?? process.env.CODEX_HOME ?? join(homedir(), ".codex");
 

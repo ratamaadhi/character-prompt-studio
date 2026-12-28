@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server";
 import sharp from "sharp";
-import type { ImagegenBackend } from "./imagegen.server.ts";
+import type { ImagegenBackend } from "./image-engine.server.ts";
 import {
   ADMIN_MCP_PATHS,
   handleAdminMcp,

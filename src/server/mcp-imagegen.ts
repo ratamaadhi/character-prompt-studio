@@ -3,7 +3,7 @@ import { panelName, picksGenerateRatio } from "../lib/imagegen-names.ts";
 import { createHash } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
-import { IMAGE_RATIOS, type ImageRatio } from "../core/runner/codex-imagegen.ts";
+import { IMAGE_RATIOS, type ImageRatio } from "../core/prompt/ratio.ts";
 import { IMAGEGEN_STATES } from "../core/runner/imagegen-availability.ts";
 import type { Generation, ImagegenStatus, Job } from "./contract.ts";
 import { IMAGEGEN_TEST_PROMPT, type GenerationSnapshot } from "./imagegen.server.ts";

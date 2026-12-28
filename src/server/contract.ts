@@ -15,7 +15,7 @@ import type * as character from "../core/prompt/character.ts";
 import type * as motion from "../core/prompt/motion.ts";
 import type * as reverse from "../core/prompt/reverse.ts";
 import type { FrameRatio, ImageRatio } from "../core/prompt/ratio.ts";
-import type { ImagegenState } from "../core/runner/codex-imagegen.ts";
+import type { ImagegenState } from "../core/runner/imagegen-availability.ts";
 
 export type { FrameRatio, ImageRatio };
 

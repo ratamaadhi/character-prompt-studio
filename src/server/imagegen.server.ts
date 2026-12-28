@@ -1,15 +1,13 @@
 import { translate, type Locale } from '../core/locale.ts';
-// Image generation through the user's Codex (D22): status, queue, and storing results.
+// Image generation (D22, D45): status, queue, and storing results.
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { createCodexImageGenerator, imagegenAvailability, promptWithRatio, type GenerateImageRequest, type GeneratedImage, type ImageRatio, IMAGE_RATIOS } from '../core/runner/codex-imagegen.ts';
-import { resolveRunnerCommand } from '../core/runner/detect.ts';
-import { availabilityReason } from '../core/runner/imagegen-availability.ts';
-import { accountEnv, hasToken } from '../core/agents/account.ts';
-import { accountFolder, accountTarget, holdAccount } from './runner-lookup.server.ts';
+import { IMAGE_RATIOS, promptWithRatio, type ImageRatio } from '../core/prompt/ratio.ts';
+import { codexImageBackend, codexImageEngine } from './codex-image-engine.server.ts';
+import { IMAGEGEN_SETTINGS_KEY, type ImagegenBackendFactory, type ImagegenSettings } from './image-engine.server.ts';
 import { RunnerError, type ImageInput } from '../core/runner/types.ts';
 import type { Store } from './store.server.ts';
 import { assertWorkAllowed } from './work-gate.server.ts';
@@ -17,13 +15,6 @@ import { panelName, picksGenerateRatio } from '../lib/imagegen-names.ts';
 import { composerPanelMedia, missingStepPhoto } from '../lib/job-media.ts';
 import type { Generation, ImagegenStatus, Job, Upload, UploadOrigin } from './contract.ts';
 
-/** What the server needs from Codex; tests inject a fake. */
-export interface ImagegenBackend {
-  /** The app-managed Codex account it runs on; absent = the system login. */
-  accountId?: string;
-  generate(req: GenerateImageRequest): Promise<GeneratedImage>;
-  availability(locale?: Locale): Promise<Pick<ImagegenStatus, 'state' | 'version' | 'reason'>>;
-}
 type Attachment = ImageInput & { label: string; name: string };
 function missingAttachment(locale: Locale, label?: string): string {
   return translate(locale,
@@ -36,43 +27,11 @@ function missingAttachment(locale: Locale, label?: string): string {
   );
 }
 
-export type ImagegenBackendFactory = (db: Store) => Promise<ImagegenBackend>;
-
-/** The chosen Codex account. Without a choice: the system login, or the first account when Codex is not on this system. */
-async function imagegenAccountId(db: Store, systemCodex: boolean): Promise<string | undefined> {
-  const chosen = db.setting<StoredSettings>(SETTINGS_KEY)?.accountId;
-  if (chosen || systemCodex) return chosen;
-  for (const account of db.agentAccounts()) if (account.agentId === 'codex' && await hasToken('codex', accountFolder(db, account))) return account.id;
-  return undefined;
-}
-
-const unavailable = (state: 'not-installed' | 'account-missing', accountId?: string): ImagegenBackend => ({
-  ...(accountId ? { accountId } : {}),
-  generate: () => Promise.reject(new RunnerError('codex', 'unavailable', availabilityReason(state, 'en'))),
-  availability: async (locale = 'id') => ({ state, reason: availabilityReason(state, locale) }),
-});
-
-export const defaultImagegenBackend: ImagegenBackendFactory = async (db) => {
-  const { path } = await resolveRunnerCommand('codex', { overrides: db.runnerPaths() });
-  const accountId = await imagegenAccountId(db, Boolean(path));
-  if (accountId) {
-    // A deleted account is reported; generating never switches to another one.
-    if (!db.agentAccounts().some(a => a.id === accountId)) return unavailable('account-missing', accountId);
-    const target = await accountTarget(db, accountId).catch(() => undefined);
-    if (!target) return unavailable('not-installed', accountId);
-    const { command, folder } = target;
-    const env = accountEnv('codex', folder);
-    return { accountId, generate: (req) => holdAccount(accountId, () => createCodexImageGenerator({ command, env }).generateImage(req)), availability: (locale = 'id') => imagegenAvailability({ command, env, locale }) };
-  }
-  if (!path) return unavailable('not-installed');
-  return { generate: createCodexImageGenerator({ command: path }).generateImage, availability: (locale = 'id') => imagegenAvailability({ command: path, locale }) };
-};
-
 /** Stores media; the type comes from the bytes, never from the caller. */
 export type Ingest = (buffer: Buffer, name: string, origin?: UploadOrigin) => Promise<Upload>;
 
-const MAX_RUNNING = 2;
-const SETTINGS_KEY = 'imagegen';
+/** The engine that generates. */
+const engine = codexImageEngine;
 export const IMAGEGEN_TEST_PROMPT = 'A small glossy red ceramic cup on a plain white table, soft daylight, photographic.';
 const TEST_PROMPT = IMAGEGEN_TEST_PROMPT;
 
@@ -101,20 +60,15 @@ export interface GenerationSnapshot {
   snapshotHash: string;
 }
 
-/** `accountId`: Codex account that generates; absent = the system login. */
-interface StoredSettings { enabled: boolean; accountId?: string; test?: ImagegenStatus['test'] }
-
-const ERRORS: Record<string, [string, string]> = {
-  unavailable: ['Codex tidak tersedia.', 'Codex is unavailable.'],
-  auth: ['Codex belum login dengan akun ChatGPT.', 'Sign in to Codex with a ChatGPT account.'],
+const ERRORS = {
   timeout: ['Waktu generate gambar habis.', 'Image generation timed out.'],
   aborted: ['Generate dibatalkan.', 'Image generation was cancelled.'],
   refused: ['Permintaan ditolak oleh kebijakan konten.', 'The request was refused by the content policy.'],
-  'runner-failed': ['Codex tidak menghasilkan gambar.', 'Codex did not produce an image.'],
-};
+  ...engine.errors,
+} satisfies Record<string, [string, string]>;
 
 function imagegenError(locale: Locale, kind: string): string {
-  return translate(locale, ...(ERRORS[kind] ?? ERRORS['runner-failed']!));
+  return translate(locale, ...(kind in ERRORS ? ERRORS[kind as keyof typeof ERRORS] : ERRORS['runner-failed']));
 }
 
 export class Imagegen {
@@ -123,13 +77,13 @@ export class Imagegen {
   private active = new Map<string, AbortController>();
   private status?: { locale: Locale; promise: Promise<ImagegenStatus> };
 
-  constructor(private readonly db: Store, private readonly ingest: Ingest, private readonly backend: ImagegenBackendFactory = defaultImagegenBackend) {
+  constructor(private readonly db: Store, private readonly ingest: Ingest, private readonly backend: ImagegenBackendFactory = codexImageBackend) {
     // Nothing survives a restart: generations left queued or running are over.
     for (const g of db.generations()) if (g.status === 'queued' || g.status === 'running') this.finish(g, { status: 'cancelled', error: translate(g.locale ?? 'id', 'Dihentikan karena app ditutup.', 'Stopped because the app closed.') });
   }
 
-  private settings(): StoredSettings { return this.db.setting<StoredSettings>(SETTINGS_KEY) ?? { enabled: true }; }
-  private saveSettings(change: Partial<StoredSettings>) { this.db.setSetting(SETTINGS_KEY, { ...this.settings(), ...change }); this.status = undefined; }
+  private settings(): ImagegenSettings { return this.db.setting<ImagegenSettings>(IMAGEGEN_SETTINGS_KEY) ?? { enabled: true }; }
+  private saveSettings(change: Partial<ImagegenSettings>) { this.db.setSetting(IMAGEGEN_SETTINGS_KEY, { ...this.settings(), ...change }); this.status = undefined; }
 
   /** Cached; `refresh` checks Codex again (app start, opening Pengaturan, an auth failure). */
   getStatus(refresh = false, locale = this.db.appLocale()): Promise<ImagegenStatus> {
@@ -161,7 +115,7 @@ export class Imagegen {
     const locale = this.db.appLocale();
     options?.signal?.throwIfAborted();
     const status = await this.getStatus(true, locale);
-    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText('Codex belum siap.', 'Codex is not ready.'));
+    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText(...engine.notReady));
     const workDir = await mkdtemp(join(tmpdir(), 'prompt-studio-imagegen-'));
     const controller = new AbortController();
     const signal = options?.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;
@@ -209,7 +163,7 @@ export class Imagegen {
     if (options.checkAvailability !== false) {
       const status = await this.getStatus(options.refreshStatus ?? false);
       if (!status.enabled) throw new Error(this.db.uiText('Generate gambar dimatikan di Pengaturan.', 'Image generation is disabled in Settings.'));
-      if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText('Codex belum siap.', 'Codex is not ready.'));
+      if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText(...engine.notReady));
     }
     const job = this.db.job(jobId);
     if (job.menu === 'motion') throw new Error(this.db.uiText('Motion menghasilkan prompt video; generate gambar tidak tersedia.', 'Motion creates video prompts. Image generation is unavailable.'));
@@ -303,7 +257,7 @@ export class Imagegen {
     }
     const status = await this.getStatus(true);
     if (!status.enabled) throw new Error(this.db.uiText('Generate gambar dimatikan di Pengaturan.', 'Image generation is disabled in Settings.'));
-    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText('Codex belum siap.', 'Codex is not ready.'));
+    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText(...engine.notReady));
     const current = await this.prepareGenerate(expected.jobId, expected.panelIndex, expected.ratio, { checkAvailability: false });
     if (current.snapshotHash !== expected.snapshotHash) {
       throw new Error(this.db.uiText('Snapshot prompt atau lampiran berubah saat menunggu konfirmasi. Generate dibatalkan.', 'The prompt or its attachments changed while waiting for approval. Image generation was cancelled.'));
@@ -334,7 +288,7 @@ export class Imagegen {
     const locale = this.db.appLocale();
     const status = await this.getStatus();
     if (!status.enabled) throw new Error(this.db.uiText('Generate gambar dimatikan di Pengaturan.', 'Image generation is disabled in Settings.'));
-    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText('Codex belum siap.', 'Codex is not ready.'));
+    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText(...engine.notReady));
     const job = this.db.job(jobId);
     if (job.menu === 'motion') throw new Error(this.db.uiText('Motion menghasilkan prompt video; generate gambar tidak tersedia.', 'Motion creates video prompts. Image generation is unavailable.'));
     if (job.status !== 'done') throw new Error(this.db.uiText('Job belum selesai.', 'The job has not finished.'));
@@ -406,7 +360,7 @@ export class Imagegen {
   }
 
   private pump() {
-    while (this.active.size < MAX_RUNNING && this.queue.length) {
+    while (this.active.size < engine.maxRunning && this.queue.length) {
       const next = this.queue.shift()!;
       void this.run(next);
     }
@@ -479,7 +433,7 @@ export class Imagegen {
 function message(e: unknown, locale: Locale): string {
   if (e instanceof RunnerError) {
     if (e.kind === 'quota') return e.messageFor(locale);
-    if ((e.kind === 'runner-failed' || e.kind === 'refused') && e.message && !/^Codex (failed|gagal)|^Could not run Codex/.test(e.message)) return e.message;
+    if ((e.kind === 'runner-failed' || e.kind === 'refused') && e.message && !engine.isBareFailure(e.message)) return e.message;
     return imagegenError(locale, e.kind);
   }
   return e instanceof Error ? e.message : imagegenError(locale, "runner-failed");
