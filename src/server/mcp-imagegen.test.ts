@@ -308,6 +308,23 @@ describe("mcp-imagegen", () => {
     }
   });
 
+  it("menyebut alamat ComfyUI di dialog saat ComfyUI yang dipilih", async () => {
+    seedJob();
+    const studio = createService();
+    await studio.imagegen.setComfyUrl("127.0.0.1:8188");
+    const status = await studio.imagegen.setEngine("comfyui");
+    expect(status.engine).toBe("comfyui");
+    const confirm = vi.fn<NonNullable<ImagegenMcpServices["confirm"]>>(async () => false);
+    await expect(handleImagegenMcp(studio, IMAGEGEN_MCP_PATHS.generate, { jobId: "job-1", panelIndex: 0 }, { confirm })).rejects.toThrow(/tidak disetujui/);
+    await expect(handleImagegenMcp(studio, IMAGEGEN_MCP_PATHS.test, {}, { confirm })).rejects.toThrow(/tidak disetujui/);
+    for (const [options] of confirm.mock.calls) {
+      expect(options.message).toContain("http://127.0.0.1:8188");
+      expect(`${options.message}${options.detail}`).not.toContain("Codex");
+    }
+    expect(confirm.mock.calls[0]![0].message).toContain("The prompt and 1 attachment are sent to that address.");
+    expect(calls).toEqual([]);
+  });
+
   it("menolak permintaan saat confirm tidak ada, ditolak user, gagal/timeout, atau kondisi tidak tersedia tanpa menyentuh backend", async () => {
     seedJob();
     seedJob({ id: "job-motion", menu: "motion" });

@@ -394,6 +394,45 @@ describe('ComfyUI as the engine', () => {
     }
   });
 
+  it('keeps the engine and address while an image is generated', async () => {
+    job();
+    const s = service();
+    await s.imagegen.setComfyUrl('127.0.0.1:1');
+    const { id } = await s.imagegen.generate('job', 0, 'auto');
+    await until(() => calls.length === 1);
+    await expect(s.imagegen.setEngine('comfyui')).rejects.toThrow(/still being generated/);
+    await expect(s.imagegen.setComfyUrl('127.0.0.1:2')).rejects.toThrow(/still being generated/);
+    s.imagegen.cancel(id);
+    await until(() => db.generation(id).status === 'cancelled');
+    // A result says nothing about another engine.
+    db.setSetting(IMAGEGEN_SETTINGS_KEY, { ...db.setting<object>(IMAGEGEN_SETTINGS_KEY), test: { passed: true, testedAt: 'x' } });
+    const status = await s.imagegen.setEngine('comfyui');
+    expect(status).toMatchObject({ engine: 'comfyui', comfyUrl: 'http://127.0.0.1:1' });
+    expect(status.test).toBeUndefined();
+    await expect(s.imagegen.setComfyUrl('file:///etc')).rejects.toThrow(/invalid/);
+  });
+
+  it('refuses an approved request once the engine has changed', async () => {
+    job();
+    const s = service();
+    const approved = await s.imagegen.prepareGenerate('job', 0, 'auto');
+    expect(approved.engine).toBe('codex');
+    await s.imagegen.setComfyUrl('127.0.0.1:1');
+    await s.imagegen.setEngine('comfyui');
+    await expect(s.imagegen.generateFromSnapshot(approved)).rejects.toThrow(/engine changed/);
+    expect(db.generations()).toEqual([]);
+  });
+
+  it('notices that ComfyUI was started after the last check', async () => {
+    job();
+    const s = service();
+    availability = { state: 'unreachable' };
+    expect(await s.imagegen.getStatus(true)).toMatchObject({ state: 'unreachable' });
+    availability = { state: 'ready' };
+    await s.imagegen.generate('job', 0, 'auto');
+    await until(() => calls.length === 1);
+  });
+
   it('asks for an address first', async () => {
     choose();
     job();

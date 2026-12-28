@@ -576,6 +576,7 @@ function projectImagegenStatus(
     status.test?.reason !== undefined ? sanitizeText(status.test.reason, secrets, storeDir) : undefined;
   return mcpImagegenStatusOutputSchema.parse({
     enabled: status.enabled,
+    engine: status.engine,
     state: status.state,
     ...(status.accountId !== undefined ? { accountId: status.accountId } : {}),
     ready: status.enabled && status.state === "ready" && status.test?.passed !== false,

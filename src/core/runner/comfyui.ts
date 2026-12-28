@@ -32,6 +32,18 @@ export interface ComfyOptions {
   pollMs?: number;
 }
 
+/** The address as typed, e.g. "127.0.0.1:8188", made complete; undefined when it cannot be one. */
+export function comfyAddress(text: string): string | undefined {
+  const typed = text.trim();
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(typed) ? typed : `http://${typed}`);
+    if (!/^https?:$/.test(url.protocol) || url.username || url.password) return undefined;
+    return (url.origin + url.pathname).replace(/\/+$/, "");
+  } catch {
+    return undefined;
+  }
+}
+
 interface HistoryEntry {
   status?: { status_str?: string; messages?: [string, Record<string, unknown>][] };
   outputs?: Record<string, { images?: { filename: string; subfolder?: string; type?: string }[] }>;

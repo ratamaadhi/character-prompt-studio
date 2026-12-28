@@ -1,4 +1,4 @@
-// Generate an image from one prompt panel through the user's Codex (D22), and show what it made.
+// Generate an image from one prompt panel (D22, D45), and show what it made.
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon, DownloadIcon, ImagePlusIcon, Loader2Icon, Trash2Icon, XIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -136,7 +136,7 @@ export function GenerationStrip({ job, panelIndex, onChange }: PanelImagegenProp
       {failure && (
         <p role="alert" className="text-xs text-pretty">
           <span className="font-semibold text-destructive">{t("Generate gagal.", "Generation failed.")}</span>{" "}
-          <span className="text-muted-foreground">{failure.error ?? t("Codex tidak menghasilkan gambar.", "Codex did not produce an image.")} {t("Coba lagi nanti.", "Try again later.")}</span>
+          <span className="text-muted-foreground">{failure.error ?? t("Tidak ada gambar yang dihasilkan.", "No image was produced.")} {t("Coba lagi nanti.", "Try again later.")}</span>
         </p>
       )}
     </section>

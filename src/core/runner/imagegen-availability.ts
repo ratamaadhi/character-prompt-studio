@@ -1,5 +1,9 @@
 import { translate, type Locale } from "../locale.ts";
 
+/** What can generate images (D45); Codex unless the user chooses otherwise. */
+export const IMAGE_ENGINES = ["codex", "comfyui"] as const;
+export type ImageEngineId = (typeof IMAGE_ENGINES)[number];
+
 export const IMAGEGEN_MIN_VERSION = "0.175.0";
 export const IMAGEGEN_STATES = ["ready", "not-installed", "account-missing", "outdated", "not-logged-in", "api-key", "free-plan", "unknown", "no-address", "unreachable", "incomplete"] as const;
 export type ImagegenState = (typeof IMAGEGEN_STATES)[number];
@@ -26,4 +30,10 @@ const REASONS: Record<Exclude<ImagegenState, "ready">, [string, string]> = {
 
 export function availabilityReason(state: Exclude<ImagegenState, "ready">, locale: Locale): string {
   return translate(locale, ...REASONS[state]);
+}
+
+/** The reason in the reader's language; a list of missing files is only known to the check itself. */
+export function unavailableReason({ state, reason }: Pick<ImagegenAvailability, "state" | "reason">, locale: Locale): string | undefined {
+  if (state === "ready") return undefined;
+  return (state === "incomplete" && reason) || availabilityReason(state, locale);
 }

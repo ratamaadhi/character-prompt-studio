@@ -1,6 +1,7 @@
 // What Generate needs from an image engine (D45). Codex is in codex-image-engine.server.ts.
 import type { Locale } from '../core/locale.ts';
 import type { GeneratedImage, GenerateImageRequest } from '../core/runner/imagegen.ts';
+import type { ImageEngineId } from '../core/runner/imagegen-availability.ts';
 import type { ImagegenStatus } from './contract.ts';
 import type { Store } from './store.server.ts';
 
@@ -17,8 +18,6 @@ export type ImagegenBackendFactory = (db: Store) => Promise<ImagegenBackend>;
 type Text = [string, string];
 
 /** An engine's limits and wording. */
-export type ImageEngineId = 'codex' | 'comfyui';
-
 export interface ImageEngine {
   id: ImageEngineId;
   /** Images generated at the same time. */

@@ -8,6 +8,8 @@ import { extname, join } from 'node:path';
 import { IMAGE_RATIOS, promptWithRatio, type ImageRatio } from '../core/prompt/ratio.ts';
 import { IMAGEGEN_SETTINGS_KEY, type ImageEngine, type ImagegenBackendFactory, type ImagegenSettings } from './image-engine.server.ts';
 import { imageBackend, imageEngine } from './image-engines.server.ts';
+import { comfyAddress } from '../core/runner/comfyui.ts';
+import { IMAGE_ENGINES, type ImageEngineId } from '../core/runner/imagegen-availability.ts';
 import { RunnerError, type ImageInput } from '../core/runner/types.ts';
 import type { Store } from './store.server.ts';
 import { assertWorkAllowed } from './work-gate.server.ts';
@@ -54,6 +56,9 @@ export interface GenerationSnapshot {
   ratio: ImageRatio;
   prompt: string;
   sentPrompt: string;
+  engine: ImageEngineId;
+  /** Where ComfyUI receives the photos; absent for Codex. */
+  comfyUrl?: string;
   attachments: GenerationSnapshotAttachment[];
   snapshotHash: string;
 }
@@ -73,6 +78,7 @@ export class Imagegen {
   /** `images` are fixed when asked for, so a newer step photo cannot slip into a waiting request. */
   private queue: Array<{ id: string; images: Attachment[] } | { id: string; approved: GenerationSnapshotAttachment[] }> = [];
   private active = new Map<string, AbortController>();
+  private testing = 0;
   private status?: { locale: Locale; promise: Promise<ImagegenStatus> };
 
   constructor(private readonly db: Store, private readonly ingest: Ingest, private readonly backend: ImagegenBackendFactory = imageBackend) {
@@ -90,8 +96,8 @@ export class Imagegen {
       const checking = (async () => {
         const backend = await this.backend(this.db);
         const availability = await backend.availability(locale);
-        const { enabled, test } = this.settings();
-        return { enabled, ...(backend.accountId ? { accountId: backend.accountId } : {}), ...availability, ...(test ? { test } : {}), checkedAt: new Date().toISOString() };
+        const { enabled, comfyUrl, test } = this.settings();
+        return { enabled, engine: this.engine.id, ...(comfyUrl ? { comfyUrl } : {}), ...(backend.accountId ? { accountId: backend.accountId } : {}), ...availability, ...(test ? { test } : {}), checkedAt: new Date().toISOString() };
       })();
       this.status = { locale, promise: checking };
       checking.catch(() => { if (this.status?.promise === checking) this.status = undefined; });
@@ -109,8 +115,30 @@ export class Imagegen {
   }
   async setEnabled(enabled: boolean): Promise<ImagegenStatus> { this.saveSettings({ enabled }); return this.getStatus(); }
 
+  async setEngine(engine: ImageEngineId): Promise<ImagegenStatus> {
+    if (!IMAGE_ENGINES.includes(engine)) throw new Error(this.db.uiText('Mesin generate tidak dikenal.', 'Unknown image engine.'));
+    if (engine !== this.engine.id) this.changeDestination({ engine });
+    return this.getStatus();
+  }
+  async setComfyUrl(text: string): Promise<ImagegenStatus> {
+    const comfyUrl = comfyAddress(text);
+    if (!comfyUrl) throw new Error(this.db.uiText('Alamat ComfyUI tidak valid. Contoh: http://127.0.0.1:8188', 'The ComfyUI address is invalid. Example: http://127.0.0.1:8188'));
+    if (comfyUrl !== this.settings().comfyUrl) this.changeDestination({ comfyUrl });
+    return this.getStatus(true);
+  }
+  /** Waiting photos were meant for the current engine, so it stays until they are done. */
+  private changeDestination(change: Pick<ImagegenSettings, 'engine' | 'comfyUrl'>) {
+    if (this.testing || this.queue.length || this.active.size) throw new Error(this.db.uiText('Masih ada gambar yang sedang dibuat. Tunggu sampai selesai atau batalkan dulu.', 'An image is still being generated. Wait for it to finish or cancel it first.'));
+    this.saveSettings({ ...change, test: undefined });
+  }
+
   /** Generates one image from a fixed prompt. The image is not kept. */
   async test(options?: { signal?: AbortSignal; timeoutMs?: number }): Promise<ImagegenStatus> {
+    this.testing++;
+    try { return await this.runTest(options); } finally { this.testing--; }
+  }
+
+  private async runTest(options?: { signal?: AbortSignal; timeoutMs?: number }): Promise<ImagegenStatus> {
     const locale = this.db.appLocale();
     const engine = this.engine;
     options?.signal?.throwIfAborted();
@@ -147,6 +175,14 @@ export class Imagegen {
 
   private recordTest(passed: boolean, reason?: string) { this.saveSettings({ test: { passed, ...(reason ? { reason } : {}), testedAt: new Date().toISOString() } }); }
 
+  /** A cached "not ready" is checked again before refusing: ComfyUI may have been started since. */
+  private async assertReady(refresh = false) {
+    let status = await this.getStatus(refresh);
+    if (!status.enabled) throw new Error(this.db.uiText('Generate gambar dimatikan di Pengaturan.', 'Image generation is disabled in Settings.'));
+    if (status.state !== 'ready' && !refresh) status = await this.getStatus(true);
+    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText(...this.engine.notReady));
+  }
+
   private checkRatio(menu: Job['menu'], ratio: ImageRatio) {
     if (!IMAGE_RATIOS.includes(ratio)) throw new Error(this.db.uiText('Rasio tidak valid.', 'The aspect ratio is invalid.'));
     if (ratio !== 'auto' && !picksGenerateRatio(menu)) throw new Error(this.db.uiText('Gambar Karakter dan Composer mengikuti rasio di prompt. Ubah rasio di blok job, lalu generate dengan rasio auto.', 'Character and Composer images follow the aspect ratio in the prompt. Change it in the job blocks, then generate with ratio auto.'));
@@ -161,9 +197,7 @@ export class Imagegen {
     const locale = this.db.appLocale();
     if (!Number.isInteger(panelIndex) || panelIndex < 0) throw new Error(this.db.uiText('Prompt tidak ditemukan.', 'Prompt not found.'));
     if (options.checkAvailability !== false) {
-      const status = await this.getStatus(options.refreshStatus ?? false);
-      if (!status.enabled) throw new Error(this.db.uiText('Generate gambar dimatikan di Pengaturan.', 'Image generation is disabled in Settings.'));
-      if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText(...this.engine.notReady));
+      await this.assertReady(options.refreshStatus);
     }
     const job = this.db.job(jobId);
     if (job.menu === 'motion') throw new Error(this.db.uiText('Motion menghasilkan prompt video; generate gambar tidak tersedia.', 'Motion creates video prompts. Image generation is unavailable.'));
@@ -201,6 +235,8 @@ export class Imagegen {
     }
 
     const sentPrompt = promptWithRatio(panel.text, ratio);
+    const engine = this.engine.id;
+    const comfyUrl = engine === 'comfyui' ? this.settings().comfyUrl : undefined;
     const snapshotHash = createHash('sha256')
       .update(
         JSON.stringify({
@@ -212,6 +248,8 @@ export class Imagegen {
           ratio,
           prompt: panel.text,
           sentPrompt,
+          engine,
+          comfyUrl: comfyUrl ?? null,
           attachments: attachments.map((a) => ({
             order: a.order,
             label: a.label,
@@ -236,6 +274,8 @@ export class Imagegen {
       ratio,
       prompt: panel.text,
       sentPrompt,
+      engine,
+      ...(comfyUrl ? { comfyUrl } : {}),
       attachments,
       snapshotHash,
     };
@@ -255,12 +295,10 @@ export class Imagegen {
         return this.db.generation(existing.generationId);
       }
     }
-    const status = await this.getStatus(true);
-    if (!status.enabled) throw new Error(this.db.uiText('Generate gambar dimatikan di Pengaturan.', 'Image generation is disabled in Settings.'));
-    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText(...this.engine.notReady));
+    await this.assertReady(true);
     const current = await this.prepareGenerate(expected.jobId, expected.panelIndex, expected.ratio, { checkAvailability: false });
     if (current.snapshotHash !== expected.snapshotHash) {
-      throw new Error(this.db.uiText('Snapshot prompt atau lampiran berubah saat menunggu konfirmasi. Generate dibatalkan.', 'The prompt or its attachments changed while waiting for approval. Image generation was cancelled.'));
+      throw new Error(this.db.uiText('Snapshot prompt, lampiran, atau mesin generate berubah saat menunggu konfirmasi. Generate dibatalkan.', 'The prompt, its attachments or the image engine changed while waiting for approval. Image generation was cancelled.'));
     }
     signal?.throwIfAborted();
     const generation: Generation = {
@@ -286,9 +324,7 @@ export class Imagegen {
   async generate(jobId: string, panelIndex: number, ratio: ImageRatio): Promise<Generation> {
     assertWorkAllowed(this.db);
     const locale = this.db.appLocale();
-    const status = await this.getStatus();
-    if (!status.enabled) throw new Error(this.db.uiText('Generate gambar dimatikan di Pengaturan.', 'Image generation is disabled in Settings.'));
-    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText(...this.engine.notReady));
+    await this.assertReady();
     const job = this.db.job(jobId);
     if (job.menu === 'motion') throw new Error(this.db.uiText('Motion menghasilkan prompt video; generate gambar tidak tersedia.', 'Motion creates video prompts. Image generation is unavailable.'));
     if (job.status !== 'done') throw new Error(this.db.uiText('Job belum selesai.', 'The job has not finished.'));

@@ -1,26 +1,32 @@
-import { availabilityReason } from "@/core/runner/imagegen-availability";
+import { unavailableReason, type ImageEngineId } from "@/core/runner/imagegen-availability";
 import { ImagePlusIcon, Loader2Icon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useAgents } from "@/lib/agents";
 import { loadImagegenStatus, setImagegenStatus, useImagegenStatus } from "@/lib/imagegen";
 import { useLocale } from "@/lib/locale";
-import { setImagegenAccount, setImagegenEnabled, testImagegen } from "@/server/api";
+import { cn } from "@/lib/utils";
+import { setComfyUrl, setImageEngine, setImagegenAccount, setImagegenEnabled, testImagegen } from "@/server/api";
 import type { ImagegenStatus } from "@/server/contract";
-import { Fact, formatTestedAt, SectionHeader, StatusPill } from "./shared";
+import { Fact, FIELD_CLASS, formatTestedAt, SectionHeader, StatusPill } from "./shared";
 
 const SYSTEM_LOGIN = "system";
+const ENGINE_NAMES: Record<ImageEngineId, string> = { codex: "Codex", comfyui: "ComfyUI" };
+const SELECT_CLASS = "h-9 w-full rounded-full border-0 bg-chip px-4 shadow-none sm:w-72 dark:bg-chip";
 
-/** Pengaturan → Generate gambar (D22): Codex status, Uji generate, and the switch. */
+/** Pengaturan → Generate gambar (D22, D45): the engine and its status, Uji generate, and the switch. */
 export function ImagegenSection() {
   const { t, locale, intlLocale } = useLocale();
   const status = useImagegenStatus();
   const accounts = useAgents()?.accounts.filter((a) => a.agentId === "codex") ?? [];
   const [checking, setChecking] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loginLabels: Partial<Record<ImagegenStatus["state"], string>> = {
@@ -36,13 +42,13 @@ export function ImagegenSection() {
     try {
       await loadImagegenStatus(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("Gagal memeriksa Codex.", "Failed to check Codex."));
+      setError(e instanceof Error ? e.message : t("Coba periksa ulang.", "Try rechecking."));
     } finally {
       setChecking(false);
     }
   }
 
-  // Opening Pengaturan checks Codex again (login or version may have changed).
+  // Opening Pengaturan checks the engine again (it may have been updated, signed in or started).
   useEffect(() => { void check(); }, []);
 
   async function test() {
@@ -60,25 +66,31 @@ export function ImagegenSection() {
   }
 
   async function save(change: () => Promise<ImagegenStatus>) {
+    setSaving(true);
     try {
       setImagegenStatus(await change());
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("Pengaturan gagal disimpan.", "Failed to save setting."));
+    } finally {
+      setSaving(false);
     }
   }
 
   const ready = status?.state === "ready";
+  const codex = status?.engine !== "comfyui";
+  const busy = checking || saving || testing;
+  const reason = status && unavailableReason(status, locale);
   return (
     <section aria-labelledby="imagegen-heading" className="flex flex-col gap-3">
       <SectionHeader
         id="imagegen-heading"
         title={t("Generate gambar", "Image generation")}
         description={t(
-          "Membuat gambar dari prompt Karakter, Composer, dan Reverse lewat Codex milikmu (gpt-image-2). Butuh login ChatGPT berpaket berbayar; memakai kuota Codex.",
-          "Generate images from Character, Composer, and Reverse prompts using your Codex CLI (gpt-image-2). Requires a paid ChatGPT login; uses Codex quota.",
+          "Membuat gambar dari prompt Karakter, Composer, dan Reverse lewat Codex atau ComfyUI milikmu.",
+          "Generate images from Character, Composer, and Reverse prompts with your own Codex or ComfyUI.",
         )}
         action={
-          <Button variant="secondary" onClick={() => void check()} disabled={checking}>
+          <Button variant="secondary" onClick={() => void check()} disabled={busy}>
             {checking ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
             {t("Periksa ulang", "Recheck")}
           </Button>
@@ -90,7 +102,7 @@ export function ImagegenSection() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <ImagePlusIcon className="size-4 text-muted-foreground" />
-              <h3 className="text-[15px] font-bold">Codex</h3>
+              <h3 className="text-[15px] font-bold">{status ? ENGINE_NAMES[status.engine] : t("Mesin", "Engine")}</h3>
               {status && <StatusPill tone={statusTone(status)}>{statusLabel(status, t)}</StatusPill>}
             </div>
             <label className="flex items-center gap-2.5 text-sm font-semibold">
@@ -101,13 +113,35 @@ export function ImagegenSection() {
         </div>
 
         <div className="flex flex-col gap-4 px-2.5 pt-3 pb-2">
-          {error && <p className="text-sm text-destructive">{t("Gagal memeriksa Codex:", "Failed to check Codex:")} {error}</p>}
-          {!status && !error && <p className="text-sm text-muted-foreground">{t("Memeriksa Codex…", "Checking Codex…")}</p>}
+          {error && <p className="text-sm text-destructive">{t("Gagal memeriksa mesin generate:", "Failed to check the image engine:")} {error}</p>}
+          {!status && !error && <p className="text-sm text-muted-foreground">{t("Memeriksa mesin generate…", "Checking the image engine…")}</p>}
+
+          {status && (
+            <Setting
+              label={t("Mesin", "Engine")}
+              hint={codex
+                ? t("gpt-image-2 lewat Codex CLI. Butuh login ChatGPT berpaket berbayar dan memakai kuotanya.", "gpt-image-2 through the Codex CLI. Requires a paid ChatGPT login and uses its quota.")
+                : t("FLUX.2 Klein 4B di ComfyUI milikmu, untuk paling banyak 4 foto per prompt. Tanpa kuota, tetapi wajah bisa kurang mirip dengan foto referensi dibanding Codex.", "FLUX.2 Klein 4B on your own ComfyUI, for up to 4 photos per prompt. No quota, but faces can match the reference photos less closely than with Codex.")}
+            >
+              {(id) => (
+                <Select value={status.engine} disabled={busy} onValueChange={(engine) => void save(() => setImageEngine({ data: { engine: engine as ImageEngineId } }))}>
+                  <SelectTrigger id={id} className={SELECT_CLASS}><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(ENGINE_NAMES).map(([engine, name]) => <SelectItem key={engine} value={engine}>{name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              )}
+            </Setting>
+          )}
+
+          {status && !codex && (
+            <ComfyAddress key={status.comfyUrl} saved={status.comfyUrl} busy={busy} onSave={(url) => void save(() => setComfyUrl({ data: { url } }))} />
+          )}
 
           {status && (
             <dl className="grid gap-3 text-sm sm:grid-cols-3">
               <Fact term={t("Versi", "Version")} value={status.version ?? "—"} />
-              <Fact term={t("Login", "Login")} value={loginLabels[status.state] ?? "—"} />
+              {codex && <Fact term={t("Login", "Login")} value={loginLabels[status.state] ?? "—"} />}
               <Fact
                 term={t("Uji generate", "Generate test")}
                 value={
@@ -119,14 +153,14 @@ export function ImagegenSection() {
             </dl>
           )}
 
-          {status && (accounts.length > 0 || status.accountId) && (
-            <div className="flex flex-col gap-1.5">
-              <span id="imagegen-account" className="text-xs font-bold text-muted-foreground">{t("Akun Codex untuk Generate", "Codex account for image generation")}</span>
-              <Select
+          {status && codex && (accounts.length > 0 || status.accountId) && (
+            <Setting label={t("Akun Codex untuk Generate", "Codex account for image generation")}>
+              {(id) => <Select
+                disabled={busy}
                 value={status.state === "account-missing" ? "" : (status.accountId ?? SYSTEM_LOGIN)}
                 onValueChange={(id) => void save(() => setImagegenAccount({ data: id === SYSTEM_LOGIN ? {} : { accountId: id } }))}
               >
-                <SelectTrigger aria-labelledby="imagegen-account" className="h-9 w-full rounded-full border-0 bg-chip px-4 shadow-none sm:w-72 dark:bg-chip">
+                <SelectTrigger id={id} className={SELECT_CLASS}>
                   <SelectValue placeholder={t("Pilih akun", "Choose an account")} />
                 </SelectTrigger>
                 <SelectContent>
@@ -138,14 +172,14 @@ export function ImagegenSection() {
                     </SelectItem>
                   ))}
                 </SelectContent>
-              </Select>
-            </div>
+              </Select>}
+            </Setting>
           )}
 
-          {status && status.state !== "ready" && (
+          {reason && (
             <p className="flex items-start gap-2 text-sm text-destructive">
               <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
-              {availabilityReason(status.state, locale)}
+              {reason}
             </p>
           )}
           {status?.test && !status.test.passed && status.test.reason && (
@@ -156,17 +190,57 @@ export function ImagegenSection() {
           )}
 
           <div className="flex flex-wrap items-center gap-3">
-            <Button variant="secondary" onClick={() => void test()} disabled={!ready || testing}>
+            <Button variant="secondary" onClick={() => void test()} disabled={!ready || busy}>
               {testing ? <Loader2Icon className="animate-spin" /> : null}
-              {testing ? t("Menguji… (bisa 1 menit)", "Testing… (may take 1 min)") : t("Uji generate", "Test generate")}
+              {testing ? codex ? t("Menguji… (bisa 1 menit)", "Testing… (may take 1 min)") : t("Menguji… (bisa beberapa menit)", "Testing… (may take a few minutes)") : t("Uji generate", "Test generate")}
             </Button>
             <p className="text-xs text-muted-foreground">
-              {t("Membuat satu gambar kecil yang tidak disimpan. Memakai kuota Codex.", "Creates one small image that is not saved. Uses Codex quota.")}
+              {t("Membuat satu gambar yang tidak disimpan.", "Creates one image that is not saved.")}
+              {codex && ` ${t("Memakai kuota Codex.", "Uses Codex quota.")}`}
             </p>
           </div>
         </div>
       </div>
     </section>
+  );
+}
+
+/** One labelled control; `children` gets the id its label points to. */
+function Setting({ label, hint, children }: { label: string; hint?: string; children: (id: string) => ReactNode }) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id} className="text-xs font-bold text-muted-foreground">{label}</Label>
+      {children(id)}
+      {hint && <p className="max-w-[68ch] text-xs text-pretty text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+function ComfyAddress({ saved = "", busy, onSave }: { saved?: string; busy: boolean; onSave: (url: string) => void }) {
+  const { t } = useLocale();
+  const [url, setUrl] = useState(saved);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    onSave(url);
+  }
+
+  return (
+    <Setting
+      label={t("Alamat ComfyUI", "ComfyUI address")}
+      hint={t(
+        "Prompt dan foto referensi dikirim ke alamat ini, dan fotonya tetap tersimpan di folder input ComfyUI. ComfyUI tidak punya login, jadi pakai alamat di komputer ini atau jaringan pribadimu.",
+        "Prompts and reference photos are sent to this address, and the photos stay in ComfyUI's input folder. ComfyUI has no sign-in, so use an address on this computer or your private network.",
+      )}
+    >
+      {(id) => (
+        <form noValidate onSubmit={submit} className="flex flex-wrap items-center gap-2">
+          <Input id={id} type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://127.0.0.1:8188" spellCheck={false} className={cn(FIELD_CLASS, "w-full sm:w-72")} />
+          <Button type="submit" variant="secondary" disabled={busy || !url.trim() || url.trim() === saved}>{t("Simpan", "Save")}</Button>
+        </form>
+      )}
+    </Setting>
   );
 }
 

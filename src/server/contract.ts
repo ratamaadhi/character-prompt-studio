@@ -15,7 +15,7 @@ import type * as character from "../core/prompt/character.ts";
 import type * as motion from "../core/prompt/motion.ts";
 import type * as reverse from "../core/prompt/reverse.ts";
 import type { FrameRatio, ImageRatio } from "../core/prompt/ratio.ts";
-import type { ImagegenState } from "../core/runner/imagegen-availability.ts";
+import type { ImageEngineId, ImagegenState } from "../core/runner/imagegen-availability.ts";
 
 export type { FrameRatio, ImageRatio };
 
@@ -324,6 +324,9 @@ export interface Generation {
 export interface ImagegenStatus {
   /** The user's switch in Pengaturan. */
   enabled: boolean;
+  engine: ImageEngineId;
+  /** Address of the user's ComfyUI, kept while Codex is the engine. */
+  comfyUrl?: string;
   state: ImagegenState;
   /** The Codex account images are generated with; absent = the system login. */
   accountId?: string;

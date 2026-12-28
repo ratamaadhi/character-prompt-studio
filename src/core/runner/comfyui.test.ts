@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeComfy } from "./comfyui.fake.ts";
 import { kleinSize, pickKleinFile } from "./comfyui-klein.ts";
-import { comfyAvailability, createComfyImageGenerator } from "./comfyui.ts";
+import { comfyAddress, comfyAvailability, createComfyImageGenerator } from "./comfyui.ts";
 import type { GenerateImageRequest } from "./imagegen.ts";
 import type { ImageInput } from "./types.ts";
 
@@ -169,6 +169,13 @@ describe("ComfyUI availability", () => {
     expect(await comfyAvailability({ url: `http://127.0.0.1:${(other.address() as AddressInfo).port}` })).toMatchObject({ state: "unreachable" });
     await new Promise((resolve) => { other.close(resolve); other.closeAllConnections(); });
   });
+});
+
+it("completes a typed address and refuses what cannot be one", () => {
+  expect(comfyAddress(" 127.0.0.1:8188 ")).toBe("http://127.0.0.1:8188");
+  expect(comfyAddress("mypc:8188")).toBe("http://mypc:8188");
+  expect(comfyAddress("https://pc.example/comfy/?x=1#a")).toBe("https://pc.example/comfy");
+  for (const text of ["", "file:///etc", "ftp://pc", "http://user:secret@pc:8188", "not an address"]) expect(comfyAddress(text)).toBeUndefined();
 });
 
 describe("Klein workflow", () => {
