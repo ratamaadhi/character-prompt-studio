@@ -44,8 +44,10 @@ function publish(next: ImagegenStatus) {
 /** Loads once per page; `refresh` asks the server to check the engine again (Pengaturan). */
 export function loadImagegenStatus(refresh = false): Promise<ImagegenStatus> {
   if (!loading || refresh) {
-    loading = getImagegenStatus({ data: { refresh } }).then((next) => { publish(next); return next; });
-    loading.catch(() => { loading = null; });
+    // A check of an unreachable ComfyUI takes seconds; a setting saved meanwhile has the newer answer.
+    const check: Promise<ImagegenStatus> = getImagegenStatus({ data: { refresh } }).then((next) => { if (loading === check) publish(next); return next; });
+    loading = check;
+    check.catch(() => { if (loading === check) loading = null; });
   }
   return loading;
 }

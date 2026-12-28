@@ -180,11 +180,23 @@ interface Siblings {
   onSelect: (index: number) => void;
 }
 
-export function ImagePreviewContent({ src, name, label, replaceable = false, busy = false, kind = "image", onCloseAutoFocus, actions, siblings }: PreviewItem & {
+interface PreviewContentProps extends PreviewItem {
   onCloseAutoFocus?: (event: Event) => void;
   /** The other previews of the same group, for stepping through them. */
   siblings?: Siblings;
-}) {
+}
+
+export function ImagePreviewContent(props: PreviewContentProps) {
+  return (
+    <Dialog.Portal>
+      <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
+      <PreviewModal {...props} />
+    </Dialog.Portal>
+  );
+}
+
+/** Mounted only while open, so every opening starts with the whole photo. */
+function PreviewModal({ src, name, label, replaceable = false, busy = false, kind = "image", onCloseAutoFocus, actions, siblings }: PreviewContentProps) {
   const { t } = useLocale();
   const zoom = useZoom(src);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -207,67 +219,64 @@ export function ImagePreviewContent({ src, name, label, replaceable = false, bus
   }
 
   return (
-    <Dialog.Portal>
-      <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
-      <Dialog.Content
-        // The modal itself, so the arrow and zoom keys work at once and no button looks picked.
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          (event.currentTarget as HTMLElement).focus();
-        }}
-        onCloseAutoFocus={onCloseAutoFocus}
-        onKeyDown={onKeyDown}
-        {...(!replaceable ? { "aria-describedby": undefined } : {})}
-        className="fixed top-1/2 left-1/2 z-50 flex h-[min(48rem,calc(100dvh-2rem))] w-[calc(100%-2rem)] max-w-5xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[18px] bg-card text-foreground outline-none"
-      >
-        <div className="flex items-center gap-3 px-4 py-3">
-          <Dialog.Title className="min-w-0 flex-1 truncate text-sm font-semibold" title={name}>
-            {label && <span className="mr-2 text-muted-foreground">{label}{" "}</span>}
-            {name}
-          </Dialog.Title>
-          {photo && <ZoomControls zoom={zoom} />}
-          <Dialog.Close asChild>
-            <Button type="button" variant="ghost" size="icon" aria-label={t("Tutup pratinjau", "Close preview")}>
-              <XIcon />
-            </Button>
-          </Dialog.Close>
-        </div>
-
-        <div className="relative min-h-0 flex-1 bg-background">
-          <div className="grid size-full place-items-center overflow-hidden p-2 sm:p-4">
-            {kind === "video" ? (
-              <PreviewVideo key={src} src={src} name={name} />
-            ) : photo ? (
-              <ZoomablePhoto key={src} src={src} name={name} zoom={zoom} onSwipe={step} onError={() => setFailedSrc(src)} />
-            ) : (
-              <p role="status" className="text-sm text-muted-foreground">{t("Gambar tidak bisa ditampilkan.", "Image could not be displayed.")}</p>
-            )}
-          </div>
-          {step && (
-            <>
-              <StepButton side="left" label={t("Sebelumnya", "Previous")} onClick={() => step(-1)} />
-              <StepButton side="right" label={t("Berikutnya", "Next")} onClick={() => step(1)} />
-            </>
-          )}
-        </div>
-
-        {step && siblings && <SiblingStrip {...siblings} />}
-
-        <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3", replaceable ? "justify-between" : "justify-end")}>
-          {replaceable && (
-            <Dialog.Description aria-live="polite" className="text-xs text-muted-foreground">
-              {busy ? t("Mengunggah gambar…", "Uploading image…") : t("Tempel gambar di sini untuk menggantinya.", "Paste an image here to replace it.")}
-            </Dialog.Description>
-          )}
-          {actions}
-          <Button asChild variant="secondary" size="sm">
-            <a href={src} target="_blank" rel="noreferrer">
-              {t("Buka ukuran asli", "Open original size")} <ArrowUpRightIcon />
-            </a>
+    <Dialog.Content
+      // The modal itself, so the arrow and zoom keys work at once and no button looks picked.
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        (event.currentTarget as HTMLElement).focus();
+      }}
+      onCloseAutoFocus={onCloseAutoFocus}
+      onKeyDown={onKeyDown}
+      {...(!replaceable ? { "aria-describedby": undefined } : {})}
+      className="fixed top-1/2 left-1/2 z-50 flex h-[min(48rem,calc(100dvh-2rem))] w-[calc(100%-2rem)] max-w-5xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[18px] bg-card text-foreground outline-none"
+    >
+      <div className="flex items-center gap-3 px-4 py-3">
+        <Dialog.Title className="min-w-0 flex-1 truncate text-sm font-semibold" title={name}>
+          {label && <span className="mr-2 text-muted-foreground">{label}{" "}</span>}
+          {name}
+        </Dialog.Title>
+        {photo && <ZoomControls zoom={zoom} />}
+        <Dialog.Close asChild>
+          <Button type="button" variant="ghost" size="icon" aria-label={t("Tutup pratinjau", "Close preview")}>
+            <XIcon />
           </Button>
+        </Dialog.Close>
+      </div>
+
+      <div className="relative min-h-0 flex-1 bg-background">
+        <div className="grid size-full place-items-center overflow-hidden p-2 sm:p-4">
+          {kind === "video" ? (
+            <PreviewVideo key={src} src={src} name={name} />
+          ) : photo ? (
+            <ZoomablePhoto key={src} src={src} name={name} zoom={zoom} onSwipe={step} onError={() => setFailedSrc(src)} />
+          ) : (
+            <p role="status" className="text-sm text-muted-foreground">{t("Gambar tidak bisa ditampilkan.", "Image could not be displayed.")}</p>
+          )}
         </div>
-      </Dialog.Content>
-    </Dialog.Portal>
+        {step && (
+          <>
+            <StepButton side="left" label={t("Sebelumnya", "Previous")} onClick={() => step(-1)} />
+            <StepButton side="right" label={t("Berikutnya", "Next")} onClick={() => step(1)} />
+          </>
+        )}
+      </div>
+
+      {step && siblings && <SiblingStrip {...siblings} />}
+
+      <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3", replaceable ? "justify-between" : "justify-end")}>
+        {replaceable && (
+          <Dialog.Description aria-live="polite" className="text-xs text-muted-foreground">
+            {busy ? t("Mengunggah gambar…", "Uploading image…") : t("Tempel gambar di sini untuk menggantinya.", "Paste an image here to replace it.")}
+          </Dialog.Description>
+        )}
+        {actions}
+        <Button asChild variant="secondary" size="sm">
+          <a href={src} target="_blank" rel="noreferrer">
+            {t("Buka ukuran asli", "Open original size")} <ArrowUpRightIcon />
+          </a>
+        </Button>
+      </div>
+    </Dialog.Content>
   );
 }
 

@@ -325,6 +325,18 @@ describe("mcp-imagegen", () => {
     expect(calls).toEqual([]);
   });
 
+  it("menolak uji generate bila mesin diganti saat dialog terbuka", async () => {
+    const studio = createService();
+    await studio.imagegen.setComfyUrl("127.0.0.1:8188");
+    await studio.imagegen.setEngine("comfyui");
+    const confirm = vi.fn<NonNullable<ImagegenMcpServices["confirm"]>>(async () => {
+      await studio.imagegen.setEngine("codex");
+      return true;
+    });
+    await expect(handleImagegenMcp(studio, IMAGEGEN_MCP_PATHS.test, {}, { confirm })).rejects.toThrow(/berubah/);
+    expect(calls).toEqual([]);
+  });
+
   it("menolak permintaan saat confirm tidak ada, ditolak user, gagal/timeout, atau kondisi tidak tersedia tanpa menyentuh backend", async () => {
     seedJob();
     seedJob({ id: "job-motion", menu: "motion" });

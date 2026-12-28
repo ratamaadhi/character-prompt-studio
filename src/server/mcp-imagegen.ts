@@ -549,6 +549,9 @@ async function handleTest(
   if (rechecked.state !== "ready") {
     throw new Error(rechecked.reason ?? "Mesin generate belum siap.");
   }
+  if (rechecked.engine !== initialStatus.engine || (rechecked.engine === "comfyui" && rechecked.comfyUrl !== initialStatus.comfyUrl)) {
+    throw new Error("Mesin generate atau alamatnya berubah saat menunggu konfirmasi. Uji generate dibatalkan.");
+  }
 
   const boundedTestMs = budget(testTimeoutMs, "Waktu uji generate gambar habis.");
   const testController = new AbortController();

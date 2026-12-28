@@ -100,6 +100,8 @@ export function ZoomablePhoto({ src, name, zoom, onSwipe, onError }: { src: stri
   function move(event: PointerEvent<HTMLDivElement>) {
     const before = pointers.current.get(event.pointerId);
     if (!before) return;
+    // A release can go missing, e.g. behind the context menu; the photo must not stick to the mouse.
+    if (!event.buttons) return void pointers.current.delete(event.pointerId);
     const point = { x: event.clientX, y: event.clientY };
     pointers.current.set(event.pointerId, point);
     const other = [...pointers.current].find(([id]) => id !== event.pointerId)?.[1];

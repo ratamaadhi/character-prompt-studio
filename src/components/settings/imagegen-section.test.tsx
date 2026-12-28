@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ImagegenStatus } from "@/server/contract";
 import { setImagegenStatus } from "@/lib/imagegen";
@@ -40,4 +40,14 @@ it("saves the address and names what ComfyUI lacks", async () => {
   expect(api.setComfyUrl).toHaveBeenCalledWith({ data: { url: "127.0.0.1:8188" } });
   expect(screen.getByLabelText("ComfyUI address")).toHaveProperty("value", "http://127.0.0.1:8188");
   expect(screen.getByRole("button", { name: "Test generate" })).toHaveProperty("disabled", true);
+});
+
+it("keeps the saved address's answer when a slower, older check comes in later", async () => {
+  const saved: ImagegenStatus = { ...codex, engine: "comfyui", comfyUrl: "http://127.0.0.1:8188" };
+  let answer!: (status: ImagegenStatus) => void;
+  api.getImagegenStatus.mockReturnValue(new Promise<ImagegenStatus>((resolve) => { answer = resolve; }));
+  render(<ImagegenSection />);
+  act(() => setImagegenStatus(saved));
+  await act(async () => answer({ ...saved, state: "unreachable" }));
+  expect(screen.queryByText(/Could not reach ComfyUI/)).toBeNull();
 });

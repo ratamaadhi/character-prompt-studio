@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { Dialog } from "radix-ui";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ImagePreview, PreviewGroup, VideoPreview } from "./image-preview";
+import { ImagePreview, ImagePreviewContent, PreviewGroup, VideoPreview } from "./image-preview";
 
 vi.mock("@/lib/locale", () => ({ useLocale: () => ({ locale: "en", intlLocale: "en-US", t: (_id: string, en: string) => en }) }));
 
@@ -63,4 +64,19 @@ it("opens a replaceable photo alone and follows its replacement", () => {
   expect(within(dialog()).queryByRole("button", { name: "Next" })).toBeNull();
   rerender(<Slot src="/new" />);
   expect(shown()).toBe("/new");
+});
+
+it("shows the whole photo again after closing a zoomed preview", () => {
+  vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(1000);
+  vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(2000);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 900, 600));
+  render(<Dialog.Root><Dialog.Trigger>Open</Dialog.Trigger><ImagePreviewContent src="/a" name="a.png" /></Dialog.Root>);
+  const scale = () => within(dialog()).getByRole("button", { name: "Fit image" }).textContent;
+  fireEvent.click(screen.getByRole("button", { name: "Open" }));
+  press("+");
+  expect(scale()).toBe("1.5×");
+  fireEvent.click(within(dialog()).getByRole("button", { name: "Close preview" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open" }));
+  expect(scale()).toBe("1×");
+  vi.restoreAllMocks();
 });

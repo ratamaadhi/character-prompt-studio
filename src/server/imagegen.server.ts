@@ -94,10 +94,12 @@ export class Imagegen {
   getStatus(refresh = false, locale = this.db.appLocale()): Promise<ImagegenStatus> {
     if (refresh || this.status?.locale !== locale) {
       const checking = (async () => {
+        // Read before the check, so the answer never pairs one engine's state with another's name.
+        const { enabled, comfyUrl, test } = this.settings();
+        const engine = this.engine.id;
         const backend = await this.backend(this.db);
         const availability = await backend.availability(locale);
-        const { enabled, comfyUrl, test } = this.settings();
-        return { enabled, engine: this.engine.id, ...(comfyUrl ? { comfyUrl } : {}), ...(backend.accountId ? { accountId: backend.accountId } : {}), ...availability, ...(test ? { test } : {}), checkedAt: new Date().toISOString() };
+        return { enabled, engine, ...(comfyUrl ? { comfyUrl } : {}), ...(backend.accountId ? { accountId: backend.accountId } : {}), ...availability, ...(test ? { test } : {}), checkedAt: new Date().toISOString() };
       })();
       this.status = { locale, promise: checking };
       checking.catch(() => { if (this.status?.promise === checking) this.status = undefined; });

@@ -424,6 +424,15 @@ describe('ComfyUI as the engine', () => {
     expect(db.generations()).toEqual([]);
   });
 
+  it('names the engine a check was made for, even when it changed meanwhile', async () => {
+    const s = service();
+    await s.imagegen.setComfyUrl('127.0.0.1:1');
+    const checking = s.imagegen.getStatus(true);
+    await s.imagegen.setEngine('comfyui');
+    expect((await checking).engine).toBe('codex');
+    expect((await s.imagegen.getStatus()).engine).toBe('comfyui');
+  });
+
   it('notices that ComfyUI was started after the last check', async () => {
     job();
     const s = service();
