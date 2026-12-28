@@ -1,13 +1,13 @@
-// Image generation through the user's Codex (D22): client state shared by every prompt panel.
+// Image generation (D22, D45): client state shared by every prompt panel.
 import { useEffect, useSyncExternalStore } from "react";
 import { DEFAULT_LOCALE, translate, type Locale } from "@/core/locale";
 import { defaultRatio } from "@/core/prompt/composer";
 import { IMAGE_RATIOS } from "@/core/prompt/ratio";
-import { availabilityReason } from "@/core/runner/imagegen-availability";
+import { failedTestBlocks, unavailableReason } from "@/core/runner/imagegen-availability";
 import { getImagegenStatus } from "@/server/api";
 import type { FrameRatio, Generation, ImageRatio, ImagegenStatus, Job, JobInput, Menu } from "@/server/contract";
 
-export { panelName, picksGenerateRatio } from "./imagegen-names";
+export { ENGINE_NAMES, madeWith, panelName, picksGenerateRatio } from "./imagegen-names";
 
 export function ratioLabel(id: ImageRatio, locale: Locale = DEFAULT_LOCALE): string {
   return id === "auto" ? translate(locale, "Otomatis", "Auto") : id;
@@ -41,11 +41,13 @@ function publish(next: ImagegenStatus) {
   for (const listener of listeners) listener();
 }
 
-/** Loads once per page; `refresh` asks the server to check Codex again (Pengaturan). */
+/** Loads once per page; `refresh` asks the server to check the engine again (Pengaturan). */
 export function loadImagegenStatus(refresh = false): Promise<ImagegenStatus> {
   if (!loading || refresh) {
-    loading = getImagegenStatus({ data: { refresh } }).then((next) => { publish(next); return next; });
-    loading.catch(() => { loading = null; });
+    // A check of an unreachable ComfyUI takes seconds; a setting saved meanwhile has the newer answer.
+    const check: Promise<ImagegenStatus> = getImagegenStatus({ data: { refresh } }).then((next) => { if (loading === check) publish(next); return next; });
+    loading = check;
+    check.catch(() => { if (loading === check) loading = null; });
   }
   return loading;
 }
@@ -55,9 +57,21 @@ export function setImagegenStatus(next: ImagegenStatus) {
   publish(next);
 }
 
+/** ComfyUI is started and stopped outside the app, so a user coming back from it gets a fresh answer. */
+function recheckComfy() {
+  if (status?.engine === "comfyui" && status.state !== "ready") void loadImagegenStatus(true).catch(() => {});
+}
+
 export function useImagegenStatus(): ImagegenStatus | null {
   const value = useSyncExternalStore(
-    (listener) => { listeners.add(listener); return () => listeners.delete(listener); },
+    (listener) => {
+      if (!listeners.size) window.addEventListener("focus", recheckComfy);
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+        if (!listeners.size) window.removeEventListener("focus", recheckComfy);
+      };
+    },
     () => status,
     () => null,
   );
@@ -67,11 +81,12 @@ export function useImagegenStatus(): ImagegenStatus | null {
 
 export type Readiness = { show: false } | { show: true; ready: true } | { show: true; ready: false; reason: string };
 
-/** Hidden when switched off or for Motion; disabled with a reason when Codex or the account cannot generate. */
+/** Hidden when switched off or for Motion; disabled with a reason when the engine cannot generate. */
 export function readiness(s: ImagegenStatus | null, menu: Menu, locale: Locale = DEFAULT_LOCALE): Readiness {
   if (menu === "motion" || !s?.enabled) return { show: false };
-  if (s.state !== "ready") return { show: true, ready: false, reason: availabilityReason(s.state, locale) };
-  if (s.test && !s.test.passed) return { show: true, ready: false, reason: s.test.reason ?? translate(locale, "Akun ini tidak mendapat generate gambar.", "This account does not have image generation.") };
+  const reason = unavailableReason(s, locale);
+  if (reason) return { show: true, ready: false, reason };
+  if (failedTestBlocks(s)) return { show: true, ready: false, reason: s.test?.reason ?? translate(locale, "Akun ini tidak mendapat generate gambar.", "This account does not have image generation.") };
   return { show: true, ready: true };
 }
 

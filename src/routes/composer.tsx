@@ -3,7 +3,7 @@ import { Dialog } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { defaultMappings, defaultRatio, isStepPanel, separatesOutfit, STEP_PANELS, type Analysis, type Mapping, type Preset, type Step } from "@/core/prompt/composer";
+import { defaultMappings, defaultRatio, isOutfitPhoto, isStepPanel, slotsSetByStyle, separatesOutfit, STEP_PANELS, type Analysis, type Mapping, type Preset, type Step } from "@/core/prompt/composer";
 import type { FrameRatio } from "@/core/prompt/ratio";
 import type { ImageLabel, Style, VariantCount } from "@/core/prompt/shared";
 import type { ComposerJobInput, PromptPanel as PromptPanelData, SavedCharacter, Upload } from "@/server/contract";
@@ -11,7 +11,7 @@ import { availableUploads, cancelJob, chooseStepPhoto, listSavedCharacters, mark
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { GooSegments, useCopyDrip } from "@/components/goo";
-import { ImagePreviewContent } from "@/components/workspace/image-preview";
+import { ImagePreviewContent, PreviewGroup } from "@/components/workspace/image-preview";
 import { MediaTile } from "@/components/workspace/media-tile";
 import { composerRatioOptions, RatioSelect } from "@/components/workspace/ratio-select";
 import { RecentHistory } from "@/components/workspace/recent-history";
@@ -22,13 +22,13 @@ import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } fro
 import { StepHeading, StepPhotoPicker } from "@/components/composer/outfit-steps";
 import { ComposerBlockEditor } from "@/components/composer/block-editor";
 import { SAVED_PREFIX, SavedCharacterOptions } from "@/components/composer/saved-character";
-import { jobAttachments, poseBlockText, stepPanelMeta, unusedPoseGuideNote } from "@/components/history/job-helpers";
+import { jobAttachments, poseBlockText, slotRole, slotRoleHint, slotRoleLabel, stepPanelMeta, unusedPoseGuideNote } from "@/components/history/job-helpers";
 import { useRunner } from "@/lib/runner-context";
 import { composerRunReason, presetMapping, presetSummary, sameComposerInput, policySwapWarning } from "@/lib/composer-input";
 import { formatBlockEditorError } from "@/lib/runner-error";
 import { thumbnailUrl } from "@/lib/media-url";
 import { isOverlayOpen, isTypingTarget } from "@/lib/shortcuts";
-import { usableUpload } from "@/lib/job-media";
+import { renumbersImages, usableUpload } from "@/lib/job-media";
 import { useJob } from "@/lib/use-job";
 import { useLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
@@ -56,10 +56,10 @@ const SLOTS: { key: keyof Mapping; idLabel: string; enLabel: string; idShort?: s
 ];
 
 const STYLES: { id: Style; idLabel: string; enLabel: string; idDescription: string; enDescription: string }[] = [
-  { id: "raw-mobile", idLabel: "Raw mobile", enLabel: "Raw mobile", idDescription: "Foto ponsel candid, cahaya alami", enDescription: "Candid phone photo, natural lighting" },
-  { id: "studio-clean", idLabel: "Studio bersih", enLabel: "Clean studio", idDescription: "Studio bersih dengan cahaya softbox", enDescription: "Clean studio with softbox lighting" },
-  { id: "cinematic", idLabel: "Sinematik", enLabel: "Cinematic", idDescription: "Potret sinematik dengan butiran film halus", enDescription: "Cinematic portrait with subtle film grain" },
-  { id: "editorial", idLabel: "Editorial", enLabel: "Editorial", idDescription: "Foto editorial dengan cahaya terkontrol", enDescription: "Editorial shot with controlled lighting" },
+  { id: "raw-mobile", idLabel: "Raw mobile", enLabel: "Raw mobile", idDescription: "Foto ponsel candid, latar dan cahaya dari foto", enDescription: "Candid phone photo, background and light from your photos" },
+  { id: "studio-clean", idLabel: "Studio bersih", enLabel: "Clean studio", idDescription: "Latar abu-abu polos, cahaya softbox rata", enDescription: "Plain grey backdrop, even softbox light" },
+  { id: "cinematic", idLabel: "Sinematik", enLabel: "Cinematic", idDescription: "Latar dari foto, cahaya samping hangat, suasana gelap", enDescription: "Background from your photo, warm side light, darker mood" },
+  { id: "editorial", idLabel: "Editorial", enLabel: "Editorial", idDescription: "Latar dari foto, satu cahaya keras, kontras tinggi", enDescription: "Background from your photo, one hard light, high contrast" },
 ];
 
 const LABELS = ["@image_1", "@image_2", "@image_3", "@image_4"] as const satisfies ImageLabel[];
@@ -285,6 +285,7 @@ function ComposerPage() {
   }
 
   const outfitBorrowed = separatesOutfit({ separateOutfit: true, mapping, preset });
+  const setByStyle = slotsSetByStyle(style);
   const outfitSeparated = separateOutfit && outfitBorrowed;
 
   async function run() {
@@ -384,7 +385,7 @@ function ComposerPage() {
   const outfitPanel = job?.panels.find((p) => p.index === STEP_PANELS.outfit);
   const posePanel = job?.panels.find((p) => p.index === STEP_PANELS.pose);
   const variantPanels = job?.panels.filter((p) => !isStepPanel(p.index)) ?? [];
-  const outfitLabel = result?.attachments.find((a) => a.from && a.from === jobInput?.mapping.outfit)?.label;
+  const outfitLabel = result?.attachments.find((a) => jobInput && isOutfitPhoto(jobInput, a.from))?.label;
 
   async function choosePhoto(step: Step, upload: Upload | null) {
     if (!job) return;
@@ -522,7 +523,7 @@ function ComposerPage() {
             {SLOTS.map((s) => {
               const value = mapping[s.key] ?? mapping.identity;
               const isIdentity = s.key === "identity";
-              const locked = isIdentity || value === mapping.identity;
+              const role = slotRole(mapping, s.key, setByStyle);
               // Only flag a missing source once the draft has loaded and some image exists; an empty Composer is not an error.
               const slotEmpty = draftReady && present.length > 0 && !present.includes(value as (typeof LABELS)[number]);
               // The next box to fill is a normal step (muted); a slot pointing at a hole between filled boxes is an error.
@@ -575,13 +576,13 @@ function ComposerPage() {
                     </SelectContent>
                   </Select>
                   <span
-                    title={locked ? t("KUNCI: identitas dibuat sama persis dengan gambar ini", "LOCK: identity matches this image closely") : t("SALIN: bagian ini disalin dari gambar sumber", "COPY: this part is copied from the source image")}
+                    title={slotRoleHint(role, locale)}
                     className={cn(
                       "w-[2.875rem] shrink-0 rounded-full py-0.5 text-center text-[11px] font-bold tracking-wide",
-                      locked ? "bg-sodium text-on-sodium" : "text-muted-foreground",
+                      role === "locked" ? "bg-sodium text-on-sodium" : "text-muted-foreground",
                     )}
                   >
-                    {locked ? t("KUNCI", "LOCK") : t("SALIN", "COPY")}
+                    {slotRoleLabel(role, locale)}
                   </span>
                 </RailRow>
               );
@@ -604,31 +605,40 @@ function ComposerPage() {
           />
         )}
 
-        <div className="flex gap-2">
-          <Select value={String(variants)} onValueChange={(v) => setVariants(Number(v) as VariantCount)}>
-            <ChipSelectTrigger aria-label={t("Jumlah varian", "Variant count")}>
-              <SelectValue>{t(`${variants} varian`, `${variants} ${variants === 1 ? "variant" : "variants"}`)}</SelectValue>
-            </ChipSelectTrigger>
-            <SelectContent>
-              {[1, 2, 3, 4].map((n) => (
-                <SelectItem key={n} value={String(n)}>
-                  {t(`${n} varian`, `${n} ${n === 1 ? "variant" : "variants"}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={style} onValueChange={(v) => setStyle(v as Style)}>
-            <ChipSelectTrigger aria-label={t("Gaya", "Style")} title={currentStyle ? t(currentStyle.idDescription, currentStyle.enDescription) : undefined} className="flex-1">
-              <SelectValue>{currentStyle ? t(currentStyle.idLabel, currentStyle.enLabel) : undefined}</SelectValue>
-            </ChipSelectTrigger>
-            <SelectContent>
-              {STYLES.map((s) => (
-                <SelectItem key={s.id} value={s.id}>
-                  <span className="flex flex-col items-start gap-0"><span>{t(s.idLabel, s.enLabel)}</span><span className="text-xs font-normal text-muted-foreground">{t(s.idDescription, s.enDescription)}</span></span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="flex flex-col gap-2">
+          <div className="flex gap-2">
+            <Select value={String(variants)} onValueChange={(v) => setVariants(Number(v) as VariantCount)}>
+              <ChipSelectTrigger aria-label={t("Jumlah varian", "Variant count")}>
+                <SelectValue>{t(`${variants} varian`, `${variants} ${variants === 1 ? "variant" : "variants"}`)}</SelectValue>
+              </ChipSelectTrigger>
+              <SelectContent>
+                {[1, 2, 3, 4].map((n) => (
+                  <SelectItem key={n} value={String(n)}>
+                    {t(`${n} varian`, `${n} ${n === 1 ? "variant" : "variants"}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={style} onValueChange={(v) => setStyle(v as Style)}>
+              <ChipSelectTrigger aria-label={t("Gaya", "Style")} title={currentStyle ? t(currentStyle.idDescription, currentStyle.enDescription) : undefined} className="flex-1">
+                <SelectValue>{currentStyle ? t(currentStyle.idLabel, currentStyle.enLabel) : undefined}</SelectValue>
+              </ChipSelectTrigger>
+              <SelectContent>
+                {STYLES.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    <span className="flex flex-col items-start gap-0"><span>{t(s.idLabel, s.enLabel)}</span><span className="text-xs font-normal text-muted-foreground">{t(s.idDescription, s.enDescription)}</span></span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {setByStyle.length > 0 && (
+            <RailHint>
+              {setByStyle.includes("background")
+                ? t("Gaya ini mengatur latar dan cahayanya sendiri, jadi gambar di slot Background dan Cahaya tidak dipakai untuk itu.", "This style sets its own background and light, so the images in the Background and Light slots are not used for them.")
+                : t("Gaya ini mengatur cahayanya sendiri, jadi gambar di slot Cahaya tidak dipakai untuk itu.", "This style sets its own light, so the image in the Light slot is not used for it.")}
+            </RailHint>
+          )}
         </div>
 
         <RailRow label={t("Rasio output", "Output ratio")} htmlFor="composer-ratio">
@@ -701,7 +711,7 @@ function ComposerPage() {
             {job.status === "running" && <RunningPanel variants={job.input.menu === "composer" ? (job.input.variants ?? 1) : 1} />}
             {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint={t("Periksa runner, gambar, dan pemetaan slot.", "Check the runner, images, and slot mapping.")} />}
             {result && !result.refusal && (
-              <>
+              <PreviewGroup>
                 <div role="status" className="sr-only">{inputChanged ? t("Input berubah · hasil belum diperbarui", "Inputs changed · results not yet updated") : ""}</div>
                 {warningItems.length > 0 && <a href="#composer-warnings" className="inline-flex min-h-8 items-center self-start rounded-full text-sm font-semibold underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring">{t(`${warningItems.length} perlu dicek`, `${warningItems.length} to check`)}</a>}
                 <section ref={resultRef} tabIndex={-1} aria-label={t("Hasil Composer", "Composer results")} aria-keyshortcuts="g" className="flex flex-col gap-4 outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -735,8 +745,8 @@ function ComposerPage() {
                         { name: t("Identitas", "Identity"), soft: !!jobInput?.savedCharacterId, text: jobInput?.savedIdentity ?? jobCharacter?.identity ?? analysis?.identity.identityString },
                         { name: "Pose", text: poseBlockText(job, p.index) },
                         { name: "Outfit", text: analysis?.outfit.join(", ") },
-                        { name: t("Latar", "Background"), soft: true, text: analysis ? `${analysis.scene.verb} ${analysis.scene.objects.join(", ")}` : undefined },
-                        { name: t("Cahaya & grade", "Light & grade"), soft: true, text: analysis ? `${analysis.light.description} ${analysis.light.grade}` : undefined },
+                        ...(result.slotsSetByStyle?.includes("background") ? [] : [{ name: t("Latar", "Background"), soft: true, text: analysis ? `${analysis.scene.verb} ${analysis.scene.objects.join(", ")}` : undefined }]),
+                        ...(result.slotsSetByStyle?.includes("light") ? [] : [{ name: t("Cahaya & grade", "Light & grade"), soft: true, text: analysis ? `${analysis.light.description} ${analysis.light.grade}` : undefined }]),
                         ...(analysis?.direction.trim() ? [{ name: t("Arahan", "Direction"), soft: true, text: analysis.direction }] : []),
                       ];
                       return (
@@ -748,7 +758,7 @@ function ComposerPage() {
                           {...(variant?.camera ? { camera: variant.camera } : {})}
                           blocks={blocks}
                           // These prompts number their images on their own, so they do not light up the rail's slots.
-                          {...(outfitPanel ? {} : { litLabel: lit, onHoverLabel: setLit })}
+                          {...(outfitPanel || renumbersImages(job) ? {} : { litLabel: lit, onHoverLabel: setLit })}
                           onEditBlocks={() => setEditing(p.index)}
                         />
                       );
@@ -757,7 +767,7 @@ function ComposerPage() {
                 </section>
                 <FlowStrip attachments={attachments} {...(result.attachmentGuide ? { guide: result.attachmentGuide } : {})} pulse={pulse} />
                 <Warnings id="composer-warnings" items={warningItems} />
-              </>
+              </PreviewGroup>
             )}
           </>
         )}

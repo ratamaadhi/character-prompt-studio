@@ -34,7 +34,9 @@ import { promptTextHash, type LabeledImage, type PromptResult } from '../core/pr
 import { Store, store, uploadIds, type StoredUpload, type UploadReferences } from './store.server.ts';
 import type { MediaFile } from './media-response.server.ts';
 import { assertWorkAllowed } from './work-gate.server.ts';
-import { Imagegen, defaultImagegenBackend, type ImagegenBackendFactory } from './imagegen.server.ts';
+import { imageBackend } from './image-engines.server.ts';
+import type { ImagegenBackendFactory } from './image-engine.server.ts';
+import { Imagegen } from './imagegen.server.ts';
 import { JOB_NAME_MAX } from './contract.ts';
 import type { ConnectionInput, FrameRatio, Job, JobInput, JobSummary, RatioEdit, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, StoredAgentAccount, Upload, UploadOrigin, PromptPanel, ReversePartsResult, GalleryItem, DeleteResult, DeleteJobsResult } from './contract.ts';
 // libvips keeps recently read files open; on Windows an open file cannot be deleted, so a media
@@ -195,7 +197,7 @@ export class Service {
  readonly imagegen: Imagegen;
  readonly urlImport: UrlImport;
  readonly agents: Agents;
- constructor(readonly db: Store, readonly adapter: AdapterFactory = defaultAdapter, readonly models: typeof listModels = listModels, imagegenBackend: ImagegenBackendFactory = defaultImagegenBackend) { this.imagegen=new Imagegen(db,(...args)=>this.ingest(...args),imagegenBackend); this.urlImport=new UrlImport(db,(...args)=>this.ingest(...args)); this.agents=new Agents(db); }
+ constructor(readonly db: Store, readonly adapter: AdapterFactory = defaultAdapter, readonly models: typeof listModels = listModels, imagegenBackend: ImagegenBackendFactory = imageBackend) { this.imagegen=new Imagegen(db,(...args)=>this.ingest(...args),imagegenBackend); this.urlImport=new UrlImport(db,(...args)=>this.ingest(...args)); this.agents=new Agents(db); }
  private listFor(choice: RunnerChoice): Promise<ListedModel[]> {
   const c = choice.connectionId ? this.db.connection(choice.connectionId) : undefined;
   const key = JSON.stringify([choice.key, choice.path, c?.baseUrl, c?.apiKey]);

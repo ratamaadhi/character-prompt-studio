@@ -1,15 +1,15 @@
 import { translate, type Locale } from '../core/locale.ts';
-// Image generation through the user's Codex (D22): status, queue, and storing results.
+// Image generation (D22, D45): status, queue, and storing results.
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { createCodexImageGenerator, imagegenAvailability, promptWithRatio, type GenerateImageRequest, type GeneratedImage, type ImageRatio, IMAGE_RATIOS } from '../core/runner/codex-imagegen.ts';
-import { resolveRunnerCommand } from '../core/runner/detect.ts';
-import { availabilityReason } from '../core/runner/imagegen-availability.ts';
-import { accountEnv, hasToken } from '../core/agents/account.ts';
-import { accountFolder, accountTarget, holdAccount } from './runner-lookup.server.ts';
+import { IMAGE_RATIOS, promptWithRatio, type ImageRatio } from '../core/prompt/ratio.ts';
+import { IMAGEGEN_SETTINGS_KEY, type ImageEngine, type ImagegenBackendFactory, type ImagegenSettings } from './image-engine.server.ts';
+import { imageBackend, imageEngine } from './image-engines.server.ts';
+import { comfyAddress } from '../core/runner/comfyui.ts';
+import { IMAGE_ENGINES, type ImageEngineId } from '../core/runner/imagegen-availability.ts';
 import { RunnerError, type ImageInput } from '../core/runner/types.ts';
 import type { Store } from './store.server.ts';
 import { assertWorkAllowed } from './work-gate.server.ts';
@@ -17,13 +17,6 @@ import { panelName, picksGenerateRatio } from '../lib/imagegen-names.ts';
 import { composerPanelMedia, missingStepPhoto } from '../lib/job-media.ts';
 import type { Generation, ImagegenStatus, Job, Upload, UploadOrigin } from './contract.ts';
 
-/** What the server needs from Codex; tests inject a fake. */
-export interface ImagegenBackend {
-  /** The app-managed Codex account it runs on; absent = the system login. */
-  accountId?: string;
-  generate(req: GenerateImageRequest): Promise<GeneratedImage>;
-  availability(locale?: Locale): Promise<Pick<ImagegenStatus, 'state' | 'version' | 'reason'>>;
-}
 type Attachment = ImageInput & { label: string; name: string };
 function missingAttachment(locale: Locale, label?: string): string {
   return translate(locale,
@@ -36,43 +29,9 @@ function missingAttachment(locale: Locale, label?: string): string {
   );
 }
 
-export type ImagegenBackendFactory = (db: Store) => Promise<ImagegenBackend>;
-
-/** The chosen Codex account. Without a choice: the system login, or the first account when Codex is not on this system. */
-async function imagegenAccountId(db: Store, systemCodex: boolean): Promise<string | undefined> {
-  const chosen = db.setting<StoredSettings>(SETTINGS_KEY)?.accountId;
-  if (chosen || systemCodex) return chosen;
-  for (const account of db.agentAccounts()) if (account.agentId === 'codex' && await hasToken('codex', accountFolder(db, account))) return account.id;
-  return undefined;
-}
-
-const unavailable = (state: 'not-installed' | 'account-missing', accountId?: string): ImagegenBackend => ({
-  ...(accountId ? { accountId } : {}),
-  generate: () => Promise.reject(new RunnerError('codex', 'unavailable', availabilityReason(state, 'en'))),
-  availability: async (locale = 'id') => ({ state, reason: availabilityReason(state, locale) }),
-});
-
-export const defaultImagegenBackend: ImagegenBackendFactory = async (db) => {
-  const { path } = await resolveRunnerCommand('codex', { overrides: db.runnerPaths() });
-  const accountId = await imagegenAccountId(db, Boolean(path));
-  if (accountId) {
-    // A deleted account is reported; generating never switches to another one.
-    if (!db.agentAccounts().some(a => a.id === accountId)) return unavailable('account-missing', accountId);
-    const target = await accountTarget(db, accountId).catch(() => undefined);
-    if (!target) return unavailable('not-installed', accountId);
-    const { command, folder } = target;
-    const env = accountEnv('codex', folder);
-    return { accountId, generate: (req) => holdAccount(accountId, () => createCodexImageGenerator({ command, env }).generateImage(req)), availability: (locale = 'id') => imagegenAvailability({ command, env, locale }) };
-  }
-  if (!path) return unavailable('not-installed');
-  return { generate: createCodexImageGenerator({ command: path }).generateImage, availability: (locale = 'id') => imagegenAvailability({ command: path, locale }) };
-};
-
 /** Stores media; the type comes from the bytes, never from the caller. */
 export type Ingest = (buffer: Buffer, name: string, origin?: UploadOrigin) => Promise<Upload>;
 
-const MAX_RUNNING = 2;
-const SETTINGS_KEY = 'imagegen';
 export const IMAGEGEN_TEST_PROMPT = 'A small glossy red ceramic cup on a plain white table, soft daylight, photographic.';
 const TEST_PROMPT = IMAGEGEN_TEST_PROMPT;
 
@@ -97,48 +56,50 @@ export interface GenerationSnapshot {
   ratio: ImageRatio;
   prompt: string;
   sentPrompt: string;
+  engine: ImageEngineId;
+  /** Where ComfyUI receives the photos; absent for Codex. */
+  comfyUrl?: string;
   attachments: GenerationSnapshotAttachment[];
   snapshotHash: string;
 }
 
-/** `accountId`: Codex account that generates; absent = the system login. */
-interface StoredSettings { enabled: boolean; accountId?: string; test?: ImagegenStatus['test'] }
-
-const ERRORS: Record<string, [string, string]> = {
-  unavailable: ['Codex tidak tersedia.', 'Codex is unavailable.'],
-  auth: ['Codex belum login dengan akun ChatGPT.', 'Sign in to Codex with a ChatGPT account.'],
+const ERRORS = {
   timeout: ['Waktu generate gambar habis.', 'Image generation timed out.'],
   aborted: ['Generate dibatalkan.', 'Image generation was cancelled.'],
   refused: ['Permintaan ditolak oleh kebijakan konten.', 'The request was refused by the content policy.'],
-  'runner-failed': ['Codex tidak menghasilkan gambar.', 'Codex did not produce an image.'],
-};
+} satisfies Record<string, [string, string]>;
 
-function imagegenError(locale: Locale, kind: string): string {
-  return translate(locale, ...(ERRORS[kind] ?? ERRORS['runner-failed']!));
+function imagegenError(engine: ImageEngine, locale: Locale, kind: string): string {
+  const texts: Record<string, [string, string]> = { ...ERRORS, ...engine.errors };
+  return translate(locale, ...(texts[kind] ?? engine.errors['runner-failed']));
 }
 
 export class Imagegen {
   /** `images` are fixed when asked for, so a newer step photo cannot slip into a waiting request. */
   private queue: Array<{ id: string; images: Attachment[] } | { id: string; approved: GenerationSnapshotAttachment[] }> = [];
   private active = new Map<string, AbortController>();
+  private testing = 0;
   private status?: { locale: Locale; promise: Promise<ImagegenStatus> };
 
-  constructor(private readonly db: Store, private readonly ingest: Ingest, private readonly backend: ImagegenBackendFactory = defaultImagegenBackend) {
+  constructor(private readonly db: Store, private readonly ingest: Ingest, private readonly backend: ImagegenBackendFactory = imageBackend) {
     // Nothing survives a restart: generations left queued or running are over.
     for (const g of db.generations()) if (g.status === 'queued' || g.status === 'running') this.finish(g, { status: 'cancelled', error: translate(g.locale ?? 'id', 'Dihentikan karena app ditutup.', 'Stopped because the app closed.') });
   }
 
-  private settings(): StoredSettings { return this.db.setting<StoredSettings>(SETTINGS_KEY) ?? { enabled: true }; }
-  private saveSettings(change: Partial<StoredSettings>) { this.db.setSetting(SETTINGS_KEY, { ...this.settings(), ...change }); this.status = undefined; }
+  private get engine(): ImageEngine { return imageEngine(this.db); }
+  private settings(): ImagegenSettings { return this.db.setting<ImagegenSettings>(IMAGEGEN_SETTINGS_KEY) ?? { enabled: true }; }
+  private saveSettings(change: Partial<ImagegenSettings>) { this.db.setSetting(IMAGEGEN_SETTINGS_KEY, { ...this.settings(), ...change }); this.status = undefined; }
 
-  /** Cached; `refresh` checks Codex again (app start, opening Pengaturan, an auth failure). */
+  /** Cached; `refresh` checks the engine again (app start, opening Pengaturan, an auth failure). */
   getStatus(refresh = false, locale = this.db.appLocale()): Promise<ImagegenStatus> {
     if (refresh || this.status?.locale !== locale) {
       const checking = (async () => {
+        // Read before the check, so the answer never pairs one engine's state with another's name.
+        const { enabled, comfyUrl, test } = this.settings();
+        const engine = this.engine.id;
         const backend = await this.backend(this.db);
         const availability = await backend.availability(locale);
-        const { enabled, test } = this.settings();
-        return { enabled, ...(backend.accountId ? { accountId: backend.accountId } : {}), ...availability, ...(test ? { test } : {}), checkedAt: new Date().toISOString() };
+        return { enabled, engine, ...(comfyUrl ? { comfyUrl } : {}), ...(backend.accountId ? { accountId: backend.accountId } : {}), ...availability, ...(test ? { test } : {}), checkedAt: new Date().toISOString() };
       })();
       this.status = { locale, promise: checking };
       checking.catch(() => { if (this.status?.promise === checking) this.status = undefined; });
@@ -156,12 +117,35 @@ export class Imagegen {
   }
   async setEnabled(enabled: boolean): Promise<ImagegenStatus> { this.saveSettings({ enabled }); return this.getStatus(); }
 
+  async setEngine(engine: ImageEngineId): Promise<ImagegenStatus> {
+    if (!IMAGE_ENGINES.includes(engine)) throw new Error(this.db.uiText('Mesin generate tidak dikenal.', 'Unknown image engine.'));
+    if (engine !== this.engine.id) this.changeDestination({ engine });
+    return this.getStatus();
+  }
+  async setComfyUrl(text: string): Promise<ImagegenStatus> {
+    const comfyUrl = comfyAddress(text);
+    if (!comfyUrl) throw new Error(this.db.uiText('Alamat ComfyUI tidak valid. Contoh: http://127.0.0.1:8188', 'The ComfyUI address is invalid. Example: http://127.0.0.1:8188'));
+    if (comfyUrl !== this.settings().comfyUrl) this.changeDestination({ comfyUrl });
+    return this.getStatus(true);
+  }
+  /** Waiting photos were meant for the current engine, so it stays until they are done. */
+  private changeDestination(change: Pick<ImagegenSettings, 'engine' | 'comfyUrl'>) {
+    if (this.testing || this.queue.length || this.active.size) throw new Error(this.db.uiText('Masih ada gambar yang sedang dibuat. Tunggu sampai selesai atau batalkan dulu.', 'An image is still being generated. Wait for it to finish or cancel it first.'));
+    this.saveSettings({ ...change, test: undefined });
+  }
+
   /** Generates one image from a fixed prompt. The image is not kept. */
   async test(options?: { signal?: AbortSignal; timeoutMs?: number }): Promise<ImagegenStatus> {
+    this.testing++;
+    try { return await this.runTest(options); } finally { this.testing--; }
+  }
+
+  private async runTest(options?: { signal?: AbortSignal; timeoutMs?: number }): Promise<ImagegenStatus> {
     const locale = this.db.appLocale();
+    const engine = this.engine;
     options?.signal?.throwIfAborted();
     const status = await this.getStatus(true, locale);
-    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText('Codex belum siap.', 'Codex is not ready.'));
+    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText(...this.engine.notReady));
     const workDir = await mkdtemp(join(tmpdir(), 'prompt-studio-imagegen-'));
     const controller = new AbortController();
     const signal = options?.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;
@@ -183,8 +167,8 @@ export class Imagegen {
         this.recordTest(false, translate(locale, 'Waktu uji generate gambar habis.', 'The image generation test timed out.'));
         throw new Error(translate(locale, 'Waktu uji generate gambar habis.', 'The image generation test timed out.'), { cause: e });
       }
-      if (e instanceof RunnerError && e.kind === 'quota') throw new Error(message(e, locale), { cause: e });
-      this.recordTest(false, message(e, locale));
+      if (e instanceof RunnerError && e.kind === 'quota') throw new Error(message(e, locale, engine), { cause: e });
+      this.recordTest(false, message(e, locale, engine));
     } finally {
       await rm(workDir, { recursive: true, force: true });
     }
@@ -192,6 +176,14 @@ export class Imagegen {
   }
 
   private recordTest(passed: boolean, reason?: string) { this.saveSettings({ test: { passed, ...(reason ? { reason } : {}), testedAt: new Date().toISOString() } }); }
+
+  /** A cached "not ready" is checked again before refusing: ComfyUI may have been started since. */
+  private async assertReady(refresh = false) {
+    let status = await this.getStatus(refresh);
+    if (!status.enabled) throw new Error(this.db.uiText('Generate gambar dimatikan di Pengaturan.', 'Image generation is disabled in Settings.'));
+    if (status.state !== 'ready' && !refresh) status = await this.getStatus(true);
+    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText(...this.engine.notReady));
+  }
 
   private checkRatio(menu: Job['menu'], ratio: ImageRatio) {
     if (!IMAGE_RATIOS.includes(ratio)) throw new Error(this.db.uiText('Rasio tidak valid.', 'The aspect ratio is invalid.'));
@@ -207,9 +199,7 @@ export class Imagegen {
     const locale = this.db.appLocale();
     if (!Number.isInteger(panelIndex) || panelIndex < 0) throw new Error(this.db.uiText('Prompt tidak ditemukan.', 'Prompt not found.'));
     if (options.checkAvailability !== false) {
-      const status = await this.getStatus(options.refreshStatus ?? false);
-      if (!status.enabled) throw new Error(this.db.uiText('Generate gambar dimatikan di Pengaturan.', 'Image generation is disabled in Settings.'));
-      if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText('Codex belum siap.', 'Codex is not ready.'));
+      await this.assertReady(options.refreshStatus);
     }
     const job = this.db.job(jobId);
     if (job.menu === 'motion') throw new Error(this.db.uiText('Motion menghasilkan prompt video; generate gambar tidak tersedia.', 'Motion creates video prompts. Image generation is unavailable.'));
@@ -247,6 +237,8 @@ export class Imagegen {
     }
 
     const sentPrompt = promptWithRatio(panel.text, ratio);
+    const engine = this.engine.id;
+    const comfyUrl = engine === 'comfyui' ? this.settings().comfyUrl : undefined;
     const snapshotHash = createHash('sha256')
       .update(
         JSON.stringify({
@@ -258,6 +250,8 @@ export class Imagegen {
           ratio,
           prompt: panel.text,
           sentPrompt,
+          engine,
+          comfyUrl: comfyUrl ?? null,
           attachments: attachments.map((a) => ({
             order: a.order,
             label: a.label,
@@ -282,6 +276,8 @@ export class Imagegen {
       ratio,
       prompt: panel.text,
       sentPrompt,
+      engine,
+      ...(comfyUrl ? { comfyUrl } : {}),
       attachments,
       snapshotHash,
     };
@@ -301,12 +297,10 @@ export class Imagegen {
         return this.db.generation(existing.generationId);
       }
     }
-    const status = await this.getStatus(true);
-    if (!status.enabled) throw new Error(this.db.uiText('Generate gambar dimatikan di Pengaturan.', 'Image generation is disabled in Settings.'));
-    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText('Codex belum siap.', 'Codex is not ready.'));
+    await this.assertReady(true);
     const current = await this.prepareGenerate(expected.jobId, expected.panelIndex, expected.ratio, { checkAvailability: false });
     if (current.snapshotHash !== expected.snapshotHash) {
-      throw new Error(this.db.uiText('Snapshot prompt atau lampiran berubah saat menunggu konfirmasi. Generate dibatalkan.', 'The prompt or its attachments changed while waiting for approval. Image generation was cancelled.'));
+      throw new Error(this.db.uiText('Snapshot prompt, lampiran, atau mesin generate berubah saat menunggu konfirmasi. Generate dibatalkan.', 'The prompt, its attachments or the image engine changed while waiting for approval. Image generation was cancelled.'));
     }
     signal?.throwIfAborted();
     const generation: Generation = {
@@ -332,9 +326,7 @@ export class Imagegen {
   async generate(jobId: string, panelIndex: number, ratio: ImageRatio): Promise<Generation> {
     assertWorkAllowed(this.db);
     const locale = this.db.appLocale();
-    const status = await this.getStatus();
-    if (!status.enabled) throw new Error(this.db.uiText('Generate gambar dimatikan di Pengaturan.', 'Image generation is disabled in Settings.'));
-    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText('Codex belum siap.', 'Codex is not ready.'));
+    await this.assertReady();
     const job = this.db.job(jobId);
     if (job.menu === 'motion') throw new Error(this.db.uiText('Motion menghasilkan prompt video; generate gambar tidak tersedia.', 'Motion creates video prompts. Image generation is unavailable.'));
     if (job.status !== 'done') throw new Error(this.db.uiText('Job belum selesai.', 'The job has not finished.'));
@@ -355,7 +347,7 @@ export class Imagegen {
 
   cancel(id: string): Generation {
     const g = this.db.generation(id);
-    if (g.status === 'queued') { this.queue = this.queue.filter((x) => x.id !== id); this.finish(g, { status: 'cancelled', error: imagegenError(g.locale ?? "id", "aborted") }); }
+    if (g.status === 'queued') { this.queue = this.queue.filter((x) => x.id !== id); this.finish(g, { status: 'cancelled', error: imagegenError(this.engine, g.locale ?? "id", "aborted") }); }
     else if (g.status === 'running') this.active.get(id)?.abort();
     return this.db.generation(id);
   }
@@ -390,7 +382,7 @@ export class Imagegen {
     return { ...upload.prepared, label, name: upload.view.name };
   }
 
-  /** Throws when an image is gone, so the user sees which one instead of a generic Codex failure. */
+  /** Throws when an image is gone, so the user sees which one instead of a generic failure. */
   private checkedAttachments(job: Job, panelIndex: number, locale: Locale): Attachment[] {
     const waiting = missingStepPhoto(job, panelIndex, locale);
     if (waiting) throw new Error(waiting);
@@ -406,7 +398,7 @@ export class Imagegen {
   }
 
   private pump() {
-    while (this.active.size < MAX_RUNNING && this.queue.length) {
+    while (this.queue.length && this.active.size < this.engine.maxRunning) {
       const next = this.queue.shift()!;
       void this.run(next);
     }
@@ -435,6 +427,7 @@ export class Imagegen {
     this.active.set(id, controller);
     let g = this.db.generation(id);
     const locale = g.locale ?? "id";
+    const engine = this.engine;
     let workDir: string | undefined;
     try {
       workDir = await mkdtemp(join(tmpdir(), 'prompt-studio-imagegen-'));
@@ -446,15 +439,15 @@ export class Imagegen {
       const backend = await this.backend(this.db);
       controller.signal.throwIfAborted();
       const result = await backend.generate({ prompt: g.sent.prompt, images, ratio: g.ratio, workDir, signal: controller.signal, locale });
-      const image = await this.ingest(await readFile(result.path), this.fileName(job, g), { kind: 'generated', jobId: job.id, panelIndex: g.panelIndex });
-      this.finish(g, { status: 'done', uploadId: image.id, durationMs: result.durationMs, sent: { ...g.sent, prompt: result.sentPrompt }, ...(status.version ? { codexVersion: status.version } : {}) });
+      const image = await this.ingest(await readFile(result.path), this.fileName(job, g), { kind: 'generated', jobId: job.id, panelIndex: g.panelIndex, engine: engine.id });
+      this.finish(g, { status: 'done', uploadId: image.id, durationMs: result.durationMs, sent: { ...g.sent, prompt: result.sentPrompt }, ...(engine.id === 'codex' && status.version ? { codexVersion: status.version } : {}) });
       if (!this.settings().test?.passed) this.recordTest(true);
     } catch (e) {
       const cancelled = controller.signal.aborted || (e instanceof RunnerError && e.kind === 'aborted');
-      this.finish(g, { status: cancelled ? 'cancelled' : 'failed', error: cancelled ? imagegenError(locale, "aborted") : message(e, locale) });
-      // Until one image has worked, Codex failing may mean the account has no image generation. A used-up
+      this.finish(g, { status: cancelled ? 'cancelled' : 'failed', error: cancelled ? imagegenError(engine, locale, "aborted") : message(e, locale, engine) });
+      // Until one image has worked, a failure may mean the account has no image generation. A used-up
       // quota, a timeout or a refused prompt says nothing about that.
-      if (!cancelled && e instanceof RunnerError && e.kind === 'runner-failed' && !this.settings().test?.passed) this.recordTest(false, message(e, locale));
+      if (!cancelled && e instanceof RunnerError && e.kind === 'runner-failed' && engine.failureMayMeanNoAccess && !this.settings().test?.passed) this.recordTest(false, message(e, locale, engine));
       if (e instanceof RunnerError && (e.kind === 'auth' || e.kind === 'unavailable')) void this.getStatus(true).catch(() => {});
     } finally {
       this.active.delete(id);
@@ -476,11 +469,11 @@ export class Imagegen {
 }
 
 /** Preserve the model’s own reason when available. */
-function message(e: unknown, locale: Locale): string {
+function message(e: unknown, locale: Locale, engine: ImageEngine): string {
   if (e instanceof RunnerError) {
     if (e.kind === 'quota') return e.messageFor(locale);
-    if ((e.kind === 'runner-failed' || e.kind === 'refused') && e.message && !/^Codex (failed|gagal)|^Could not run Codex/.test(e.message)) return e.message;
-    return imagegenError(locale, e.kind);
+    if ((e.kind === 'runner-failed' || e.kind === 'refused') && e.message && !engine.isBareFailure(e.message)) return e.message;
+    return imagegenError(engine, locale, e.kind);
   }
-  return e instanceof Error ? e.message : imagegenError(locale, "runner-failed");
+  return e instanceof Error ? e.message : imagegenError(engine, locale, "runner-failed");
 }

@@ -4,7 +4,7 @@ import { DEFAULT_LOCALE, resolveLocale, type Locale } from "../core/locale.ts";
 import * as composer from "../core/prompt/composer.ts";
 import { frameRatios, IMAGE_RATIOS } from "../core/prompt/ratio.ts";
 import type { FfmpegStatus } from "../core/media/frames.ts";
-import { IMAGEGEN_STATES } from "../core/runner/imagegen-availability.ts";
+import { IMAGE_ENGINES, IMAGEGEN_STATES } from "../core/runner/imagegen-availability.ts";
 import type { StructuredMode } from "../core/runner/openai-compatible.ts";
 import type { RunnerId } from "../core/runner/types.ts";
 import {
@@ -509,6 +509,7 @@ export const mcpFfmpegStatusSchema = z.object({
 
 export const mcpImagegenStatusSchema = z.object({
   enabled: z.boolean(),
+  engine: z.enum(IMAGE_ENGINES),
   state: z.enum(IMAGEGEN_STATES),
   accountId: z.string().optional(),
   version: z.string().optional(),
@@ -760,6 +761,7 @@ export function projectSettingsOverview(input: {
     },
     imagegen: {
       enabled: input.imagegen.enabled,
+      engine: input.imagegen.engine,
       state: input.imagegen.state,
       ...(input.imagegen.accountId !== undefined ? { accountId: input.imagegen.accountId } : {}),
       ...(input.imagegen.version !== undefined ? { version: input.imagegen.version } : {}),

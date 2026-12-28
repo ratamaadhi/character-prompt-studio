@@ -71,6 +71,7 @@ Persyaratan runner:
 - Varian 1–4 (default 1): identitas dibekukan sekali, pose/kamera divariasikan.
 - **Rasio output**: 1:1, 4:5, 5:4, 3:4, 4:3, 2:3, 3:2, 9:16 (default), atau 16:9. Berlaku untuk semua varian, ditulis di slot Frame, dan bisa diubah lewat Edit blok tanpa memanggil runner.
 - **Pisahkan outfit dari orangnya** (D37, default mati): tampil bila outfit bukan dari gambar Identitas. Hasilnya: prompt **Foto outfit** (pakaian saja, tanpa orang), prompt **Panduan pose** (manekin polos, opsional), lalu **Gambar akhir** 1–4 varian yang memakai keduanya. Hasil terbaru tiap langkah terpilih otomatis dan bisa diganti dari hasil lain, Galeri, atau unggahan. Tanpa panduan, pose dijelaskan lewat teks.
+- **Gaya** (D46): Raw mobile (default) mengikuti latar dan cahaya foto. Studio bersih memakai latar abu-abu polos dan softbox. Sinematik dan Editorial memakai latar foto dengan cahaya sendiri. Slot yang diatur gaya ditandai GAYA dan fotonya tidak dikirim bila tidak dipakai di bagian lain.
 - Prompt dibangun dari arsitektur 7 slot hasil generalisasi `matching`: Frame, Identitas, Pose, Outfit, Scene, Cahaya & grade, Realism tail. Tiap slot dinyatakan *locked from @image_k* atau *copied from @image_k*.
 
 ### 3. Motion
@@ -125,6 +126,12 @@ Ditambahkan 2026-12-12 (D21).
 - Di job yang medianya dihapus, slot input kosong dan gambarnya ditandai "Dihapus". Menyalin dan menyunting tetap bisa; buat ulang blok dan Generate gambar tidak. Mengunggah file yang sama memulihkannya.
 - Pesan kosong: belum ada unggahan, dan tidak ada yang cocok dengan pencarian.
 
+### Modal pratinjau
+
+- Klik thumbnail di mana pun membuka modal yang sama. Foto bisa diperbesar sampai 8× dengan tombol, roda mouse, cubit, klik ganda, atau tombol `+`, `-`, dan `0`, lalu digeser.
+- Di job, modal menelusuri semua medianya tanpa ganda, yaitu foto atau video referensi lalu hasil generate: panah di layar, tombol panah keyboard, geser jari, atau deret thumbnail. Setelah yang terakhir kembali ke yang pertama. Kartu job menelusuri thumbnail yang tampil di kartu.
+- Foto di slot input dan Galeri dibuka sendiri, tanpa penelusuran.
+
 ## Impor dari URL
 
 Ditambahkan 2026-12-13 (D23). Rencana: [URL-IMPORT-PLAN.md](URL-IMPORT-PLAN.md).
@@ -138,11 +145,14 @@ Ditambahkan 2026-12-13 (D23). Rencana: [URL-IMPORT-PLAN.md](URL-IMPORT-PLAN.md).
 
 ## Generate gambar
 
-Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md).
+Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md). Pilihan mesin ComfyUI ditambahkan 2026-12-28 (D45).
 
-- Prompt Karakter (Base, Sheet), Composer (tiap varian), dan Reverse (Replika, Template, Instruksi edit) bisa dibuat menjadi gambar **hasil akhir** lewat Codex `$imagegen` (gpt-image-2) milik user. Motion tidak.
-- **Syarat:** Codex ≥ 0.175.0 dengan login ChatGPT berpaket berbayar. Runner analisis job boleh apa saja.
-- **Pemicu Generate.** Di desktop, tombol **Generate gambar** ada di samping Salin pada tiap kartu prompt. Lewat [MCP untuk Codex](#mcp-untuk-codex), Generate menunggu persetujuan user di dialog lokal. Dialog menunjukkan prompt, rasio, dan urutan lampiran. Analisis dan penyuntingan prompt tidak memicu Generate otomatis.
+- Prompt Karakter (Base, Sheet), Composer (tiap varian), dan Reverse (Replika, Template, Instruksi edit) bisa dibuat menjadi gambar **hasil akhir** lewat mesin pilihan user. Motion tidak.
+- **Mesin:** Codex `$imagegen` (gpt-image-2, bawaan) atau ComfyUI milik user lewat alamatnya. App tidak pernah berpindah mesin sendiri. Mesin dan alamat hanya diubah di Pengaturan, dan tidak bisa diganti selama masih ada gambar yang dibuat.
+- **Syarat Codex:** versi ≥ 0.175.0 dengan login ChatGPT berpaket berbayar.
+- **Syarat ComfyUI:** server berjalan dengan file FLUX.2 Klein 4B. Workflow bawaan menerima paling banyak 4 foto; prompt dengan foto lebih banyak ditolak sebelum ada yang dikirim. Ukuran gambar sekitar 1 megapiksel mengikuti rasio yang tertulis di prompt, atau bentuk foto pertama bila tidak tertulis. Workflow buatan sendiri belum tersedia.
+- Runner analisis job boleh apa saja.
+- **Pemicu Generate.** Di desktop, tombol **Generate gambar** ada di samping Salin pada tiap kartu prompt. Lewat [MCP untuk Codex](#mcp-untuk-codex), Generate menunggu persetujuan user di dialog lokal. Dialog menunjukkan mesin, prompt, rasio, dan urutan lampiran, serta alamat tujuan bila lewat ComfyUI. Analisis dan penyuntingan prompt tidak memicu Generate otomatis.
 - **Rasio (D28):** gambar Karakter dan Composer mengikuti rasio output di prompt, tanpa pilihan di tombol. Untuk Reverse, rasio dipilih di tombol, yaitu Otomatis (default), 1:1, 4:5, 5:4, 3:4, 4:3, 2:3, 3:2, 9:16, atau 16:9. Selain Otomatis, rasio ditambahkan sebagai satu kalimat di awal prompt yang dikirim; teks prompt untuk Flow tidak berubah.
 - **Yang dikirim:** teks panel saat ini (termasuk editan) dan lampiran yang sama dengan panduan lampiran Flow, berurutan. Instruksi edit Reverse dikirim bersama gambar asli.
 - **Hasil:**
@@ -150,15 +160,16 @@ Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md).
   - Hasil tampil sebagai deret thumbnail di bawah kartu prompt, dengan pratinjau yang sama dengan Galeri.
   - Hasil bisa diunduh sebagai file asli, dengan nama job + jenis prompt + nomor.
 - **Proses:**
-  - Generate berjalan di latar dengan status dan tombol Batal. Paling banyak 2 generate berjalan bersamaan, sisanya antre.
-  - Timeout 6 menit.
-  - Bila gagal, kartu menampilkan "Generate gagal" beserta alasan dari Codex bila ada, dan saran untuk mencoba lagi nanti. Bila kuota habis, pesannya menyebut kuota dan waktu terisi lagi bila Codex memberitahukannya.
-- **Galeri:** hasil masuk dengan filter "Hasil generate" dan bisa dipakai di slot input. Detail hasil menautkan ke job dan prompt asalnya. Membuang hasil memindahkannya ke Sampah.
+  - Generate berjalan di latar dengan status dan tombol Batal. Codex mengerjakan paling banyak 2 gambar bersamaan, ComfyUI satu; sisanya antre. Membatalkan hanya menghentikan pekerjaan milik app di ComfyUI.
+  - Timeout 6 menit untuk Codex dan 15 menit untuk ComfyUI.
+  - Bila gagal, kartu menampilkan "Generate gagal" beserta alasan dari mesinnya bila ada, dan saran untuk mencoba lagi nanti. Bila kuota habis, pesannya menyebut kuota dan waktu terisi lagi bila Codex memberitahukannya.
+- **Galeri:** hasil masuk dengan filter "Hasil generate" dan bisa dipakai di slot input. Detail hasil menyebut mesin dan modelnya, serta menautkan ke job dan prompt asalnya. Membuang hasil memindahkannya ke Sampah.
 - **Riwayat:** kartu job menampilkan thumbnail hasil terbaru dan jumlah hasil.
 - **Data per hasil:** teks prompt persis yang dikirim, urutan lampiran, rasio, versi Codex, model, waktu, dan durasi.
 - **Pengaturan → Generate gambar:**
-  - Status otomatis: Codex terpasang, versi cukup, dan jenis login. Dicek saat app mulai dan saat Pengaturan dibuka.
-  - Tombol **Uji generate** opsional yang memakai kuota.
+  - Pilihan mesin. Untuk ComfyUI ada kolom alamat, peringatan bahwa foto dikirim ke alamat itu dan tersimpan di sana, serta catatan bahwa hasilnya cocok untuk draf pakaian dan latar, wajah biasanya tidak sama dengan foto referensi, dan pose atau tangan bisa salah.
+  - Status otomatis. Codex: terpasang, versi cukup, dan jenis login. ComfyUI: bisa dihubungi, serta file model dan node yang belum ada. Dicek saat app mulai dan saat Pengaturan dibuka; ComfyUI yang belum siap dicek lagi saat user kembali ke jendela app.
+  - Tombol **Uji generate** opsional; lewat Codex memakai kuota.
   - Saklar untuk menyembunyikan fitur.
   - Login API key dan paket ChatGPT Free ditandai "tidak tersedia". Bila paketnya tidak terbaca, Generate tetap bisa dicoba.
   - Bila status bermasalah, tombol di job nonaktif dengan alasan dan tautan ke Pengaturan.

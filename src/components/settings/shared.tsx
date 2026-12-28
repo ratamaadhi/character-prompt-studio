@@ -3,6 +3,9 @@ import { Button } from "@/components/ui/button";
 import { useLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
 
+/** Text fields on a settings card. */
+export const FIELD_CLASS = "h-10 rounded-[12px] border-0 bg-chip px-3 shadow-none dark:bg-chip";
+
 export function SectionHeader({
   id,
   title,

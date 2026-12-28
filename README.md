@@ -19,7 +19,7 @@ Selain itu:
 
 - **Galeri, Riwayat, dan Arsip** untuk memakai ulang media dan membuka lagi hasil lama.
 - **Impor dari URL** postingan (Instagram, TikTok, Pinterest, YouTube, dan lainnya) lewat yt-dlp.
-- **Generate gambar** langsung dari prompt lewat Codex, sebagai pilihan selain Google Flow.
+- **Generate gambar** langsung dari prompt lewat Codex atau ComfyUI milik Anda, sebagai pilihan selain Google Flow.
 - **MCP** supaya agent Anda bisa menjalankan semua itu dari percakapan.
 
 **Composer**, mode Ganti Outfit:
@@ -58,7 +58,10 @@ Salah satu dari berikut:
 
 FFmpeg untuk mengolah video sudah disertakan di installer. Bila agent tidak terdeteksi, isi path-nya di **Pengaturan → Runner & tes vision**.
 
-Generate gambar punya syarat tambahan: Codex versi 0.175.0 atau lebih baru dengan login ChatGPT berpaket berbayar.
+Generate gambar punya syarat tambahan. Pilih salah satu mesin di **Pengaturan → Generate gambar**:
+
+- **Codex** (bawaan): versi 0.175.0 atau lebih baru dengan login ChatGPT berpaket berbayar.
+- **ComfyUI**: server ComfyUI yang sedang berjalan dengan model FLUX.2 Klein 4B. File yang belum ada disebutkan di Pengaturan. Prompt dan foto referensi dikirim ke alamat yang Anda isi dan fotonya tersimpan di sana. ComfyUI tidak punya login, jadi pakai alamat di komputer sendiri atau jaringan pribadi.
 
 ## Pakai lewat agent (MCP)
 

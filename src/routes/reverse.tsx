@@ -8,6 +8,7 @@ import type { ReverseJobInput, ReversePartId, Upload } from "@/server/contract";
 import { availableUploads, cancelJob, markCopied, setPanelText, startJob } from "@/server/api";
 import { Button } from "@/components/ui/button";
 import { prefersReducedMotion, useCopyDrip } from "@/components/goo";
+import { PreviewGroup } from "@/components/workspace/image-preview";
 import { MediaTile } from "@/components/workspace/media-tile";
 import { RecentHistory } from "@/components/workspace/recent-history";
 import { GettingStarted, GettingStartedSteps } from "@/components/workspace/getting-started";
@@ -408,7 +409,7 @@ function ReversePage() {
           <JobStatusLine job={job} onCancel={async () => { await cancelJob({ data: { id: job.id } }); await reload(); }} />
           {job.status === "running" && <RunningPanel variants={2} />}
           {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint={blocker} />}
-          {result && !result.refusal && <>
+          {result && !result.refusal && <PreviewGroup>
             {kind && <p className="text-sm text-muted-foreground">{t("Terbaca sebagai", "Detected as")} <strong className="text-foreground">{reverseKindLabel(kind, locale)}</strong></p>}
             <div className="grid items-start gap-4 @3xl:grid-cols-[minmax(0,1.06fr)_minmax(24.75rem,0.94fr)]">
               <div className="flex min-w-0 flex-col gap-4 [overflow-anchor:none]">
@@ -471,7 +472,7 @@ function ReversePage() {
                 className="self-start @3xl:lg:sticky-panel"
               />
             </div>
-          </>}
+          </PreviewGroup>}
         </>}
         <RecentHistory menu="reverse" fallback={null} currentId={job?.id} refreshKey={`${jobId}:${job?.status}`} />
       </main>

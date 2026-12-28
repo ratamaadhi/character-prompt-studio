@@ -5,11 +5,12 @@ import {
   validateImages, validateNotes,
   type ImageLabel, type LabeledImage, type PromptResult, type Style, type VariantCount, withIndefiniteArticle } from "./shared.ts";
 import { framePhrase, type FrameRatio } from "./ratio.ts";
+import { RELIGHT, replacesPhotoLight, settingFor, STUDIO_LIGHT, STUDIO_SETTING, usesPhotoSetting } from "./look.ts";
 import { avoid, realism } from "./realism.ts";
 import { warningText, type WarningCatalog } from "./warning-text.ts";
 
 export const id = "composer";
-export const version = "2.5.0";
+export const version = "2.6.0";
 /** Panels of the prompts that prepare an image for the final ones (D37): past the largest variant count, so variants keep their own numbers. */
 export const STEP_PANELS = { outfit: 4, pose: 5 } as const;
 export type Step = keyof typeof STEP_PANELS;
@@ -63,6 +64,17 @@ export function resolveMapping(input: Input): ResolvedMapping {
     if (!input.images.some((image) => image.label === label)) throw new Error(`Missing mapped image: ${label}`);
   }
   return resolved;
+}
+
+/** Whether an attachment stands for the separate outfit photo instead of the wearer's own photo (D37). */
+export function isOutfitPhoto(input: { separateOutfit?: boolean; mapping: Mapping; preset: Preset }, from: string | undefined): boolean {
+  return !!from && from === input.mapping.outfit && separatesOutfit(input);
+}
+
+/** Slots whose photo is not used because the style sets that part itself (D46). */
+export function slotsSetByStyle(style: Style | undefined): (keyof Mapping)[] {
+  if (!usesPhotoSetting(style)) return ["background", "light"];
+  return replacesPhotoLight(style) ? ["light"] : [];
 }
 
 /** Separating only makes sense when another image supplies the outfit. */
@@ -318,9 +330,12 @@ export function assemble(analysis: Analysis, input: Input, locale: Locale = "id"
   const poseOnlyInWords = separate && mapping.pose !== mapping.identity;
   const unsent = (label: ImageLabel) => separate && (label === mapping.outfit || (poseOnlyInWords && label === mapping.pose && !mentioned.includes(label)));
   const from = (label: ImageLabel) => unsent(label) ? undefined : source(label, mapping.identity);
-  const scene = from(mapping.background);
-  const light = from(mapping.light);
-  if (!scene || !light) warnings.push(warningText(locale, COMPOSER_WARNINGS.textOnlyScene));
+  const byStyle = slotsSetByStyle(style);
+  const [setsScene, setsLight] = [byStyle.includes("background"), byStyle.includes("light")];
+  const scene = setsScene ? undefined : from(mapping.background);
+  const light = setsLight ? undefined : from(mapping.light);
+  const look = setsScene ? `The scene is a photo studio: ${STUDIO_SETTING}, with ${STUDIO_LIGHT}.` : RELIGHT[style];
+  if ((!scene && !setsScene) || (!light && !setsLight)) warnings.push(warningText(locale, COMPOSER_WARNINGS.textOnlyScene));
   const variants = analysis.variants.slice(0, n);
   const poseTexts = variants.map((variant) => limitFragments([variant.poseLead, variant.poseDetail], "Pose", warnings, locale, trimmedBlocks));
   const guideToken = "@pose_guide";
@@ -337,6 +352,7 @@ export function assemble(analysis: Analysis, input: Input, locale: Locale = "id"
       : `${subject} is ${inline(safe(poseLead!))} in ${poseOnlyInWords ? `this pose, not the pose of ${mapping.identity}` : `the exact pose ${pose}`}: ${inline(clean(safe(poseDetail!)))}.`;
     const parts = [
       `${safe(frame)} Framing${poseOnlyInWords ? "" : ` ${pose}`}${variant.camera ? `: ${inline(clean(safe(variant.camera)))}` : ""}.`,
+      ...(look ? [look] : []),
       `The subject is ${identity} from ${identityReference} ${mapping.identity}, locked from ${mapping.identity}${traits ? ` with ${traits}` : ""}.`,
       ...(borrowed.length ? [
         `The face, height, shoulders, chest, torso, waist and arms keep the proportions locked from ${mapping.identity}${separate ? "" : `, not those of the person in ${list(borrowed)}`}; clothing keeps its own cut, coverage and fit while draping over this body.`,
@@ -345,8 +361,8 @@ export function assemble(analysis: Analysis, input: Input, locale: Locale = "id"
       `${subject} wears the exact clothing and accessories ${outfit}: ${clean(safe(list(outfitItems.garments)))}.`,
       ...(hairCovered ? [`The headwear sits fully in place with its edge close to the face, covering all hair and the hairline, ${outfit}.`] : []),
       ...outfitItems.kept.map(({ item, label }) => `${subject} also wears ${safe(item)} ${source(label, mapping.identity)}.`),
-      `The background${scene ? `, ${scene}, ${analysis.scene.verb}` : " features"} ${clean(safe(list(analysis.scene.objects.map((object) => inline(object)))))}.`,
-      `${capitalize(clean(safe(analysis.light.description)))}, ${light ? `matching the ${grade} ${light}` : `with ${withArticle(grade, "a")}`}.`,
+      ...(setsScene ? [] : [`The background${scene ? `, ${scene}, ${analysis.scene.verb}` : " features"} ${clean(safe(list(settingFor(style, analysis.scene.objects, (object) => object).map((object) => inline(object)))))}.`]),
+      ...(setsLight ? [] : [`${capitalize(clean(safe(analysis.light.description)))}, ${light ? `matching the ${grade} ${light}` : `with ${withArticle(grade, "a")}`}.`]),
       `Garments naturally drape with realistic contact shadows and perspective matching the environment.`,
       ...(analysis.direction.trim() ? [`${clean(safe(analysis.direction))}.`] : []),
       `${light ? `Realism ${light}. ` : ""}${tail}`,
@@ -354,22 +370,24 @@ export function assemble(analysis: Analysis, input: Input, locale: Locale = "id"
     return parts.join(" ");
   });
   const prompts = promptsWith(false);
-  if (!separate) return { prompts, attachments: attachments(input.images), refusal: null, ...diagnostics() };
+  // A photo only the replaced slots pointed at would bring its own scene or light back in.
+  const replaced = (label: ImageLabel) => byStyle.some((slot) => mapping[slot] === label) && !prompts.some((prompt) => prompt.includes(label));
+  const sent = input.images.filter(({ label }) => label === mapping.outfit || (!unsent(label) && !replaced(label)));
+  if (!separate && sent.length === input.images.length) return { prompts, attachments: attachments(input.images), refusal: null, ...diagnostics() };
   // Flow numbers images by attachment order, so the images that are sent get new consecutive labels.
-  const sent = input.images.filter(({ label }) => label === mapping.outfit || !unsent(label));
   const relabeled = new Map(sent.map(({ label }, i) => [label as string, `@image_${i + 1}`]));
   const relabel = (prompt: string) => prompt.replace(/@image_\d+/g, (label) => relabeled.get(label) ?? label);
   const guideLabel: ImageLabel = `@image_${sent.length + 1}`;
   return {
     prompts: prompts.map(relabel),
-    outfitPrompt: outfitPhotoPrompt(safe(list(outfitItems.garments))),
+    ...(separate ? { outfitPrompt: outfitPhotoPrompt(safe(list(outfitItems.garments))) } : {}),
     ...(poseOnlyInWords ? { poseGuide: { prompt: poseGuidePrompt, label: guideLabel, prompts: promptsWith(true).map((prompt) => relabel(prompt).replaceAll(guideToken, guideLabel)) } } : {}),
     attachments: attachments(sent).map((attachment, i) => ({ ...attachment, label: `@image_${i + 1}`, from: sent[i]!.label })),
     refusal: null,
     ...diagnostics(),
   };
   function diagnostics() {
-    return { warnings, ...(trimmedBlocks.length ? { trimmedBlocks } : {}), policySwaps: [...applied] };
+    return { warnings, ...(trimmedBlocks.length ? { trimmedBlocks } : {}), policySwaps: [...applied], ...(byStyle.length ? { slotsSetByStyle: byStyle } : {}) };
   }
 }
 

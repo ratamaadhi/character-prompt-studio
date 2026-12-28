@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useCopyDrip } from "@/components/goo";
+import { PreviewGroup } from "@/components/workspace/image-preview";
 import { MediaTile } from "@/components/workspace/media-tile";
 import { RecentHistory } from "@/components/workspace/recent-history";
 import { GettingStarted, GettingStartedSteps } from "@/components/workspace/getting-started";
@@ -224,7 +225,7 @@ function MotionPage() {
           <JobStatusLine job={job} onCancel={async () => { await cancelJob({ data: { id: job.id } }); await reload(); }} />
           {job.status === "running" && <RunningPanel variants={motionInput?.options.variants ?? 1} />}
           {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint={blocker} />}
-          {result && !result.refusal && <>
+          {result && !result.refusal && <PreviewGroup>
             <div className={cn("grid gap-4", job.panels.length > 1 && "@3xl:grid-cols-2")}>{job.panels.map((p) => <PromptPanel draftKey={job.id} warnings={result.warnings} trimmedBlocks={result.trimmedBlocks} key={`${job.id}-${p.index}`} index={p.index} wide={job.panels.length === 1} title={`MOTION ${p.index + 1}`} text={p.text} edited={p.edited} {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})} {...(p.copiedHash ? { copiedHash: p.copiedHash } : {})} attachments={attachments} {...(analysis?.camera ? { camera: analysis.camera } : {})} blocks={[{ name: t("Identitas", "Identity"), text: analysis?.identity }, { name: t("Gerak", "Motion"), text: analysis?.motion }, { name: "Outfit", text: analysis?.outfit }]} litLabel={lit} onHoverLabel={setLit} onCopy={(button) => void copy(p.index, p.text, button)} onSaveText={async (text) => setJob(await setPanelText({ data: { jobId: job.id, index: p.index, text } }))} />)}</div>
             <FlowStrip
               attachments={attachments}
@@ -238,7 +239,7 @@ function MotionPage() {
               pulse={pulse}
             />
             <Warnings items={result.warnings} />
-          </>}
+          </PreviewGroup>}
         </>}
         <RecentHistory menu="motion" fallback={null} currentId={job?.id} refreshKey={`${jobId}:${job?.status}`} />
       </main>

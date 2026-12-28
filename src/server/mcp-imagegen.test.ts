@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server";
 import sharp from "sharp";
-import type { GenerateImageRequest } from "../core/runner/codex-imagegen.ts";
+import type { GenerateImageRequest } from "../core/runner/imagegen.ts";
 import { RunnerError } from "../core/runner/types.ts";
 import type { Job } from "./contract.ts";
-import type { ImagegenBackend } from "./imagegen.server.ts";
+import type { ImagegenBackend } from "./image-engine.server.ts";
 import { confirmationBusyMessage } from "./mcp-services.ts";
 import {
   handleImagegenMcp,
@@ -306,6 +306,35 @@ describe("mcp-imagegen", () => {
     } finally {
       await close();
     }
+  });
+
+  it("menyebut alamat ComfyUI di dialog saat ComfyUI yang dipilih", async () => {
+    seedJob();
+    const studio = createService();
+    await studio.imagegen.setComfyUrl("127.0.0.1:8188");
+    const status = await studio.imagegen.setEngine("comfyui");
+    expect(status.engine).toBe("comfyui");
+    const confirm = vi.fn<NonNullable<ImagegenMcpServices["confirm"]>>(async () => false);
+    await expect(handleImagegenMcp(studio, IMAGEGEN_MCP_PATHS.generate, { jobId: "job-1", panelIndex: 0 }, { confirm })).rejects.toThrow(/tidak disetujui/);
+    await expect(handleImagegenMcp(studio, IMAGEGEN_MCP_PATHS.test, {}, { confirm })).rejects.toThrow(/tidak disetujui/);
+    for (const [options] of confirm.mock.calls) {
+      expect(options.message).toContain("http://127.0.0.1:8188");
+      expect(`${options.message}${options.detail}`).not.toContain("Codex");
+    }
+    expect(confirm.mock.calls[0]![0].message).toContain("The prompt and 1 attachment are sent to that address.");
+    expect(calls).toEqual([]);
+  });
+
+  it("menolak uji generate bila mesin diganti saat dialog terbuka", async () => {
+    const studio = createService();
+    await studio.imagegen.setComfyUrl("127.0.0.1:8188");
+    await studio.imagegen.setEngine("comfyui");
+    const confirm = vi.fn<NonNullable<ImagegenMcpServices["confirm"]>>(async () => {
+      await studio.imagegen.setEngine("codex");
+      return true;
+    });
+    await expect(handleImagegenMcp(studio, IMAGEGEN_MCP_PATHS.test, {}, { confirm })).rejects.toThrow(/berubah/);
+    expect(calls).toEqual([]);
   });
 
   it("menolak permintaan saat confirm tidak ada, ditolak user, gagal/timeout, atau kondisi tidak tersedia tanpa menyentuh backend", async () => {

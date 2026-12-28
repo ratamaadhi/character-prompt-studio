@@ -121,9 +121,9 @@ describe("composer", () => {
     (style) => {
       const result = assemble(sample, { ...input, style, variants: 2, policySafe: false });
       expect(result.prompts[0]!.split(". Framing")[0]).toBe(result.prompts[1]!.split(". Framing")[0]);
-      expect(result.prompts[0]!.split("Realism copied from @image_2. ")[1]).toBe(
-        result.prompts[1]!.split("Realism copied from @image_2. ")[1],
-      );
+      const afterDrape = (prompt: string) => prompt.split("matching the environment. ")[1];
+      expect(afterDrape(result.prompts[0]!)).toBeTruthy();
+      expect(afterDrape(result.prompts[0]!)).toBe(afterDrape(result.prompts[1]!));
     },
   );
   it("capitalises the descriptor at sentence start and lowercases mid-sentence fragments", () => {
@@ -228,6 +228,62 @@ describe("output ratio", () => {
       expect(assemble(sample, { ...input, preset, style, ratio: "16:9" }).prompts[0])
         .toBe(base.replace("vertical 9:16", "horizontal 16:9"));
     }
+  });
+});
+
+describe("styles set their own look (D46)", () => {
+  const three: Input = {
+    images: images.slice(0, 3), preset: "matching", policySafe: false,
+    mapping: { identity: "@image_1", outfit: "@image_2", pose: "@image_2", background: "@image_3", light: "@image_3" },
+  };
+  const sources = (result: ReturnType<typeof assemble>) => result.attachments.map(({ label, from }) => [label, from ?? label]);
+
+  it("keeps the photo's background and light in raw mobile", () => {
+    const result = assemble(sample, three);
+    expect(result.prompts[0]).toContain("The background, copied from @image_3");
+    expect(result.prompts[0]).toContain("grade copied from @image_3. ");
+    expect(result.prompts[0]).toContain("Realism copied from @image_3.");
+    expect(result.slotsSetByStyle).toBeUndefined();
+  });
+
+  it("puts clean studio on a plain backdrop and does not send the scene photo", () => {
+    const result = assemble(sample, { ...three, style: "studio-clean" }, "en");
+    const prompt = result.prompts[0]!;
+    expect(prompt).toContain("Framing copied from @image_2. The scene is a photo studio: plain seamless light grey studio backdrop");
+    expect(prompt).not.toMatch(/The background|window|daylight|colou?r grade|Realism copied|@image_3/);
+    expect(sources(result)).toEqual([["@image_1", "@image_1"], ["@image_2", "@image_2"]]);
+    expect(result.slotsSetByStyle).toEqual(["background", "light"]);
+    expect(result.outfitPrompt).toBeUndefined();
+  });
+
+  it.each([["cinematic", "dramatic film still"], ["editorial", "one hard studio flash"]] as const)("relights %s but keeps the photo's background", (style, light) => {
+    const scene = { verb: "features" as const, objects: ["a grey wall", "warm sunlight from the left"] };
+    const prompt = assemble({ ...sample, scene }, { ...three, style }).prompts[0]!;
+    expect(prompt.indexOf(light)).toBeGreaterThan(0);
+    expect(prompt.indexOf(light)).toBeLessThan(prompt.indexOf("The subject is"));
+    expect(prompt).toContain("The background, copied from @image_3, features a grey wall.");
+    expect(prompt).not.toMatch(/sunlight|daylight|desaturated|Realism copied/);
+  });
+
+  it("leaves out and renumbers a photo that only gave the light, unless the notes name it", () => {
+    const four: Input = { ...three, images, style: "cinematic", mapping: { ...three.mapping!, background: "@image_4", light: "@image_3" } };
+    const result = assemble(sample, four);
+    expect(result.prompts[0]).toContain("The background, copied from @image_3");
+    expect(sources(result)).toEqual([["@image_1", "@image_1"], ["@image_2", "@image_2"], ["@image_3", "@image_4"]]);
+    const named = assemble({ ...sample, direction: "Add the bag from @image_3" }, four);
+    expect(named.attachments).toHaveLength(4);
+    expect(named.prompts[0]).toContain("bag from @image_3");
+  });
+
+  it("follows the style in separate-outfit prompts, without warning about a scene it does not use", () => {
+    const shared: Input = { ...input, separateOutfit: true, style: "studio-clean" };
+    const result = assemble(sample, shared, "en");
+    for (const prompt of [...result.prompts, ...result.poseGuide!.prompts]) {
+      expect(prompt).toContain("The scene is a photo studio");
+      expect(prompt).not.toContain("The background");
+    }
+    expect(result.warnings!.join(" ")).not.toContain("described in words only");
+    expect(assemble(sample, { ...shared, style: "raw-mobile" }, "en").warnings!.join(" ")).toContain("described in words only");
   });
 });
 

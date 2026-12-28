@@ -184,6 +184,30 @@ export function composerSlotLabels(locale: Locale = DEFAULT_LOCALE): { key: keyo
   ];
 }
 
+/** Where a slot's part of the prompt comes from: the identity image, another image, or the style (D46). */
+export type SlotRole = "locked" | "copied" | "style";
+
+export function slotRole(mapping: Mapping, key: keyof Mapping, setByStyle: readonly string[] = []): SlotRole {
+  if (setByStyle.includes(key)) return "style";
+  return key === "identity" || (mapping[key] ?? mapping.identity) === mapping.identity ? "locked" : "copied";
+}
+
+export function slotRoleLabel(role: SlotRole, locale: Locale = DEFAULT_LOCALE): string {
+  switch (role) {
+    case "locked": return translate(locale, "KUNCI", "LOCK");
+    case "copied": return translate(locale, "SALIN", "COPY");
+    case "style": return translate(locale, "GAYA", "STYLE");
+  }
+}
+
+export function slotRoleHint(role: SlotRole, locale: Locale = DEFAULT_LOCALE): string {
+  switch (role) {
+    case "locked": return translate(locale, "KUNCI: identitas dibuat sama persis dengan gambar ini", "LOCK: identity matches this image closely");
+    case "copied": return translate(locale, "SALIN: bagian ini disalin dari gambar sumber", "COPY: this part is copied from the source image");
+    case "style": return translate(locale, "GAYA: bagian ini diatur oleh gaya, bukan dari gambar ini", "STYLE: the style sets this part, not this image");
+  }
+}
+
 export function statusLabel(status: JobStatus, refused?: boolean, locale: Locale = DEFAULT_LOCALE): string {
   if (status === "running") return translate(locale, "Berjalan", "Running");
   if (status === "cancelled") return translate(locale, "Dibatalkan", "Cancelled");

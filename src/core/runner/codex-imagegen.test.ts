@@ -8,9 +8,9 @@ import {
   createCodexImageGenerator,
   imagegenAvailability,
   parseLoginStatus,
-  promptWithRatio,
-  type GenerateImageRequest,
 } from "./codex-imagegen.ts";
+import type { GenerateImageRequest } from "./imagegen.ts";
+import { promptWithRatio } from "../prompt/ratio.ts";
 import type { RunnerErrorKind } from "./types.ts";
 
 const FAKE = fileURLToPath(new URL(`./__fixtures__/fake-codex.${process.platform === "win32" ? "cmd" : "mjs"}`, import.meta.url));

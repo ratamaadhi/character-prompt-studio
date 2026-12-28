@@ -1,7 +1,7 @@
 import { CopyIcon, Loader2Icon, XIcon } from "lucide-react";
 import type { Job, JobSummary } from "@/server/contract";
 import { Button } from "@/components/ui/button";
-import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
+import { ImagePreview, PreviewGroup, VideoPreview } from "@/components/workspace/image-preview";
 import { useLocale } from "@/lib/locale";
 import { formatDuration, jobNumber } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
@@ -105,24 +105,26 @@ export function JobListItem({
         <div className="flex items-start gap-2.5">
           {(summary.thumbnails.length > 0 || summary.latestGenerationUrl) && (
             <div className="flex shrink-0 gap-1.5">
-              {summary.thumbnails.slice(0, 4).map(({ url, deleted }, idx) => {
-                const upload = detail?.uploads.find((media) => media.url === url);
-                const isVideo = upload ? upload.kind === "video" : summary.menu === "motion" && idx === 1;
-                return (
-                  <div key={`${url}-${idx}`} className="relative z-20 h-12 w-9 overflow-hidden rounded-[8px] bg-frame">
-                    {isVideo ? (
-                      <VideoPreview src={url} name={upload?.name ?? t("Video referensi", "Reference video")} label={`JOB ${number} · video`} deleted={deleted} />
-                    ) : (
-                      <ImagePreview src={url} name={upload?.name ?? t(`Gambar ${idx + 1}`, `Image ${idx + 1}`)} label={`JOB ${number} · ${t("gambar", "image")} ${idx + 1}`} loading="lazy" deleted={deleted} />
-                    )}
+              <PreviewGroup>
+                {summary.thumbnails.slice(0, 4).map(({ url, deleted }, idx) => {
+                  const upload = detail?.uploads.find((media) => media.url === url);
+                  const isVideo = upload ? upload.kind === "video" : summary.menu === "motion" && idx === 1;
+                  return (
+                    <div key={`${url}-${idx}`} className="relative z-20 h-12 w-9 overflow-hidden rounded-[8px] bg-frame">
+                      {isVideo ? (
+                        <VideoPreview src={url} name={upload?.name ?? t("Video referensi", "Reference video")} label={`JOB ${number} · video`} deleted={deleted} />
+                      ) : (
+                        <ImagePreview src={url} name={upload?.name ?? t(`Gambar ${idx + 1}`, `Image ${idx + 1}`)} label={`JOB ${number} · ${t("gambar", "image")} ${idx + 1}`} loading="lazy" deleted={deleted} />
+                      )}
+                    </div>
+                  );
+                })}
+                {summary.latestGenerationUrl && (
+                  <div className="relative z-20 ml-1.5 h-12 w-9 overflow-hidden rounded-[8px] bg-frame">
+                    <ImagePreview src={summary.latestGenerationUrl} name={t("Hasil generate terbaru", "Latest generated image")} label={`JOB ${number} · ${t("hasil generate", "generated")}`} loading="lazy" />
                   </div>
-                );
-              })}
-              {summary.latestGenerationUrl && (
-                <div className="relative z-20 ml-1.5 h-12 w-9 overflow-hidden rounded-[8px] bg-frame">
-                  <ImagePreview src={summary.latestGenerationUrl} name={t("Hasil generate terbaru", "Latest generated image")} label={`JOB ${number} · ${t("hasil generate", "generated")}`} loading="lazy" />
-                </div>
-              )}
+                )}
+              </PreviewGroup>
             </div>
           )}
           <div id={summaryId} className="min-w-0 flex-1">

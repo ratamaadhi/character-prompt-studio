@@ -2,7 +2,7 @@ import { DEFAULT_LOCALE, translate, type Locale } from "@/core/locale";
 import type { GalleryItem } from "@/server/contract";
 
 export type GallerySort = "lastUsed" | "created";
-/** "generated": images the app made through Codex (D22). */
+/** "generated": images the app made with Generate (D22). */
 export type GalleryKindFilter = "all" | "image" | "video" | "generated";
 
 export function filterAndSortGalleryItems(

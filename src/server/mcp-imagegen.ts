@@ -3,8 +3,8 @@ import { panelName, picksGenerateRatio } from "../lib/imagegen-names.ts";
 import { createHash } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
-import { IMAGE_RATIOS, type ImageRatio } from "../core/runner/codex-imagegen.ts";
-import { IMAGEGEN_STATES } from "../core/runner/imagegen-availability.ts";
+import { IMAGE_RATIOS, type ImageRatio } from "../core/prompt/ratio.ts";
+import { failedTestBlocks, IMAGE_ENGINES, IMAGEGEN_STATES } from "../core/runner/imagegen-availability.ts";
 import type { Generation, ImagegenStatus, Job } from "./contract.ts";
 import { IMAGEGEN_TEST_PROMPT, type GenerationSnapshot } from "./imagegen.server.ts";
 import { mcpGenerationSchema } from "./mcp-operations.ts";
@@ -54,7 +54,7 @@ export const imagegenStatusInputSchema = z.strictObject({
   refresh: z
     .boolean()
     .optional()
-    .describe("Paksa periksa ulang Codex CLI dan status login ChatGPT."),
+    .describe("Paksa periksa ulang mesin generate yang dipilih."),
 });
 
 export const generationIdInputSchema = z.strictObject({
@@ -92,6 +92,7 @@ export const mcpImagegenTestStatusSchema = z.object({
 
 export const mcpImagegenStatusOutputSchema = z.object({
   enabled: z.boolean(),
+  engine: z.enum(IMAGE_ENGINES).describe("Mesin yang membuat gambar: Codex atau ComfyUI milik user."),
   state: z.enum(IMAGEGEN_STATES),
   accountId: z.string().optional().describe("Akun Codex yang dipakai Generate; kosong berarti login sistem."),
   ready: z.boolean(),
@@ -246,9 +247,10 @@ function projectImagegenStatus(
     status.test?.reason !== undefined ? redactSensitiveText(status.test.reason, secrets, storeDir) : undefined;
   return mcpImagegenStatusOutputSchema.parse({
     enabled: status.enabled,
+    engine: status.engine,
     state: status.state,
     ...(status.accountId !== undefined ? { accountId: status.accountId } : {}),
-    ready: status.enabled && status.state === "ready" && status.test?.passed !== false,
+    ready: status.enabled && status.state === "ready" && !failedTestBlocks(status),
     canTest: status.state === "ready",
     ...(status.version !== undefined ? { version: status.version } : {}),
     ...(reason !== undefined ? { reason } : {}),
@@ -305,10 +307,15 @@ function buildGenerateConfirmOptions(
   const count = snapshot.attachments.length;
   return {
     title: t("Konfirmasi Generate Gambar", "Confirm image generation"),
-    message: t(
-      `Buat 1 gambar dengan kuota Codex ChatGPT berbayar? Rasio ${ratio}. ${count} lampiran.`,
-      `Generate one image using your paid ChatGPT Codex quota? Aspect ratio ${ratio}. ${count} ${count === 1 ? "attachment" : "attachments"}.`,
-    ),
+    message: snapshot.engine === "comfyui"
+      ? t(
+          `Buat 1 gambar lewat ComfyUI di ${snapshot.comfyUrl}? Prompt dan ${count} lampiran dikirim ke alamat itu. Rasio ${ratio}.`,
+          `Generate one image with ComfyUI at ${snapshot.comfyUrl}? The prompt and ${count} ${count === 1 ? "attachment" : "attachments"} are sent to that address. Aspect ratio ${ratio}.`,
+        )
+      : t(
+          `Buat 1 gambar dengan kuota Codex ChatGPT berbayar? Rasio ${ratio}. ${count} lampiran.`,
+          `Generate one image using your paid ChatGPT Codex quota? Aspect ratio ${ratio}. ${count} ${count === 1 ? "attachment" : "attachments"}.`,
+        ),
     detail: [
       `Menu: ${menu}`,
       `Job: ${jobLabel}`,
@@ -321,15 +328,20 @@ function buildGenerateConfirmOptions(
 
 function buildTestConfirmOptions(status: ImagegenStatus, locale: Locale): ImagegenConfirmOptions {
   const t = (id: string, en: string) => translate(locale, id, en);
+  const comfy = status.engine === "comfyui";
   return {
     title: t("Konfirmasi Uji Generate Gambar", "Confirm image generation test"),
-    message: t("Jalankan 1 uji generate berbayar lewat Codex (gpt-image-2)?", "Run one image generation test with Codex (gpt-image-2)?"),
+    message: comfy
+      ? t(`Jalankan 1 uji generate lewat ComfyUI di ${status.comfyUrl}?`, `Run one image generation test with ComfyUI at ${status.comfyUrl}?`)
+      : t("Jalankan 1 uji generate berbayar lewat Codex (gpt-image-2)?", "Run one image generation test with Codex (gpt-image-2)?"),
     detail: [
-      `${t("Versi Codex", "Codex version")}: ${status.version ?? "-"}`,
+      `${comfy ? t("Versi ComfyUI", "ComfyUI version") : t("Versi Codex", "Codex version")}: ${status.version ?? "-"}`,
       t("Rasio: 1:1", "Aspect ratio: 1:1"),
       t("Lampiran: Tidak ada", "Attachments: None"),
       `${t("Prompt uji", "Test prompt")}:\n${IMAGEGEN_TEST_PROMPT}`,
-      t("Uji ini memakai kuota Codex ChatGPT berbayar; gambar hasil uji tidak disimpan.", "This test uses your paid ChatGPT Codex quota. The test image is discarded."),
+      comfy
+        ? t("Gambar hasil uji tidak disimpan.", "The test image is discarded.")
+        : t("Uji ini memakai kuota Codex ChatGPT berbayar; gambar hasil uji tidak disimpan.", "This test uses your paid ChatGPT Codex quota. The test image is discarded."),
     ].join("\n\n"),
   };
 }
@@ -515,11 +527,11 @@ async function handleTest(
 
   const initialStatus = await withTimeout(
     studio.imagegen.getStatus(true),
-    budget(statusTimeoutMs, "Pemeriksaan kesiapan Codex melewati batas waktu."),
-    "Pemeriksaan kesiapan Codex melewati batas waktu.",
+    budget(statusTimeoutMs, "Pemeriksaan kesiapan mesin generate melewati batas waktu."),
+    "Pemeriksaan kesiapan mesin generate melewati batas waktu.",
   );
   if (initialStatus.state !== "ready") {
-    throw new Error(initialStatus.reason ?? "Codex belum siap.");
+    throw new Error(initialStatus.reason ?? "Mesin generate belum siap.");
   }
 
   await requestNativeConfirmation(
@@ -531,11 +543,14 @@ async function handleTest(
 
   const rechecked = await withTimeout(
     studio.imagegen.getStatus(true),
-    budget(statusTimeoutMs, "Validasi ulang kesiapan Codex melewati batas waktu."),
-    "Validasi ulang kesiapan Codex melewati batas waktu.",
+    budget(statusTimeoutMs, "Validasi ulang kesiapan mesin generate melewati batas waktu."),
+    "Validasi ulang kesiapan mesin generate melewati batas waktu.",
   );
   if (rechecked.state !== "ready") {
-    throw new Error(rechecked.reason ?? "Codex belum siap.");
+    throw new Error(rechecked.reason ?? "Mesin generate belum siap.");
+  }
+  if (rechecked.engine !== initialStatus.engine || (rechecked.engine === "comfyui" && rechecked.comfyUrl !== initialStatus.comfyUrl)) {
+    throw new Error("Mesin generate atau alamatnya berubah saat menunggu konfirmasi. Uji generate dibatalkan.");
   }
 
   const boundedTestMs = budget(testTimeoutMs, "Waktu uji generate gambar habis.");
@@ -599,7 +614,7 @@ function toolError(error: unknown, fallback: string) {
 }
 
 /**
- * Mendaftarkan tool MCP tahap 3 untuk generate gambar lewat Codex (`Imagegen` D22).
+ * Mendaftarkan tool MCP tahap 3 untuk generate gambar (`Imagegen` D22, D45).
  */
 export function registerImagegenTools(
   server: McpServer,
@@ -641,7 +656,7 @@ export function registerImagegenTools(
   }
 
   register("get_imagegen_status", IMAGEGEN_MCP_PATHS.status, "Cek Kesiapan Generate Gambar",
-    "Memeriksa kesiapan Codex, status login, dan hasil uji terakhir tanpa memakai kuota.",
+    "Memeriksa mesin generate yang dipilih, kesiapannya, dan hasil uji terakhir tanpa memakai kuota.",
     imagegenStatusInputSchema, mcpImagegenStatusOutputSchema, true);
   register("get_generation", IMAGEGEN_MCP_PATHS.get, "Ambil Hasil Generate",
     "Mengambil status, prompt, urutan lampiran, dan ID Galeri hasil generate.",
@@ -653,6 +668,6 @@ export function registerImagegenTools(
     "Mengajukan satu gambar dari panel Karakter, Composer, atau Reverse. Menunggu konfirmasi lokal atas prompt, rasio, dan lampiran yang akan dipakai.",
     generateImageInputSchema, mcpGenerationOutputSchema, false, true);
   register("test_imagegen", IMAGEGEN_MCP_PATHS.test, "Uji Generate Gambar",
-    "Menjalankan satu uji yang memakai kuota setelah pengguna menyetujui dialog lokal. Gambar uji dibuang.",
+    "Menjalankan satu uji (memakai kuota bila lewat Codex) setelah pengguna menyetujui dialog lokal. Gambar uji dibuang.",
     testImagegenInputSchema, mcpImagegenStatusOutputSchema, false, true);
 }

@@ -6,6 +6,9 @@ import type { Locale } from "../locale.ts";
 
 export type RunnerId = "claude-code" | "codex" | "opencode" | "antigravity" | "openai-compatible";
 
+/** What a RunnerError came from: ComfyUI only generates images, so it is not a runner. */
+export type ErrorSource = RunnerId | "comfyui";
+
 export type ImageMimeType = "image/png" | "image/jpeg" | "image/webp";
 
 export interface ImageInput {
@@ -83,12 +86,12 @@ export type RunnerErrorKind =
 
 export class RunnerError extends Error {
   readonly kind: RunnerErrorKind;
-  readonly runner: RunnerId;
+  readonly runner: ErrorSource;
   /** Short, already-redacted diagnostic (stderr tail, HTTP body excerpt). Never contains secrets. */
   readonly detail?: string;
   private readonly indonesianMessage?: string;
 
-  constructor(runner: RunnerId, kind: RunnerErrorKind, message: string, options?: { detail?: string; cause?: unknown; indonesianMessage?: string }) {
+  constructor(runner: ErrorSource, kind: RunnerErrorKind, message: string, options?: { detail?: string; cause?: unknown; indonesianMessage?: string }) {
     super(message, options?.cause === undefined ? undefined : { cause: options.cause });
     this.name = "RunnerError";
     this.runner = runner;

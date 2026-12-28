@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useLocale } from "@/lib/locale";
-import { CardSkeleton, SectionError, SectionHeader, StatusPill } from "./shared";
+import { CardSkeleton, FIELD_CLASS, SectionError, SectionHeader, StatusPill } from "./shared";
 
 export function ConnectionsSection({
   connections,
@@ -249,8 +249,6 @@ function validateBaseUrl(raw: string, t: (id: string, en: string) => string): st
 }
 
 type FieldId = "conn-name" | "conn-url" | "conn-model" | "conn-key";
-
-const FIELD_CLASS = "h-10 rounded-[12px] border-0 bg-chip px-3 shadow-none dark:bg-chip";
 
 function ConnectionSheet({
   editing,

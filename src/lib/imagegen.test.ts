@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ImagegenStatus } from "@/server/contract";
 import { readiness, statedRatio } from "./imagegen";
 
-const ready: ImagegenStatus = { enabled: true, state: "ready", version: "0.175.0", checkedAt: "2026-12-13T00:00:00.000Z" };
+const ready: ImagegenStatus = { enabled: true, engine: "codex", state: "ready", version: "0.175.0", checkedAt: "2026-12-13T00:00:00.000Z" };
 
 describe("readiness", () => {
   it("hides the button for Motion, a switched-off feature, or an unknown status", () => {
@@ -19,7 +19,12 @@ describe("readiness", () => {
   it("disables with a reason when Codex is not ready or the test failed", () => {
     expect(readiness({ ...ready, state: "api-key", reason: "Login API key." }, "character")).toEqual({ show: true, ready: false, reason: "Image generation requires signing in with a paid ChatGPT account." });
     expect(readiness({ ...ready, state: "api-key" }, "character", "id")).toMatchObject({ ready: false, reason: expect.stringContaining("login ChatGPT berbayar") });
+    expect(readiness({ ...ready, engine: "comfyui", state: "incomplete", reason: "ComfyUI is missing model files: a.safetensors." }, "character")).toMatchObject({ reason: "ComfyUI is missing model files: a.safetensors." });
     expect(readiness({ ...ready, test: { passed: false, reason: "Paket Free.", testedAt: "x" } }, "character")).toEqual({ show: true, ready: false, reason: "Paket Free." });
+  });
+
+  it("stays ready after a failed ComfyUI test, which may have been a passing problem", () => {
+    expect(readiness({ ...ready, engine: "comfyui", test: { passed: false, testedAt: "x" } }, "character")).toEqual({ show: true, ready: true });
   });
 });
 

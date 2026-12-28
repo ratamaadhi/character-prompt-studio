@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ManagedAgentId } from '../core/agents/account.ts';
 import { RunnerError } from '../core/runner/types.ts';
 import type { RunnerSelection } from './contract.ts';
-import { defaultImagegenBackend } from './imagegen.server.ts';
+import { codexImageBackend } from './codex-image-engine.server.ts';
 import { accountFolder, accountInUse, holdAccount } from './runner-lookup.server.ts';
 import { Service } from './service.server.ts';
 import { Store } from './store.server.ts';
@@ -111,7 +111,7 @@ it('explains a used-up quota and does not mark the model as unable to read image
 });
 
 it('generates images on the chosen Codex account and never falls back to another one', async () => {
- const service = new Service(db, undefined, undefined, defaultImagegenBackend);
+ const service = new Service(db, undefined, undefined, codexImageBackend);
  const account = signedIn(service, 'codex', 'Work'), google = signedIn(service, 'antigravity', 'Home');
  await service.imagegen.getStatus();
  expect(recorded().codexHome).not.toBe(accountFolder(db, account));

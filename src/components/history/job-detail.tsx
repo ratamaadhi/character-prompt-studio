@@ -11,7 +11,7 @@ import { FlowStrip, PromptPanel, ReverseGuide } from "@/components/workspace/pro
 import { isStepPanel } from "@/core/prompt/composer";
 import { policySwapWarning } from "@/lib/composer-input";
 import { useLocale } from "@/lib/locale";
-import { inputMedia } from "@/lib/job-media";
+import { inputMedia, renumbersImages } from "@/lib/job-media";
 import { cn } from "@/lib/utils";
 
 const MENU_ROUTE: Record<Job["menu"], "/composer" | "/character" | "/motion" | "/reverse"> = {
@@ -22,6 +22,9 @@ const MENU_ROUTE: Record<Job["menu"], "/composer" | "/character" | "/motion" | "
 };
 import {
   composerSlotLabels,
+  slotRole,
+  slotRoleHint,
+  slotRoleLabel,
   formatJobTime,
   jobAttachments,
   orderedPanels,
@@ -150,8 +153,8 @@ export function JobDetail({
                   blocks={meta.blocks}
                   {...(job.menu === "reverse" && p.index === 2 ? { className: "@3xl:col-span-2" } : {})}
                   {...(panelChanges?.length ? { changes: panelChanges } : {})}
-                  litLabel={lit}
-                  onHoverLabel={setLit}
+                  // Renumbered images do not match the input labels the summary lights up.
+                  {...(renumbersImages(job) ? {} : { litLabel: lit, onHoverLabel: setLit })}
                   onCopy={(btn) => void onCopy(p.index, p.text, btn)}
                 />
               );
@@ -247,26 +250,26 @@ function JobInputSummary({
           {job.input.menu === "composer" && (
             <div className="flex flex-wrap gap-1.5" aria-label={t("Pemetaan slot", "Slot mapping")}>
               {composerSlotLabels(locale).map((slot) => {
-                const target = job.input.menu === "composer" ? (job.input.mapping[slot.key] ?? job.input.mapping.identity) : undefined;
-                const locked =
-                  slot.key === "identity" ||
-                  (job.input.menu === "composer" && target === job.input.mapping.identity);
+                if (job.input.menu !== "composer") return null;
+                const target = job.input.mapping[slot.key] ?? job.input.mapping.identity;
+                const role = slotRole(job.input.mapping, slot.key, job.result?.slotsSetByStyle);
                 return (
                   <span
                     key={slot.key}
-                    onMouseEnter={() => onHover(target ?? null)}
+                    title={slotRoleHint(role, locale)}
+                    onMouseEnter={() => onHover(role === "style" ? null : target)}
                     onMouseLeave={() => onHover(null)}
                     className="inline-flex items-center gap-1.5 rounded-full bg-card px-2.5 py-0.5 text-xs"
                   >
                     <span className="text-muted-foreground">{slot.label}:</span>
-                    <span className={cn("font-bold", locked ? "text-sodium-text" : "text-foreground")}>
-                      {locked ? t("KUNCI", "LOCK") : t("SALIN", "COPY")}
+                    <span className={cn("font-bold", role === "locked" ? "text-sodium-text" : "text-foreground")}>
+                      {slotRoleLabel(role, locale)}
                     </span>
-                    <span className="font-semibold">
-                      {slot.key === "identity" && job.input.menu === "composer" && job.input.savedCharacterId
-                        ? t("Karakter", "Character")
-                        : target}
-                    </span>
+                    {role !== "style" && (
+                      <span className="font-semibold">
+                        {slot.key === "identity" && job.input.savedCharacterId ? t("Karakter", "Character") : target}
+                      </span>
+                    )}
                   </span>
                 );
               })}

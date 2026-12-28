@@ -21,6 +21,7 @@ import {
   TRIMMED_BLOCK_WARNING,
 } from "./shared.ts";
 import { framePhrase, type FrameRatio, type ImageRatio } from "./ratio.ts";
+import { RELIGHT, replacesPhotoLight, settingFor, STUDIO_LIGHT, STUDIO_SETTING, usesPhotoSetting } from "./look.ts";
 import { avoid, realism, type Surface } from "./realism.ts";
 import { warningTemplate, warningText, type WarningCatalog, type WarningText } from "./warning-text.ts";
 
@@ -244,32 +245,10 @@ const CLOSING_PHRASE = "Consistent across all panels.";
 /** Lens and look of each Base preset; texture and finish come from the shared realism rules (D20). */
 const CAMERA_PRESETS: Record<Style, string> = {
   "raw-mobile": "Shot on iPhone 17, wide-angle, f/2.2, lit only by the light of the setting",
-  "studio-clean": "Shot on full-frame DSLR, 85mm, bright even softbox lighting, soft contact shadow on the floor",
+  "studio-clean": `Shot on full-frame DSLR, 85mm, ${STUDIO_LIGHT}`,
   cinematic: "Cinematic film still, anamorphic lens look, 40mm, shallow depth of field, filmic contrast",
   editorial: "Medium-format look, 80mm, high contrast, bold colour",
 };
-
-/**
- * Light that replaces the light of the photo (D40). It needs its own sentence near the top:
- * inside the camera line, Flow keeps the light of the photo.
- */
-const RELIGHT: Partial<Record<Style, string>> = {
-  cinematic:
-    "The scene is relit as a dramatic film still in a dim room: a warm key light from the left strikes one side of the subject, " +
-    "the other side falls into cool blue shadow, and the background is dark and softly out of focus.",
-  editorial:
-    "The scene is relit as a fashion magazine editorial: one hard studio flash from high on the left throws crisp dark shadows " +
-    "across the subject and the floor, and the background falls into deep shadow.",
-};
-export const replacesPhotoLight = (style: Style | undefined) => style !== undefined && RELIGHT[style] !== undefined;
-
-/** A clause about light, but not "light grey wall" or "light wood floor". */
-const LIGHT_CLAUSE =
-  /\b(?:(?:day|sun|moon|candle|lamp)light|lighting|illumination|sunshine|glow|(?:\w+-)?lit)\b|\blight(?=$|\s+(?:from|through|coming|streaming|filtering|entering|falling|on|in|at)\b)/i;
-
-/** The clean studio preset replaces the setting of the photo (D40). */
-const STUDIO_SETTING = "plain seamless light grey studio backdrop and floor, no room or scenery behind the subject";
-export const usesPhotoSetting = (style: Style | undefined) => style !== "studio-clean";
 
 const LAYOUTS = {
   "4-panel": [
@@ -632,12 +611,8 @@ function poseClauses(analysis: Analysis, report: Report): Clause[] {
   );
 }
 
-/** Relit styles leave out light the setting describes, unless nothing else is left. */
 function environmentClauses(analysis: Analysis, style: Style | undefined): Clause[] {
-  const clauses = part(analysis.environment, 1);
-  if (!replacesPhotoLight(style)) return clauses;
-  const kept = clauses.filter(({ text }) => !LIGHT_CLAUSE.test(text));
-  return kept.length ? kept : clauses;
+  return settingFor(style, part(analysis.environment, 1), ({ text }) => text);
 }
 
 /** The garments, leaving room for the sheet's closing phrase within the limit. */

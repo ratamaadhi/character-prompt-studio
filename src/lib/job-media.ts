@@ -1,5 +1,5 @@
 import { translate, type Locale } from "../core/locale.ts";
-import { isStepPanel, separatesOutfit, STEP_PANELS, type Step } from "../core/prompt/composer.ts";
+import { isOutfitPhoto, isStepPanel, separatesOutfit, STEP_PANELS, type Step } from "../core/prompt/composer.ts";
 import type { Job, JobInput, Upload } from "../server/contract.ts";
 
 /** The labels and uploads a job was started with, in order. */
@@ -66,10 +66,16 @@ export function namesPoseGuide(job: Pick<Job, "result" | "panels">, panelIndex: 
 
 export interface PanelMedia { label: string; uploadId?: string | undefined; upload?: Upload | undefined; name?: string | undefined }
 
+/** Whether the prompts number their images differently from the input slots, because some are not sent. */
+export function renumbersImages(job: Pick<Job, "result">): boolean {
+  return !!job.result?.attachments.some(({ label, from }) => from && from !== label);
+}
+
 /** Images sent with one Composer prompt, in Flow order. Only the outfit photo and pose guide can still be missing. */
 export function composerPanelMedia(job: PanelJob, panelIndex: number): PanelMedia[] {
   if (job.input.menu !== "composer") return [];
-  const { images, mapping } = job.input;
+  const { input } = job;
+  const { images, mapping } = input;
   const media = (label: string, source: string | null | undefined, name?: string): PanelMedia => {
     const uploadId = images.find((image) => image.label === source)?.uploadId;
     const upload = job.uploads.find((u) => u.id === uploadId);
@@ -83,7 +89,7 @@ export function composerPanelMedia(job: PanelJob, panelIndex: number): PanelMedi
   if (panelIndex === STEP_PANELS.pose) return [media("@image_1", mapping.pose)];
   return [
     ...(job.result?.attachments ?? []).toSorted((a, b) => a.order - b.order).map(({ label, from, name }) =>
-      from && from === mapping.outfit ? made(label, "outfit") : media(label, from ?? label, name),
+      isOutfitPhoto(input, from) ? made(label, "outfit") : media(label, from ?? label, name),
     ),
     ...(namesPoseGuide(job, panelIndex) ? [made(job.result!.poseGuide!.label, "pose")] : []),
   ];

@@ -5,11 +5,12 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { Store } from './store.server.ts';
 import { Service } from './service.server.ts';
-import type { GenerateImageRequest } from '../core/runner/codex-imagegen.ts';
+import type { GenerateImageRequest } from '../core/runner/imagegen.ts';
 import { RunnerError } from '../core/runner/types.ts';
 import { STEP_PANELS } from '../core/prompt/composer.ts';
-import type { ImagegenBackend } from './imagegen.server.ts';
+import { IMAGEGEN_SETTINGS_KEY, type ImagegenBackend } from './image-engine.server.ts';
 import type { Job } from './contract.ts';
+import { fakeComfy } from '../core/runner/comfyui.fake.ts';
 
 let dir: string;
 let db: Store;
@@ -146,6 +147,20 @@ describe('image generation', () => {
     await service().imagegen.generate('job', 0, 'auto');
     await until(() => calls.length === 1);
     expect(calls[0]!.req.images.map((i) => i.path)).toEqual([prepared('face'), prepared('outfit')]);
+  });
+
+  it('sends the photos a style still uses, with the outfit from its own photo (D46)', async () => {
+    for (const id of ['face', 'worn', 'lamp', 'wall']) upload(id);
+    const sent = [['face', 1], ['worn', 2], ['wall', 4]] as const;
+    job({
+      menu: 'composer', uploads: ['face', 'worn', 'lamp', 'wall'].map((id) => db.upload(id).view),
+      input: { menu: 'composer', style: 'cinematic', preset: 'matching', images: [{ label: '@image_1', uploadId: 'face' }, { label: '@image_2', uploadId: 'worn' }, { label: '@image_3', uploadId: 'lamp' }, { label: '@image_4', uploadId: 'wall' }], mapping: { identity: '@image_1', outfit: '@image_2', pose: '@image_2', background: '@image_4', light: '@image_3' } },
+      panels: [{ index: 0, text: 'final', edited: false }],
+      result: { prompts: ['final'], slotsSetByStyle: ['light'], refusal: null, attachments: sent.map(([id, n], i) => ({ order: i + 1, label: `@image_${i + 1}`, from: `@image_${n}` as const, image: { path: prepared(id), mimeType: 'image/jpeg' as const } })) },
+    });
+    await service().imagegen.generate('job', 0, 'auto');
+    await until(() => calls.length === 1);
+    expect(calls[0]!.req.images.map((image) => image.path)).toEqual(sent.map(([id]) => prepared(id)));
   });
 
   describe('with a separate outfit photo', () => {
@@ -342,5 +357,111 @@ describe('image generation', () => {
     db.saveGeneration({ id: 'old', jobId: 'job', panelIndex: 0, status: 'running', ratio: 'auto', createdAt: new Date().toISOString(), sent: { prompt: 'p', attachments: [] } });
     service();
     expect(db.generation('old')).toMatchObject({ status: 'cancelled', error: 'Dihentikan karena app ditutup.' });
+  });
+});
+
+describe('ComfyUI as the engine', () => {
+  const choose = (comfyUrl?: string) => db.setSetting(IMAGEGEN_SETTINGS_KEY, { enabled: true, engine: 'comfyui', ...(comfyUrl ? { comfyUrl } : {}) });
+
+  it('generates one image at a time on the chosen address and stores it', async () => {
+    const comfy = await fakeComfy();
+    try {
+      comfy.state.image = await sharp({ create: { width: 32, height: 32, channels: 3, background: '#a03020' } }).png().toBuffer();
+      comfy.state.mode = 'hold';
+      choose(comfy.url);
+      job();
+      await sharp({ create: { width: 30, height: 20, channels: 3, background: '#203040' } }).jpeg().toFile(prepared('photo'));
+      const s = new Service(db);
+      const first = await s.imagegen.generate('job', 0, 'auto');
+      const second = await s.imagegen.generate('job', 1, 'auto');
+      await until(() => comfy.state.prompts.length === 1);
+      expect(db.generation(second.id).status).toBe('queued');
+
+      comfy.state.mode = 'run';
+      s.imagegen.cancel(first.id);
+      await until(() => db.generation(second.id).status === 'done');
+      expect(db.generation(first.id).status).toBe('cancelled');
+      expect(comfy.state.interrupted).toEqual([comfy.state.prompts[0]!.id]);
+      expect(db.generation(second.id)).toMatchObject({ sent: { prompt: 'sheet prompt' }, uploadId: expect.any(String) });
+      expect(db.generation(second.id).codexVersion).toBeUndefined();
+      expect(db.generation(second.id).image?.origin).toMatchObject({ engine: 'comfyui' });
+    } finally {
+      await comfy.close();
+    }
+  });
+
+  it('keeps Generate available after a failed run and never falls back to Codex', async () => {
+    const comfy = await fakeComfy();
+    try {
+      comfy.state.history = { status: { status_str: 'error', messages: [['execution_error', { exception_type: 'ValueError', exception_message: 'bad shape' }]] } };
+      choose(comfy.url);
+      job();
+      await sharp({ create: { width: 30, height: 20, channels: 3, background: '#203040' } }).jpeg().toFile(prepared('photo'));
+      const s = new Service(db);
+      const { id } = await s.imagegen.generate('job', 0, 'auto');
+      await until(() => db.generation(id).status === 'failed');
+      expect(db.generation(id).error).toContain('bad shape');
+      const status = await s.imagegen.getStatus(true);
+      expect(status).toMatchObject({ state: 'ready' });
+      expect(status.test).toBeUndefined();
+    } finally {
+      await comfy.close();
+    }
+  });
+
+  it('keeps the engine and address while an image is generated', async () => {
+    job();
+    const s = service();
+    await s.imagegen.setComfyUrl('127.0.0.1:1');
+    const { id } = await s.imagegen.generate('job', 0, 'auto');
+    await until(() => calls.length === 1);
+    await expect(s.imagegen.setEngine('comfyui')).rejects.toThrow(/still being generated/);
+    await expect(s.imagegen.setComfyUrl('127.0.0.1:2')).rejects.toThrow(/still being generated/);
+    s.imagegen.cancel(id);
+    await until(() => db.generation(id).status === 'cancelled');
+    // A result says nothing about another engine.
+    db.setSetting(IMAGEGEN_SETTINGS_KEY, { ...db.setting<object>(IMAGEGEN_SETTINGS_KEY), test: { passed: true, testedAt: 'x' } });
+    const status = await s.imagegen.setEngine('comfyui');
+    expect(status).toMatchObject({ engine: 'comfyui', comfyUrl: 'http://127.0.0.1:1' });
+    expect(status.test).toBeUndefined();
+    await expect(s.imagegen.setComfyUrl('file:///etc')).rejects.toThrow(/invalid/);
+  });
+
+  it('refuses an approved request once the engine has changed', async () => {
+    job();
+    const s = service();
+    const approved = await s.imagegen.prepareGenerate('job', 0, 'auto');
+    expect(approved.engine).toBe('codex');
+    await s.imagegen.setComfyUrl('127.0.0.1:1');
+    await s.imagegen.setEngine('comfyui');
+    await expect(s.imagegen.generateFromSnapshot(approved)).rejects.toThrow(/engine changed/);
+    expect(db.generations()).toEqual([]);
+  });
+
+  it('names the engine a check was made for, even when it changed meanwhile', async () => {
+    const s = service();
+    await s.imagegen.setComfyUrl('127.0.0.1:1');
+    const checking = s.imagegen.getStatus(true);
+    await s.imagegen.setEngine('comfyui');
+    expect((await checking).engine).toBe('codex');
+    expect((await s.imagegen.getStatus()).engine).toBe('comfyui');
+  });
+
+  it('notices that ComfyUI was started after the last check', async () => {
+    job();
+    const s = service();
+    availability = { state: 'unreachable' };
+    expect(await s.imagegen.getStatus(true)).toMatchObject({ state: 'unreachable' });
+    availability = { state: 'ready' };
+    await s.imagegen.generate('job', 0, 'auto');
+    await until(() => calls.length === 1);
+  });
+
+  it('asks for an address first', async () => {
+    choose();
+    job();
+    const s = new Service(db);
+    expect(await s.imagegen.getStatus()).toMatchObject({ state: 'no-address' });
+    await expect(s.imagegen.generate('job', 0, 'auto')).rejects.toThrow(/ComfyUI/);
   });
 });
