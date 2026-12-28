@@ -50,7 +50,7 @@ Persyaratan runner:
 - Input: 1 foto (manusia dewasa atau hewan).
 - Output: prompt **Base** (hero shot) + **Sheet** (turnaround 4 panel A–D).
 - Kontrak konsistensi: teks blok Subjek dan Pakaian di Sheet identik karakter-per-karakter dengan Base. Base selalu seluruh badan. Bila foto tidak memperlihatkan bawahan atau alas kaki, keduanya memakai pelengkap polos yang sama (D38).
-- Toggle **"Sheet sebagai anchor identitas (outfit netral)"**, default mati.
+- Toggle **"Sheet sebagai anchor identitas (outfit netral)"**, default mati. Untuk hewan, Sheet tampil tanpa kalung dan aksesori.
 - **Rasio output** Base dan Sheet dipilih terpisah: Tidak disebut (default), 1:1, 4:5, 5:4, 3:4, 4:3, 2:3, 3:2, 9:16, atau 16:9. Rasio ditulis sebagai baris pertama prompt, misalnya `Vertical 9:16 frame.`, dan bisa diubah lewat Edit blok tanpa memanggil runner.
 - Hasil disimpan ke **Karakter Tersimpan** (string identitas beku, foto sumber, kedua prompt).
 

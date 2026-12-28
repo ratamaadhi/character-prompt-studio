@@ -168,11 +168,13 @@ const HUMAN_AUDIT = [
 const ANIMAL_AUDIT = [
   "Animal subject: extract into `animal` (set `human` to null); set `quadruped` to whether it has four legs:",
   "- Breed & species.",
-  "- Coat color & pattern: ground color and markings.",
+  "- Coat color & pattern: ground color, markings, and permanent marks such as scars, notches or a broken",
+  "  tooth, each with its place on the body.",
   "- Skull & facial structure: head shape, jowls, muzzle.",
   "- Ears & eyes: ear size and placement, eye shape and iris hue.",
   "- Build & silhouette: body frame.",
   "- Accessories & collars: any worn items, into `clothing`; write 'None' if there are none.",
+  "- Leave out details the photo does not show; never write that something is uncertain or not visible.",
   "For `pose` give stance (sitting upright, loafing, walking), head angle, gaze direction and",
   "expression (deadpan, alert, sleepy).",
 ].join("\n");
@@ -285,13 +287,6 @@ const LAYOUTS = {
     "of the image, showing silhouette. Panel C back to the camera, showing garment drape and hair",
     "length. Panel D large front close-up of the face, from the top of the head to the shoulders.",
   ].join(" "),
-  animal: [
-    "4-panel photographic animal reference sheet labeled A B C D on seamless neutral light grey",
-    "background. Panel A top 3-view body turnaround (front seated, full side standing profile,",
-    "back view). Panel B middle multi-angle head busts showing ear positioning and cheek jowls.",
-    "Panel C bottom-left facial expression grid (sleepy, alert, yawning, deadpan). Panel D",
-    "bottom-right extreme macro close-up of fur texture, nose leather, and whisker pads.",
-  ].join(" "),
 };
 
 const PRONOUNS = {
@@ -367,7 +362,7 @@ const FOOTWEAR =
 const NEUTRAL_BOTTOMS = "plain dark straight-leg trousers";
 const NEUTRAL_FOOTWEAR = "plain white low-top sneakers";
 
-const QUADRUPED_ANATOMY = "natural quadruped anatomy on four paws";
+const QUADRUPED_ANATOMY = "natural quadruped anatomy on four legs";
 const SPECIES_ANATOMY = "natural species-appropriate anatomy";
 const ANIMAL_NEGATIVE = ["human hands", "extra limbs", "cartoon 3d render", "anime style"];
 
@@ -403,6 +398,10 @@ export const CHARACTER_WARNINGS = {
       "Sheet memakai outfit netral sebagai anchor identitas. Pasangan Base–Sheet ini tidak lagi " +
       "membuktikan konsistensi outfit; pakai Sheet hanya sebagai sumber identitas.",
     en: "Sheet uses a neutral outfit as an identity anchor. Use it as an identity reference only.",
+  },
+  identityAnchorAnimal: {
+    id: "Sheet tidak memuat kalung dan aksesori. Pakai Sheet hanya sebagai sumber identitas.",
+    en: "Sheet leaves out the collar and accessories. Use it as an identity reference only.",
   },
   photoStyle: {
     id:
@@ -687,9 +686,23 @@ function negativeLine(subject: Subject): string {
   return sentence(`Avoid ${[...animal, ...avoid(surfaceOf(subject), "photo")].join(", ")}`);
 }
 
+/** Works for any species: the stance never asks a horse to sit or a dolphin to stand. */
+function animalLayout({ quadruped }: Animal): string {
+  const stance = quadruped
+    ? "standing naturally on all four legs"
+    : "in the natural posture of its species, swimming animals floating clear of the floor";
+  return [
+    "4-panel photographic animal reference sheet labeled A B C D on seamless neutral light grey",
+    `background. Panel A top 3-view full-body turnaround, ${stance}: facing the camera, full side`,
+    "profile, back to the camera. Panel B middle multi-angle head views. Panel C bottom-left expression",
+    "grid (eyes half closed, alert, mouth open, calm) without captions. Panel D bottom-right extreme",
+    "macro close-ups of the body surface, eye and muzzle.",
+  ].join(" ");
+}
+
 function sheetFrame(subject: Subject, variant: SheetVariant) {
   if (subject.species === "animal") {
-    return { layout: LAYOUTS.animal, camera: turnaroundCamera("animal") };
+    return { layout: animalLayout(subject.animal), camera: turnaroundCamera("animal") };
   }
   const covered = hairCovered(subject);
   switch (variant) {
@@ -852,7 +865,7 @@ function collectWarnings(
     : report.truncated;
   return [
     ...[
-      ...(input.sheetAsIdentityAnchor ? [CHARACTER_WARNINGS.identityAnchor] : []),
+      ...(input.sheetAsIdentityAnchor ? [subject.species === "animal" ? CHARACTER_WARNINGS.identityAnchorAnimal : CHARACTER_WARNINGS.identityAnchor] : []),
       ...layoutWarnings(subject, input),
       ...intensityWarnings(analysis, subject, intensityKnob(analysis, input), input),
     ].map((warning) => warningText(locale, warning)),

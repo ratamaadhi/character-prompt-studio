@@ -35,8 +35,14 @@ const layoutText = (value: string) => value.replace(/^\[Layout: |\]$/g, "");
 /** D20: sheets are photographed references, not "digital human lookdev" renders. */
 const sheetLayout = (name: string) =>
   layoutText(templateLine(name, "Layout"))
-    .replace("digital human lookdev model sheet", "photographic character reference sheet")
-    .replace("quadruped animal lookdev model sheet", "photographic animal reference sheet");
+    .replace("digital human lookdev model sheet", "photographic character reference sheet");
+/** D43: Template D rewritten so that it fits every species. */
+const animalLayout = (stance: string) =>
+  "4-panel photographic animal reference sheet labeled A B C D on seamless neutral light grey background. " +
+  `Panel A top 3-view full-body turnaround, ${stance}: facing the camera, full side profile, back to the camera. ` +
+  "Panel B middle multi-angle head views. Panel C bottom-left expression grid (eyes half closed, alert, mouth open, calm) without captions. " +
+  "Panel D bottom-right extreme macro close-ups of the body surface, eye and muzzle.";
+const FOUR_LEGS = "standing naturally on all four legs";
 
 // D20: Camera & Style and Negative come from the shared realism rules, not the source skill.
 const RAW_MOBILE_HUMAN =
@@ -277,7 +283,7 @@ describe("golden", () => {
       "golden shaded warm apricot fur with subtle dark tipping, cream chest and throat, " +
       "cobby round skull, chubby jowls, short broad muzzle, wide-set small rounded ears, " +
       "large round amber-copper eyes with natural bold black eyeliner rim, " +
-      "cobby, plush, chubby compact build, natural quadruped anatomy on four paws.";
+      "cobby, plush, chubby compact build, natural quadruped anatomy on four legs.";
     const clothing = "It wears mini red office necktie, mini ID badge lanyard.";
     const negative =
       "Avoid human hands, extra limbs, cartoon 3d render, anime style, " +
@@ -299,7 +305,7 @@ describe("golden", () => {
     expect(sheet).toBe(
       [
         reference,
-        `Create one image of it. ${sheetLayout("D")}`,
+        `Create one image of it. ${animalLayout(FOUR_LEGS)}`,
         subject,
         `${clothing} ${CONSISTENT}`,
         sheetCamera(ANIMAL_TEXTURE),
@@ -409,7 +415,9 @@ describe("identity anchor", () => {
   });
 
   it("removes accessories from an animal anchor sheet", () => {
-    const { base, sheet } = run(cat, { sheetAsIdentityAnchor: true });
+    const { base, sheet, warnings } = run(cat, { sheetAsIdentityAnchor: true });
+    expect(warnings).toContain("tidak memuat kalung dan aksesori");
+    expect(warnings).not.toContain("outfit netral");
     expect(block(base, "Clothing")).toContain("necktie");
     expect(block(sheet, "Clothing")).toBe(`no accessories. ${CONSISTENT}`);
   });
@@ -575,7 +583,7 @@ describe("warnings", () => {
 describe("animal specifics", () => {
   it.each(variants.slice(1))("falls back to Template D for %s", (sheetVariant) => {
     const { sheet, warnings } = run(cat, { sheetVariant });
-    expect(block(sheet, "Layout")).toBe(sheetLayout("D"));
+    expect(block(sheet, "Layout")).toBe(animalLayout(FOUR_LEGS));
     expect(warnings).toContain("sheet khusus hewan (4 panel, A–D)");
   });
 
@@ -626,9 +634,11 @@ describe("word limit", () => {
 
   it("accepts non-quadruped animals with species-appropriate anatomy", () => {
     const parrot = { ...cat, animal: { ...cat.animal!, breed: "Scarlet macaw parrot", quadruped: false } };
-    const subject = block(run(parrot).base, "Subject");
+    const { base, sheet } = run(parrot);
+    const subject = block(base, "Subject");
+    expect(block(sheet, "Layout")).toBe(animalLayout("in the natural posture of its species, swimming animals floating clear of the floor"));
     expect(subject).toContain("natural species-appropriate anatomy");
-    expect(subject).not.toContain("four paws");
+    expect(subject).not.toContain("four legs");
   });
 });
 

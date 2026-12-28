@@ -71,7 +71,7 @@ app), **remove**. "Test" names the `describe` block in the test file; `—` mean
 | 39 | Template B3 photo-style Layout and Camera | adapt | Layout verbatim except `her sides` → analysed pronoun; camera keeps lens and light, texture and finish from `realism.ts` (D20) | `photoStyleLayout`, `PHOTO_STYLE_CAMERA` | templates |
 | 40 | B3 trade-off: poor for motion control and outfit swap | keep | Emitted as a warning | `notices.photoStyle` | warnings |
 | 41 | Template C (animal Base) | adapt | Camera = preset lens and light + `eye-level camera angle` + animal realism from `realism.ts` (D20) | `animalSubject`, `baseCamera` | templates |
-| 42 | Template D (animal 4-panel) | adapt | As row 36 (`quadruped animal lookdev model sheet` → `photographic animal reference sheet`); other sheet variants fall back to it with a warning | `LAYOUTS.animal`, `turnaroundCamera` | templates, animal specifics |
+| 42 | Template D (animal 4-panel) | adapt | Rewritten to fit every species (D43): stance follows `animal.quadruped`, no sitting, jowls, nose leather or whisker pads, no captions; other sheet variants fall back to it with a warning | `animalLayout`, `turnaroundCamera` | templates, animal specifics |
 
 ## Overrides
 
@@ -120,7 +120,7 @@ Hijab Harmony, "pinned hijab" and hardcoded She/Woman. The only occurrence in th
    `she` subject (wording and level 0 changed by D38); `he`/`they` subjects keep their observed build.
 2. **Non-quadruped animals (row 02).** Decided by the owner (2026-12-07): any animal is accepted and
    uses the animal templates; `animal.quadruped` switches the anatomy clause to
-   "natural species-appropriate anatomy" so a bird or fish is not given four paws.
+   "natural species-appropriate anatomy" so a bird or fish is not given four legs.
 3. **Neutral anchor outfit (row 18).** Owner chose it (2026-12-08): heather grey ribbed top and fitted
    shorts only, barefoot, no glasses or accessories. Fixed text; `she` gets a cropped scoop-neck top and
    bike shorts, `he`/`they` a tank top and mid-thigh shorts. The shorts name a smooth cotton(-spandex)
