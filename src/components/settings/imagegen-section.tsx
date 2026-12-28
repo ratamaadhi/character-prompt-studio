@@ -121,7 +121,7 @@ export function ImagegenSection() {
               label={t("Mesin", "Engine")}
               hint={codex
                 ? t("gpt-image-2 lewat Codex CLI. Butuh login ChatGPT berpaket berbayar dan memakai kuotanya.", "gpt-image-2 through the Codex CLI. Requires a paid ChatGPT login and uses its quota.")
-                : t("FLUX.2 Klein 4B di ComfyUI milikmu, tanpa kuota, untuk paling banyak 4 foto per prompt. Cocok untuk draf pakaian, pose, dan latar. Wajah biasanya tidak sama dengan foto referensi; pakai Codex bila wajah harus sama.", "FLUX.2 Klein 4B on your own ComfyUI, without a quota, for up to 4 photos per prompt. Good for drafts of outfits, poses and backgrounds. Faces usually do not match the reference photos; use Codex when they must.")}
+                : t("FLUX.2 Klein 4B di ComfyUI milikmu, tanpa kuota, untuk paling banyak 4 foto per prompt. Cocok untuk draf pakaian dan latar. Wajah biasanya tidak sama dengan foto referensi, dan pose atau tangan bisa salah; pakai Codex bila itu harus tepat.", "FLUX.2 Klein 4B on your own ComfyUI, without a quota, for up to 4 photos per prompt. Good for drafts of outfits and backgrounds. Faces usually do not match the reference photos, and poses or hands can be wrong; use Codex when those must be right.")}
             >
               {(id) => (
                 <Select value={status.engine} disabled={busy} onValueChange={(engine) => void save(() => setImageEngine({ data: { engine: engine as ImageEngineId } }))}>
