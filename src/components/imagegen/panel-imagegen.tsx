@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ImagePreview } from "@/components/workspace/image-preview";
 import { IMAGE_RATIOS } from "@/core/prompt/ratio";
-import { isActiveGeneration, ratioLabel as formatRatioLabel, readiness, picksGenerateRatio, readRatio, useImagegenStatus, writeRatio } from "@/lib/imagegen";
+import { isActiveGeneration, madeWith, ratioLabel as formatRatioLabel, readiness, picksGenerateRatio, readRatio, useImagegenStatus, writeRatio } from "@/lib/imagegen";
 import { panelMediaReason } from "@/lib/job-media";
 import { useLocale } from "@/lib/locale";
 import { trashGalleryItems, useGalleryChanged } from "@/lib/media-trash";
@@ -156,6 +156,7 @@ function ResultTile({ generation: g, onChange }: { generation: Generation; onCha
       loading="lazy"
       actions={
         <>
+          <p className="mr-auto text-xs text-muted-foreground">{t("Dibuat dengan", "Made with")} <span className="font-semibold text-foreground">{madeWith(image.origin)}</span></p>
           <UseInMenu item={image} />
           <Button asChild variant="secondary" size="sm">
             <a href={`${image.url}?download=1`} download={image.name}>

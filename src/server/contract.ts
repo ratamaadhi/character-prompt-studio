@@ -45,7 +45,8 @@ export interface Upload {
 }
 
 export type UploadOrigin =
-  | { kind: "generated"; jobId: string; panelIndex: number }
+  /** No `engine`: made by Codex, before there was a choice (D45). */
+  | { kind: "generated"; jobId: string; panelIndex: number; engine?: ImageEngineId }
   | { kind: "url"; url: string; startSeconds?: number; frameSeconds?: number };
 
 export type GalleryItem = Upload & {

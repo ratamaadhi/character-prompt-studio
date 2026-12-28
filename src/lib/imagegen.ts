@@ -7,7 +7,7 @@ import { failedTestBlocks, unavailableReason } from "@/core/runner/imagegen-avai
 import { getImagegenStatus } from "@/server/api";
 import type { FrameRatio, Generation, ImageRatio, ImagegenStatus, Job, JobInput, Menu } from "@/server/contract";
 
-export { panelName, picksGenerateRatio } from "./imagegen-names";
+export { ENGINE_NAMES, madeWith, panelName, picksGenerateRatio } from "./imagegen-names";
 
 export function ratioLabel(id: ImageRatio, locale: Locale = DEFAULT_LOCALE): string {
   return id === "auto" ? translate(locale, "Otomatis", "Auto") : id;

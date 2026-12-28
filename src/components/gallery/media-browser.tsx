@@ -22,6 +22,7 @@ import {
   type GallerySort,
 } from "@/lib/gallery";
 import { previewUrl, thumbnailUrl } from "@/lib/media-url";
+import { madeWith } from "@/lib/imagegen-names";
 import { useLocale } from "@/lib/locale";
 import { useElementHeight } from "@/lib/use-element-height";
 import { useSelection } from "@/lib/use-selection";
@@ -634,6 +635,7 @@ function MediaDetails({ item, actions, metaExtra, compact = false, scrollMeta = 
   const resolution = formatResolution(item.width, item.height);
   const duration = formatMediaDuration(item.durationSeconds, locale);
   const lastUsed = formatJobTime(item.lastUsedAt ?? item.createdAt ?? "", locale);
+  const engine = madeWith(item.origin);
   const source = item.origin?.kind === "url" ? item.origin : undefined;
   const sourceLink = source && (() => {
     const url = new URL(source.url);
@@ -649,6 +651,7 @@ function MediaDetails({ item, actions, metaExtra, compact = false, scrollMeta = 
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>
     </div>
+    {engine && <p className="mt-2 text-xs text-muted-foreground">{t("Dibuat dengan", "Made with")} <span className="font-semibold text-foreground">{engine}</span></p>}
     {sourceLink}
     {metaExtra && <div className="text-xs">{metaExtra}</div>}
   </>;
@@ -674,6 +677,12 @@ function MediaDetails({ item, actions, metaExtra, compact = false, scrollMeta = 
             <>
               <dt className="text-muted-foreground">{t("Terakhir dipakai", "Last used")}</dt>
               <dd className="font-semibold">{lastUsed}</dd>
+            </>
+          )}
+          {engine && (
+            <>
+              <dt className="text-muted-foreground">{t("Dibuat dengan", "Made with")}</dt>
+              <dd className="font-semibold">{engine}</dd>
             </>
           )}
         </dl>

@@ -1,7 +1,18 @@
 // Shared by the server (file names) and the UI (links).
 import { translate, type Locale } from "../core/locale.ts";
 import { STEP_PANELS } from "../core/prompt/composer.ts";
-import type { Menu } from "../server/contract.ts";
+import type { ImageEngineId } from "../core/runner/imagegen-availability.ts";
+import type { Menu, UploadOrigin } from "../server/contract.ts";
+
+export const ENGINE_NAMES: Record<ImageEngineId, string> = { codex: "Codex", comfyui: "ComfyUI" };
+const ENGINE_MODELS: Record<ImageEngineId, string> = { codex: "gpt-image-2", comfyui: "FLUX.2 Klein 4B" };
+
+/** The engine and model a generated image was made with; undefined for uploads and imports. */
+export function madeWith(origin: UploadOrigin | undefined): string | undefined {
+  if (origin?.kind !== "generated") return undefined;
+  const engine = origin.engine ?? "codex";
+  return `${ENGINE_NAMES[engine]} · ${ENGINE_MODELS[engine]}`;
+}
 
 /** Prompt names: Base/Sheet, Varian 01/Foto outfit/Panduan pose, Replika/Template/Instruksi edit. */
 export function panelName(menu: Menu, index: number, locale: Locale = "id"): string {

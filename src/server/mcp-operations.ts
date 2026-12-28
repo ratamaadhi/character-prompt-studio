@@ -1,3 +1,4 @@
+import { IMAGE_ENGINES } from "../core/runner/imagegen-availability.ts";
 import * as z from "zod";
 import { DEFAULT_LOCALE, type Locale } from "../core/locale.ts";
 import { sheetVariants } from "../core/prompt/character.ts";
@@ -288,6 +289,7 @@ export const mcpUploadOriginSchema = z.discriminatedUnion("kind", [
     kind: z.literal("generated"),
     jobId: z.string(),
     panelIndex: z.number(),
+    engine: z.enum(IMAGE_ENGINES).optional().describe("Mesin yang membuat gambar; kosong berarti Codex."),
   }),
   z.object({
     kind: z.literal("url"),

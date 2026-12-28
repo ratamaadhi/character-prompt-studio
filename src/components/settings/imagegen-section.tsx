@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useAgents } from "@/lib/agents";
-import { loadImagegenStatus, setImagegenStatus, useImagegenStatus } from "@/lib/imagegen";
+import { ENGINE_NAMES, loadImagegenStatus, setImagegenStatus, useImagegenStatus } from "@/lib/imagegen";
 import { useLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
 import { setComfyUrl, setImageEngine, setImagegenAccount, setImagegenEnabled, testImagegen } from "@/server/api";
@@ -16,7 +16,6 @@ import type { ImagegenStatus } from "@/server/contract";
 import { Fact, FIELD_CLASS, formatTestedAt, SectionHeader, StatusPill } from "./shared";
 
 const SYSTEM_LOGIN = "system";
-const ENGINE_NAMES: Record<ImageEngineId, string> = { codex: "Codex", comfyui: "ComfyUI" };
 const SELECT_CLASS = "h-9 w-full rounded-full border-0 bg-chip px-4 shadow-none sm:w-72 dark:bg-chip";
 
 /** Pengaturan → Generate gambar (D22, D45): the engine and its status, Uji generate, and the switch. */

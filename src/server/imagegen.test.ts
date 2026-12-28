@@ -370,6 +370,7 @@ describe('ComfyUI as the engine', () => {
       expect(comfy.state.interrupted).toEqual([comfy.state.prompts[0]!.id]);
       expect(db.generation(second.id)).toMatchObject({ sent: { prompt: 'sheet prompt' }, uploadId: expect.any(String) });
       expect(db.generation(second.id).codexVersion).toBeUndefined();
+      expect(db.generation(second.id).image?.origin).toMatchObject({ engine: 'comfyui' });
     } finally {
       await comfy.close();
     }
