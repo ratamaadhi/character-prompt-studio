@@ -270,7 +270,7 @@ export class UpdaterController {
       this.prepared = null;
       this.offerPrerelease = false;
       if (!this.installing && stale?.kind === "mac") {
-        void rm(stale.stagingDir, { recursive: true, force: true }).catch(() => undefined);
+        void this.removeStaging(stale.stagingDir).catch(() => undefined);
       }
       if (this.status.state === "ready" || this.status.state === "manual") {
         this.statusText = null;
@@ -333,7 +333,7 @@ export class UpdaterController {
       await resumeBackend?.().catch(error => this.deps.log.error(`updater: resume backend failed: ${String(error)}`));
       this.prepared = null;
       if (p.kind === "mac") {
-        await rm(p.stagingDir, { recursive: true, force: true }).catch(() => undefined);
+        await this.removeStaging(p.stagingDir).catch(() => undefined);
       }
       this.installing = false;
       this.settings = { ...this.settings, pending: null };
@@ -609,14 +609,14 @@ export class UpdaterController {
           this.currentLocale(),
         );
         if (this.prereleaseDisallowed(release.prerelease)) {
-          await rm(stagingDir, { recursive: true, force: true });
+          await this.removeStaging(stagingDir);
           this.deps.log.info(`updater: prerelease ${v.version} skipped after policy change`);
           this.set({ state: "idle", lastChecked: checkedAt });
           return;
         }
         this.prepared = { kind: "mac", version: v.version, prerelease: release.prerelease, bundlePath: location.bundlePath, stagedBundlePath: staged, stagingDir };
       } catch (err) {
-        await rm(stagingDir, { recursive: true, force: true });
+        await this.removeStaging(stagingDir);
         throw err;
       }
     } else {
@@ -650,6 +650,11 @@ export class UpdaterController {
     this.set({ state: "ready", version: v.version, notes: release.notes });
   }
 
+  /** Not fs.rm: inside Electron it takes app.asar for a folder and fails with ENOTEMPTY. Staging folders exist only on macOS. */
+  private async removeStaging(dir: string): Promise<void> {
+    await this.deps.run("/bin/rm", ["-rf", dir]);
+  }
+
   /** Removes staging folders left next to the bundle by an earlier run that quit before installing. */
   private async cleanStaging(): Promise<void> {
     if (this.deps.platform !== "darwin") return;
@@ -664,7 +669,7 @@ export class UpdaterController {
         const info = await stat(dir);
         const keep = await stat(join(dir, "KEEP")).then(() => true, () => false);
         if (keep || this.now().getTime() - info.mtimeMs < STAGING_MIN_AGE_MS) continue;
-        await rm(dir, { recursive: true, force: true });
+        await this.removeStaging(dir);
       }
     } catch (err) {
       this.deps.log.warn(`updater: could not clean staging folders: ${String(err)}`);

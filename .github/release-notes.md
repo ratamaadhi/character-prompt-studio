@@ -9,6 +9,7 @@ Character Prompt Studio {{VERSION}} untuk macOS, Windows, dan Linux.
 
 - **Pemeriksaan pembaruan lebih andal:** aplikasi tetap bisa menemukan versi baru di jaringan yang dipakai banyak orang, misalnya VPN atau kantor. Sebelumnya pemeriksaan bisa gagal di jaringan seperti itu.
 - **Pesan gagal lebih jelas:** aplikasi membedakan masalah internet, batas permintaan, dan unduhan yang gagal, lalu memberi tombol ke halaman unduhan.
+- **Sisa pembaruan dibersihkan (macOS):** file versi lama yang tertinggal setelah pembaruan sekarang ikut terhapus.
 - **Sheet hewan lebih tepat:** kuda dan hewan berkaki empat lain berdiri alami, dan hewan yang berenang seperti lumba-lumba tampil melayang. Tanda khas seperti bekas luka lebih diperhatikan.
 
 ## Unduh

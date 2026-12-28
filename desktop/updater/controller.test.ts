@@ -76,6 +76,7 @@ function setup(overrides: Partial<UpdaterDeps> = {}) {
       mkdirSync(join(args[3]!, BUNDLE, "Contents"), { recursive: true });
       return { stdout: "" };
     }
+    if (cmd === "/bin/rm") rmSync(args[1]!, { recursive: true, force: true });
     if (cmd.endsWith("plutil")) return { stdout: args[1] === "CFBundleIdentifier" ? APP_ID : V };
     return { stdout: "" };
   });
@@ -384,6 +385,8 @@ describe("UpdaterController", () => {
     old(join(s.apps, ".cps-update-keep"));
     await started(s);
     expect(existsSync(join(s.apps, ".cps-update-old"))).toBe(false);
+    // fs.rm cannot delete app.asar inside Electron, which these tests do not run in.
+    expect(s.run).toHaveBeenCalledWith("/bin/rm", ["-rf", join(s.apps, ".cps-update-old")]);
     expect(existsSync(join(s.apps, ".cps-update-fresh"))).toBe(true);
     expect(existsSync(join(s.apps, ".cps-update-keep"))).toBe(true);
   });
