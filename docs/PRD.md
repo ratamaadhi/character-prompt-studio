@@ -125,6 +125,12 @@ Ditambahkan 2026-12-12 (D21).
 - Di job yang medianya dihapus, slot input kosong dan gambarnya ditandai "Dihapus". Menyalin dan menyunting tetap bisa; buat ulang blok dan Generate gambar tidak. Mengunggah file yang sama memulihkannya.
 - Pesan kosong: belum ada unggahan, dan tidak ada yang cocok dengan pencarian.
 
+### Modal pratinjau
+
+- Klik thumbnail di mana pun membuka modal yang sama. Foto bisa diperbesar sampai 8× dengan tombol, roda mouse, cubit, klik ganda, atau tombol `+`, `-`, dan `0`, lalu digeser.
+- Di job, modal menelusuri semua medianya tanpa ganda, yaitu foto atau video referensi lalu hasil generate: panah di layar, tombol panah keyboard, geser jari, atau deret thumbnail. Setelah yang terakhir kembali ke yang pertama. Kartu job menelusuri thumbnail yang tampil di kartu.
+- Foto di slot input dan Galeri dibuka sendiri, tanpa penelusuran.
+
 ## Impor dari URL
 
 Ditambahkan 2026-12-13 (D23). Rencana: [URL-IMPORT-PLAN.md](URL-IMPORT-PLAN.md).

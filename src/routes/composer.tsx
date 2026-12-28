@@ -11,7 +11,7 @@ import { availableUploads, cancelJob, chooseStepPhoto, listSavedCharacters, mark
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { GooSegments, useCopyDrip } from "@/components/goo";
-import { ImagePreviewContent } from "@/components/workspace/image-preview";
+import { ImagePreviewContent, PreviewGroup } from "@/components/workspace/image-preview";
 import { MediaTile } from "@/components/workspace/media-tile";
 import { composerRatioOptions, RatioSelect } from "@/components/workspace/ratio-select";
 import { RecentHistory } from "@/components/workspace/recent-history";
@@ -701,7 +701,7 @@ function ComposerPage() {
             {job.status === "running" && <RunningPanel variants={job.input.menu === "composer" ? (job.input.variants ?? 1) : 1} />}
             {(job.status === "failed" || job.status === "cancelled" || result?.refusal) && <JobProblem job={job} onRetry={run} retryDisabled={!canRun} retryHint={t("Periksa runner, gambar, dan pemetaan slot.", "Check the runner, images, and slot mapping.")} />}
             {result && !result.refusal && (
-              <>
+              <PreviewGroup>
                 <div role="status" className="sr-only">{inputChanged ? t("Input berubah · hasil belum diperbarui", "Inputs changed · results not yet updated") : ""}</div>
                 {warningItems.length > 0 && <a href="#composer-warnings" className="inline-flex min-h-8 items-center self-start rounded-full text-sm font-semibold underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring">{t(`${warningItems.length} perlu dicek`, `${warningItems.length} to check`)}</a>}
                 <section ref={resultRef} tabIndex={-1} aria-label={t("Hasil Composer", "Composer results")} aria-keyshortcuts="g" className="flex flex-col gap-4 outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -757,7 +757,7 @@ function ComposerPage() {
                 </section>
                 <FlowStrip attachments={attachments} {...(result.attachmentGuide ? { guide: result.attachmentGuide } : {})} pulse={pulse} />
                 <Warnings id="composer-warnings" items={warningItems} />
-              </>
+              </PreviewGroup>
             )}
           </>
         )}

@@ -18,6 +18,7 @@ import { availableUploads, cancelJob, listSavedCharacters, markCopied, setPanelT
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { GooSegments, useCopyDrip } from "@/components/goo";
+import { PreviewGroup } from "@/components/workspace/image-preview";
 import { MediaTile } from "@/components/workspace/media-tile";
 import { GettingStarted, GettingStartedSteps } from "@/components/workspace/getting-started";
 import { ChipSelectTrigger, ChipTextarea, ControlRail, RailDisclosure, RailField, RailHeader, RailHint, RailNote, RailRow, RailRunButton, RailToggle } from "@/components/workspace/control-rail";
@@ -582,7 +583,7 @@ function CharacterPage() {
               </>
             )}
             {result && !result.refusal && (
-              <>
+              <PreviewGroup>
                 <div className="grid gap-4 @3xl:grid-cols-2">
                   {job.panels.map((p) => (
                     <PromptPanel
@@ -607,7 +608,7 @@ function CharacterPage() {
                 <FlowStrip attachments={attachments} {...(result.attachmentGuide ? { guide: result.attachmentGuide } : {})} pulse={pulse} />
                 <Warnings items={[...warnings, ...(extraPolicySwaps.length ? [t(`Kata diganti agar lolos filter Flow: ${extraPolicySwaps.join("; ")}`, `Words replaced to pass Flow filters: ${extraPolicySwaps.join("; ")}`)] : [])]} />
                 <SaveBar key={job.id} jobId={job.id} existing={savedMatch} existingDiffers={existingDiffers} loading={saved === null && !savedError} onSaved={(c) => { setSaved((list) => [c, ...(list ?? [])]); notifySavedCharactersChanged(); }} />
-              </>
+              </PreviewGroup>
             )}
           </>
         )}

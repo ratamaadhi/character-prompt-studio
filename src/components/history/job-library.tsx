@@ -11,6 +11,7 @@ import { cancelJob, duplicateJob, getJob, listJobs, markCopied } from "@/server/
 import { useCopyDrip } from "@/components/goo";
 import { Button } from "@/components/ui/button";
 import { JobDetail } from "@/components/history/job-detail";
+import { PreviewGroup } from "@/components/workspace/image-preview";
 import { menuLabel } from "@/components/history/job-helpers";
 import { JobListItem } from "@/components/history/job-list-item";
 import { RenameJobDialog } from "@/components/history/rename-job-dialog";
@@ -568,17 +569,19 @@ export function JobLibrary({ archived, search, setSearch }: {
             </div>
           )
         ) : displayedDetail ? (
-          <JobDetail
-            key={displayedDetail.id}
-            job={displayedDetail}
-            duplicating={duplicatingId === displayedDetail.id}
-            archived={archived}
-            pulse={pulse}
-            onCancel={() => handleCancel(displayedDetail.id)}
-            onDuplicate={() => handleDuplicate(displayedDetail.id)}
-            onCopy={(index, text, btn) => handleCopy(displayedDetail.id, index, text, btn)}
-            onRefresh={() => void fetchJobDetail(displayedDetail.id, true).catch(() => null)}
-          />
+          <PreviewGroup>
+            <JobDetail
+              key={displayedDetail.id}
+              job={displayedDetail}
+              duplicating={duplicatingId === displayedDetail.id}
+              archived={archived}
+              pulse={pulse}
+              onCancel={() => handleCancel(displayedDetail.id)}
+              onDuplicate={() => handleDuplicate(displayedDetail.id)}
+              onCopy={(index, text, btn) => handleCopy(displayedDetail.id, index, text, btn)}
+              onRefresh={() => void fetchJobDetail(displayedDetail.id, true).catch(() => null)}
+            />
+          </PreviewGroup>
         ) : detailError ? (
           <div role="alert" className="flex flex-col items-start gap-3 rounded-[18px] bg-card p-6">
             <p className="font-bold">{t("Detail job gagal dimuat", "Could not load job details")}</p>
