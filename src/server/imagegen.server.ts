@@ -92,7 +92,11 @@ export class Imagegen {
     const { test, ...settings } = this.db.setting<ImagegenSettings>(IMAGEGEN_SETTINGS_KEY) ?? { enabled: true };
     return test ? { ...settings, tests: { [settings.engine ?? 'codex']: test, ...settings.tests } } : settings;
   }
-  private saveSettings(change: Partial<ImagegenSettings>) { this.db.setSetting(IMAGEGEN_SETTINGS_KEY, { ...this.settings(), ...change }); this.statuses.clear(); }
+  /** `engine`: the only one whose status the change touches. */
+  private saveSettings(change: Partial<ImagegenSettings>, engine?: ImageEngineId) {
+    this.db.setSetting(IMAGEGEN_SETTINGS_KEY, { ...this.settings(), ...change });
+    if (engine) this.statuses.delete(engine); else this.statuses.clear();
+  }
   private get defaultEngine(): ImageEngineId { return this.settings().engine ?? 'codex'; }
   private assertEngine(engine: ImageEngineId) { if (!IMAGE_ENGINES.includes(engine)) throw new Error(this.db.uiText('Mesin generate tidak dikenal.', 'Unknown image engine.')); }
 
@@ -182,7 +186,7 @@ export class Imagegen {
     return this.getStatus();
   }
 
-  private recordTest(engine: ImageEngineId, passed: boolean, reason?: string) { this.saveSettings({ tests: { ...this.settings().tests, [engine]: { passed, ...(reason ? { reason } : {}), testedAt: new Date().toISOString() } } }); }
+  private recordTest(engine: ImageEngineId, passed: boolean, reason?: string) { this.saveSettings({ tests: { ...this.settings().tests, [engine]: { passed, ...(reason ? { reason } : {}), testedAt: new Date().toISOString() } } }, engine); }
 
   /** A cached "not ready" is checked again before refusing: ComfyUI may have been started since. */
   private async assertReady(engine: ImageEngineId, refresh = false) {

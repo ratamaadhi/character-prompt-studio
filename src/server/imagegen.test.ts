@@ -451,6 +451,21 @@ describe('ComfyUI as the engine', () => {
     await until(() => calls.length === 4);
   });
 
+  it('does not check the default engine again because another one made an image', async () => {
+    job();
+    const checked: string[] = [];
+    const s = new Service(db, undefined, undefined, async (_, engine) => ({ ...backend, availability: async () => { checked.push(engine); return availability; } }));
+    await s.imagegen.setComfyUrl('127.0.0.1:1');
+    const { id } = await s.imagegen.generate('job', 0, 'auto', 'comfyui');
+    await until(() => calls.length === 1);
+    calls[0]!.release();
+    await until(() => db.generation(id).status === 'done');
+    checked.length = 0;
+    expect((await s.imagegen.getStatus(false, 'comfyui')).test).toMatchObject({ passed: true });
+    await s.imagegen.getStatus();
+    expect(checked).toEqual(['comfyui']);
+  });
+
   it('keeps an approved request on the engine that was approved, but not at another address', async () => {
     job();
     const s = service();
