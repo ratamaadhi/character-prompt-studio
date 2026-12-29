@@ -69,7 +69,7 @@ export const generateImageInputSchema = z.strictObject({
     .number()
     .int("panelIndex harus berupa bilangan bulat.")
     .min(0, "panelIndex minimal 0.")
-    .describe("Indeks panel prompt berbasis 0 (mis. 0 untuk Base/Varian 01/Replika)."),
+    .describe("Indeks panel prompt berbasis 0 seperti di hasil job (mis. 0 untuk Base/Varian 01, 3 untuk Prompt Reverse)."),
   ratio: z
     .enum(IMAGE_RATIOS)
     .optional()

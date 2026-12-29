@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import * as z from "zod";
-import type { ReversePartId, ReversePartSetting } from "./contract.ts";
+import type { ReverseContentEdits } from "./contract.ts";
 import { filterAndSortGalleryItems } from "../lib/gallery.ts";
 import { PREVIEW_SIDE, THUMBNAIL_SIDE } from "../lib/media-url.ts";
 import type { MediaFile } from "./media-response.server.ts";
@@ -12,7 +12,7 @@ import {
   editPanelTextInputSchema,
   getJobAnalysisInputSchema,
   getMediaItemInputSchema,
-  getReversePartsInputSchema,
+  getReverseContentInputSchema,
   getSavedCharacterInputSchema,
   getSettingsInputSchema,
   listGalleryInputSchema,
@@ -22,26 +22,24 @@ import {
   mcpComposerDraftOutputSchema,
   mcpComposerPreviewOutputSchema,
   mcpMediaLookupOutputSchema,
-  mcpRefineReversePartOutputSchema,
   mediaLookupInputSchema,
   previewComposerAnalysisInputSchema,
   projectGalleryItem,
   projectJobAnalysis,
   projectJobSummary,
-  projectReverseParts,
+  projectReverseContent,
   projectRunnerChoice,
   projectSavedCharacter,
   projectSettingsOverview,
   projectVisionStatus,
   redactSensitiveText,
   redactValue,
-  refineReversePartInputSchema,
   regenerateComposerDraftInputSchema,
   regenerateJobSlotInputSchema,
   renameJobInputSchema,
   renameSavedCharacterInputSchema,
   saveCharacterInputSchema,
-  setReversePartsInputSchema,
+  setReverseContentInputSchema,
   trashMediaInputSchema,
   updateJobAnalysisInputSchema,
 } from "./mcp-workspace-tools.ts";
@@ -117,7 +115,7 @@ export async function handleWorkspaceMcp(studio: Service, path: string, data: un
     switch (path) {
       case WORKSPACE_MCP_PATHS.jobAnalysis: {
         const { jobId } = parseInput(getJobAnalysisInputSchema, data);
-        const job = await studio.job(jobId);
+        const job = studio.db.job(jobId);
         return projectJobAnalysis(job);
       }
 
@@ -148,23 +146,14 @@ export async function handleWorkspaceMcp(studio: Service, path: string, data: un
         return mcpComposerDraftOutputSchema.parse({ analysis: redactValue(merged) });
       }
 
-      case WORKSPACE_MCP_PATHS.reverseParts: {
-        const { jobId } = parseInput(getReversePartsInputSchema, data);
-        return projectReverseParts(await studio.reverseParts(jobId));
+      case WORKSPACE_MCP_PATHS.reverseContent: {
+        const { jobId } = parseInput(getReverseContentInputSchema, data);
+        return projectReverseContent(await studio.reverseContent(jobId));
       }
 
-      case WORKSPACE_MCP_PATHS.setReverseParts: {
-        const { jobId, parts } = parseInput(setReversePartsInputSchema, data);
-        return projectJob(
-          await studio.setReverseParts(jobId, parts as Partial<Record<ReversePartId, ReversePartSetting>>),
-          studio.db.appLocale(),
-        );
-      }
-
-      case WORKSPACE_MCP_PATHS.refineReversePart: {
-        const { jobId, partId, text } = parseInput(refineReversePartInputSchema, data);
-        const refined = await studio.refineReversePart(jobId, partId as ReversePartId, text);
-        return mcpRefineReversePartOutputSchema.parse(redactValue(refined));
+      case WORKSPACE_MCP_PATHS.setReverseContent: {
+        const { jobId, content } = parseInput(setReverseContentInputSchema, data);
+        return projectJob(await studio.setReverseContent(jobId, content as ReverseContentEdits), studio.db.appLocale());
       }
 
       case WORKSPACE_MCP_PATHS.jobsList: {

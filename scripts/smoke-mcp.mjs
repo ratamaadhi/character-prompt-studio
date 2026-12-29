@@ -226,14 +226,22 @@ async function run() {
     if (result.status !== 'running') return result;
   });
 
-  const reverse = { menu: 'reverse', uploadId: photo.id, options: { replace: ['outfit', 'text'] } };
+  const reverse = { menu: 'reverse', uploadId: photo.id, options: {} };
   const { jobId: reverseId } = await start(reverse, 'reverse-once');
   assert.equal((await start(reverse, 'reverse-once')).jobId, reverseId);
-  const reverseJob = await finished(reverseId);
+  let reverseJob = await finished(reverseId);
   assert.equal(reverseJob.status, 'done', JSON.stringify(reverseJob.error));
   assert.match(reverseJob.panels[0].text, /cinematic urban fashion photograph/i);
-  assert.match(reverseJob.panels[1].text, /\[SUBJECT\]/);
+  assert.equal(reverseJob.panels.length, 1);
   assert.equal(mock.requests.length, 1, 'Retry must not re-run the analysis.');
+  const { items: reverseContent } = await codex.call('get_reverse_content', { jobId: reverseId });
+  assert.equal(reverseContent[0].state, 'original');
+  await codex.call('set_reverse_content', { jobId: reverseId, content: { 'field:0': 'pelaut tua berjanggut putih', 'field:2': 'PULANG' } });
+  reverseJob = await getJob(reverseId);
+  assert.match(reverseJob.panels[0].text, /elderly sailor/);
+  assert.match(reverseJob.panels[0].text, /navy wool peacoat/);
+  assert.match(reverseJob.panels[0].text, /reading "PULANG"/);
+  const promptPanel = reverseJob.panels[0].index;
 
   if (values['confirm-admin']) {
     const { enabled } = await codex.call('get_imagegen_status', {});
@@ -323,7 +331,7 @@ async function run() {
   console.log('Pembatalan MCP, sambung ulang, dan penjagaan update saat job aktif lulus.');
 
   const editedPrompt = `${reverseJob.panels[0].text}\nSuntingan melalui MCP.`;
-  await codex.call('edit_panel_text', { jobId: reverseId, index: 0, text: editedPrompt });
+  await codex.call('edit_panel_text', { jobId: reverseId, index: promptPanel, text: editedPrompt });
   assert.equal((await getJob(reverseId)).panels[0].text, editedPrompt);
   await codex.call('archive_jobs', { jobIds: [reverseId], archived: true });
   assert.equal((await codex.call('list_jobs', { archived: true })).items[0].id, reverseId);
@@ -384,7 +392,7 @@ async function run() {
     await navigate(`/reverse?job=${reverseId}`);
     await poll('Reverse result in desktop', async () => {
       const page = await evaluate(text);
-      return page?.includes('[SUBJECT]') && page.includes('Suntingan melalui MCP.');
+      return page?.includes('elderly sailor') && page.includes('Suntingan melalui MCP.');
     });
     const info = await codex.call('get_desktop_info', {});
     assert.equal(info.windowOpen, true);

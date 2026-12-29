@@ -67,25 +67,16 @@ export function PromptText({
   onHoverLabel,
   litLabel,
   changes,
-  litPart,
-  partLabels,
-  changeHintId,
   onClickChange,
-  onHoverChange,
 }: {
   text: string;
   onHoverLabel?: (label: string | null) => void;
   litLabel?: string | null;
   changes?: PromptChange[];
-  litPart?: string | null;
-  partLabels?: Partial<Record<string, string>>;
-  changeHintId?: string;
   onClickChange?: (part: string) => void;
-  onHoverChange?: (part: string | null) => void;
 }) {
   const { t } = useLocale();
-  const fallbackHintId = useId();
-  const hintId = changeHintId ?? fallbackHintId;
+  const hintId = useId();
   const spans = resolveChangeSpans(changes, text.length);
 
   if (!spans.length) {
@@ -98,10 +89,8 @@ export function PromptText({
     if (span.start > last) {
       out.push(...renderMarked(text.slice(last, span.start), `s${last}-`, litLabel, onHoverLabel));
     }
-    const isLit = litPart === span.part;
     if (span.removed) {
-      const partLabel = partLabels?.[span.part] ?? span.part;
-      const removedLabel = t(`${partLabel} dihapus`, `${partLabel} removed`);
+      const removedLabel = t("Isi yang tidak dipakai", "Content left out");
       out.push(
         <span
           key={`rm-${span.part}-${span.start}-${idx}`}
@@ -109,7 +98,7 @@ export function PromptText({
           tabIndex={onClickChange ? 0 : undefined}
           data-part={span.part}
           aria-label={removedLabel}
-          title={onClickChange ? t(`${removedLabel} — klik untuk membuka bagian ini`, `${removedLabel} — click to open this part`) : removedLabel}
+          title={onClickChange ? t(`${removedLabel} — klik untuk membuka isiannya`, `${removedLabel} — click to open its field`) : removedLabel}
           aria-describedby={onClickChange ? hintId : undefined}
           onClick={onClickChange ? () => onClickChange(span.part) : undefined}
           onKeyDown={onClickChange ? (e) => {
@@ -118,14 +107,9 @@ export function PromptText({
               onClickChange(span.part);
             }
           } : undefined}
-          onMouseEnter={onHoverChange ? () => onHoverChange(span.part) : undefined}
-          onMouseLeave={onHoverChange ? () => onHoverChange(null) : undefined}
           className={cn(
-            "mx-1 inline-flex size-5 align-middle items-center justify-center rounded-full text-muted-foreground transition-colors select-none",
+            "mx-1 bg-chip inline-flex size-5 align-middle items-center justify-center rounded-full text-muted-foreground transition-colors select-none",
             onClickChange && "cursor-pointer hover:bg-foreground/18 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-            isLit
-              ? "bg-foreground/22 text-foreground ring-1 ring-foreground/30"
-              : "bg-chip",
           )}
         >
           <CircleMinusIcon className="size-3" aria-hidden />
@@ -136,12 +120,7 @@ export function PromptText({
     }
 
     const slice = text.slice(span.start, span.end);
-    const changeClass = cn(
-      "box-decoration-clone rounded-[4px] px-0.5 text-inherit underline decoration-dashed decoration-1 underline-offset-4 transition-colors",
-      isLit
-        ? "bg-foreground/22 decoration-foreground/75 ring-1 ring-foreground/30"
-        : "bg-foreground/10 decoration-foreground/35",
-    );
+    const changeClass = "box-decoration-clone rounded-[4px] bg-foreground/10 px-0.5 text-inherit underline decoration-foreground/35 decoration-dashed decoration-1 underline-offset-4 transition-colors";
     out.push(
       onClickChange ? (
         <span
@@ -149,7 +128,7 @@ export function PromptText({
           role="button"
           tabIndex={0}
           data-part={span.part}
-          title={t("Klik untuk membuka bagian ini", "Click to open this part")}
+          title={t("Klik untuk membuka isiannya", "Click to open its field")}
           aria-describedby={hintId}
           onClick={() => onClickChange(span.part)}
           onKeyDown={(e) => {
@@ -158,8 +137,6 @@ export function PromptText({
               onClickChange(span.part);
             }
           }}
-          onMouseEnter={onHoverChange ? () => onHoverChange(span.part) : undefined}
-          onMouseLeave={onHoverChange ? () => onHoverChange(null) : undefined}
           className={cn(
             "inline cursor-pointer hover:bg-foreground/18 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
             changeClass,
@@ -171,8 +148,6 @@ export function PromptText({
         <mark
           key={`chg-${span.start}-${idx}`}
           data-part={span.part}
-          onMouseEnter={onHoverChange ? () => onHoverChange(span.part) : undefined}
-          onMouseLeave={onHoverChange ? () => onHoverChange(null) : undefined}
           className={changeClass}
         >
           {slice}
@@ -187,9 +162,9 @@ export function PromptText({
   return (
     <>
       {out}
-      {onClickChange && !changeHintId && (
-        <span id={fallbackHintId} className="sr-only">
-          {t("Klik untuk membuka bagian di daftar.", "Click to open the part in the list.")}
+      {onClickChange && (
+        <span id={hintId} className="sr-only">
+          {t("Klik untuk membuka isiannya.", "Click to open its field.")}
         </span>
       )}
     </>

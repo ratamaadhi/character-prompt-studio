@@ -12,8 +12,8 @@ export interface Attachment {
 }
 /** Composer's optional pose guide (D37): the prompt that makes it, and the final prompts that use it as image `label`. */
 export interface PoseGuide { prompt: string; label: ImageLabel; prompts: string[] }
-/** Change offsets address the template; removed marks an insertion point with start === end and no prompt text. */
-export type PromptResult = ({ prompts: string[]; attachments: Attachment[]; refusal: null } | { prompts: []; attachments: Attachment[]; refusal: string }) & { warnings?: string[]; trimmedBlocks?: string[]; policySwaps?: string[]; /** Composer slots whose photo the prompts leave out because the style sets that part (D46). */ slotsSetByStyle?: string[]; outfitPrompt?: string; poseGuide?: PoseGuide; attachmentGuide?: string[]; changes?: Array<{panel: number; start: number; end: number; part: import("./reverse.ts").PartId; removed?: boolean}> };
+/** Change offsets address the named panel; removed marks an insertion point with start === end and no prompt text. */
+export type PromptResult = ({ prompts: string[]; attachments: Attachment[]; refusal: null } | { prompts: []; attachments: Attachment[]; refusal: string }) & { warnings?: string[]; trimmedBlocks?: string[]; policySwaps?: string[]; /** Composer slots whose photo the prompts leave out because the style sets that part (D46). */ slotsSetByStyle?: string[]; outfitPrompt?: string; poseGuide?: PoseGuide; attachmentGuide?: string[]; changes?: Array<{panel: number; start: number; end: number; part: string; removed?: boolean}> };
 export type VariantCount = 1 | 2 | 3 | 4;
 export const safetyFor = (locale: Locale) => `Only adult human subjects; never name or guess the identity of a real person. Human subjects must be fully clothed. Animals must be safe and non-distressed. If these rules cannot be met, provide a refusal reason written in ${diagnosticLanguage(locale)}, because it is shown to the user; otherwise set refusal to null. Describe visible evidence only, avoid invented details, and write descriptions in English.`;
 export const safety = safetyFor("id");

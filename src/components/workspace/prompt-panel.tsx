@@ -1,5 +1,5 @@
 import { CheckIcon, ChevronDownIcon, Loader2Icon, PencilLineIcon, SlidersHorizontalIcon } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { prefersReducedMotion } from "@/components/goo";
@@ -72,12 +72,7 @@ export function PromptPanel({
   onEditBlocks,
   onSaveText,
   changes,
-  litPart,
-  selectedPart,
-  partLabels,
   onClickChange,
-  onHoverChange,
-  collapsedPx = COLLAPSED_PX,
   className,
   wide = false,
   reverseManualHint = false,
@@ -121,12 +116,7 @@ export function PromptPanel({
   onEditBlocks?: () => void;
   onSaveText?: (text: string) => Promise<void>;
   changes?: PromptChange[];
-  litPart?: string | null;
-  selectedPart?: string | null;
-  partLabels?: Partial<Record<string, string>>;
   onClickChange?: (part: string) => void;
-  onHoverChange?: (part: string | null) => void;
-  collapsedPx?: number;
   className?: string;
 }) {
   const { locale, t } = useLocale();
@@ -209,7 +199,6 @@ export function PromptPanel({
     }
   }
   const copyBtn = useRef<HTMLButtonElement>(null);
-  const changeHintId = useId();
   const [copiedSnapshot, setCopiedSnapshot] = useState<{ copiedAt: string; text: string } | null>(() =>
     copiedAt ? { copiedAt, text } : null,
   );
@@ -226,64 +215,18 @@ export function PromptPanel({
   const caption = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [long, setLong] = useState(false);
-  const prevCollapsedPx = useRef(collapsedPx);
-
-  useEffect(() => {
-    if (collapsedPx < prevCollapsedPx.current) setExpanded(false);
-    prevCollapsedPx.current = collapsedPx;
-  }, [collapsedPx]);
-
   // Collapse only captions that are actually taller than the clamp, and re-check
   // when the panel resizes (column width changes the line count).
   useLayoutEffect(() => {
     const el = caption.current;
     if (!el) return;
-    const slack = collapsedPx < 150 ? 12 : 24;
-    const check = () => setLong(el.scrollHeight > collapsedPx + slack);
+    const check = () => setLong(el.scrollHeight > COLLAPSED_PX + 24);
     check();
     const ro = new ResizeObserver(check);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [text, raw, collapsedPx]);
+  }, [text, raw]);
   const clamped = long && !expanded;
-
-  // Expand collapsed caption when a hovered/selected part's span is under the clamp,
-  // and scroll into view when selected.
-  useEffect(() => {
-    const active = litPart ?? selectedPart;
-    if (!active || raw !== null) return;
-    const container = caption.current;
-    if (!container) return;
-    const span = Array.from(container.querySelectorAll<HTMLElement>("[data-part]")).find(
-      (el) => el.dataset.part === active,
-    );
-    if (!span) return;
-    if (clamped) {
-      const containerRect = container.getBoundingClientRect();
-      const spanRect = span.getBoundingClientRect();
-      const relativeBottom = spanRect.bottom - containerRect.top;
-      if (relativeBottom > collapsedPx * 0.7) {
-        setExpanded(true);
-      }
-    }
-  }, [litPart, selectedPart, raw, clamped, collapsedPx]);
-
-  useEffect(() => {
-    if (!selectedPart || raw !== null) return;
-    const raf = requestAnimationFrame(() => {
-      const container = caption.current;
-      if (!container) return;
-      const span = Array.from(container.querySelectorAll<HTMLElement>("[data-part]")).find(
-        (el) => el.dataset.part === selectedPart,
-      );
-      if (!span) return;
-      const rect = span.getBoundingClientRect();
-      if (rect.top < 80 || rect.bottom > window.innerHeight - 24) {
-        span.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
-      }
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [selectedPart, raw, expanded]);
 
   const hasFrame = attachments.length > 0 || !!camera;
   const shortcutKey = typeof copyShortcut === "string" ? copyShortcut.trim().toLowerCase() : copyShortcut ? "c" : "";
@@ -352,25 +295,16 @@ export function PromptPanel({
                 }
               }}
               className="max-w-[56ch] overflow-clip text-[15px] leading-[1.6] whitespace-pre-line text-pretty"
-              style={clamped ? { maxHeight: collapsedPx, maskImage: "linear-gradient(to bottom, rgb(0 0 0) 70%, transparent)" } : undefined}
+              style={clamped ? { maxHeight: COLLAPSED_PX, maskImage: "linear-gradient(to bottom, rgb(0 0 0) 70%, transparent)" } : undefined}
             >
               <PromptText
                 text={text}
                 litLabel={litLabel}
                 onHoverLabel={onHoverLabel}
                 changes={changes}
-                litPart={litPart}
-                partLabels={partLabels}
-                changeHintId={onClickChange ? changeHintId : undefined}
                 onClickChange={onClickChange}
-                onHoverChange={onHoverChange}
               />
             </p>
-            {onClickChange && changes && changes.length > 0 && (
-              <span id={changeHintId} className="sr-only">
-                {t("Klik untuk membuka bagian di daftar.", "Click to open the part in the list.")}
-              </span>
-            )}
             {long && (
               <button
                 type="button"
@@ -395,7 +329,7 @@ export function PromptPanel({
           </>
         ) : (
           <>
-            <p className="mb-2 text-xs text-muted-foreground">{reverseManualHint ? t("Setelah disimpan, teks tidak lagi mengikuti bagian. Perubahan bagian berikutnya akan meminta konfirmasi untuk menggantinya.", "Once saved, the text no longer follows parts. Future part changes will ask to replace it.") : t("Setelah disimpan, teks tidak lagi mengikuti blok. Edit blok atau analisis ulang berikutnya akan menggantinya.", "Once saved, the text no longer follows blocks. Future block edits or re-analysis will replace it.")}</p>
+            <p className="mb-2 text-xs text-muted-foreground">{reverseManualHint ? t("Setelah disimpan, teks tidak lagi mengikuti isian. Terapkan berikutnya akan meminta konfirmasi untuk menggantinya.", "Once saved, the text no longer follows the form. The next Apply will ask to replace it.") : t("Setelah disimpan, teks tidak lagi mengikuti blok. Edit blok atau analisis ulang berikutnya akan menggantinya.", "Once saved, the text no longer follows blocks. Future block edits or re-analysis will replace it.")}</p>
             {storageKey !== null && draft?.key === storageKey && draft.base !== text && <p role="status" className="mb-2 text-xs font-semibold text-foreground">{t("Draf dipulihkan, tetapi hasil sudah berubah sejak draf ini dibuat. Periksa sebelum menyimpan, atau Batal untuk memakai hasil terbaru.", "Draft restored, but the result has changed since this draft was created. Check before saving, or Cancel to use the latest result.")}</p>}
             {draftUnsaved && <p role="status" className="mb-2 text-xs font-semibold text-foreground">{t("Draf tidak bisa disimpan di browser ini; draf hilang bila berpindah job, memuat ulang, atau menutup tab sebelum Simpan teks.", "Draft cannot be saved in this browser; it will be lost if you switch jobs, reload, or close the tab before Save text.")}</p>}
             <Textarea
@@ -422,7 +356,7 @@ export function PromptPanel({
             </p>
           </>
         )}
-        {edited && raw === null && <p className="mt-2 text-xs font-semibold text-muted-foreground">{reverseManualHint ? t("Diedit manual. Perubahan bagian berikutnya akan meminta konfirmasi untuk mengganti edit ini.", "Edited manually. Future part changes will ask to replace this edit.") : t("Diedit manual · tidak lagi mengikuti blok", "Edited manually · no longer follows blocks")}</p>}
+        {edited && raw === null && <p className="mt-2 text-xs font-semibold text-muted-foreground">{reverseManualHint ? t("Diedit manual. Terapkan berikutnya akan meminta konfirmasi untuk mengganti edit ini.", "Edited manually. The next Apply will ask to replace this edit.") : t("Diedit manual · tidak lagi mengikuti blok", "Edited manually · no longer follows blocks")}</p>}
       </div>
 
       <footer className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 pb-4">

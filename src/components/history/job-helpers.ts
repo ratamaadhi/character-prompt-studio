@@ -2,7 +2,7 @@ import { DEFAULT_LOCALE, intlLocale, translate, type Locale } from "@/core/local
 import * as character from "@/core/prompt/character";
 import { isStepPanel, separatesOutfit, STEP_PANELS, type Analysis as ComposerAnalysis, type Mapping, type Preset } from "@/core/prompt/composer";
 import type * as motion from "@/core/prompt/motion";
-import type * as reverse from "@/core/prompt/reverse";
+import * as reverse from "@/core/prompt/reverse";
 import type { Style } from "@/core/prompt/shared";
 import type { PanelAttachment, PanelBlock } from "@/components/workspace/prompt-panel";
 import type { Job, JobStatus, Menu } from "@/server/contract";
@@ -40,22 +40,9 @@ export function reverseKindLabel(kind: reverse.Kind, locale: Locale = DEFAULT_LO
   }
 }
 
-export const REPLACE_LABELS: Record<reverse.Replaceable, string> = {
-  outfit: "Outfit",
-  scene: "Latar",
-  text: "Teks",
-};
-
-export function replaceLabel(key: reverse.Replaceable, locale: Locale = DEFAULT_LOCALE): string {
-  switch (key) {
-    case "outfit": return "Outfit";
-    case "scene": return translate(locale, "Latar", "Scene");
-    case "text": return translate(locale, "Teks", "Text");
-  }
-}
-
-/** Replica, Style template, then Edit instructions (when parts changed). No word meters: D17 exempts Reverse from the 80-word block limit. */
+/** One prompt; jobs from before D47 have Replica, Style template and Edit instructions. No word meters: D17 exempts Reverse from the 80-word block limit. */
 export function reversePanelMeta(panelIndex: number, locale: Locale = DEFAULT_LOCALE): { title: string; subtitle?: string; blocks: PanelBlock[] } {
+  if (panelIndex === reverse.PROMPT_PANEL) return { title: "PROMPT", blocks: [] };
   if (panelIndex === 2) {
     return {
       title: translate(locale, "INSTRUKSI EDIT", "EDIT INSTRUCTIONS"),
@@ -69,46 +56,16 @@ export function reversePanelMeta(panelIndex: number, locale: Locale = DEFAULT_LO
   return { title, blocks: [] };
 }
 
-/** Derives Flow guide lines for Reverse from the assembled guide and active panels. */
-export function reverseGuideItems(
-  items: string[] | undefined,
-  panels: ReadonlyArray<{ index: number; text: string }>,
-  locale: Locale = DEFAULT_LOCALE,
-): string[] | undefined {
-  if (!items?.length) return items;
-  const hasEditPanel = panels.some((p) => p.index === 2);
-  if (!hasEditPanel) return items;
-
-  const hasPlaceholderIn02 = panels.some((p) => p.index === 1 && /\[[A-Z][A-Z0-9 ]*\]/.test(p.text));
-  const hasPlaceholderIn03 = panels.some((p) => p.index === 2 && /\[[A-Z][A-Z0-9 ]*\]/.test(p.text));
-  const placeholderTarget = hasPlaceholderIn02
-    ? translate(locale, "di Template gaya dan Instruksi edit", "in the Style template and Edit instructions")
-    : translate(locale, "di Instruksi edit", "in Edit instructions");
-
-  const out: string[] = [];
-  for (const item of items) {
-    if (item.startsWith("Setiap prompt berdiri sendiri") || item.startsWith("Each prompt stands on its own")) {
-      out.push(
-        translate(
-          locale,
-          "Replika dan Template gaya berdiri sendiri; tidak perlu melampirkan gambar.",
-          "Replica and Style template stand on their own; no image attachment is needed.",
-        ),
-        translate(
-          locale,
-          "Instruksi edit: buka gambar asli di Flow, tekan Edit, lalu tempel.",
-          "Edit instructions: open the original image in Flow, click Edit, then paste.",
-        ),
-      );
-    } else if (hasPlaceholderIn03 && item.includes("di Template gaya")) {
-      out.push(item.replace("di Template gaya", placeholderTarget));
-    } else if (hasPlaceholderIn03 && item.includes("in the Style template")) {
-      out.push(item.replace("in the Style template", placeholderTarget));
-    } else {
-      out.push(item);
-    }
+/** How to use a Reverse job's prompts in Flow. */
+export function reverseGuideItems(panels: ReadonlyArray<{ index: number; text: string }>, locale: Locale = DEFAULT_LOCALE): string[] {
+  const guide = [translate(locale, "Prompt berdiri sendiri; tidak perlu melampirkan gambar.", "The prompt stands on its own; no image attachment is needed.")];
+  if (panels.some((p) => p.index === 2)) {
+    guide.push(translate(locale, "Instruksi edit: buka gambar asli di Flow, tekan Edit, lalu tempel.", "Edit instructions: open the original image in Flow, click Edit, then paste."));
   }
-  return out;
+  if (panels.some((p) => /\[[A-Z][A-Z0-9 ]*\]/.test(p.text))) {
+    guide.push(translate(locale, "Isi setiap [PLACEHOLDER] sebelum menyalin ke Flow.", "Fill in each [PLACEHOLDER] before copying to Flow."));
+  }
+  return guide;
 }
 
 export const PRESET_LABELS: Record<Preset, string> = {
@@ -227,7 +184,7 @@ export function jobMenuSubtitle(job: Job, locale: Locale = DEFAULT_LOCALE): stri
   if (job.input.menu === "composer") return presetLabel(job.input.preset, locale);
   if (job.input.menu === "character") return jobSheetLabel(job, job.input.options, locale);
   if (job.input.menu === "reverse") {
-    const kind = (job.analysis as reverse.Analysis | undefined)?.kind;
+    const kind = (job.analysis as { kind?: reverse.Kind } | undefined)?.kind;
     return kind ? reverseKindLabel(kind, locale) : translate(locale, "Gaya", "Style");
   }
   return motionSpeedLabel(job.input.options.motionSpeed ?? "normal", locale);
@@ -446,20 +403,9 @@ export function jobInputChips(job: Job, locale: Locale = DEFAULT_LOCALE): string
 
   if (job.input.menu === "reverse") {
     const opts = job.input.options;
-    const customCount = Object.keys(opts.parts ?? {}).length;
+    const replaced = Object.values(opts.content ?? {}).filter((entry) => entry?.by === "user").length;
     const chips: string[] = [];
-    if (customCount > 0) {
-      chips.push(translate(locale, `${customCount} bagian diubah`, `${customCount} ${customCount === 1 ? "part" : "parts"} modified`));
-    } else if (opts.replace) {
-      chips.push(translate(
-        locale,
-        `Diganti: subjek${opts.replace.map((r) => `, ${replaceLabel(r, locale).toLowerCase()}`).join("")}`,
-        `Replaced: subject${opts.replace.map((r) => `, ${replaceLabel(r, locale).toLowerCase()}`).join("")}`,
-      ));
-    } else {
-      chips.push(translate(locale, "Bagian: default", "Parts: default"));
-    }
-    if (job.input.savedCharacterId) chips.push(translate(locale, "Subjek: Karakter tersimpan", "Subject: Saved character"));
+    if (replaced > 0) chips.push(translate(locale, `${replaced} isi diganti`, `${replaced} ${replaced === 1 ? "item" : "items"} replaced`));
     if (opts.ownBrand) chips.push(translate(locale, "Merek milik saya", "Own brand"));
     if (opts.agentNotes?.trim()) chips.push(`${translate(locale, "Arahan agent:", "Agent instructions:")} ${opts.agentNotes.trim()}`);
     return chips;

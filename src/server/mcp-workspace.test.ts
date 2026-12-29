@@ -1,3 +1,4 @@
+import { posterAnalysis } from "../core/prompt/__fixtures__/reverse.ts";
 import { describe, it, expect, vi } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -65,62 +66,6 @@ const sampleComposerAnalysis = {
     description: "soft afternoon window light",
     grade: "natural neutral grade",
   },
-  direction: "",
-  warnings: [],
-  refusal: null,
-};
-
-const sampleReverseAnalysis = {
-  kind: "photo" as const,
-  format: "vertical 2:3",
-  medium: "candid street fashion photograph",
-  anchors: ["high-contrast afternoon shadow", "grainy film feel", "warm amber highlights"],
-  style: {
-    composition: "centered full-body framing with generous headroom",
-    camera: "eye-level medium-full shot, slight depth of field",
-    lighting: "hard side sunlight casting crisp shadows",
-    color: "warm amber tones with muted shadows",
-    texture: "subtle 35mm film grain",
-    mood: "effortless urban calm",
-  },
-  subject: {
-    description: "young adult with short dark hair",
-    appearances: [
-      {
-        location: "center frame",
-        pose: "walking forward mid-stride",
-        expression: "relaxed neutral gaze",
-        box: [200, 150, 750, 900],
-      },
-    ],
-  },
-  outfit: [
-    {
-      description: "oversized charcoal wool coat",
-      locations: ["worn by the subject"],
-      boxes: [[220, 260, 730, 700]],
-    },
-  ],
-  elements: [
-    {
-      kind: "prop" as const,
-      description: "leather crossbody bag",
-      locations: ["at left hip"],
-      boxes: [[320, 450, 480, 620]],
-    },
-  ],
-  scene: "quiet brick sidewalk beside an old storefront",
-  text: [
-    {
-      content: "ATELIER",
-      role: "brand" as const,
-      placement: "painted on storefront glass behind subject",
-      typography: "serif uppercase white lettering",
-      box: [100, 120, 250, 180],
-    },
-  ],
-  layout: "",
-  avoid: ["extra limbs"],
   direction: "",
   warnings: [],
   refusal: null,
@@ -205,9 +150,8 @@ describe("MCP Phase 3 workspace tools", () => {
         "regenerate_job_slot",
         "preview_composer_analysis",
         "regenerate_composer_draft",
-        "get_reverse_parts",
-        "set_reverse_parts",
-        "refine_reverse_part",
+        "get_reverse_content",
+        "set_reverse_content",
         "list_jobs",
         "rename_job",
         "archive_jobs",
@@ -249,7 +193,7 @@ describe("MCP Phase 3 workspace tools", () => {
   });
 
   it("mengedit job Karakter, Composer, dan Reverse lewat Service tanpa membocorkan raw/path/kredensial", async () => {
-    let mode: "character" | "composer" | "reverse" | "slot-char" | "draft-comp" | "refine-rev" = "character";
+    let mode: "character" | "composer" | "reverse" | "slot-char" | "draft-comp" | "adapt-rev" = "character";
     const adapter: RunnerAdapter = {
       id: "codex",
       invoke: async (req) => {
@@ -257,9 +201,15 @@ describe("MCP Phase 3 workspace tools", () => {
         if (mode === "slot-char") return { output: { pose: "sitting on wooden stool, hands resting on knees", refusal: null } };
         if (mode === "composer") return { output: sampleComposerAnalysis };
         if (mode === "draft-comp") return { output: { outfit: ["a sage green utility jacket", "white sneakers"], refusal: null } };
-        if (mode === "reverse") return { output: sampleReverseAnalysis };
+        if (mode === "reverse") return { output: posterAnalysis };
         expect(req.images).toEqual([]);
-        return { output: { text: "burgundy trench coat", warnings: ["Disesuaikan menjadi frasa ringkas."] } };
+        return {
+          output: {
+            replaced: [{ id: "field:0", value: "sate padang" }],
+            items: [{ id: "field:1", action: "rewrite", value: "SATE PADANG" }, { id: "detail:0", action: "drop", value: "" }],
+            refusal: null,
+          },
+        };
       },
     };
 
@@ -374,7 +324,7 @@ describe("MCP Phase 3 workspace tools", () => {
         (regenDraftRes.structuredContent as { analysis: { outfit: string[] } }).analysis.outfit,
       ).toEqual(["a sage green utility jacket", "white sneakers"]);
 
-      // 3. Reverse job: get_reverse_parts -> refine_reverse_part -> set_reverse_parts
+      // 3. Reverse job: get_reverse_content -> set_reverse_content
       mode = "reverse";
       const { jobId: revJobId } = studio.start({
         runner: { runnerId: "codex" },
@@ -382,57 +332,26 @@ describe("MCP Phase 3 workspace tools", () => {
       });
       await waitUntil(() => studio.db.job(revJobId).status === "done");
 
-      const partsRes = await client.callTool({
-        name: "get_reverse_parts",
-        arguments: { jobId: revJobId },
-      });
-      expect(partsRes.isError).toBeFalsy();
-      const partsPayload = partsRes.structuredContent as { parts: Array<{ id: string }>; overlay: boolean };
-      expect(partsPayload.overlay).toBe(true);
-      expect(partsPayload.parts.some((p) => p.id === "outfit:0")).toBe(true);
+      const contentRes = await client.callTool({ name: "get_reverse_content", arguments: { jobId: revJobId } });
+      expect(contentRes.isError).toBeFalsy();
+      const { items } = contentRes.structuredContent as { items: Array<{ id: string; kind: string; value: string; state: string }> };
+      expect(items).toHaveLength(6);
+      expect(items[0]).toMatchObject({ id: "field:0", kind: "object", value: "seafood fried rice in a dark bowl", state: "original" });
 
-      mode = "refine-rev";
-      const refineRes = await client.callTool({
-        name: "refine_reverse_part",
-        arguments: { jobId: revJobId, partId: "outfit:0", text: "jas panjang warna merah marun" },
+      mode = "adapt-rev";
+      const setRes = await client.callTool({
+        name: "set_reverse_content",
+        arguments: { jobId: revJobId, content: { "field:0": "sate padang", "field:2": "" } },
       });
-      expect(refineRes.isError).toBeFalsy();
-      expect(refineRes.structuredContent).toEqual({
-        text: "burgundy trench coat",
-        warnings: ["Disesuaikan menjadi frasa ringkas."],
-      });
+      expect(setRes.isError).toBeFalsy();
+      const setJob = setRes.structuredContent as { prompts: string[]; panels: Array<{ index: number; text: string }> };
+      expect(setJob.panels).toMatchObject([{ index: 3 }]);
+      expect(setJob.prompts[0]).toContain('reading "SATE PADANG"');
+      expect(setJob.prompts[0]).not.toContain("25K");
 
-      const setPartsRes = await client.callTool({
-        name: "set_reverse_parts",
-        arguments: {
-          jobId: revJobId,
-          parts: { "outfit:0": { mode: "custom", text: "burgundy trench coat" } },
-        },
-      });
-      expect(setPartsRes.isError).toBeFalsy();
-      const setPartsJob = setPartsRes.structuredContent as { prompts: string[]; panels: Array<{ index: number; text: string }> };
-      expect(setPartsJob.panels).toHaveLength(3);
-      expect(setPartsJob.prompts[1]).toContain("burgundy trench coat");
-      expect(setPartsJob.prompts[2]).toContain("burgundy trench coat");
-
-      // Tool-side validation rejects custom mode without text and invalid part id
-      const badPartSetting = await client.callTool({
-        name: "set_reverse_parts",
-        arguments: {
-          jobId: revJobId,
-          parts: { "outfit:0": { mode: "custom", text: "  " } },
-        },
-      });
-      expect(badPartSetting.isError).toBe(true);
-
-      const badPartId = await client.callTool({
-        name: "set_reverse_parts",
-        arguments: {
-          jobId: revJobId,
-          parts: { "invalid:0": { mode: "keep" } },
-        },
-      });
-      expect(badPartId.isError).toBe(true);
+      for (const content of [{ "outfit:0": "x" }, { "field:9": "x" }, { "field:0": "x".repeat(601) }] as Array<Record<string, string>>) {
+        expect((await client.callTool({ name: "set_reverse_content", arguments: { jobId: revJobId, content } })).isError).toBe(true);
+      }
     } finally {
       await close();
     }

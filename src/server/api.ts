@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import type { ImageEngineId } from '../core/runner/imagegen-availability.ts';
-import type { ConnectionInput, RunnerSelection, StartJobRequest, Job, ReversePartId, ReversePartSetting, FrameRatio, ImageRatio, RatioEdit } from './contract.ts';
+import type { ConnectionInput, RunnerSelection, StartJobRequest, Job, ReverseContentEdits, FrameRatio, ImageRatio, RatioEdit } from './contract.ts';
 import type { ManagedAgentId } from '../core/agents/account.ts';
 import type { CliRunnerId } from '../core/runner/detect.ts';
 import type { Step } from '../core/prompt/composer.ts';
@@ -40,7 +40,7 @@ export const listConnections = createServerFn().handler(async ()=>(await import(
 export const saveConnection = createServerFn({method:'POST'}).validator((data:ConnectionInput)=>data).handler(async ({data})=>(await import('./store.server.ts')).store().saveConnection(data));
 export const deleteConnection = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>(await import('./store.server.ts')).store().deleteConnection(data.id));
 export const startJob = createServerFn({method:'POST'}).validator((data:StartJobRequest)=>data).handler(async ({data})=>(await import('./service.server.ts')).service().start(data));
-export const getJob = createServerFn().validator((data:{id:string})=>data).handler(async ({data})=>serializableJob(await (await import('./service.server.ts')).service().job(data.id)));
+export const getJob = createServerFn().validator((data:{id:string})=>data).handler(async ({data})=>serializableJob((await import('./service.server.ts')).service().db.job(data.id)));
 export const listJobs = createServerFn().handler(async ()=>(await import('./service.server.ts')).service().list());
 export const setJobsArchived = createServerFn({method:'POST'}).validator((data:{ids:string[];archived:boolean})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().setArchived(data.ids,data.archived));
 export const deleteJobs = createServerFn({method:'POST'}).validator((data:{ids:string[]})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().deleteJobs(data.ids));
@@ -59,9 +59,7 @@ export const deleteCharacter = createServerFn({method:'POST'}).validator((data:{
 
 export const getAboutInfo = createServerFn().handler(async ()=>({dataDir:(await import('./store.server.ts')).store().dir, nodeVersion:process.versions.node}));
 
-export const reverseParts = createServerFn().validator((data:{jobId:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().reverseParts(data.jobId));
-export const setReverseParts = createServerFn({method:'POST'}).validator((data:{jobId:string;parts:Partial<Record<ReversePartId,ReversePartSetting>>})=>data).handler(async ({data})=>serializableJob(await (await import('./service.server.ts')).service().setReverseParts(data.jobId,data.parts)));
-export const refineReversePart = createServerFn({method:'POST'}).validator((data:{jobId:string;partId:ReversePartId;text:string;runner?:RunnerSelection})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().refineReversePart(data.jobId,data.partId,data.text,data.runner));
+export const setReverseContent = createServerFn({method:'POST'}).validator((data:{jobId:string;edits:ReverseContentEdits;runner?:RunnerSelection})=>data).handler(async ({data})=>serializableJob(await (await import('./service.server.ts')).service().setReverseContent(data.jobId,data.edits,data.runner)));
 
 export const regenerateComposerDraft = createServerFn({method:'POST'}).validator((data:{jobId:string;slot:string;analysis:unknown;runner?:RunnerSelection})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().composerDraftRegenerate(data.jobId,data.slot,data.analysis,data.runner));
 export const previewComposerAnalysis = createServerFn({method:'POST'}).validator((data:{jobId:string;analysis:unknown;ratio?:FrameRatio})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().composerPreview(data.jobId,data.analysis,data.ratio));

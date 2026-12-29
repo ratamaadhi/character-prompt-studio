@@ -13,7 +13,7 @@ Prompt berbahasa Inggris, bisa disunting per bagian, dan disertai urutan lampira
 | **Karakter** | 1 foto orang dewasa atau hewan | Prompt Base dan Sheet yang konsisten; bisa disimpan sebagai Karakter Tersimpan |
 | **Composer** | Sampai 4 gambar | Matching, Ganti Outfit, Ganti Background, atau Ganti Pose |
 | **Motion** | 1 foto dan 1 video (15 detik) | Prompt gerakan yang meniru video referensi |
-| **Reverse** | 1 gambar | Prompt Replika dan Template gaya yang bisa diubah per bagian |
+| **Reverse** | 1 gambar | Satu prompt dengan gaya gambar itu dan isi yang Anda ganti sendiri |
 
 Selain itu:
 

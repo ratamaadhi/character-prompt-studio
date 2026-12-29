@@ -83,16 +83,16 @@ Persyaratan runner:
 
 ### 4. Reverse
 
-Ditambahkan 2026-12-09 (D17).
+Ditambahkan 2026-12-09 (D17), diubah 2026-12-29 (D47). Gaya diambil dari gambar referensi, isinya dari user.
 
-- Input: 1 gambar (foto, poster, atau kolase). Runner mengklasifikasi jenisnya dulu.
-- Analisis memisahkan **gaya** (jangkar visual, komposisi, kamera, cahaya, warna, tekstur, mood, layout, elemen grafis) dari **isi** (subjek, pose, ekspresi, outfit, latar, teks).
-- Output prompt yang berdiri sendiri, tanpa lampiran di Flow:
-  - **Replika**: membuat ulang gambar sesetia mungkin; teks utama ditulis persis dalam tanda kutip.
-  - **Template gaya**: gaya dikunci. Setelah prompt jadi, tiap bagian (subjek, pose per kemunculan, tiap item outfit, latar, tiap elemen, tiap teks, arahan global) bisa diubah dengan mode Pertahankan, Placeholder, Tulis sendiri, atau Hapus. Mode awalnya: subjek, outfit, dan teks sebagai placeholder (`[SUBJECT]`, `[OUTFIT]`, `[HEADLINE]`, `[BODY TEXT]`, `[BRAND]`); sisanya dipertahankan. Gambar tanpa subjek tidak diberi `[SUBJECT]` (D19).
-  - **Instruksi edit**: muncul bila ada bagian yang diubah. Berisi perubahan saja, untuk tombol Edit di Flow.
-- Watermark, handle, dan tanda kreator selalu dibuang. Nama merek menjadi `[BRAND]` kecuali user menandai "Merek di gambar milik saya".
-- **Arahan untuk agent** adalah instruksi analisis dan tidak masuk prompt. **Arahan untuk template** masuk ke Template gaya sebagai arahan global dan bisa diubah lagi lewat panel Bagian.
+- Input: 1 gambar (foto, ilustrasi, poster, atau kolase). Runner mengklasifikasi jenisnya dulu.
+- Analisis memisahkan **gaya** (ciri khas, komposisi, kamera, cahaya, warna, tekstur, mood) dari **isi**. Gaya ditulis tanpa menyebut isi.
+- Isi utama berjumlah 1–5 sesuai gambarnya: orang, pakaian, objek, tempat, tulisan, atau tema. Sisanya menjadi **Rincian** yang dilipat: latar, properti, tulisan kecil, dan merek.
+- Output satu prompt yang berdiri sendiri, tanpa lampiran di Flow dan tanpa placeholder. Sebelum isinya diganti, prompt membuat ulang gambar aslinya.
+- **Ganti isinya**: user mengetik isi baru dalam bahasa apa pun atau membuang isi itu. Runner menerjemahkannya dan menyesuaikan bagian lain yang bergantung padanya; bagian yang ditulis runner ditandai. "Pakai isi asli" mengembalikan isi awal.
+- Watermark, handle, dan tanda kreator selalu dibuang. Nama merek dibuang kecuali user menandai "Merek di gambar milik saya" atau mengetik penggantinya.
+- **Arahan untuk agent** adalah instruksi analisis dan tidak masuk prompt.
+- Job dari alur lama (Replika, Template gaya, Instruksi edit) tetap bisa dibuka, disalin, dan disunting teksnya, tetapi isinya tidak bisa diganti.
 - Storyboard menyusul; character sheet diarahkan ke menu Karakter. Keduanya dikenali dan dijelaskan, tidak diproses.
 
 Di luar v1: Cinematic Narrative (input naskah, bukan foto).
@@ -147,14 +147,14 @@ Ditambahkan 2026-12-13 (D23). Rencana: [URL-IMPORT-PLAN.md](URL-IMPORT-PLAN.md).
 
 Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md). Pilihan mesin ComfyUI ditambahkan 2026-12-28 (D45).
 
-- Prompt Karakter (Base, Sheet), Composer (tiap varian), dan Reverse (Replika, Template, Instruksi edit) bisa dibuat menjadi gambar **hasil akhir** lewat mesin pilihan user. Motion tidak.
+- Prompt Karakter (Base, Sheet), Composer (tiap varian), dan Reverse bisa dibuat menjadi gambar **hasil akhir** lewat mesin pilihan user. Motion tidak.
 - **Mesin:** Codex `$imagegen` (gpt-image-2, bawaan) atau ComfyUI milik user lewat alamatnya. App tidak pernah berpindah mesin sendiri. Mesin dan alamat hanya diubah di Pengaturan, dan tidak bisa diganti selama masih ada gambar yang dibuat.
 - **Syarat Codex:** versi ≥ 0.175.0 dengan login ChatGPT berpaket berbayar.
 - **Syarat ComfyUI:** server berjalan dengan file FLUX.2 Klein 4B. Workflow bawaan menerima paling banyak 4 foto; prompt dengan foto lebih banyak ditolak sebelum ada yang dikirim. Ukuran gambar sekitar 1 megapiksel mengikuti rasio yang tertulis di prompt, atau bentuk foto pertama bila tidak tertulis. Workflow buatan sendiri belum tersedia.
 - Runner analisis job boleh apa saja.
 - **Pemicu Generate.** Di desktop, tombol **Generate gambar** ada di samping Salin pada tiap kartu prompt. Lewat [MCP untuk Codex](#mcp-untuk-codex), Generate menunggu persetujuan user di dialog lokal. Dialog menunjukkan mesin, prompt, rasio, dan urutan lampiran, serta alamat tujuan bila lewat ComfyUI. Analisis dan penyuntingan prompt tidak memicu Generate otomatis.
 - **Rasio (D28):** gambar Karakter dan Composer mengikuti rasio output di prompt, tanpa pilihan di tombol. Untuk Reverse, rasio dipilih di tombol, yaitu Otomatis (default), 1:1, 4:5, 5:4, 3:4, 4:3, 2:3, 3:2, 9:16, atau 16:9. Selain Otomatis, rasio ditambahkan sebagai satu kalimat di awal prompt yang dikirim; teks prompt untuk Flow tidak berubah.
-- **Yang dikirim:** teks panel saat ini (termasuk editan) dan lampiran yang sama dengan panduan lampiran Flow, berurutan. Instruksi edit Reverse dikirim bersama gambar asli.
+- **Yang dikirim:** teks panel saat ini (termasuk editan) dan lampiran yang sama dengan panduan lampiran Flow, berurutan. Instruksi edit dari job Reverse lama dikirim bersama gambar asli.
 - **Hasil:**
   - Satu gambar per permintaan Generate. Generate ulang menambah hasil.
   - Hasil tampil sebagai deret thumbnail di bawah kartu prompt, dengan pratinjau yang sama dengan Galeri.

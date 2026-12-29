@@ -63,72 +63,39 @@ export async function createFakeCliBin(binDir) {
   return binDir;
 }
 
-function buildReverseAnalysis({ includeBoxes }) {
-  const appearance = {
-    location: "center crosswalk",
-    pose: "standing with hands in pockets, facing the camera",
-    expression: "calm, neutral expression",
-    ...(includeBoxes ? { box: [380, 180, 620, 880] } : {}),
-  };
-  const outfit = [
-    {
-      description: "an oversized olive-green jacket",
-      locations: ["upper body"],
-      ...(includeBoxes ? { boxes: [[390, 300, 610, 560]] } : {}),
-    },
-    {
-      description: "loose dark cargo pants",
-      locations: ["lower body"],
-      ...(includeBoxes ? { boxes: [[410, 550, 590, 840]] } : {}),
-    },
-  ];
-  const text = [
-    {
-      content: "STUDIO",
-      role: "headline",
-      placement: "top center",
-      typography: "bold white sans-serif",
-      ...(includeBoxes ? { box: [350, 40, 650, 120] } : {}),
-    },
-  ];
-  const elements = [
-    {
-      kind: "figure",
-      description: "blurred pedestrians walking past",
-      locations: ["left foreground"],
-      ...(includeBoxes ? { boxes: [[50, 320, 260, 860]] } : {}),
-    },
-  ];
-
+function buildReverseAnalysis() {
   return {
     kind: "photo",
+    lead: "person",
     format: "vertical 2:3",
     medium: "cinematic urban fashion photograph",
-    anchors: [
-      "the subject stands still while the crowd blurs past",
-      "symmetrical crosswalk framing",
-      "muted earthy palette",
-    ],
+    signature: ["the main element stands still while the crowd blurs past", "muted earthy palette"],
     style: {
-      composition: "subject centered in the middle of a busy crosswalk",
+      composition: "main element centered in the frame",
       camera: "eye level, full-body framing, medium lens",
       lighting: "overcast daylight, soft and diffused",
-      color: "muted earthy tones with natural skin tones",
-      texture: "accurate motion blur on moving crowd, crisp fabric texture",
+      color: "muted earthy tones",
+      texture: "accurate motion blur on the moving crowd",
       mood: "calm stillness against rush",
     },
-    subject: {
-      description: "a young adult with short swept dark hair",
-      appearances: [appearance],
-    },
-    outfit,
-    scene: "a busy city crosswalk with pedestrians rushing past",
-    text,
-    elements,
-    layout: "",
-    avoid: ["added watermarks or cropped shoes"],
-    direction: "smoke reverse prompt",
+    fields: [
+      { key: "person", label: "Main person", kind: "person", original: "a young adult with short swept dark hair", treatment: "{X} standing with hands in pockets, facing the camera" },
+      { key: "outfit", label: "Outfit", kind: "outfit", original: "an oversized olive-green jacket", treatment: "wearing {X}" },
+      { key: "headline", label: "Headline", kind: "text", original: "STUDIO", treatment: 'a bold white headline reading "{X}" at the top center' },
+    ],
+    details: [
+      { kind: "scene", original: "a busy city crosswalk", treatment: "set on {X}", belongsTo: "" },
+    ],
+    avoid: ["cropped shoes"],
     warnings: [],
+    refusal: null,
+  };
+}
+
+function buildReverseAdaptation() {
+  return {
+    replaced: [{ id: "field:0", value: "an elderly sailor with a white beard" }],
+    items: [{ id: "field:1", action: "rewrite", value: "a navy wool peacoat" }],
     refusal: null,
   };
 }
@@ -230,14 +197,14 @@ function inferSchemaName(body) {
     ? userContent.map((p) => p?.text ?? "").join("\n")
     : String(userContent ?? "");
   if (text.includes("vision_test") || text.includes("background color and every shape")) return "vision_test";
-  if (text.includes("Reverse-engineer the attached reference image")) return "reverse_analysis";
+  if (text.includes("Separate the style and the content of the attached reference image")) return "reverse_analysis";
   if (text.includes("Analyze the subject in @image_1")) return "character_analysis";
   if (text.includes("Analyze these mapped sources")) return "composer_analysis";
   if (text.includes("frame grid") || text.includes("3x3 grid")) return "motion_analysis";
   return "reverse_analysis";
 }
 
-function responseForSchema(schemaName, schemaObj) {
+function responseForSchema(schemaName) {
   switch (schemaName) {
     case "vision_test":
       return buildVisionTestAnalysis();
@@ -247,11 +214,10 @@ function responseForSchema(schemaName, schemaObj) {
       return buildComposerAnalysis();
     case "motion_analysis":
       return buildMotionAnalysis();
-    case "reverse_analysis": {
-      const schemaText = JSON.stringify(schemaObj ?? {});
-      const includeBoxes = schemaText.includes('"boxes"') || schemaText.includes('"box"');
-      return buildReverseAnalysis({ includeBoxes });
-    }
+    case "reverse_analysis":
+      return buildReverseAnalysis();
+    case "reverse_adaptation":
+      return buildReverseAdaptation();
     default:
       throw new Error(`Unsupported mock schemaName: ${schemaName}`);
   }
@@ -301,7 +267,6 @@ export async function startMockOpenAIServer({
       }
 
       const schemaName = inferSchemaName(body);
-      const schemaObj = body?.response_format?.json_schema?.schema;
       const userContent = body?.messages?.find((m) => m.role === "user")?.content;
       const imageCount = Array.isArray(userContent)
         ? userContent.filter((p) => p?.type === "image_url").length
@@ -350,7 +315,7 @@ export async function startMockOpenAIServer({
 
       let payload;
       try {
-        payload = responseForSchema(schemaName, schemaObj);
+        payload = responseForSchema(schemaName);
       } catch (err) {
         res.writeHead(400, { "content-type": "application/json" });
         res.end(JSON.stringify({ error: { message: err instanceof Error ? err.message : String(err) } }));
