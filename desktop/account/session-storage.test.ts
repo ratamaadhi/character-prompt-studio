@@ -1,3 +1,4 @@
+import { electronClient } from "@better-auth/electron/client";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,7 +28,6 @@ const setCookie = "better-auth.session_token=abc; Path=/; HttpOnly; Secure; Same
 
 // Drives the patched plugin the way a sign-in response does, then reads the cookie back.
 async function signInThroughPlugin(file: string, plain: boolean) {
-  const { electronClient } = await import("@better-auth/electron/client");
   const plugin = electronClient({ signInURL: "https://example.test/sign-in", protocol: { scheme: "com.example.app" }, storage: fileStorage(file, { plain }) });
   await plugin.fetchPlugins![0]!.hooks!.onSuccess!({
     response: new Response(null, { headers: { "set-cookie": setCookie } }),

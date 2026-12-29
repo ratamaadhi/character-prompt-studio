@@ -195,16 +195,20 @@ function startAccount() {
   account.onChange((state) => {
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.accountChanged, state);
   });
-  void registerProtocol(DESKTOP_SCHEME, {
-    platform: process.platform,
-    packaged: app.isPackaged,
-    appImage: process.env.APPIMAGE,
-    execPath: process.execPath,
-    appPath: app.getAppPath(),
-    setAsDefaultProtocolClient: (scheme, path, args) =>
-      path ? app.setAsDefaultProtocolClient(scheme, path, args) : app.setAsDefaultProtocolClient(scheme),
-    log,
-  }).catch(reportDesktopError);
+  // A source build with its own data folder runs next to the installed app, which keeps the sign-in link.
+  // Sign-in there uses the pasted code.
+  if (app.isPackaged || !process.env.PROMPT_STUDIO_DATA_DIR) {
+    void registerProtocol(DESKTOP_SCHEME, {
+      platform: process.platform,
+      packaged: app.isPackaged,
+      appImage: process.env.APPIMAGE,
+      execPath: process.execPath,
+      appPath: app.getAppPath(),
+      setAsDefaultProtocolClient: (scheme, path, args) =>
+        path ? app.setAsDefaultProtocolClient(scheme, path, args) : app.setAsDefaultProtocolClient(scheme),
+      log,
+    }).catch(reportDesktopError);
+  }
   void account.start().catch(reportDesktopError);
 }
 

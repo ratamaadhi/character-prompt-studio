@@ -92,8 +92,11 @@ pnpm test
 pnpm typecheck
 pnpm ffmpeg:fetch   # sekali saja, sebelum membuat installer
 pnpm desktop        # build lalu jalankan versi desktop
+pnpm desktop:preview # sama, tetapi berdampingan dengan app terpasang
 pnpm desktop:dist   # buat installer
 ```
+
+`pnpm desktop:preview` menyimpan datanya di `~/.prompt-studio-dev`, terpisah dari app terpasang, dan data itu tetap ada setelah app ditutup. Hapus folder itu untuk mulai dari kosong. Tautan login tetap milik app terpasang, jadi masuk di app preview dengan menempel kode dari halaman browser. Keluar dari app preview (Cmd+Q) sebelum menjalankan perintahnya lagi.
 
 Logika inti ada di `src/core` (TypeScript murni), UI dan server di `src`, kulit Electron di `desktop`. Spesifikasi ada di [PRD](docs/PRD.md) dan alasan tiap pilihan di [Keputusan](docs/DECISIONS.md).
 
