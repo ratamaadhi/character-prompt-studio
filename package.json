@@ -26,6 +26,7 @@
     "desktop:build": "pnpm licenses:generate && vite build && vite build -c desktop/vite.config.ts && vite build -c desktop/vite.preload.config.ts",
     "desktop:dist": "pnpm desktop:build && electron-builder",
     "desktop": "pnpm desktop:build && electron .",
+    "desktop:preview": "pnpm desktop:build && node scripts/desktop-preview.mjs",
     "desktop:dev": "vite build -c desktop/vite.config.ts && vite build -c desktop/vite.preload.config.ts && ELECTRON_DEV_URL=http://127.0.0.1:3000 electron .",
     "check:webcodecs": "electron scripts/webcodecs-check/main.cjs"
   },
