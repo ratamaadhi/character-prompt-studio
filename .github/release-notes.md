@@ -5,13 +5,13 @@
      names. The website shows only that section, and the release job fails if it names another version. -->
 Character Prompt Studio {{VERSION}} untuk macOS, Windows, dan Linux.
 
-## Yang baru di 0.12.0
+## Yang baru di 0.13.0
 
-- **Generate gambar lewat ComfyUI:** kalau punya ComfyUI sendiri, Anda bisa memilihnya di **Pengaturan › Generate gambar** agar tidak memakai kuota Codex. Hasilnya cocok untuk draf pakaian dan latar. Codex tetap menjadi pilihan bawaan.
-- **Gaya Composer benar-benar berbeda:** Studio bersih memakai latar abu-abu polos, Sinematik bercahaya hangat dan gelap, dan Editorial bercahaya keras dengan kontras tinggi. Raw mobile tetap mengikuti latar dan cahaya foto Anda.
-- **Zoom gambar:** perbesar pratinjau sampai 8 kali dengan tombol, scroll, cubit, atau klik dua kali, lalu geser untuk melihat detailnya.
-- **Geser antar gambar:** semua gambar dalam satu job bisa dilihat bergantian di pratinjau lewat tombol panah, usapan, atau gambar kecil di bawahnya.
-- **Label mesin:** Galeri dan pratinjau menunjukkan apakah gambar dibuat dengan Codex atau ComfyUI.
+- **Reverse kini punya satu tujuan:** tiru gaya sebuah gambar, lalu ganti isinya. Unggah foto, poster, atau kolase, ketik objek, orang, latar, atau teks yang baru, dan dapatkan satu prompt siap pakai. Bagian lain yang tidak cocok lagi disesuaikan AI.
+- **Rincian di Reverse:** tulisan, benda, dan merek di gambar bisa diganti atau dibuang. Merek tidak ikut ke prompt kecuali Anda menandainya sebagai milik sendiri atau mengetik penggantinya.
+- **Job Reverse lama tetap aman:** prompt-nya masih bisa dibuka, disalin, dan dipakai Generate. Untuk mengganti isinya, klik **Analisis ulang**.
+- **Pilih mesin per job:** kalau alamat ComfyUI sudah diisi, pilih Codex atau ComfyUI dari menu di samping tombol **Generate gambar**. Mesin di **Pengaturan** menjadi bawaannya, dan keduanya bisa bekerja bersamaan.
+- **Reverse lewat MCP:** nama tool-nya berubah. Buka sesi agent baru setelah memperbarui aplikasi.
 
 ## Unduh
 
@@ -94,4 +94,5 @@ Server akun hanya menerima data akun Google Anda (nama dan email) serta nama dan
 - Linux: masuk ke Antigravity dari aplikasi tidak bisa dilakukan dalam sesi SSH, dan belum diuji di desktop dengan keyring (misalnya GNOME Keyring).
 - Composer: tanpa panduan pose, arah badan dan kepala bisa berbeda dari foto referensi. Bentuk tubuh karakter juga bisa sedikit berubah saat memakai pakaian longgar.
 - ComfyUI: wajah biasanya tidak sama dengan foto referensi, dan pose atau tangan bisa salah. Pakai Codex bila itu harus tepat. Workflow ComfyUI buatan sendiri belum bisa dipakai.
+- Reverse: gaya hasil bisa sedikit berbeda dari gambar asli, misalnya tebal garis, bentuk huruf, atau warna latar.
 - Karakter di Google Flow: perubahan bentuk tubuh dan panjang rambut sering kurang terlihat. Untuk bentuk tubuh, buat Base di Codex dulu, lalu pakai gambarnya sebagai referensi di Flow.
