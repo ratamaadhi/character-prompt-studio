@@ -325,6 +325,21 @@ describe("mcp-imagegen", () => {
     expect(calls).toEqual([]);
   });
 
+  it("memakai mesin yang diminta tanpa mengubah mesin bawaan", async () => {
+    seedJob();
+    const studio = createService();
+    await studio.imagegen.setComfyUrl("127.0.0.1:8188");
+    const confirm = vi.fn<NonNullable<ImagegenMcpServices["confirm"]>>(async () => true);
+    const request = { jobId: "job-1", panelIndex: 0, engine: "comfyui", requestId: "pilih-mesin" };
+    const generation = await handleImagegenMcp(studio, IMAGEGEN_MCP_PATHS.generate, request, { confirm });
+    expect(generation).toMatchObject({ engine: "comfyui" });
+    expect(confirm.mock.calls[0]![0].message).toContain("http://127.0.0.1:8188");
+    await expect(handleImagegenMcp(studio, IMAGEGEN_MCP_PATHS.generate, { ...request, engine: "codex" }, { confirm })).rejects.toThrow(/payload berbeda/);
+    expect(await handleImagegenMcp(studio, IMAGEGEN_MCP_PATHS.status, {})).toMatchObject({ engine: "codex" });
+    expect(await handleImagegenMcp(studio, IMAGEGEN_MCP_PATHS.status, { engine: "comfyui" })).toMatchObject({ engine: "comfyui" });
+    await until(() => calls.length === 1);
+  });
+
   it("menolak uji generate bila mesin diganti saat dialog terbuka", async () => {
     const studio = createService();
     await studio.imagegen.setComfyUrl("127.0.0.1:8188");

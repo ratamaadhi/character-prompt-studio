@@ -296,6 +296,8 @@ export interface Generation {
   jobId: string;
   panelIndex: number;
   status: GenerationStatus;
+  /** Chosen when asked for (D48); absent on images from before it. */
+  engine?: ImageEngineId;
   ratio: ImageRatio;
   createdAt: string;
   startedAt?: string;

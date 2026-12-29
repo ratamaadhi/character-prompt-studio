@@ -74,37 +74,47 @@ function imagegenError(engine: ImageEngine, locale: Locale, kind: string): strin
   return translate(locale, ...(texts[kind] ?? engine.errors['runner-failed']));
 }
 
+const engineOf = (g: Generation): ImageEngine => imageEngine(g.engine ?? 'codex');
+
 export class Imagegen {
   /** `images` are fixed when asked for, so a newer step photo cannot slip into a waiting request. */
-  private queue: Array<{ id: string; images: Attachment[] } | { id: string; approved: GenerationSnapshotAttachment[] }> = [];
-  private active = new Map<string, AbortController>();
+  private queue: Array<{ id: string; engine: ImageEngineId } & ({ images: Attachment[] } | { approved: GenerationSnapshotAttachment[] })> = [];
+  private active = new Map<string, { engine: ImageEngineId; controller: AbortController }>();
   private testing = 0;
-  private status?: { locale: Locale; promise: Promise<ImagegenStatus> };
+  private statuses = new Map<ImageEngineId, { locale: Locale; promise: Promise<ImagegenStatus> }>();
 
   constructor(private readonly db: Store, private readonly ingest: Ingest, private readonly backend: ImagegenBackendFactory = imageBackend) {
     // Nothing survives a restart: generations left queued or running are over.
     for (const g of db.generations()) if (g.status === 'queued' || g.status === 'running') this.finish(g, { status: 'cancelled', error: translate(g.locale ?? 'id', 'Dihentikan karena app ditutup.', 'Stopped because the app closed.') });
   }
 
-  private get engine(): ImageEngine { return imageEngine(this.db); }
-  private settings(): ImagegenSettings { return this.db.setting<ImagegenSettings>(IMAGEGEN_SETTINGS_KEY) ?? { enabled: true }; }
-  private saveSettings(change: Partial<ImagegenSettings>) { this.db.setSetting(IMAGEGEN_SETTINGS_KEY, { ...this.settings(), ...change }); this.status = undefined; }
+  private settings(): ImagegenSettings {
+    const { test, ...settings } = this.db.setting<ImagegenSettings>(IMAGEGEN_SETTINGS_KEY) ?? { enabled: true };
+    return test ? { ...settings, tests: { [settings.engine ?? 'codex']: test, ...settings.tests } } : settings;
+  }
+  /** `engine`: the only one whose status the change touches. */
+  private saveSettings(change: Partial<ImagegenSettings>, engine?: ImageEngineId) {
+    this.db.setSetting(IMAGEGEN_SETTINGS_KEY, { ...this.settings(), ...change });
+    if (engine) this.statuses.delete(engine); else this.statuses.clear();
+  }
+  private get defaultEngine(): ImageEngineId { return this.settings().engine ?? 'codex'; }
+  private assertEngine(engine: ImageEngineId) { if (!IMAGE_ENGINES.includes(engine)) throw new Error(this.db.uiText('Mesin generate tidak dikenal.', 'Unknown image engine.')); }
 
-  /** Cached; `refresh` checks the engine again (app start, opening Pengaturan, an auth failure). */
-  getStatus(refresh = false, locale = this.db.appLocale()): Promise<ImagegenStatus> {
-    if (refresh || this.status?.locale !== locale) {
-      const checking = (async () => {
-        // Read before the check, so the answer never pairs one engine's state with another's name.
-        const { enabled, comfyUrl, test } = this.settings();
-        const engine = this.engine.id;
-        const backend = await this.backend(this.db);
-        const availability = await backend.availability(locale);
-        return { enabled, engine, ...(comfyUrl ? { comfyUrl } : {}), ...(backend.accountId ? { accountId: backend.accountId } : {}), ...availability, ...(test ? { test } : {}), checkedAt: new Date().toISOString() };
-      })();
-      this.status = { locale, promise: checking };
-      checking.catch(() => { if (this.status?.promise === checking) this.status = undefined; });
-    }
-    return this.status.promise;
+  /** Cached per engine, the default one unless named; `refresh` checks it again (app start, opening Pengaturan, an auth failure). */
+  getStatus(refresh = false, engine = this.defaultEngine, locale = this.db.appLocale()): Promise<ImagegenStatus> {
+    this.assertEngine(engine);
+    const cached = this.statuses.get(engine);
+    if (cached && !refresh && cached.locale === locale) return cached.promise;
+    const promise = (async () => {
+      const { enabled, comfyUrl, tests } = this.settings();
+      const test = tests?.[engine];
+      const backend = await this.backend(this.db, engine);
+      const availability = await backend.availability(locale);
+      return { enabled, engine, ...(comfyUrl ? { comfyUrl } : {}), ...(backend.accountId ? { accountId: backend.accountId } : {}), ...availability, ...(test ? { test } : {}), checkedAt: new Date().toISOString() };
+    })();
+    this.statuses.set(engine, { locale, promise });
+    promise.catch(() => { if (this.statuses.get(engine)?.promise === promise) this.statuses.delete(engine); });
+    return promise;
   }
 
   assertAccount(accountId: string) {
@@ -112,29 +122,30 @@ export class Imagegen {
   }
   async setAccount(accountId?: string): Promise<ImagegenStatus> {
     if (accountId) this.assertAccount(accountId);
-    this.saveSettings({ accountId, test: undefined });
+    this.saveSettings({ accountId, tests: { ...this.settings().tests, codex: undefined } });
     return this.getStatus();
   }
   async setEnabled(enabled: boolean): Promise<ImagegenStatus> { this.saveSettings({ enabled }); return this.getStatus(); }
 
+  /** The default for new images; those already asked for keep their engine. */
   async setEngine(engine: ImageEngineId): Promise<ImagegenStatus> {
-    if (!IMAGE_ENGINES.includes(engine)) throw new Error(this.db.uiText('Mesin generate tidak dikenal.', 'Unknown image engine.'));
-    if (engine !== this.engine.id) this.changeDestination({ engine });
+    this.assertEngine(engine);
+    this.saveSettings({ engine });
     return this.getStatus();
   }
   async setComfyUrl(text: string): Promise<ImagegenStatus> {
     const comfyUrl = comfyAddress(text);
     if (!comfyUrl) throw new Error(this.db.uiText('Alamat ComfyUI tidak valid. Contoh: http://127.0.0.1:8188', 'The ComfyUI address is invalid. Example: http://127.0.0.1:8188'));
-    if (comfyUrl !== this.settings().comfyUrl) this.changeDestination({ comfyUrl });
+    const settings = this.settings();
+    if (comfyUrl !== settings.comfyUrl) {
+      // Waiting photos were meant for the current address.
+      if (this.testing || [...this.queue, ...this.active.values()].some((x) => x.engine === 'comfyui')) throw new Error(this.db.uiText('Masih ada gambar yang sedang dibuat. Tunggu sampai selesai atau batalkan dulu.', 'An image is still being generated. Wait for it to finish or cancel it first.'));
+      this.saveSettings({ comfyUrl, tests: { ...settings.tests, comfyui: undefined } });
+    }
     return this.getStatus(true);
   }
-  /** Waiting photos were meant for the current engine, so it stays until they are done. */
-  private changeDestination(change: Pick<ImagegenSettings, 'engine' | 'comfyUrl'>) {
-    if (this.testing || this.queue.length || this.active.size) throw new Error(this.db.uiText('Masih ada gambar yang sedang dibuat. Tunggu sampai selesai atau batalkan dulu.', 'An image is still being generated. Wait for it to finish or cancel it first.'));
-    this.saveSettings({ ...change, test: undefined });
-  }
 
-  /** Generates one image from a fixed prompt. The image is not kept. */
+  /** Generates one image from a fixed prompt on the default engine. The image is not kept. */
   async test(options?: { signal?: AbortSignal; timeoutMs?: number }): Promise<ImagegenStatus> {
     this.testing++;
     try { return await this.runTest(options); } finally { this.testing--; }
@@ -142,15 +153,15 @@ export class Imagegen {
 
   private async runTest(options?: { signal?: AbortSignal; timeoutMs?: number }): Promise<ImagegenStatus> {
     const locale = this.db.appLocale();
-    const engine = this.engine;
+    const engine = imageEngine(this.defaultEngine);
     options?.signal?.throwIfAborted();
-    const status = await this.getStatus(true, locale);
-    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText(...this.engine.notReady));
+    const status = await this.getStatus(true, engine.id, locale);
+    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText(...engine.notReady));
     const workDir = await mkdtemp(join(tmpdir(), 'prompt-studio-imagegen-'));
     const controller = new AbortController();
     const signal = options?.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;
     try {
-      const backend = await this.backend(this.db);
+      const backend = await this.backend(this.db, engine.id);
       signal.throwIfAborted();
       await backend.generate({
         prompt: TEST_PROMPT,
@@ -161,28 +172,28 @@ export class Imagegen {
         locale,
         ...(options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
       });
-      this.recordTest(true);
+      this.recordTest(engine.id, true);
     } catch (e) {
       if (options?.signal?.aborted) {
-        this.recordTest(false, translate(locale, 'Waktu uji generate gambar habis.', 'The image generation test timed out.'));
+        this.recordTest(engine.id, false, translate(locale, 'Waktu uji generate gambar habis.', 'The image generation test timed out.'));
         throw new Error(translate(locale, 'Waktu uji generate gambar habis.', 'The image generation test timed out.'), { cause: e });
       }
       if (e instanceof RunnerError && e.kind === 'quota') throw new Error(message(e, locale, engine), { cause: e });
-      this.recordTest(false, message(e, locale, engine));
+      this.recordTest(engine.id, false, message(e, locale, engine));
     } finally {
       await rm(workDir, { recursive: true, force: true });
     }
     return this.getStatus();
   }
 
-  private recordTest(passed: boolean, reason?: string) { this.saveSettings({ test: { passed, ...(reason ? { reason } : {}), testedAt: new Date().toISOString() } }); }
+  private recordTest(engine: ImageEngineId, passed: boolean, reason?: string) { this.saveSettings({ tests: { ...this.settings().tests, [engine]: { passed, ...(reason ? { reason } : {}), testedAt: new Date().toISOString() } } }, engine); }
 
   /** A cached "not ready" is checked again before refusing: ComfyUI may have been started since. */
-  private async assertReady(refresh = false) {
-    let status = await this.getStatus(refresh);
+  private async assertReady(engine: ImageEngineId, refresh = false) {
+    let status = await this.getStatus(refresh, engine);
     if (!status.enabled) throw new Error(this.db.uiText('Generate gambar dimatikan di Pengaturan.', 'Image generation is disabled in Settings.'));
-    if (status.state !== 'ready' && !refresh) status = await this.getStatus(true);
-    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText(...this.engine.notReady));
+    if (status.state !== 'ready' && !refresh) status = await this.getStatus(true, engine);
+    if (status.state !== 'ready') throw new Error(status.reason ?? this.db.uiText(...imageEngine(engine).notReady));
   }
 
   private checkRatio(menu: Job['menu'], ratio: ImageRatio) {
@@ -194,12 +205,13 @@ export class Imagegen {
     jobId: string,
     panelIndex: number,
     ratio: ImageRatio,
-    options: { refreshStatus?: boolean; checkAvailability?: boolean } = {},
+    options: { engine?: ImageEngineId; refreshStatus?: boolean; checkAvailability?: boolean } = {},
   ): Promise<GenerationSnapshot> {
     const locale = this.db.appLocale();
     if (!Number.isInteger(panelIndex) || panelIndex < 0) throw new Error(this.db.uiText('Prompt tidak ditemukan.', 'Prompt not found.'));
+    const engine = options.engine ?? this.defaultEngine;
     if (options.checkAvailability !== false) {
-      await this.assertReady(options.refreshStatus);
+      await this.assertReady(engine, options.refreshStatus);
     }
     const job = this.db.job(jobId);
     if (job.menu === 'motion') throw new Error(this.db.uiText('Motion menghasilkan prompt video; generate gambar tidak tersedia.', 'Motion creates video prompts. Image generation is unavailable.'));
@@ -237,7 +249,6 @@ export class Imagegen {
     }
 
     const sentPrompt = promptWithRatio(panel.text, ratio);
-    const engine = this.engine.id;
     const comfyUrl = engine === 'comfyui' ? this.settings().comfyUrl : undefined;
     const snapshotHash = createHash('sha256')
       .update(
@@ -297,10 +308,10 @@ export class Imagegen {
         return this.db.generation(existing.generationId);
       }
     }
-    await this.assertReady(true);
-    const current = await this.prepareGenerate(expected.jobId, expected.panelIndex, expected.ratio, { checkAvailability: false });
+    await this.assertReady(expected.engine, true);
+    const current = await this.prepareGenerate(expected.jobId, expected.panelIndex, expected.ratio, { engine: expected.engine, checkAvailability: false });
     if (current.snapshotHash !== expected.snapshotHash) {
-      throw new Error(this.db.uiText('Snapshot prompt, lampiran, atau mesin generate berubah saat menunggu konfirmasi. Generate dibatalkan.', 'The prompt, its attachments or the image engine changed while waiting for approval. Image generation was cancelled.'));
+      throw new Error(this.db.uiText('Snapshot prompt, lampiran, atau alamat ComfyUI berubah saat menunggu konfirmasi. Generate dibatalkan.', 'The prompt, its attachments or the ComfyUI address changed while waiting for approval. Image generation was cancelled.'));
     }
     signal?.throwIfAborted();
     const generation: Generation = {
@@ -309,6 +320,7 @@ export class Imagegen {
       jobId: current.jobId,
       panelIndex: current.panelIndex,
       status: 'queued',
+      engine: current.engine,
       ratio: current.ratio,
       createdAt: new Date().toISOString(),
       sent: {
@@ -318,15 +330,15 @@ export class Imagegen {
     };
     const { generation: stored, created } = this.db.createGenerationWithRequest(generation, request);
     if (!created) return stored;
-    this.queue.push({ id: stored.id, approved: current.attachments });
+    this.queue.push({ id: stored.id, engine: current.engine, approved: current.attachments });
     this.pump();
     return stored;
   }
 
-  async generate(jobId: string, panelIndex: number, ratio: ImageRatio): Promise<Generation> {
+  async generate(jobId: string, panelIndex: number, ratio: ImageRatio, engine = this.defaultEngine): Promise<Generation> {
     assertWorkAllowed(this.db);
     const locale = this.db.appLocale();
-    await this.assertReady();
+    await this.assertReady(engine);
     const job = this.db.job(jobId);
     if (job.menu === 'motion') throw new Error(this.db.uiText('Motion menghasilkan prompt video; generate gambar tidak tersedia.', 'Motion creates video prompts. Image generation is unavailable.'));
     if (job.status !== 'done') throw new Error(this.db.uiText('Job belum selesai.', 'The job has not finished.'));
@@ -336,19 +348,19 @@ export class Imagegen {
     const images = this.checkedAttachments(job, panelIndex, locale);
     const generation: Generation = {
       locale,
-      id: randomUUID(), jobId, panelIndex, status: 'queued', ratio, createdAt: new Date().toISOString(),
+      id: randomUUID(), jobId, panelIndex, status: 'queued', engine, ratio, createdAt: new Date().toISOString(),
       sent: { prompt: panel.text, attachments: images.map((a, i) => ({ order: i + 1, name: a.name })) },
     };
     this.db.saveGeneration(generation);
-    this.queue.push({ id: generation.id, images });
+    this.queue.push({ id: generation.id, engine, images });
     this.pump();
     return generation;
   }
 
   cancel(id: string): Generation {
     const g = this.db.generation(id);
-    if (g.status === 'queued') { this.queue = this.queue.filter((x) => x.id !== id); this.finish(g, { status: 'cancelled', error: imagegenError(this.engine, g.locale ?? "id", "aborted") }); }
-    else if (g.status === 'running') this.active.get(id)?.abort();
+    if (g.status === 'queued') { this.queue = this.queue.filter((x) => x.id !== id); this.finish(g, { status: 'cancelled', error: imagegenError(engineOf(g), g.locale ?? "id", "aborted") }); }
+    else if (g.status === 'running') this.active.get(id)?.controller.abort();
     return this.db.generation(id);
   }
 
@@ -397,9 +409,12 @@ export class Imagegen {
     return images;
   }
 
+  /** Starts what each engine has room for, in the order asked. */
   private pump() {
-    while (this.queue.length && this.active.size < this.engine.maxRunning) {
-      const next = this.queue.shift()!;
+    for (const next of [...this.queue]) {
+      const running = [...this.active.values()].filter((x) => x.engine === next.engine).length;
+      if (running >= imageEngine(next.engine).maxRunning) continue;
+      this.queue.splice(this.queue.indexOf(next), 1);
       void this.run(next);
     }
   }
@@ -424,31 +439,31 @@ export class Imagegen {
   private async run(request: (typeof this.queue)[number]) {
     const { id } = request;
     const controller = new AbortController();
-    this.active.set(id, controller);
+    const engine = imageEngine(request.engine);
+    this.active.set(id, { engine: engine.id, controller });
     let g = this.db.generation(id);
     const locale = g.locale ?? "id";
-    const engine = this.engine;
     let workDir: string | undefined;
     try {
       workDir = await mkdtemp(join(tmpdir(), 'prompt-studio-imagegen-'));
       g = { ...g, status: 'running', startedAt: new Date().toISOString() };
       this.db.saveGeneration(g);
       const job = this.db.job(g.jobId);
-      const status = await this.getStatus();
+      const status = await this.getStatus(false, engine.id);
       const images = 'approved' in request ? await this.approvedImages(request.approved, workDir, locale) : this.present(request.images, locale);
-      const backend = await this.backend(this.db);
+      const backend = await this.backend(this.db, engine.id);
       controller.signal.throwIfAborted();
       const result = await backend.generate({ prompt: g.sent.prompt, images, ratio: g.ratio, workDir, signal: controller.signal, locale });
       const image = await this.ingest(await readFile(result.path), this.fileName(job, g), { kind: 'generated', jobId: job.id, panelIndex: g.panelIndex, engine: engine.id });
       this.finish(g, { status: 'done', uploadId: image.id, durationMs: result.durationMs, sent: { ...g.sent, prompt: result.sentPrompt }, ...(engine.id === 'codex' && status.version ? { codexVersion: status.version } : {}) });
-      if (!this.settings().test?.passed) this.recordTest(true);
+      if (!this.settings().tests?.[engine.id]?.passed) this.recordTest(engine.id, true);
     } catch (e) {
       const cancelled = controller.signal.aborted || (e instanceof RunnerError && e.kind === 'aborted');
       this.finish(g, { status: cancelled ? 'cancelled' : 'failed', error: cancelled ? imagegenError(engine, locale, "aborted") : message(e, locale, engine) });
       // Until one image has worked, a failure may mean the account has no image generation. A used-up
       // quota, a timeout or a refused prompt says nothing about that.
-      if (!cancelled && e instanceof RunnerError && e.kind === 'runner-failed' && engine.failureMayMeanNoAccess && !this.settings().test?.passed) this.recordTest(false, message(e, locale, engine));
-      if (e instanceof RunnerError && (e.kind === 'auth' || e.kind === 'unavailable')) void this.getStatus(true).catch(() => {});
+      if (!cancelled && e instanceof RunnerError && e.kind === 'runner-failed' && engine.failureMayMeanNoAccess && !this.settings().tests?.[engine.id]?.passed) this.recordTest(engine.id, false, message(e, locale, engine));
+      if (e instanceof RunnerError && (e.kind === 'auth' || e.kind === 'unavailable')) void this.getStatus(true, engine.id).catch(() => {});
     } finally {
       this.active.delete(id);
       try { if (workDir) await rm(workDir, { recursive: true, force: true }); }

@@ -70,13 +70,13 @@ export const setUploadsTrashed = createServerFn({method:'POST'}).validator((data
 export const deleteUploads = createServerFn({method:'POST'}).validator((data:{ids:string[]})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().deleteUploads(data.ids));
 
 // Image generation (D22, D45).
-export const getImagegenStatus = createServerFn().validator((data?:{refresh?:boolean})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.getStatus(data?.refresh));
+export const getImagegenStatus = createServerFn().validator((data?:{refresh?:boolean;engine?:ImageEngineId})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.getStatus(data?.refresh,data?.engine));
 export const setImagegenEnabled = createServerFn({method:'POST'}).validator((data:{enabled:boolean})=>({enabled:data?.enabled===true})).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.setEnabled(data.enabled));
 export const setImagegenAccount = createServerFn({method:'POST'}).validator((data:{accountId?:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.setAccount(data.accountId));
 export const setImageEngine = createServerFn({method:'POST'}).validator((data:{engine:ImageEngineId})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.setEngine(data.engine));
 export const setComfyUrl = createServerFn({method:'POST'}).validator((data:{url:string})=>({url:String(data?.url??'')})).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.setComfyUrl(data.url));
 export const testImagegen = createServerFn({method:'POST'}).handler(async ()=>(await import('./service.server.ts')).service().imagegen.test());
-export const generateImage = createServerFn({method:'POST'}).validator((data:{jobId:string;panelIndex:number;ratio:ImageRatio})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.generate(data.jobId,data.panelIndex,data.ratio));
+export const generateImage = createServerFn({method:'POST'}).validator((data:{jobId:string;panelIndex:number;ratio:ImageRatio;engine?:ImageEngineId})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.generate(data.jobId,data.panelIndex,data.ratio,data.engine));
 export const cancelGeneration = createServerFn({method:'POST'}).validator((data:{id:string})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().imagegen.cancel(data.id));
 
 // URL import and explicit yt-dlp management (D23).
