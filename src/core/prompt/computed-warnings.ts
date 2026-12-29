@@ -17,8 +17,7 @@ const MATCHERS: Record<PromptMenu, (warning: string) => boolean> = {
 };
 
 /**
- * Matches deterministic app-authored assembly warnings (excluding Reverse part-setting
- * lifecycle notices) as a safe legacy fallback when stored jobs lack provenance.
+ * Matches deterministic app-authored assembly warnings as a safe legacy fallback when stored jobs lack provenance.
  * The matchers read the same catalogs the prompt modules render from.
  */
 export function isKnownComputedWarning(warning: string, menu: PromptMenu): boolean {

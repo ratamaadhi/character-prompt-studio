@@ -241,8 +241,7 @@ describe("registerJobTools", () => {
           input: {
             menu: "reverse",
             uploadId: "up-ref",
-            savedCharacterId: "char-1",
-            options: { replace: ["outfit", "scene"], ownBrand: true, agentNotes: "Fokus tekstur" },
+            options: { ownBrand: true, agentNotes: "Fokus tekstur" },
           },
         },
       });

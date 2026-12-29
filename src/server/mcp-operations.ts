@@ -5,7 +5,6 @@ import { sheetVariants } from "../core/prompt/character.ts";
 import { defaultMappings, isOutfitPhoto, STEP_PANELS, type Preset as ComposerPreset } from "../core/prompt/composer.ts";
 import { attachmentGuideFor, motionSpeedOptions, styleOptions as motionStyleOptions } from "../core/prompt/motion.ts";
 import { frameRatios, IMAGE_RATIOS } from "../core/prompt/ratio.ts";
-import { replaceableOptions } from "../core/prompt/reverse.ts";
 import { styles } from "../core/prompt/shared.ts";
 import { composerPanelMedia, namesPoseGuide } from "../lib/job-media.ts";
 import type { RunnerId } from "../core/runner/types.ts";
@@ -236,26 +235,18 @@ export const motionJobInputSchema = z.strictObject({
 });
 
 export const reverseOptionsSchema = z.strictObject({
-  replace: z
-    .array(z.enum(replaceableOptions))
-    .optional()
-    .describe("Bagian yang otomatis memakai placeholder pada Template gaya."),
   ownBrand: z
     .boolean()
     .optional()
     .describe("Aktifkan bila merek pada gambar adalah aset milik sendiri agar tetap dipertahankan."),
-  notes: z.string().optional().describe("Arahan untuk Template gaya."),
   agentNotes: z.string().optional().describe("Arahan khusus untuk agent selama analisis (tidak masuk prompt)."),
 });
 
 export const reverseJobInputSchema = z.strictObject({
   menu: z
     .literal("reverse")
-    .describe("Menu Reverse untuk membalik satu gambar referensi menjadi prompt Replika dan Template gaya."),
+    .describe("Menu Reverse untuk mengambil gaya satu gambar referensi menjadi satu prompt. Isinya diganti lewat set_reverse_content."),
   uploadId: nonEmptyString("uploadId gambar referensi wajib diisi.").describe("ID media gambar referensi hasil upload_media."),
-  savedCharacterId: nonEmptyString("savedCharacterId tidak boleh kosong.")
-    .optional()
-    .describe("ID Karakter Tersimpan untuk mengisi subjek pada Template gaya."),
   options: reverseOptionsSchema.optional().describe("Opsi tambahan analisis Reverse."),
 });
 

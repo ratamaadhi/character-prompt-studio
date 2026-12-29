@@ -38,7 +38,7 @@ import { imageBackend } from './image-engines.server.ts';
 import type { ImagegenBackendFactory } from './image-engine.server.ts';
 import { Imagegen } from './imagegen.server.ts';
 import { JOB_NAME_MAX } from './contract.ts';
-import type { ConnectionInput, FrameRatio, Job, JobInput, JobSummary, RatioEdit, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, StoredAgentAccount, Upload, UploadOrigin, PromptPanel, ReversePartsResult, GalleryItem, DeleteResult, DeleteJobsResult } from './contract.ts';
+import type { ConnectionInput, FrameRatio, Job, JobInput, JobSummary, RatioEdit, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, StoredAgentAccount, Upload, UploadOrigin, PromptPanel, ReverseJobInput, GalleryItem, DeleteResult, DeleteJobsResult } from './contract.ts';
 // libvips keeps recently read files open; on Windows an open file cannot be deleted, so a media
 // folder would survive "Hapus permanen". Nothing here rereads a file often enough to need the cache.
 sharp.cache(false);
@@ -75,8 +75,8 @@ function assembleFor(input: PreparedInput, data: unknown, locale: Locale, errorL
 }
 
 /** One panel per prompt, unedited. Copy marks carry over from the panels they replace. */
-function assembledPanels(result: PromptResult, previous: PromptPanel[] = []): PromptPanel[] {
- const texts = result.prompts.map((text, index) => ({ index, text }));
+function assembledPanels(menu: Job['menu'], result: PromptResult, previous: PromptPanel[] = []): PromptPanel[] {
+ const texts = result.prompts.map((text, i) => ({ index: menu === 'reverse' ? reverse.PROMPT_PANEL : i, text }));
  if (result.outfitPrompt) texts.push({ index: composer.STEP_PANELS.outfit, text: result.outfitPrompt });
  if (result.poseGuide) texts.push({ index: composer.STEP_PANELS.pose, text: result.poseGuide.prompt });
  return texts.map(({ index, text }) => {
@@ -86,12 +86,6 @@ function assembledPanels(result: PromptResult, previous: PromptPanel[] = []): Pr
 }
 /** The job's uploads without picked step photos. */
 function inputUploads(job: Job): Upload[] { const ids = new Set(uploadIds(job.input)); return job.uploads.filter(u => ids.has(u.id)); }
-
-const STALE_PARTS_NOTICES = new Set([reverse.stalePartsWarningFor('id'), reverse.stalePartsWarningFor('en')]);
-const STALE_COUNT_NOTICES = new Set([
- 'Pengaturan bagian yang jumlahnya berubah telah dihapus.',
- 'Settings were cleared for parts whose count changed.',
-]);
 
 function assemblyLocaleOf(job: Job): Locale {
  return job.assemblyLocale ?? job.locale ?? 'id';
@@ -104,12 +98,6 @@ function extractAnalysisWarnings(menu: Job['menu'], analysis: unknown): string[]
   if (Array.isArray(raw)) return raw.filter((w): w is string => typeof w === 'string');
  }
  return [];
-}
-
-function isUpgradedReverse(value: unknown): boolean {
- if (value == null || typeof value !== 'object') return false;
- if (reverse.analysisSchema.safeParse(value).success) return false;
- return reverse.analysisSchemaV1.safeParse(value).success;
 }
 
 function buildWarningProvenance(
@@ -137,7 +125,6 @@ function previousJobWarnings(input: PreparedInput, job: Job): { system: Set<stri
  const analysis = new Set<string>(extractAnalysisWarnings(job.menu, job.analysis));
  if (job.analysis != null) {
   try {
-   let prevInput: PreparedInput = input;
    let prevParsed: unknown;
    let prevAnalysisWarnings: readonly string[] = [];
    if (input.menu === 'character') {
@@ -147,29 +134,15 @@ function previousJobWarnings(input: PreparedInput, job: Job): { system: Set<stri
     prevParsed = parsed;
     prevAnalysisWarnings = parsed.warnings;
    } else if (input.menu === 'reverse') {
-    const rev = parseReverse(job.analysis);
-    prevParsed = rev.analysis;
-    prevAnalysisWarnings = rev.analysis.warnings;
-    const prevLegacy = job.input.menu === 'reverse'
-     ? Boolean(job.input.options.legacyOrigin || rev.upgraded)
-     : Boolean(input.value.legacyOrigin);
-    const prevParts = job.input.menu === 'reverse' && job.input.options.parts
-     ? { ...job.input.options.parts }
-     : undefined;
-    prevInput = {
-     menu: 'reverse',
-     value: {
-      ...input.value,
-      legacyOrigin: prevLegacy,
-      ...(prevParts ? { parts: prevParts } : {}),
-     },
-    };
+    const parsed = reverse.analysisSchema.parse(job.analysis);
+    prevParsed = parsed;
+    prevAnalysisWarnings = parsed.warnings;
    } else {
     prevParsed = motion.analysisSchema.parse(job.analysis);
    }
    for (const w of prevAnalysisWarnings) analysis.add(w);
    for (const loc of ['id', 'en'] as const) {
-    const prevResult = assembleFor(prevInput, prevParsed, loc, loc);
+    const prevResult = assembleFor(input, prevParsed, loc, loc);
     if (!prevResult.refusal && prevResult.warnings) {
      for (const w of prevResult.warnings.slice(prevAnalysisWarnings.length)) {
       system.add(w);
@@ -305,7 +278,7 @@ export class Service {
  }
  async vision(s:RunnerSelection) { const locale=this.db.appLocale(); const adapter=await this.adapter(s,this.db); const tracking: RunnerAdapter={id:adapter.id,invoke:async req=>{const result=await adapter.invoke(req); const mode=result.meta?.structuredMode; if(s.connectionId && ['json_schema','json_object','prompt'].includes(String(mode))) this.db.setMode(s.connectionId,mode as StructuredMode); return result;}}; const result=await testVision(tracking,s.model || undefined); if(result.error && UNRELATED_TO_VISION.has(result.error.kind)) throw new Error(result.error.kind==='quota' ? result.error.messageFor(locale) : jobFailureMessage(locale,result.error.kind), {cause:result.error}); const status={passed:result.passed,...(!result.passed ? {reason:translate(locale, 'Tes vision gagal. Pastikan model dapat membaca gambar.', 'The vision test failed. Choose a model that can read images.')} : {}),testedAt:new Date().toISOString()}; this.db.setVision(selectionKey(s),status); return status; }
  private image(id:string,label:`@image_${number}`): LabeledImage { const u=this.db.upload(id); if(!u.prepared) throw new Error(this.db.uiText('Gambar referensi tidak valid.', 'The reference image is invalid.')); return {label,image:u.prepared,name:u.view.name}; }
- private async input(input:JobInput) { if(input.menu==='character') return {menu:'character' as const, value:{...input.options,image:this.image(input.uploadId,'@image_1')}}; if(input.menu==='reverse') { const identity=input.savedIdentity ?? (input.savedCharacterId ? this.db.character(input.savedCharacterId).identity : undefined); return {menu:'reverse' as const, value:{...input.options,image:this.image(input.uploadId,'@image_1'),...(identity ? {savedCharacter:{identity}} : {})}}; } if(input.menu==='composer') { const {savedCharacterId,savedIdentity,menu:_,...rest}=input; const identity=savedIdentity ?? (savedCharacterId ? this.db.character(savedCharacterId).identity : undefined); return {menu:'composer' as const,value:{...rest,images:input.images.map(x=>this.image(x.uploadId,x.label)),...(identity ? {savedCharacter:{identity}} : {})}}; } const video=this.db.upload(input.videoUploadId); if(video.view.kind!=='video') throw new Error(this.db.uiText('Video referensi tidak valid.', 'The reference video is invalid.'));
+ private async input(input:JobInput) { if(input.menu==='character') return {menu:'character' as const, value:{...input.options,image:this.image(input.uploadId,'@image_1')}}; if(input.menu==='reverse') return {menu:'reverse' as const, value:{...input.options,image:this.image(input.uploadId,'@image_1')}}; if(input.menu==='composer') { const {savedCharacterId,savedIdentity,menu:_,...rest}=input; const identity=savedIdentity ?? (savedCharacterId ? this.db.character(savedCharacterId).identity : undefined); return {menu:'composer' as const,value:{...rest,images:input.images.map(x=>this.image(x.uploadId,x.label)),...(identity ? {savedCharacter:{identity}} : {})}}; } const video=this.db.upload(input.videoUploadId); if(video.view.kind!=='video') throw new Error(this.db.uiText('Video referensi tidak valid.', 'The reference video is invalid.'));
   // Prompts are assembled from the analysis alone, so editing a job survives a deleted video.
   const grid=video.view.deletedAt ? {path:'',mimeType:'image/jpeg' as const} : await extractFrameGrid(video.original,join(this.db.dir,'media',video.view.id)); return {menu:'motion' as const,value:{...input.options,photo:this.image(input.photoUploadId,'@image_1'),frameGrid:{label:'@image_2' as const,image:grid},videoName:video.view.name}}; }
  /** Current saved identity; a duplicated job keeps its frozen copy if the character is gone. */
@@ -350,7 +323,7 @@ export class Service {
    idempotency = { requestId, payloadHash };
   }
   const label=this.runnerLabel(req.runner); const uploads=this.uploads(req.input); this.assertMedia({input:req.input,uploads}); // Freeze the saved identity on the job so later block edits survive the character being renamed or deleted.
-  const input:JobInput=(req.input.menu==='composer' || req.input.menu==='reverse') && req.input.savedCharacterId ? {...req.input,savedIdentity:this.frozenIdentity(req.input.savedCharacterId,req.input.savedIdentity)} : req.input;
+  const input:JobInput=req.input.menu==='composer' && req.input.savedCharacterId ? {...req.input,savedIdentity:this.frozenIdentity(req.input.savedCharacterId,req.input.savedIdentity)} : req.input.menu==='reverse' ? freshReverseInput(req.input) : req.input;
   const now=new Date().toISOString();
   const { job, created } = this.db.createJobWithRequest({id:randomUUID(),menu:req.input.menu,status:'running',createdAt:now,runner:{...req.runner,label},input,uploads,panels:[],rawEdited:false,locale:this.db.appLocale()},idempotency,uploadIds(input));
   if (!created) return { jobId: job.id };
@@ -363,25 +336,15 @@ export class Service {
    const input = await this.input(job.input);
    const request = input.menu === 'character' ? character.buildAnalysisRequest(input.value, locale)
     : input.menu === 'composer' ? composer.buildAnalysisRequest(input.value, locale)
-    : input.menu === 'reverse' ? reverse.buildAnalysisRequest(input.value, reverse.overlayRunners.has(job.runner.runnerId), locale)
+    : input.menu === 'reverse' ? reverse.buildAnalysisRequest(input.value, locale)
     : motion.buildAnalysisRequest(input.value, locale);
    const output = await runStructured<z.ZodType>(await this.adapter(job.runner, this.db), {
     ...request, model: job.runner.model || undefined, signal: controller.signal,
    });
    if (controller.signal.aborted) throw new RunnerError(job.runner.runnerId, 'aborted', 'cancelled');
 
-   let staleParts = false;
-   if (input.menu === 'reverse' && job.input.menu === 'reverse') {
-    delete job.input.options.legacyOrigin;
-    delete input.value.legacyOrigin;
-    const pruned = reverse.pruneParts(reverse.analysisSchema.parse(output.data), input.value);
-    job.input.options.parts = pruned.settings;
-    input.value.parts = pruned.settings;
-    staleParts = pruned.removed;
-   }
    const result = assembleFor(input, output.data, locale);
    const warningProvenance = !result.refusal ? buildWarningProvenance(input.menu, output.data, result.warnings) : undefined;
-   if (staleParts) result.warnings = [...(result.warnings ?? []), reverse.stalePartsWarningFor(locale)];
    if (job.runner.connectionId && ['json_schema', 'json_object', 'prompt'].includes(String(output.meta?.structuredMode))) {
     this.db.setMode(job.runner.connectionId, output.meta!.structuredMode as StructuredMode);
    }
@@ -390,7 +353,7 @@ export class Service {
     status: result.refusal ? 'failed' : 'done',
     analysis: output.data, result,
     ...(warningProvenance ? { warningProvenance } : {}),
-    panels: assembledPanels(result),
+    panels: assembledPanels(input.menu, result),
     usage: output.usage, durationMs: output.durationMs, attempts: output.attempts,
     finishedAt: new Date().toISOString(),
     ...(result.refusal ? { error: { kind: 'refused', message: result.refusal } } : {}),
@@ -418,33 +381,6 @@ export class Service {
   }
   return this.db.job(id);
  }
- /** Refresh deterministic Reverse output on read, preserving manually edited panels. */
- async job(id:string):Promise<Job> {
-  const job=this.db.job(id);
-  if(job.status!=='done' || job.input.menu!=='reverse') return job;
-  try {
-   const parsed=parseReverse(job.analysis); const input=await this.input(job.input);
-   if(input.menu!=='reverse') return job;
-   const result=reverse.assemble(parsed.analysis,{...input.value,legacyOrigin:parsed.upgraded || !!job.input.options.legacyOrigin}, assemblyLocaleOf(job));
-   const hadStoredWarnings = !!job.result?.warnings;
-   if (hadStoredWarnings) result.warnings = job.result!.warnings;
-   const panels=result.prompts.map((text,index)=>{
-    const previous=job.panels.find(p=>p.index===index);
-    return previous?.edited ? previous : {...previous,index,text,edited:false};
-   });
-   for(const panel of job.panels) if(panel.index>=result.prompts.length && panel.edited) panels.push(panel);
-   const warningProvenance = !hadStoredWarnings && !job.warningProvenance && !result.refusal && result.warnings?.length
-    ? buildWarningProvenance('reverse', parsed.analysis, result.warnings)
-    : undefined;
-   const refreshed={...job,result,panels,...(warningProvenance ? { warningProvenance } : {})};
-   if(JSON.stringify(refreshed)!==JSON.stringify(job)) {
-    const current=this.db.job(id);
-    if(JSON.stringify(current)!==JSON.stringify(job)) return current;
-    this.db.saveJob(refreshed);
-   }
-   return refreshed;
-  } catch { return job; }
- }
  /** Hides or restores jobs; returns the ids that actually changed. Running jobs stay visible. */
  setArchived(ids:string[],archived:boolean) { const hidden=this.db.archivedIds(); const changed=[...new Set(ids)].filter(id=>hidden.has(id)!==archived && !(archived && this.db.job(id).status==='running')); for(const id of changed) this.db.setArchived(id,archived); return changed; }
  /** Deletes archived jobs for good (D32). Their generated images move to Sampah; the media they used stays. */
@@ -469,28 +405,19 @@ export class Service {
   const errorLocale = locale ?? this.db.appLocale();
   job.input=this.withRatios(job.input,ratios);
   const input=await this.input(job.input);
-  const parsed=input.menu==='character'?character.analysisSchema.parse(analysis):input.menu==='composer'?composer.analysisSchema.parse(analysis):input.menu==='reverse'?parseReverse(analysis).analysis:motion.analysisSchema.parse(analysis);
+  const parsed=input.menu==='character'?character.analysisSchema.parse(analysis):input.menu==='composer'?composer.analysisSchema.parse(analysis):input.menu==='reverse'?this.currentReverse(analysis):motion.analysisSchema.parse(analysis);
   const previousWarnings = previousJobWarnings(input, job);
-  let stale=false;
-  if(input.menu==='reverse' && job.input.menu==='reverse') {
-   const legacy=job.input.options.legacyOrigin || isUpgradedReverse(job.analysis) || parseReverse(analysis).upgraded;
-   if(legacy) {job.input.options.legacyOrigin=true; input.value.legacyOrigin=true;}
-   const pruned=reverse.pruneParts(parsed as reverse.Analysis,input.value); stale=pruned.removed;
-   job.input.options.parts=pruned.settings; input.value.parts=pruned.settings;
-  }
   const result=assembleFor(input,parsed,targetLocale,errorLocale);
   if (!result.refusal) {
    const nextProvenance = buildWarningProvenance(input.menu, parsed, result.warnings);
    const preserved = (job.result?.warnings ?? []).filter((warning) =>
     !previousWarnings.system.has(warning) &&
-    !previousWarnings.analysis.has(warning) &&
-    !(stale && STALE_PARTS_NOTICES.has(warning)),
+    !previousWarnings.analysis.has(warning),
    );
    const merged = [
     ...new Set([
      ...(result.warnings ?? []),
      ...preserved,
-     ...(stale ? [reverse.stalePartsWarningFor(targetLocale)] : []),
     ]),
    ];
    if (merged.length) result.warnings = merged;
@@ -500,7 +427,7 @@ export class Service {
    delete job.warningProvenance;
   }
   if (locale !== undefined) job.assemblyLocale = locale;
-  job.analysis=parsed; job.result=result; job.panels=assembledPanels(result,job.panels); job.rawEdited=false; this.db.saveJob(job); return withPosePrompts(job);
+  job.analysis=parsed; job.result=result; job.panels=assembledPanels(job.menu,result,job.panels); job.rawEdited=false; this.db.saveJob(job); return withPosePrompts(job);
  }
  private withRatios(input:JobInput,{ratio,sheetRatio}:RatioEdit):JobInput {
   if(ratio===undefined && sheetRatio===undefined) return input;
@@ -585,54 +512,40 @@ export class Service {
   const uploads=await Promise.all(ids.slice(0,4).map(async id=>{try {const u=this.db.upload(id); await stat(u.original); if(u.prepared) await stat(u.prepared.path); return !u.view.trashedAt ? u.view : undefined;} catch {return undefined;}}));
   return uploads.filter((u):u is Upload=>!!u);
  }
- async regenerate(id:string,slot:string,selected?:RunnerSelection) { const locale=this.db.appLocale(); const job=this.db.job(id); const runner=selected ?? job.runner; if(job.status!=='done') throw new Error(this.db.uiText('Job belum selesai.', 'The job has not finished.')); const input=await this.input(job.input); let request; if(input.menu==='character') { if(!(slot in character.analysisSchema.shape) || slot==='refusal' || slot==='species' || slot==='noteChanges') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=character.buildSlotRequest(slot as character.Slot,input.value,character.analysisSchema.parse(job.analysis),locale); } else if(input.menu==='composer') {if(!(slot in composer.analysisSchema.shape) || slot==='refusal') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=composer.buildSlotRequest(slot as composer.Slot,input.value,composer.analysisSchema.parse(job.analysis),locale);} else if(input.menu==='reverse') {if(!(slot in reverse.analysisSchema.shape) || slot==='refusal' || slot==='kind') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=reverse.buildSlotRequest(slot as reverse.Slot,input.value,parseReverse(job.analysis).analysis,reverse.overlayRunners.has(runner.runnerId),locale);} else {if(!(slot in motion.analysisSchema.shape) || slot==='refusal') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=motion.buildSlotRequest(slot as motion.Slot,input.value,motion.analysisSchema.parse(job.analysis),locale);} const output=await this.runEdit<z.ZodType>(job,request,locale,runner); if(input.menu==='reverse' && job.input.menu==='reverse') {
-   const previous=parseReverse(job.analysis).analysis; const next={...previous,...(output.data as object)} as reverse.Analysis;
-   const groups: Record<string,string>={subject:'pose',outfit:'outfit',elements:'element',text:'text'};
-   const group=groups[slot]; const count=(a:reverse.Analysis)=>slot==='subject'?(a.subject?.appearances.length??0):slot==='outfit'?a.outfit.length:slot==='elements'?a.elements.length:slot==='text'?a.text.length:0;
-   if(group && count(previous)!==count(next)) {const settings={...job.input.options.parts}; for(const key of Object.keys(settings)) if(key.startsWith(`${group}:`) || (slot==='subject' && key==='subject' && !next.subject)) delete settings[key as reverse.PartId]; job.input.options.parts=settings; this.db.saveJob(job);}
-   const updated=await this.update(id,next,locale);
-   if(group && count(previous)!==count(next) && !updated.result?.refusal) {
-    const notice = translate(locale, 'Pengaturan bagian yang jumlahnya berubah telah dihapus.', 'Settings were cleared for parts whose count changed.');
-    updated.result!.warnings=[...(updated.result!.warnings??[]).filter(w => !STALE_COUNT_NOTICES.has(w)), notice];
-    this.db.saveJob(updated);
-   }
-   return updated;
-  } return this.update(id,{...(job.analysis as object),...(output.data as object)},locale); }
- async reverseParts(id:string):Promise<ReversePartsResult> {
-  const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='reverse') throw new Error(this.db.uiText('Job Reverse belum selesai.', 'The Reverse job has not finished.'));
-  const parsed=parseReverse(job.analysis); const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.'));
-  const upgraded=parsed.upgraded || !!job.input.options.legacyOrigin; const value={...input.value,legacyOrigin:upgraded};
-  const settings=reverse.pruneParts(parsed.analysis,value).settings;
-  const parts=reverse.parts(parsed.analysis,value).map(p=>({...p,...(p.id === "direction" ? {label:"Arahan template"} : {}),...(p.modes.includes("placeholder") ? {placeholder:reverse.placeholderFor(p,parsed.analysis,value)} : {}),setting:settings[p.id] ?? (p.id==='subject' && value.savedCharacter ? {mode:'custom' as const,text:value.savedCharacter.identity} : {mode:p.defaultMode})}));
-  return {parts,upgraded,overlay:reverse.overlayRunners.has(job.runner.runnerId) && parts.some(p=>!!p.regions?.length)};
+ async regenerate(id:string,slot:string,selected?:RunnerSelection) { const locale=this.db.appLocale(); const job=this.db.job(id); const runner=selected ?? job.runner; if(job.status!=='done') throw new Error(this.db.uiText('Job belum selesai.', 'The job has not finished.')); const input=await this.input(job.input); let request; if(input.menu==='character') { if(!(slot in character.analysisSchema.shape) || slot==='refusal' || slot==='species' || slot==='noteChanges') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=character.buildSlotRequest(slot as character.Slot,input.value,character.analysisSchema.parse(job.analysis),locale); } else if(input.menu==='composer') {if(!(slot in composer.analysisSchema.shape) || slot==='refusal') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=composer.buildSlotRequest(slot as composer.Slot,input.value,composer.analysisSchema.parse(job.analysis),locale);} else if(input.menu==='reverse') throw new Error(this.db.uiText('Reverse tidak punya slot untuk dibuat ulang. Ubah isinya atau analisis ulang.', 'Reverse has no slots to regenerate. Change its content or re-analyze.')); else {if(!(slot in motion.analysisSchema.shape) || slot==='refusal') throw new Error(this.db.uiText('Slot tidak valid.', 'The slot is invalid.')); request=motion.buildSlotRequest(slot as motion.Slot,input.value,motion.analysisSchema.parse(job.analysis),locale);} const output=await this.runEdit<z.ZodType>(job,request,locale,runner); return this.update(id,{...(job.analysis as object),...(output.data as object)},locale); }
+ /** The analysis of a Reverse job that can still be edited; jobs from before D47 only keep their prompts. */
+ private currentReverse(analysis:unknown):reverse.Analysis {
+  const parsed=reverse.analysisSchema.safeParse(analysis);
+  if(!parsed.success) throw new Error(this.db.uiText('Isi job ini tidak bisa diubah: hasilnya dari Reverse versi lama atau analisisnya tidak valid. Analisis ulang gambarnya.', 'This job\'s content cannot be changed: it is from the older Reverse or its analysis is invalid. Re-analyze the image.'));
+  return parsed.data;
  }
- async setReverseParts(id:string,settings:Partial<Record<reverse.PartId,reverse.PartSetting>>) {
-  const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='reverse') throw new Error(this.db.uiText('Job Reverse belum selesai.', 'The Reverse job has not finished.'));
-  const targetLocale = assemblyLocaleOf(job);
-  const parsed=parseReverse(job.analysis); const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.'));
-  const value={...input.value,parts:settings,legacyOrigin:parsed.upgraded || input.value.legacyOrigin};
-  reverse.validateParts(parsed.analysis,value,settings,this.db.appLocale());
-  const previousWarnings = previousJobWarnings(input, job);
-  job.input.options.parts=settings;
-  const result=reverse.assemble(parsed.analysis,value,targetLocale);
-  if (!result.refusal) {
-   const nextProvenance = buildWarningProvenance('reverse', parsed.analysis, result.warnings);
-   const preserved = (job.result?.warnings ?? []).filter((warning) =>
-    !previousWarnings.system.has(warning) &&
-    !previousWarnings.analysis.has(warning) &&
-    !STALE_PARTS_NOTICES.has(warning) &&
-    !STALE_COUNT_NOTICES.has(warning),
-   );
-   const merged = [...new Set([...(result.warnings ?? []), ...preserved])];
-   if (merged.length) result.warnings = merged;
-   else if (result.warnings) result.warnings = [];
-   job.warningProvenance = nextProvenance;
-  } else {
-   delete job.warningProvenance;
+ private async reverseJob(id:string) {
+  const job=this.db.job(id);
+  if(job.status!=='done' || job.input.menu!=='reverse') throw new Error(this.db.uiText('Job Reverse belum selesai.', 'The Reverse job has not finished.'));
+  const analysis=this.currentReverse(job.analysis), input=await this.input(job.input);
+  if(input.menu!=='reverse') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.'));
+  return {job,analysis,input:input.value};
+ }
+ /** Everything a Reverse prompt mentions that can be replaced, with its current content. */
+ async reverseContent(id:string):Promise<reverse.Item[]> { const {analysis,input}=await this.reverseJob(id); return reverse.items(analysis,input); }
+ /** Replaces a Reverse job's content (D47). The runner fits the rest of the image around it when needed. */
+ async setReverseContent(id:string,edits:reverse.ContentEdits,selected?:RunnerSelection) {
+  const locale=this.db.appLocale();
+  const {job,analysis,input}=await this.reverseJob(id);
+  reverse.validateEdits(analysis,input,edits,locale);
+  let adaptation:reverse.Adaptation|undefined;
+  if(reverse.needsAdaptation(analysis,input,edits)) {
+   adaptation=(await this.runEdit(job,reverse.buildAdaptationRequest(analysis,input,edits,locale),locale,selected ?? job.runner)).data;
+   if(adaptation.refusal) throw new Error(refusedEditMessage(locale,adaptation.refusal));
+   // The runner took a while: a deleted job, newer content or a hand-edited prompt must not be overwritten.
+   const snapshot=({input,analysis,panels}:Job)=>JSON.stringify([input,analysis,panels.map(p=>p.text)]);
+   if(snapshot(this.db.job(id))!==snapshot(job)) throw new Error(this.db.uiText('Job ini berubah saat isinya diproses. Coba lagi.', 'This job changed while its content was processing. Try again.'));
   }
-  job.result=result; job.panels=assembledPanels(result,job.panels); job.rawEdited=false; this.db.saveJob(job); return job;
+  const saved=this.db.job(id);
+  if(saved.input.menu==='reverse') saved.input.options.content=reverse.mergeContent(analysis,input,edits,adaptation);
+  this.db.saveJob(saved);
+  return this.update(id,analysis);
  }
- async refineReversePart(id:string,partId:reverse.PartId,text:string,selected?:RunnerSelection) {const locale=this.db.appLocale(); const job=this.db.job(id); const runner=selected ?? job.runner; if(job.status!=='done' || job.input.menu!=='reverse') throw new Error(this.db.uiText('Job Reverse belum selesai.', 'The Reverse job has not finished.')); const analysis=parseReverse(job.analysis).analysis; const input=await this.input(job.input); if(input.menu!=='reverse') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.')); const part=reverse.parts(analysis,input.value).find(p=>p.id===partId); if(!part) throw new Error(this.db.uiText('Bagian tidak dikenal.', 'Unknown part.')); if(part.group==='text') throw new Error(this.db.uiText('Teks tidak memerlukan perapian.', 'This text does not need refinement.')); if(!text.trim()) throw new Error(this.db.uiText('Teks wajib diisi.', 'Enter some text.')); const request=reverse.buildRefineRequest(part,text,analysis,input.value.agentNotes,locale); const output=await this.runEdit(job,request,locale,runner); return output.data; }
  panel(id:string,index:number,text?:string) {const job=this.db.job(id); const panel=job.panels.find(p=>p.index===index); if(!panel) throw new Error(this.db.uiText('Panel tidak ditemukan.', 'Panel not found.')); if(text===undefined) {panel.copiedAt=new Date().toISOString(); panel.copiedHash=promptTextHash(panel.text);} else {panel.text=text;panel.edited=true;job.rawEdited=true;} this.db.saveJob(job); return job;}
  async saveCharacter(id:string,name:string):Promise<SavedCharacter> { const job=this.db.job(id); if(job.status!=='done' || job.input.menu!=='character') throw new Error(this.db.uiText('Job karakter belum selesai.', 'The Character job has not finished.')); this.assertMedia(job); const input=await this.input(job.input); if(input.menu!=='character') throw new Error(this.db.uiText('Input tidak valid.', 'The input is invalid.')); const identity=character.identityString(character.analysisSchema.parse(job.analysis),input.value); if(!identity || !job.panels[0] || !job.panels[1]) throw new Error(this.db.uiText('Identitas karakter tidak tersedia.', 'Character identity is unavailable.')); const saved={id:randomUUID(),name:name.trim() || this.db.uiText('Karakter', 'Character'),identity,sourceUpload:this.db.upload(job.input.uploadId).view,basePrompt:job.panels[0].text,sheetPrompt:job.panels[1].text,createdAt:new Date().toISOString()}; this.db.saveCharacter(saved); return saved; }
 }
@@ -673,7 +586,10 @@ function requestPayloadHash(req: StartJobRequest): string {
  const canonical = JSON.stringify(canonicalValue({ runner: req.runner, input: req.input }));
  return createHash('sha256').update(canonical).digest('hex');
 }
-function parseReverse(value:unknown): {analysis:reverse.Analysis;upgraded:boolean} {const parsed=reverse.analysisSchema.safeParse(value); return parsed.success ? {analysis:parsed.data,upgraded:false} : {analysis:reverse.upgradeAnalysis(reverse.analysisSchemaV1.parse(value)),upgraded:true};}
+/** A new analysis starts from the image alone: earlier content, and settings of the older Reverse, do not carry over. */
+function freshReverseInput({menu,uploadId,options:{ownBrand,agentNotes}}:ReverseJobInput):ReverseJobInput {
+ return {menu,uploadId,options:{...(ownBrand ? {ownBrand} : {}),...(agentNotes?.trim() ? {agentNotes:agentNotes.trim()} : {})}};
+}
 /** Latest generated image that still exists and is not in Sampah, and how many images the job has made. */
 function generationSummary(job:Job): Pick<JobSummary,'latestGenerationUrl'|'generationCount'|'galleryGenerationCount'> {
  const count=(job.generations ?? []).filter(g=>g.status==='done').length, images=galleryImages(job), latest=images.at(-1);

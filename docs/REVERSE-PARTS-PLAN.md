@@ -1,6 +1,6 @@
 # Rencana Reverse: ubah per bagian
 
-Status: disetujui pemilik 2026-12-11, dicatat sebagai **D19** di [DECISIONS.md](DECISIONS.md) (mengubah bagian Reverse di D17 dan [PRD §4](PRD.md#4-reverse)). Branch `feat/reverse-parts`; bila hasilnya tidak cocok, branch tidak di-merge dan `main` tetap memakai toggle.
+Status: **digantikan oleh D47 (2026-12-29)**; disimpan sebagai catatan. Semula disetujui pemilik 2026-12-11, dicatat sebagai **D19** di [DECISIONS.md](DECISIONS.md) (mengubah bagian Reverse di D17 dan [PRD §4](PRD.md#4-reverse)). Branch `feat/reverse-parts`; bila hasilnya tidak cocok, branch tidak di-merge dan `main` tetap memakai toggle.
 
 ## Tujuan
 

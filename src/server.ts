@@ -34,7 +34,7 @@ export default {
           const { job, requestId } = await request.json() as { job: StartJobRequest; requestId?: string };
           return Response.json(await studio.start(job, requestId));
         }
-        case '/job': return Response.json(await studio.job((await request.json() as { jobId: string }).jobId));
+        case '/job': return Response.json(studio.db.job((await request.json() as { jobId: string }).jobId));
         case '/cancel': return Response.json(studio.cancel((await request.json() as { jobId: string }).jobId));
         case '/desktop/media-path': {
           const { uploadId } = await request.json() as { uploadId: string };

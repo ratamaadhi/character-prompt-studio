@@ -4,6 +4,7 @@ import * as composer from "./composer.ts";
 import { isKnownComputedWarning } from "./computed-warnings.ts";
 import * as motion from "./motion.ts";
 import * as reverse from "./reverse.ts";
+import { posterAnalysis } from "./__fixtures__/reverse.ts";
 
 describe("isKnownComputedWarning", () => {
   it("recognizes computed warnings across all four menus in both locales and excludes lifecycle/model diagnostics", () => {
@@ -124,43 +125,15 @@ describe("isKnownComputedWarning", () => {
       }
     }
 
-    // Reverse: watermark, brand, trimmed, elements > 40, outfit > 12 (excludes stalePartsWarning & model notes)
+    // Reverse: brands left out (excludes model notes)
     for (const locale of ["id", "en"] as const) {
-      const revRes = reverse.assemble(
-        {
-          kind: "poster",
-          format: "vertical",
-          medium: "poster",
-          anchors: ["bold type"],
-          style: { composition: "centered", camera: "eye level", lighting: "soft", color: "warm", texture: "clean", mood: "calm" },
-          subject: null,
-          outfit: Array.from({ length: 13 }, (_, i) => ({ description: `item ${i}`, locations: [] })),
-          scene: longWords,
-          text: [
-            { content: "@handle", role: "watermark", placement: "top", typography: "sans" },
-            { content: "ACME", role: "brand", placement: "bottom", typography: "bold" },
-          ],
-          elements: Array.from({ length: 41 }, (_, i) => ({ kind: "prop" as const, description: `prop ${i}`, locations: [] })),
-          layout: "grid",
-          avoid: [],
-          direction: "",
-          warnings: ["Unclear background text."],
-          refusal: null,
-        },
-        { image: img },
-        locale,
-      );
+      const revRes = reverse.assemble({ ...posterAnalysis, warnings: ["Unclear background text."] }, { image: img }, locale);
       expect(revRes.warnings?.[0]).toBe("Unclear background text.");
-      for (const w of revRes.warnings!.slice(1)) {
-        expect(isKnownComputedWarning(w, "reverse")).toBe(true);
-      }
+      expect(revRes.warnings).toHaveLength(2);
+      expect(isKnownComputedWarning(revRes.warnings![1]!, "reverse")).toBe(true);
     }
 
-    // Lifecycle notices & historical model diagnostics must NOT be matched as computed assembly warnings
-    expect(isKnownComputedWarning(reverse.stalePartsWarningFor("id"), "reverse")).toBe(false);
-    expect(isKnownComputedWarning(reverse.stalePartsWarningFor("en"), "reverse")).toBe(false);
-    expect(isKnownComputedWarning("Pengaturan bagian yang jumlahnya berubah telah dihapus.", "reverse")).toBe(false);
-    expect(isKnownComputedWarning("Settings were cleared for parts whose count changed.", "reverse")).toBe(false);
+    // Historical model diagnostics must NOT be matched as computed assembly warnings
     expect(isKnownComputedWarning("Historical model diagnostic.", "composer")).toBe(false);
     expect(isKnownComputedWarning("Catatan diagnostik tersimpan.", "character")).toBe(false);
   });

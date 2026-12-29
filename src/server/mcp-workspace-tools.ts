@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { DEFAULT_LOCALE, resolveLocale, type Locale } from "../core/locale.ts";
 import * as composer from "../core/prompt/composer.ts";
+import * as reverse from "../core/prompt/reverse.ts";
 import { frameRatios, IMAGE_RATIOS } from "../core/prompt/ratio.ts";
 import type { FfmpegStatus } from "../core/media/frames.ts";
 import { IMAGE_ENGINES, IMAGEGEN_STATES } from "../core/runner/imagegen-availability.ts";
@@ -16,7 +17,6 @@ import {
   type JobStatus,
   type JobSummary,
   type Menu,
-  type ReversePartsResult,
   type RunnerChoice,
   type SavedCharacter,
   type VisionStatus,
@@ -58,9 +58,8 @@ export const WORKSPACE_MCP_PATHS = {
   jobRegenerateSlot: "/workspace/jobs/regenerate-slot",
   composerPreview: "/workspace/jobs/composer-preview",
   composerRegenerateDraft: "/workspace/jobs/composer-regenerate-draft",
-  reverseParts: "/workspace/jobs/reverse-parts",
-  setReverseParts: "/workspace/jobs/set-reverse-parts",
-  refineReversePart: "/workspace/jobs/refine-reverse-part",
+  reverseContent: "/workspace/jobs/reverse-content",
+  setReverseContent: "/workspace/jobs/set-reverse-content",
   jobsList: "/workspace/jobs/list",
   jobRename: "/workspace/jobs/rename",
   jobsArchive: "/workspace/jobs/archive",
@@ -88,9 +87,8 @@ const runnerIds = [
 const menus = ["character", "composer", "motion", "reverse"] as const satisfies readonly Menu[];
 const jobStatuses = ["running", "done", "failed", "cancelled"] as const satisfies readonly JobStatus[];
 const structuredModes = ["json_schema", "json_object", "prompt"] as const satisfies readonly StructuredMode[];
-const reversePartGroups = ["subject", "pose", "outfit", "element", "text", "scene", "direction"] as const;
-const reverseElementKinds = ["panel", "prop", "figure", "scenery", "graphic"] as const;
-const reversePartModes = ["keep", "placeholder", "custom", "remove"] as const;
+const reverseItemKinds = ["person", "outfit", "object", "scene", "text", "theme", "prop", "brand"] as const satisfies readonly reverse.Item["kind"][];
+const reverseItemStates = ["original", "ai", "user", "removed"] as const satisfies readonly reverse.Item["state"][];
 const galleryKinds = ["all", "image", "video", "generated"] as const;
 const gallerySorts = ["lastUsed", "created"] as const;
 const mediaVariants = ["original", "preview"] as const;
@@ -124,38 +122,11 @@ const regeneratableSlots = [
   "camera",
   "objectBoundMotion",
   "strippedReferenceItems",
-  // Reverse
-  "format",
-  "medium",
-  "anchors",
-  "style",
-  "subject",
-  "elements",
-  "text",
-  "layout",
-  "avoid",
 ] as const;
 
 const nonEmptyString = (message: string) => z.string().trim().min(1, message);
 
-const reversePartIdSchema = z
-  .string()
-  .regex(/^(subject|scene|direction|(pose|outfit|element|text):\d+)$/, "ID bagian Reverse tidak valid.");
-
-const reversePartSettingInputSchema = z
-  .strictObject({
-    mode: z.enum(reversePartModes).describe("Mode bagian Template gaya (keep, placeholder, custom, atau remove)."),
-    text: z.string().optional().describe("Teks kustom saat mode bernilai custom."),
-  })
-  .superRefine((value, ctx) => {
-    if (value.mode === "custom" && (!value.text || !value.text.trim())) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["text"],
-        message: "Teks wajib diisi untuk mode custom.",
-      });
-    }
-  });
+const reverseItemIdSchema = z.string().regex(/^(field|detail):\d+$/, "ID isi Reverse tidak valid.");
 
 const analysisRecordSchema = z
   .record(z.string(), z.unknown())
@@ -205,21 +176,15 @@ export const regenerateComposerDraftInputSchema = z.strictObject({
   analysis: composer.analysisSchema.describe("Draf analisis Composer saat ini sebagai konteks."),
 });
 
-export const getReversePartsInputSchema = z.strictObject({
+export const getReverseContentInputSchema = z.strictObject({
   jobId: nonEmptyString("ID job wajib diisi.").describe("ID job Reverse selesai."),
 });
 
-export const setReversePartsInputSchema = z.strictObject({
+export const setReverseContentInputSchema = z.strictObject({
   jobId: nonEmptyString("ID job wajib diisi.").describe("ID job Reverse selesai."),
-  parts: z
-    .record(reversePartIdSchema, reversePartSettingInputSchema)
-    .describe("Peta pengaturan per ID bagian Reverse (mis. subject, scene, outfit:0)."),
-});
-
-export const refineReversePartInputSchema = z.strictObject({
-  jobId: nonEmptyString("ID job wajib diisi.").describe("ID job Reverse selesai."),
-  partId: reversePartIdSchema.describe("ID bagian Reverse yang teksnya akan dirapikan."),
-  text: nonEmptyString("Teks wajib diisi.").describe("Teks masukan pengguna yang akan dirapikan menjadi frasa Inggris."),
+  content: z
+    .record(reverseItemIdSchema, z.string().max(reverse.CONTENT_MAX_LENGTH))
+    .describe("Seluruh isi yang ditentukan pengguna per ID (mis. field:0). String kosong membuang isi itu; ID yang tidak disebut mengikuti gambar atau disesuaikan runner. Objek kosong mengembalikan isi asli."),
 });
 
 export const listJobsInputSchema = z.strictObject({
@@ -352,39 +317,17 @@ export const mcpComposerDraftOutputSchema = z.object({
   analysis: z.record(z.string(), z.unknown()),
 });
 
-const reverseBoxOutputSchema = z.array(z.number()).min(4).max(4);
-
-const reverseRegionOutputSchema = z.object({
-  box: reverseBoxOutputSchema,
-  location: z.string(),
-});
-
-const reversePartItemOutputSchema = z.object({
-  id: z.string(),
-  group: z.enum(reversePartGroups),
-  kind: z.enum(reverseElementKinds).optional(),
-  label: z.string(),
-  original: z.string(),
-  locations: z.array(z.string()),
-  modes: z.array(z.enum(reversePartModes)),
-  defaultMode: z.enum(reversePartModes),
-  regions: z.array(reverseRegionOutputSchema).optional(),
-  setting: z.object({
-    mode: z.enum(reversePartModes),
-    text: z.string().optional(),
-  }),
-  placeholder: z.string().optional(),
-});
-
-export const mcpReversePartsOutputSchema = z.object({
-  parts: z.array(reversePartItemOutputSchema),
-  upgraded: z.boolean(),
-  overlay: z.boolean(),
-});
-
-export const mcpRefineReversePartOutputSchema = z.object({
-  text: z.string(),
-  warnings: z.array(z.string()),
+export const mcpReverseContentOutputSchema = z.object({
+  items: z.array(z.object({
+    id: z.string(),
+    kind: z.enum(reverseItemKinds),
+    label: z.string().optional(),
+    original: z.string(),
+    treatment: z.string(),
+    belongsTo: z.string(),
+    value: z.string(),
+    state: z.enum(reverseItemStates),
+  })),
 });
 
 export const mcpJobSummarySchema = z.object({
@@ -567,7 +510,7 @@ export const mcpMediaExportOutputSchema = z.object({
 
 export type McpJobAnalysisView = z.infer<typeof mcpJobAnalysisOutputSchema>;
 export type McpComposerPreviewView = z.infer<typeof mcpComposerPreviewOutputSchema>;
-export type McpReversePartsView = z.infer<typeof mcpReversePartsOutputSchema>;
+export type McpReverseContentView = z.infer<typeof mcpReverseContentOutputSchema>;
 export type McpJobSummaryView = z.infer<typeof mcpJobSummarySchema>;
 export type McpGalleryItemView = z.infer<typeof mcpGalleryItemOutputSchema>;
 export type McpSavedCharacterView = z.infer<typeof mcpSavedCharacterOutputSchema>;
@@ -658,7 +601,7 @@ export function projectJobAnalysis(job: Job): McpJobAnalysisView {
     menu: job.menu,
     status: job.status,
     rawEdited: job.rawEdited ?? false,
-    ...(job.input.menu === "composer" || job.input.menu === "reverse"
+    ...(job.input.menu === "composer"
       ? {
           ...(job.input.savedCharacterId ? { savedCharacterId: job.input.savedCharacterId } : {}),
           ...(job.input.savedIdentity ? { savedIdentity: redactSensitiveText(job.input.savedIdentity) } : {}),
@@ -797,8 +740,8 @@ export function projectVisionStatus(status: VisionStatus): z.infer<typeof mcpVis
   });
 }
 
-export function projectReverseParts(result: ReversePartsResult): McpReversePartsView {
-  return mcpReversePartsOutputSchema.parse(redactValue(result));
+export function projectReverseContent(items: reverse.Item[]): McpReverseContentView {
+  return mcpReverseContentOutputSchema.parse(redactValue({ items }));
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -952,42 +895,29 @@ export function registerWorkspaceTools(
   );
 
   server.registerTool(
-    "get_reverse_parts",
+    "get_reverse_content",
     {
-      title: "Ambil Bagian Reverse",
+      title: "Ambil Isi Reverse",
       description:
-        "Mengambil daftar bagian Template gaya Reverse, mode yang diizinkan per bagian, placeholder bawaan, serta pengaturan aktif.",
-      inputSchema: getReversePartsInputSchema,
-      outputSchema: mcpReversePartsOutputSchema,
+        "Mengambil isi gambar yang bisa diganti pada job Reverse (isi utama field:N dan rincian detail:N), nilai aktifnya, dan asalnya: gambar asli, ditulis AI, diisi pengguna, atau dibuang.",
+      inputSchema: getReverseContentInputSchema,
+      outputSchema: mcpReverseContentOutputSchema,
       annotations: read,
     },
-    invoke(WORKSPACE_MCP_PATHS.reverseParts, value => projectReverseParts(value as ReversePartsResult), "Bagian Reverse gagal diambil."),
+    invoke(WORKSPACE_MCP_PATHS.reverseContent, value => mcpReverseContentOutputSchema.parse(redactValue(value)), "Isi Reverse gagal diambil."),
   );
 
   server.registerTool(
-    "set_reverse_parts",
+    "set_reverse_content",
     {
-      title: "Ubah Bagian Reverse",
+      title: "Ganti Isi Reverse",
       description:
-        "Menyimpan mode dan teks kustom bagian Template gaya Reverse sesuai mode yang diizinkan lalu merakit ulang prompt serta instruksi edit.",
-      inputSchema: setReversePartsInputSchema,
+        "Mengganti isi job Reverse lalu merakit ulang prompt dengan gaya yang sama. Runner menerjemahkan isi dan menyesuaikan bagian lain yang bergantung padanya bila perlu.",
+      inputSchema: setReverseContentInputSchema,
       outputSchema: mcpJobOutputSchema,
-      annotations: edit,
-    },
-    invoke(WORKSPACE_MCP_PATHS.setReverseParts, value => projectWorkspaceJob(value, options), "Pengaturan bagian Reverse gagal disimpan."),
-  );
-
-  server.registerTool(
-    "refine_reverse_part",
-    {
-      title: "Perhalus Teks Bagian Reverse",
-      description:
-        "Meminta runner merapikan teks kustom pengguna menjadi frasa bahasa Inggris yang selaras dengan gaya analisis Reverse.",
-      inputSchema: refineReversePartInputSchema,
-      outputSchema: mcpRefineReversePartOutputSchema,
       annotations: run,
     },
-    invoke(WORKSPACE_MCP_PATHS.refineReversePart, result => mcpRefineReversePartOutputSchema.parse(redactValue(result)), "Teks bagian Reverse gagal dirapikan."),
+    invoke(WORKSPACE_MCP_PATHS.setReverseContent, value => projectWorkspaceJob(value, options), "Isi Reverse gagal diganti."),
   );
 
   // ---------- History & Archive ----------
@@ -1117,7 +1047,7 @@ export function registerWorkspaceTools(
     {
       title: "Simpan Karakter dari Job",
       description:
-        "Menyimpan hasil job Karakter yang sudah selesai menjadi entri Karakter Tersimpan baru agar bisa dipakai ulang di Composer atau Reverse.",
+        "Menyimpan hasil job Karakter yang sudah selesai menjadi entri Karakter Tersimpan baru agar bisa dipakai ulang di Composer.",
       inputSchema: saveCharacterInputSchema,
       outputSchema: mcpSavedCharacterOutputSchema,
       annotations: {

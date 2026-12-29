@@ -1,6 +1,6 @@
 import { CircleAlertIcon, FilmIcon, ImagePlusIcon, ImagesIcon, Loader2Icon, LinkIcon, UploadIcon, XIcon } from "lucide-react";
 import { Popover } from "radix-ui";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { GalleryPicker } from "@/components/gallery/gallery-picker";
 import { Button } from "@/components/ui/button";
@@ -127,7 +127,6 @@ export function MediaTile({
   emptyText,
   pasteFallback = false,
   onError,
-  renderPreview,
   nameplate,
 }: {
   upload: Upload | undefined;
@@ -144,8 +143,6 @@ export function MediaTile({
   pasteFallback?: boolean;
   /** Receives rejection messages for inline display; without it they appear as toasts. */
   onError?: (message: string) => void;
-  /** Replaces the default thumbnail preview when an interactive overlay is active. */
-  renderPreview?: ((upload: Upload, state: { busy: boolean }) => ReactNode) | undefined;
 }) {
   const { t } = useLocale();
   const tRef = useRef(t);
@@ -217,13 +214,11 @@ export function MediaTile({
     } else if (uploading.current) {
       toast.info(tRef.current("Gambar sedang diunggah. Coba lagi sebentar.", "Image is still uploading. Try again in a moment."));
     } else if (fallback && upload) {
-      toast.info(renderPreview
-        ? tRef.current("Buka pratinjau (ikon kaca pembesar) lalu tempel di sana untuk menggantinya.", "Open preview (magnifying glass icon) and paste there to replace it.")
-        : tRef.current("Klik gambar yang ingin diganti, lalu tempel di pratinjau.", "Click the image to replace, then paste in preview."));
+      toast.info(tRef.current("Klik gambar yang ingin diganti, lalu tempel di pratinjau.", "Click the image to replace, then paste in preview."));
     } else {
       void send(file);
     }
-  }, [kind, send, upload, renderPreview]);
+  }, [kind, send, upload]);
 
   useEffect(() => {
     if (!pasteFallback || kind !== "image") return;
@@ -290,9 +285,7 @@ export function MediaTile({
     >
       {upload ? (
         <>
-          {renderPreview ? (
-            renderPreview(upload, { busy })
-          ) : upload.kind === "video" ? (
+          {upload.kind === "video" ? (
             <VideoPreview src={upload.url} name={upload.name} label={label} durationSeconds={upload.durationSeconds} />
           ) : (
             <ImagePreview src={upload.url} name={upload.name} label={label} replaceable busy={busy} />

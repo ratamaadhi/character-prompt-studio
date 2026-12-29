@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon, CopyIcon, FilmIcon, ImageIcon, Loader2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { attachmentGuideFor } from "@/core/prompt/motion";
-import { attachmentGuideFor as reverseAttachmentGuideFor } from "@/core/prompt/reverse";
+import { PROMPT_PANEL } from "@/core/prompt/reverse";
 import type { Job } from "@/server/contract";
 import { Button } from "@/components/ui/button";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
@@ -70,22 +70,17 @@ export function JobDetail({
     const videoName = name(videoUploadId) ?? job.result?.attachments.find((a) => a.label === "@video_1")?.name;
     return attachmentGuideFor(photoUploadId ? { photoName } : null, videoName, locale);
   }, [job, locale]);
-  const reverseGuide = useMemo(() => {
-    if (job.input.menu !== "reverse" || !job.panels.length) return undefined;
-    const prompts = [...job.panels].sort((a, b) => a.index - b.index).map((p) => p.text);
-    return reverseGuideItems(reverseAttachmentGuideFor(prompts, locale), job.panels, locale);
-  }, [job.input.menu, job.panels, locale]);
   const chips = useMemo(() => jobInputChips(job, locale), [job, locale]);
   const notes =
     job.input.menu === "composer"
       ? job.input.notes
-      : job.input.options.notes;
+      : job.input.menu === "reverse" ? undefined : job.input.options.notes;
   const variantsCount =
     job.input.menu === "composer"
       ? (job.input.variants ?? 1)
-      : job.input.menu === "character" || job.input.menu === "reverse"
+      : job.input.menu === "character"
         ? 2
-        : (job.input.options.variants ?? 1);
+        : job.input.menu === "motion" ? (job.input.options.variants ?? 1) : 1;
 
   const result = job.status === "done" ? job.result : undefined;
   const swapWarning = policySwapWarning(result?.policySwaps ?? [], locale);
@@ -141,7 +136,7 @@ export function JobDetail({
                 <PromptPanel imagegen={{ job, onChange: onRefresh }} draftKey={job.id} reverseManualHint={job.menu === "reverse"} warnings={result?.warnings} trimmedBlocks={result?.trimmedBlocks}
                   key={`${job.id}-${p.index}`}
                   index={p.index}
-                  numbered={!isStepPanel(p.index)}
+                  numbered={!isStepPanel(p.index) && !(job.menu === "reverse" && p.index === PROMPT_PANEL)}
                   note={unusedPoseGuideNote(job, p, locale)}
                   {...(meta.title ? { title: meta.title } : {})}
                   {...(meta.subtitle ? { subtitle: meta.subtitle } : {})}
@@ -151,7 +146,7 @@ export function JobDetail({
                   attachments={jobAttachments(job, p.index, locale)}
                   {...(meta.camera ? { camera: meta.camera } : {})}
                   blocks={meta.blocks}
-                  {...(job.menu === "reverse" && p.index === 2 ? { className: "@3xl:col-span-2" } : {})}
+                  {...(job.menu === "reverse" && p.index >= 2 ? { className: "@3xl:col-span-2" } : {})}
                   {...(panelChanges?.length ? { changes: panelChanges } : {})}
                   // Renumbered images do not match the input labels the summary lights up.
                   {...(renumbersImages(job) ? {} : { litLabel: lit, onHoverLabel: setLit })}
@@ -162,7 +157,7 @@ export function JobDetail({
           </div>
 
           {job.menu === "reverse" ? (
-            <ReverseGuide items={reverseGuide} />
+            <ReverseGuide items={reverseGuideItems(job.panels, locale)} />
           ) : (
             <FlowStrip
               attachments={attachments}

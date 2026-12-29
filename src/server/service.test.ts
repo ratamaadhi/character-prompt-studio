@@ -1,3 +1,4 @@
+import { posterAnalysis } from '../core/prompt/__fixtures__/reverse.ts';
 import { describe, it, expect, vi } from 'vitest';
 import { mkdtempSync, rmSync, statSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -35,8 +36,8 @@ it('snapshots diagnostic language when each job starts and keeps existing diagno
    expect.stringContaining('warnings, written in English'),
    expect.stringContaining('warnings, written in Indonesian'),
   ]));
-  const englishJob = await studio.job(english.jobId);
-  const indonesianJob = await studio.job(indonesian.jobId);
+  const englishJob = studio.db.job(english.jobId);
+  const indonesianJob = studio.db.job(indonesian.jobId);
   expect(englishJob.result?.warnings).toContain('The lighting is unclear.');
   expect(indonesianJob.result?.warnings).toContain('Cahaya kurang jelas.');
   expect(englishJob.panels).toEqual(indonesianJob.panels);
@@ -113,125 +114,97 @@ describe('media files',()=>{
  });
 });
 
-describe('reverse parts service',()=>{
- it('upgrades old jobs, saves settings and refines without images',async()=>{
-  const dir=mkdtempSync(join(tmpdir(),'reverse-test-')); const db=new Store(dir);
-  try {
-   db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}});
-   const legacy={kind:'photo',format:'vertical',medium:'photo',anchors:[],style:{composition:'',camera:'',lighting:'',color:'',texture:'',mood:''},subject:{description:'adult',pose:'standing',expression:''},outfit:['shirt'],scene:'street',text:[],graphics:[],layout:'',avoid:[],direction:'',warnings:[],refusal:null};
-   db.createJob({id:'old',menu:'reverse',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'reverse',uploadId:'image',options:{}},uploads:[],analysis:legacy,panels:[{index:0,text:'old',edited:true,copiedAt:'then'},{index:1,text:'manual',edited:true}],rawEdited:true});
-   let images:unknown; const adapter:RunnerAdapter={id:'codex',invoke:async req=>{images=req.images;return {output:{text:'red shirt',warnings:[]}};}}; const s=new Service(db,()=>adapter);
-   const listed = await s.reverseParts('old'); expect(listed.upgraded).toBe(true);
-   expect(listed.parts.find(p=>p.id==='scene')?.placeholder).toBe('[SCENE]');
-   expect(listed.parts.find(p=>p.id==='outfit:0')?.placeholder).toBe('[OUTFIT 1]');
-   await expect(s.setReverseParts('old',{'element:7':{mode:'keep'}})).rejects.toThrow(/Unknown part: element:7\./);
-   const saved=await s.setReverseParts('old',{'outfit:0':{mode:'custom',text:'red shirt'}}); expect(saved.panels[1]?.text).toContain('red shirt'); expect(saved.panels[0]?.copiedAt).toBe('then'); expect(saved.rawEdited).toBe(false); expect(saved.panels[2]?.text).toContain('subject\'s outfit'); expect((await s.reverseParts('old')).upgraded).toBe(true);
-   expect(await s.refineReversePart('old','outfit:0','baju merah')).toEqual({text:'red shirt',warnings:[]}); expect(images).toEqual([]);
-  } finally {db.db.close();rmSync(dir,{recursive:true,force:true});}
- });
- it('drops indexed settings and warns when regeneration changes a group count',async()=>{
-  const dir=mkdtempSync(join(tmpdir(),'reverse-test-')); const db=new Store(dir);
-  try {
-   db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}});
-   const analysis={kind:'photo',format:'vertical',medium:'photo',anchors:[],style:{composition:'',camera:'',lighting:'',color:'',texture:'',mood:''},subject:null,outfit:[],scene:'street',text:[],elements:[{kind:'prop',description:'chair',locations:[]}],layout:'',avoid:[],direction:'',warnings:[],refusal:null};
-   db.createJob({id:'job',menu:'reverse',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'reverse',uploadId:'image',options:{parts:{'element:0':{mode:'remove'}}}},uploads:[],analysis,panels:[],rawEdited:false});
-   const adapter:RunnerAdapter={id:'codex',invoke:async()=>({output:{elements:[...analysis.elements,{kind:'prop',description:'table',locations:[]}].map(e=>({...e,boxes:[]})),refusal:null}})}; const s=new Service(db,()=>adapter);
-   const job=await s.regenerate('job','elements'); expect(job.input.menu==='reverse'&&job.input.options.parts).toEqual({}); expect(job.result?.warnings).toContain('Settings were cleared for parts whose count changed.');
-  } finally {db.db.close();rmSync(dir,{recursive:true,force:true});}
- });
-});
-
-describe('reverse stale settings regressions',()=>{
- const base={kind:'photo',format:'vertical',medium:'photo',anchors:[],style:{composition:'',camera:'',lighting:'',color:'',texture:'',mood:''},subject:null,outfit:[],scene:'street',text:[{content:'HELLO',role:'headline',placement:'',typography:''}],elements:[{kind:'prop',description:'chair',locations:[]}],layout:'',avoid:[],direction:'',warnings:[],refusal:null};
- function setup(parts:Record<string,unknown>,out:unknown,analysis:unknown=base,savedIdentity?:string) {
-  const dir=mkdtempSync(join(tmpdir(),'reverse-stale-')); const db=new Store(dir);
-  db.putUpload({view:{id:'image',kind:'image',name:'i.jpg',url:'/api/media/image'},original:'/tmp/i.jpg',mime:'image/jpeg',prepared:{path:'/tmp/i.jpg',mimeType:'image/jpeg'}});
-  db.createJob({id:'job',menu:'reverse',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'reverse',uploadId:'image',options:{parts},savedIdentity},uploads:[],analysis,panels:[],rawEdited:false} as never);
-  let requestPrompt=''; const s=new Service(db,()=>({id:'codex',invoke:async(req)=>{requestPrompt=req.prompt;return {output:withBoxes(out)};}}));
-  return {db,s,dir,prompt:()=>requestPrompt,close:()=>{db.db.close();rmSync(dir,{recursive:true,force:true});}};
+describe('Reverse content', () => {
+ const adaptation = {
+  replaced: [{ id: 'field:0', value: 'sate padang' }],
+  items: [{ id: 'field:1', action: 'rewrite', value: 'SATE PADANG' }, { id: 'field:2', action: 'keep', value: '' }, { id: 'detail:0', action: 'drop', value: '' }, { id: 'detail:1', action: 'keep', value: '' }],
+  refusal: null as string | null,
+ };
+ async function setup(output: () => unknown = () => adaptation, analysis: unknown = posterAnalysis) {
+  const dir = mkdtempSync(join(tmpdir(), 'reverse-content-')), db = new Store(dir);
+  db.putUpload({ view: { id: 'image', kind: 'image', name: 'image.jpg', url: '/api/media/image' }, original: '/tmp/image.jpg', mime: 'image/jpeg', prepared: { path: '/tmp/image.jpg', mimeType: 'image/jpeg' } });
+  const requests: Parameters<RunnerAdapter['invoke']>[0][] = [];
+  const s = new Service(db, () => ({ id: 'codex', invoke: async (req) => { requests.push(req); return { output: req.schemaName === 'reverse_analysis' ? analysis : output() }; } }));
+  const { jobId } = s.start({ runner: { runnerId: 'codex' }, input: { menu: 'reverse', uploadId: 'image', options: {} } });
+  await vi.waitFor(() => expect(db.job(jobId).status).toBe('done'));
+  return { db, s, jobId, requests, close: () => { db.db.close(); rmSync(dir, { recursive: true, force: true }); } };
  }
- it.each([
-  ['scene', {scene:{mode:'custom',text:'beach'}}, {scene:'',refusal:null}],
-  ['elements', {'element:0':{mode:'placeholder'}}, {elements:[{kind:'graphic',description:'tape',locations:[]}],refusal:null}],
-  ['text', {'text:0':{mode:'custom',text:'bye'}}, {text:[{content:'@me',role:'watermark',placement:'',typography:''}],refusal:null}],
- ])('prunes invalid settings after regenerating %s',async(slot,settings,out)=>{
-  const t=setup(settings,out); try {const job=await t.s.regenerate('job',slot); expect(job.status).toBe('done'); expect(job.input.menu==='reverse'&&job.input.options.parts).toEqual({}); expect(job.result?.warnings).toContain('Some part settings no longer match the analysis and were skipped.'); expect((job.analysis as typeof base).warnings).toEqual([]); expect((await t.s.setReverseParts('job',{})).result?.warnings).not.toContain('Some part settings no longer match the analysis and were skipped.');} finally {t.close();}
- });
- it('keeps valid settings on unchanged counts and prunes them after a block edit',async()=>{
-  const t=setup({'element:0':{mode:'remove'}},{elements:[{kind:'prop',description:'table',locations:[]}],refusal:null}); try {const job=await t.s.regenerate('job','elements'); expect(job.input.menu==='reverse'&&job.input.options.parts).toEqual({'element:0':{mode:'remove'}}); const edited=await t.s.update('job',{...base,elements:[]}); expect(edited.input.menu==='reverse'&&edited.input.options.parts).toEqual({}); expect(edited.result?.warnings).toContain('Some part settings no longer match the analysis and were skipped.');} finally {t.close();}
- });
- it('prunes stale settings on duplicate execution and retains the new analysis',async()=>{
-  const t=setup({'element:0':{mode:'remove'}},{...base,elements:[]}); try {const old=t.db.job('job'); const {jobId}=t.s.start({runner:old.runner,input:old.input}); await viWait(()=>t.db.job(jobId).status!=='running'); const job=t.db.job(jobId); expect(job.status).toBe('done'); expect((job.analysis as typeof base).elements).toEqual([]); expect(job.input.menu==='reverse'&&job.input.options.parts).toEqual({}); expect(job.result?.warnings).toContain('Some part settings no longer match the analysis and were skipped.');} finally {t.close();}
- });
- it('does not send regenerate warnings to the model and preserves legacy origin and saved identity',async()=>{
-  const {elements:_,...rest}=base; const legacy={...rest,subject:{description:'adult',pose:'standing',expression:''},outfit:['shirt'],graphics:['shape']};
-  const t=setup({'element:0':{mode:'remove'}},{elements:[{kind:'graphic',description:'one',locations:[]},{kind:'graphic',description:'two',locations:[]}],refusal:null},legacy,'Dr. Nala');
-  try {const before=await t.s.reverseParts('job'); expect(before.parts.find(p=>p.id==='subject')?.setting).toEqual({mode:'custom',text:'Dr. Nala'}); const job=await t.s.regenerate('job','elements'); expect(job.result?.warnings).toContain('Settings were cleared for parts whose count changed.'); expect((job.analysis as typeof base).warnings).toEqual([]); expect((await t.s.reverseParts('job')).upgraded).toBe(true); expect(job.panels[1]?.text).toContain('Dr. Nala'); await t.s.regenerate('job','elements'); expect(t.prompt()).not.toContain('Settings were cleared for parts whose count changed.');} finally {t.close();}
- });
-});
 
-// Model responses include required nullable box fields, unlike older stored analyses.
-function withBoxes(value:unknown):unknown {
- const v=value as Record<string,unknown>; const result={...v};
- if(Array.isArray(v.elements)) result.elements=v.elements.map(e=>({...e,boxes:e.boxes ?? []}));
- if(Array.isArray(v.outfit)) result.outfit=v.outfit.map(e=>({...e,boxes:e.boxes ?? []}));
- if(Array.isArray(v.text)) result.text=v.text.map(e=>({...e,box:e.box ?? null}));
- if(v.subject && typeof v.subject==='object') {const subject=v.subject as {appearances:Array<Record<string,unknown>>}; result.subject={...subject,appearances:subject.appearances.map(a=>({...a,box:a.box ?? null}))};}
- return result;
-}
+ it('makes one prompt, then rewrites it around the replaced content and back', async () => {
+  const t = await setup();
+  try {
+   const original = t.db.job(t.jobId);
+   expect(original.panels).toMatchObject([{ index: 3, edited: false }]);
+   expect(original.panels[0]?.text).toContain('seafood fried rice');
+   t.s.panel(t.jobId, 3); t.s.panel(t.jobId, 3, 'manual');
 
-describe('reverse box overlay',()=>{
- it('gates by runner and valid boxes, and regenerates element boxes',async()=>{
-  const dir=mkdtempSync(join(tmpdir(),'reverse-boxes-')); const db=new Store(dir);
-  try {
-   db.putUpload({view:{id:'image',kind:'image',name:'i.jpg',url:'/api/media/image'},original:'/tmp/i.jpg',mime:'image/jpeg',prepared:{path:'/tmp/i.jpg',mimeType:'image/jpeg'}});
-   const analysis={kind:'photo',format:'vertical',medium:'photo',anchors:[],style:{composition:'',camera:'',lighting:'',color:'',texture:'',mood:''},subject:null,outfit:[],scene:'street',text:[],elements:[{kind:'prop',description:'chair',locations:['left'],boxes:[[1,2,30,40]]}],layout:'',avoid:[],direction:'',warnings:[],refusal:null};
-   const s=new Service(db,()=>({id:'codex',invoke:async()=>({output:{elements:[{kind:'prop',description:'table',locations:['right'],boxes:[[50,60,70,80]]}],refusal:null}})}));
-   for(const runnerId of ['codex','claude-code','opencode','antigravity','openai-compatible'] as const) {
-    db.createJob({id:runnerId,menu:'reverse',status:'done',createdAt:new Date().toISOString(),runner:{runnerId,label:runnerId},input:{menu:'reverse',uploadId:'image',options:{}},uploads:[],analysis,panels:[],rawEdited:false});
-    expect((await s.reverseParts(runnerId)).overlay).toBe(runnerId==='codex'||runnerId==='claude-code');
-   }
-   await s.regenerate('codex','elements');
-   expect((await s.reverseParts('codex')).parts.find(p=>p.id==='element:0')?.regions).toEqual([{box:[50,60,70,80],location:"right"}]);
-   const noBoxes=db.job('codex'); noBoxes.analysis={...analysis,elements:[{...analysis.elements[0],boxes:[[4,4,4,8]]}]}; db.saveJob(noBoxes);
-   expect((await s.reverseParts('codex')).overlay).toBe(false);
-   noBoxes.analysis={...analysis,elements:[{kind:'prop',description:'old',locations:[]}]}; db.saveJob(noBoxes);
-   const old=await s.reverseParts('codex'); expect(old.overlay).toBe(false); expect(old.upgraded).toBe(false);
-  } finally {db.db.close();rmSync(dir,{recursive:true,force:true});}
- });
-});
+   const job = await t.s.setReverseContent(t.jobId, { 'field:0': 'sate padang' });
+   expect(job.panels).toMatchObject([{ index: 3, edited: false, copiedAt: expect.any(String) }]);
+   expect(job.panels[0]?.text).toContain('reading "SATE PADANG"');
+   expect(job.panels[0]?.text).not.toContain('fried');
+   expect(t.requests[1]?.images).toEqual([]);
+   expect((await t.s.reverseContent(t.jobId)).map((item) => item.state)).toEqual(['user', 'ai', 'original', 'removed', 'original', 'removed']);
 
-describe('refreshing stored Reverse jobs',()=>{
- it('refreshes unedited output, keeps edited panels and avoids redundant writes',async()=>{
-  const dir=mkdtempSync(join(tmpdir(),'reverse-refresh-')); const db=new Store(dir);
-  try {
-   db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}});
-   const legacy={kind:'photo',format:'vertical',medium:'photo',anchors:[],style:{composition:'',camera:'',lighting:'',color:'',texture:'',mood:''},subject:{description:'adult',pose:'standing',expression:''},outfit:['shirt'],scene:'street',text:[],graphics:[],layout:'',avoid:[],direction:'',warnings:[],refusal:null};
-   db.createJob({id:'job',menu:'reverse',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'reverse',uploadId:'image',options:{}},uploads:[],analysis:legacy,panels:[{index:0,text:'stale',edited:false,copiedAt:'then'},{index:1,text:'manual',edited:true}],rawEdited:true});
-   const s=new Service(db,()=>{throw new Error('runner must not be called');});
-   const save=vi.spyOn(db,'saveJob');
-   const refreshed=await s.job('job');
-   expect(refreshed.panels[0]).toMatchObject({edited:false,copiedAt:'then'});
-   expect(refreshed.panels[0]?.text).not.toBe('stale');
-   expect(refreshed.panels[1]).toEqual({index:1,text:'manual',edited:true});
-   expect(refreshed.result?.attachmentGuide).toBeTruthy();
-   expect(save).toHaveBeenCalledTimes(1);
-   expect(await s.job('job')).toEqual(refreshed);
-   expect(save).toHaveBeenCalledTimes(1);
-   const invalid=db.job('job'); invalid.analysis={invalid:true}; db.saveJob(invalid); save.mockClear();
-   expect(await s.job('job')).toEqual(invalid); expect(save).not.toHaveBeenCalled();
-  } finally {db.db.close();rmSync(dir,{recursive:true,force:true});}
+   await t.s.setReverseContent(t.jobId, { 'field:0': 'sate padang', 'detail:1': '' });
+   expect(t.requests).toHaveLength(2);
+   const reset = await t.s.setReverseContent(t.jobId, {});
+   expect(reset.panels[0]?.text).toBe(original.panels[0]?.text);
+   expect(t.requests).toHaveLength(2);
+  } finally { t.close(); }
  });
- it('adds or removes generated panels while preserving edited extras',async()=>{
-  const dir=mkdtempSync(join(tmpdir(),'reverse-refresh-count-')); const db=new Store(dir);
+
+ it('keeps the job as it was when the runner refuses, the edit is invalid or the content changed meanwhile', async () => {
+  let output: () => unknown = () => ({ ...adaptation, refusal: 'not allowed' });
+  const t = await setup(() => output());
   try {
-   db.putUpload({view:{id:'image',kind:'image',name:'image.jpg',url:'/api/media/image'},original:'/tmp/image.jpg',mime:'image/jpeg',prepared:{path:'/tmp/image.jpg',mimeType:'image/jpeg'}});
-   const analysis={kind:'photo',format:'vertical',medium:'photo',anchors:[],style:{composition:'',camera:'',lighting:'',color:'',texture:'',mood:''},subject:null,outfit:[],scene:'street',text:[],elements:[],layout:'',avoid:[],direction:'',warnings:[],refusal:null};
-   db.createJob({id:'job',menu:'reverse',status:'done',createdAt:new Date().toISOString(),runner:{runnerId:'codex',label:'Codex'},input:{menu:'reverse',uploadId:'image',options:{}},uploads:[],analysis,panels:[],rawEdited:false});
-   const s=new Service(db); const fresh=await s.job('job'); expect(fresh.panels.length).toBe(fresh.result?.prompts.length);
-   fresh.panels.push({index:99,text:'manual extra',edited:true},{index:100,text:'stale extra',edited:false}); db.saveJob(fresh);
-   const kept=await s.job('job'); expect(kept.panels.some(p=>p.index===99 && p.text==='manual extra')).toBe(true); expect(kept.panels.some(p=>p.index===100)).toBe(false);
-  } finally {db.db.close();rmSync(dir,{recursive:true,force:true});}
+   const before = t.db.job(t.jobId);
+   await expect(t.s.setReverseContent(t.jobId, { 'field:0': 'x' })).rejects.toThrow('Request refused: not allowed');
+   await expect(t.s.setReverseContent(t.jobId, { 'field:9': 'x' })).rejects.toThrow('Unknown content');
+   expect(t.db.job(t.jobId)).toEqual(before);
+   output = () => {
+    const other = t.db.job(t.jobId);
+    if (other.input.menu === 'reverse') other.input.options.content = { 'field:2': { text: '99K', by: 'user' } };
+    t.db.saveJob(other);
+    return adaptation;
+   };
+   await expect(t.s.setReverseContent(t.jobId, { 'field:0': 'x' })).rejects.toThrow('changed while its content was processing');
+   expect(t.db.job(t.jobId).input).toMatchObject({ options: { content: { 'field:2': { text: '99K' } } } });
+   output = () => { t.s.panel(t.jobId, 3, 'typed meanwhile'); return adaptation; };
+   await expect(t.s.setReverseContent(t.jobId, { 'field:0': 'x' })).rejects.toThrow('changed while its content was processing');
+   expect(t.db.job(t.jobId).panels[0]?.text).toBe('typed meanwhile');
+  } finally { t.close(); }
+ });
+
+ it('starts a new analysis from the image alone', async () => {
+  const t = await setup();
+  try {
+   const { jobId } = t.s.start({ runner: { runnerId: 'codex' }, input: { menu: 'reverse', uploadId: 'image', options: { ownBrand: true, agentNotes: ' look ', content: { 'field:0': { text: 'x', by: 'user' } }, parts: {} } } } as never);
+   expect(t.db.job(jobId).input).toEqual({ menu: 'reverse', uploadId: 'image', options: { ownBrand: true, agentNotes: 'look' } });
+   await vi.waitFor(() => expect(t.db.job(jobId).status).toBe('done'));
+  } finally { t.close(); }
+ });
+
+ it('leaves jobs of the older Reverse usable but not editable', async () => {
+  const t = await setup();
+  try {
+   const old = { ...t.db.job(t.jobId), analysis: { kind: 'photo', anchors: [] }, panels: [0, 1, 2].map((index) => ({ index, text: `p${index}`, edited: false })) };
+   t.db.saveJob(old);
+   await expect(t.s.setReverseContent(t.jobId, {})).rejects.toThrow('older Reverse');
+   await expect(t.s.regenerate(t.jobId, 'style')).rejects.toThrow('no slots');
+   expect(t.s.panel(t.jobId, 2, 'edited').panels[2]).toMatchObject({ text: 'edited', edited: true });
+  } finally { t.close(); }
+ });
+
+ it('keeps the warning language of the job and drops warnings that no longer apply', async () => {
+  const t = await setup();
+  try {
+   const job = t.db.job(t.jobId);
+   t.db.saveJob({ ...job, locale: 'id', warningProvenance: { computed: job.result!.warnings! }, result: { ...job.result!, warnings: [...job.result!.warnings!, 'Stored diagnostic.'] } });
+   const same = await t.s.setReverseContent(t.jobId, { 'detail:1': 'PESAN' });
+   expect(same.result?.warnings).toEqual([expect.stringContaining('Merek dibuang dari prompt: Warung Jaya.'), 'Stored diagnostic.']);
+   const retyped = await t.s.setReverseContent(t.jobId, { 'detail:2': 'Toko Kita' });
+   expect(retyped.result?.warnings).toEqual(['Stored diagnostic.']);
+  } finally { t.close(); }
  });
 });
 
@@ -293,7 +266,7 @@ it('stores copiedHash on markCopied and preserves it across text and block edits
   const recopied=s.panel('job',0);
   expect(recopied.panels[0]?.copiedHash).toBe(promptTextHash(recopied.panels[0]!.text));
 
-  const legacyReopened=await s.job('legacy');
+  const legacyReopened=db.job('legacy');
   expect(legacyReopened.panels[0]?.copiedAt).toBe('2026-12-01T00:00:00.000Z');
   expect(legacyReopened.panels[0]?.copiedHash).toBeUndefined();
   const legacyUpdated=await s.update('legacy',sample);
@@ -556,48 +529,6 @@ describe('manual analysis update locale and warning preservation', () => {
   } finally { db.db.close(); rmSync(dir, { recursive: true, force: true }); }
  });
 
- it('preserves Reverse stale-settings and count-changed notices on unrelated hand edits while dropping ceased system warnings', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'studio-reverse-preserve-'));
-  const db = new Store(dir);
-  try {
-   db.putUpload({ view: { id: 'image', kind: 'image', name: 'image.jpg', url: '/api/media/image' }, original: '/tmp/image.jpg', mime: 'image/jpeg', prepared: { path: '/tmp/image.jpg', mimeType: 'image/jpeg' } });
-   const revAnalysis = { kind: 'photo', format: 'vertical', medium: 'photo', anchors: [], style: { composition: '', camera: '', lighting: '', color: '', texture: '', mood: '' }, subject: null, outfit: [], scene: 'street', text: [{ content: '@handle_wm', role: 'watermark', placement: '', typography: '' }], elements: [{ kind: 'prop', description: 'chair', locations: [] }], layout: '', avoid: [], direction: '', warnings: ['Pesan model.'], refusal: null };
-   db.createJob({
-    id: 'rev-id',
-    locale: 'id',
-    menu: 'reverse',
-    status: 'done',
-    createdAt: new Date().toISOString(),
-    runner: { runnerId: 'codex', label: 'Codex' },
-    input: { menu: 'reverse', uploadId: 'image', options: { parts: {} } },
-    uploads: [],
-    analysis: revAnalysis,
-    result: {
-     prompts: ['replica', 'template'],
-     attachments: [],
-     refusal: null,
-     warnings: [
-      'Pesan model.',
-      'Watermark dan handle dibuang dari prompt: @handle_wm.',
-      'Beberapa pengaturan bagian tidak cocok lagi dengan analisis dan diabaikan.',
-      'Pengaturan bagian yang jumlahnya berubah telah dihapus.',
-     ],
-    },
-    panels: [{ index: 0, text: 'replica', edited: false }, { index: 1, text: 'template', edited: false }],
-    rawEdited: false,
-   });
-
-   const s = new Service(db);
-   expect(db.appLocale()).toBe('en');
-   // Hand edit removes the watermark and edits scene; parts were already pruned earlier
-   const edited = await s.update('rev-id', { ...revAnalysis, scene: 'quiet cafe', text: [] });
-   expect(edited.result?.warnings).toContain('Pesan model.');
-   expect(edited.result?.warnings).not.toContain('Watermark dan handle dibuang dari prompt: @handle_wm.');
-   expect(edited.result?.warnings).toContain('Beberapa pengaturan bagian tidak cocok lagi dengan analisis dan diabaikan.');
-   expect(edited.result?.warnings).toContain('Pengaturan bagian yang jumlahnya berubah telah dihapus.');
-  } finally { db.db.close(); rmSync(dir, { recursive: true, force: true }); }
- });
-
  it('explicitly passes captured locale on new model regenerations and drops ceased system warnings from the old locale', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'studio-regen-locale-'));
   const db = new Store(dir);
@@ -681,67 +612,6 @@ describe('manual analysis update locale and warning preservation', () => {
     rawEdited: false,
    });
    expect(s.cancel('orphan-id').error?.message).toBe('Job dibatalkan.');
-  } finally { db.db.close(); rmSync(dir, { recursive: true, force: true }); }
- });
-
- it('keeps assembly locale on manual Reverse parts editing and clears stale-setting notices on reset while preserving diagnostics', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'studio-reverse-parts-locale-'));
-  const db = new Store(dir);
-  try {
-   db.putUpload({ view: { id: 'image', kind: 'image', name: 'image.jpg', url: '/api/media/image' }, original: '/tmp/image.jpg', mime: 'image/jpeg', prepared: { path: '/tmp/image.jpg', mimeType: 'image/jpeg' } });
-   const revAnalysis = { kind: 'photo', format: 'vertical', medium: 'photo', anchors: [], style: { composition: '', camera: '', lighting: '', color: '', texture: '', mood: '' }, subject: null, outfit: [{ description: 'shirt', locations: [] }], scene: 'street', text: [{ content: '@brand_wm', role: 'watermark', placement: '', typography: '' }], elements: [{ kind: 'prop', description: 'chair', locations: [] }], layout: '', avoid: [], direction: '', warnings: ['Catatan model Reverse.'], refusal: null };
-
-   // Job created in ID: editing Reverse parts while app is EN must keep ID output (no relocalization)
-   db.createJob({
-    id: 'rev-id-stay',
-    locale: 'id',
-    menu: 'reverse',
-    status: 'done',
-    createdAt: new Date().toISOString(),
-    runner: { runnerId: 'codex', label: 'Codex' },
-    input: { menu: 'reverse', uploadId: 'image', options: { parts: {} } },
-    uploads: [],
-    analysis: revAnalysis,
-    result: {
-     prompts: ['replica', 'template'],
-     attachments: [],
-     refusal: null,
-     warnings: ['Catatan model Reverse.', 'Watermark dan handle dibuang dari prompt: @brand_wm.', 'Diagnostik historis independen.'],
-    },
-    warningProvenance: { computed: ['Watermark dan handle dibuang dari prompt: @brand_wm.'], analysis: ['Catatan model Reverse.'] },
-    panels: [{ index: 0, text: 'replica', edited: false }, { index: 1, text: 'template', edited: false }],
-    rawEdited: false,
-   });
-
-   expect(db.appLocale()).toBe('en');
-   const s = new Service(db, () => ({
-    id: 'codex',
-    invoke: async () => ({ output: { elements: [{ kind: 'prop', description: 'chair', locations: [], boxes: [] }, { kind: 'prop', description: 'lamp', locations: [], boxes: [] }], refusal: null } }),
-   }));
-
-   const idPartsEdit = await s.setReverseParts('rev-id-stay', { 'outfit:0': { mode: 'custom', text: 'blue shirt' } });
-   expect(idPartsEdit.result?.warnings).toContain('Catatan model Reverse.');
-   expect(idPartsEdit.result?.warnings).toContain('Watermark dan handle dibuang dari prompt: @brand_wm.');
-   expect(idPartsEdit.result?.warnings).toContain('Diagnostik historis independen.');
-   expect(idPartsEdit.result?.warnings?.some((w) => w.includes('Watermarks and handles'))).toBe(false);
-   expect(idPartsEdit.result?.attachmentGuide?.[0]).toContain('Setiap prompt berdiri sendiri');
-
-   // Now add a part setting that becomes stale on regeneration in EN, then switch back to ID and reset parts
-   await s.setReverseParts('rev-id-stay', { 'element:0': { mode: 'remove' } });
-   const regeneratedEn = await s.regenerate('rev-id-stay', 'elements');
-   expect(regeneratedEn.assemblyLocale).toBe('en');
-   expect(regeneratedEn.result?.warnings).toContain('Settings were cleared for parts whose count changed.');
-   expect(regeneratedEn.result?.warnings).toContain('Watermarks and handles removed from the prompt: @brand_wm.');
-   expect(regeneratedEn.result?.warnings).toContain('Diagnostik historis independen.');
-
-   db.setAppLocale('id');
-   const resetParts = await s.setReverseParts('rev-id-stay', {});
-   expect(resetParts.result?.warnings).toContain('Catatan model Reverse.');
-   expect(resetParts.result?.warnings).toContain('Watermarks and handles removed from the prompt: @brand_wm.');
-   expect(resetParts.result?.warnings).toContain('Diagnostik historis independen.');
-   expect(resetParts.result?.warnings).not.toContain('Settings were cleared for parts whose count changed.');
-   expect(resetParts.result?.warnings?.some((w) => w.includes('Watermark dan handle'))).toBe(false);
-   expect(resetParts.result?.attachmentGuide?.[0]).toContain('Each prompt stands on its own');
   } finally { db.db.close(); rmSync(dir, { recursive: true, force: true }); }
  });
 
