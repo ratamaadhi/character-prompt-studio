@@ -12,7 +12,7 @@ export interface ImagegenBackend {
   generate(req: GenerateImageRequest): Promise<GeneratedImage>;
   availability(locale?: Locale): Promise<Pick<ImagegenStatus, 'state' | 'version' | 'reason'>>;
 }
-export type ImagegenBackendFactory = (db: Store) => Promise<ImagegenBackend>;
+export type ImagegenBackendFactory = (db: Store, engine: ImageEngineId) => Promise<ImagegenBackend>;
 
 /** Indonesian, then English. */
 type Text = [string, string];
@@ -35,11 +35,14 @@ export interface ImageEngine {
 export const IMAGEGEN_SETTINGS_KEY = 'imagegen';
 export interface ImagegenSettings {
   enabled: boolean;
-  /** Absent = Codex. */
+  /** The default, unless one is picked for the image (D48). Absent = Codex. */
   engine?: ImageEngineId;
   /** Codex account that generates; absent = the system login. */
   accountId?: string;
   /** Address of the user's ComfyUI. */
   comfyUrl?: string;
+  /** The latest test or generate on each engine. */
+  tests?: Partial<Record<ImageEngineId, ImagegenStatus['test']>>;
+  /** Written up to 0.12: the result for `engine`. */
   test?: ImagegenStatus['test'];
 }

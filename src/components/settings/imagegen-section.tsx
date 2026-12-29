@@ -117,7 +117,7 @@ export function ImagegenSection() {
 
           {status && (
             <Setting
-              label={t("Mesin", "Engine")}
+              label={t("Mesin bawaan", "Default engine")}
               hint={codex
                 ? t("gpt-image-2 lewat Codex CLI. Butuh login ChatGPT berpaket berbayar dan memakai kuotanya.", "gpt-image-2 through the Codex CLI. Requires a paid ChatGPT login and uses its quota.")
                 : t("FLUX.2 Klein 4B di ComfyUI milikmu, tanpa kuota, untuk paling banyak 4 foto per prompt. Cocok untuk draf pakaian dan latar. Wajah biasanya tidak sama dengan foto referensi, dan pose atau tangan bisa salah; pakai Codex bila itu harus tepat.", "FLUX.2 Klein 4B on your own ComfyUI, without a quota, for up to 4 photos per prompt. Good for drafts of outfits and backgrounds. Faces usually do not match the reference photos, and poses or hands can be wrong; use Codex when those must be right.")}
@@ -133,8 +133,8 @@ export function ImagegenSection() {
             </Setting>
           )}
 
-          {status && !codex && (
-            <ComfyAddress key={status.comfyUrl} saved={status.comfyUrl} busy={busy} onSave={(url) => void save(() => setComfyUrl({ data: { url } }))} />
+          {status && (
+            <ComfyAddress key={status.comfyUrl} saved={status.comfyUrl} busy={busy} optional={codex} onSave={(url) => void save(() => setComfyUrl({ data: { url } }))} />
           )}
 
           {status && (
@@ -216,7 +216,7 @@ function Setting({ label, hint, children }: { label: string; hint?: string; chil
   );
 }
 
-function ComfyAddress({ saved = "", busy, onSave }: { saved?: string; busy: boolean; onSave: (url: string) => void }) {
+function ComfyAddress({ saved = "", busy, optional, onSave }: { saved?: string; busy: boolean; optional: boolean; onSave: (url: string) => void }) {
   const { t } = useLocale();
   const [url, setUrl] = useState(saved);
 
@@ -228,7 +228,7 @@ function ComfyAddress({ saved = "", busy, onSave }: { saved?: string; busy: bool
   return (
     <Setting
       label={t("Alamat ComfyUI", "ComfyUI address")}
-      hint={t(
+      hint={(optional ? t("Opsional. Isi supaya ComfyUI bisa dipilih di tombol Generate. ", "Optional. Fill it in to choose ComfyUI on the Generate button. ") : "") + t(
         "Prompt dan foto referensi dikirim ke alamat ini, dan fotonya tetap tersimpan di folder input ComfyUI. ComfyUI tidak punya login, jadi pakai alamat di komputer ini atau jaringan pribadimu.",
         "Prompts and reference photos are sent to this address, and the photos stay in ComfyUI's input folder. ComfyUI has no sign-in, so use an address on this computer or your private network.",
       )}

@@ -58,7 +58,7 @@ Salah satu dari berikut:
 
 FFmpeg untuk mengolah video sudah disertakan di installer. Bila agent tidak terdeteksi, isi path-nya di **Pengaturan → Runner & tes vision**.
 
-Generate gambar punya syarat tambahan. Pilih salah satu mesin di **Pengaturan → Generate gambar**:
+Generate gambar punya syarat tambahan. Atur mesin bawaannya di **Pengaturan → Generate gambar**. Bila alamat ComfyUI juga diisi, mesin bisa dipilih per job di tombol Generate.
 
 - **Codex** (bawaan): versi 0.175.0 atau lebih baru dengan login ChatGPT berpaket berbayar.
 - **ComfyUI**: server ComfyUI yang sedang berjalan dengan model FLUX.2 Klein 4B. File yang belum ada disebutkan di Pengaturan. Prompt dan foto referensi dikirim ke alamat yang Anda isi dan fotonya tersimpan di sana. ComfyUI tidak punya login, jadi pakai alamat di komputer sendiri atau jaringan pribadi.

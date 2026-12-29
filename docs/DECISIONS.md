@@ -324,6 +324,7 @@ Disetujui pemilik 2026-12-28 setelah laporan pengguna yang gagal memeriksa updat
 - **Pesan.** Batas permintaan, koneksi gagal, dan unduhan gagal punya pesan sendiri, dengan tautan ke halaman unduhan di situs (D30). Tautan itu tidak muncul bila verifikasi rilis gagal.
 
 ## D45 — ComfyUI sebagai pilihan mesin Generate gambar, Codex tetap bawaan (mengubah D22)
+*Bagian "mesin hanya dipilih di Pengaturan" digantikan oleh D48.*
 
 Disetujui pemilik 2026-12-28 setelah uji di RTX 3060 12 GB dengan satu job Composer berisi tiga foto. Belum dibangun saat keputusan ini dicatat.
 
@@ -362,3 +363,14 @@ Disetujui pemilik 2026-12-29. Reverse sebelumnya memberi tiga prompt dan puluhan
 - **Job lama** tetap bisa dibuka, disalin, disunting teksnya, dan dipakai Generate. Isinya tidak bisa diganti sampai gambarnya dianalisis ulang.
 - **MCP.** `get_reverse_content` dan `set_reverse_content` menggantikan `get_reverse_parts`, `set_reverse_parts`, dan `refine_reverse_part`.
 - **Hasil uji.** Enam gambar (dua ilustrasi bangunan, poster makanan, kolase karakter, foto jalanan, poster kutipan) dibuat ulang dengan isi baru, satu hasil per gambar. Isi utama terbaca benar di semuanya dan gayanya terbawa. Kekurangan yang terlihat: ketebalan garis dan huruf serta warna latar bisa bergeser.
+
+## D48 — Mesin Generate bisa dipilih per job; Pengaturan menentukan bawaannya (mengubah D45)
+
+Disetujui pemilik 2026-12-29. Sebelumnya mesin hanya bisa diganti di Pengaturan untuk semua job, dan terkunci selama masih ada gambar yang dibuat.
+
+- **Tombol.** Bila alamat ComfyUI terisi, menu di samping **Generate gambar** memuat pilihan mesin di Karakter, Composer, dan Reverse. Nama mesin yang dipakai selalu terlihat di tombol. Tanpa alamat ComfyUI, pilihannya tidak muncul. Rasio tetap khusus Reverse (D28).
+- **Lingkup.** Pilihan berlaku untuk semua prompt di job itu sampai halaman dimuat ulang, lalu kembali ke mesin bawaan. Dengan begitu kuota Codex tidak terpakai karena pilihan lama.
+- **Kesiapan.** Mesin lain diperiksa saat menu dibuka. Mesin yang belum siap tidak bisa dipilih dan alasannya ditampilkan. App tetap tidak pernah berpindah mesin sendiri.
+- **Antrean.** Setiap permintaan menyimpan mesinnya, dan tiap mesin punya antrean sendiri (Codex dua, ComfyUI satu). Mesin bawaan boleh diganti kapan saja; alamat ComfyUI tetap terkunci selama masih ada gambar untuk ComfyUI.
+- **Hasil uji** disimpan per mesin.
+- **MCP.** `generate_image` dan `get_imagegen_status` menerima `engine` opsional. Dialog persetujuan menyebut mesinnya, dan permintaan yang disetujui tetap memakai mesin itu.

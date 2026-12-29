@@ -3,7 +3,7 @@ import { panelName, picksGenerateRatio } from "../lib/imagegen-names.ts";
 import { createHash } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
-import { IMAGE_RATIOS, type ImageRatio } from "../core/prompt/ratio.ts";
+import { IMAGE_RATIOS } from "../core/prompt/ratio.ts";
 import { failedTestBlocks, IMAGE_ENGINES, IMAGEGEN_STATES } from "../core/runner/imagegen-availability.ts";
 import type { Generation, ImagegenStatus, Job } from "./contract.ts";
 import { IMAGEGEN_TEST_PROMPT, type GenerationSnapshot } from "./imagegen.server.ts";
@@ -50,11 +50,14 @@ const nonEmptyString = (message: string) => z.string().trim().min(1, message);
 
 // ---------- Input schemas ----------
 
+const engineInput = z.enum(IMAGE_ENGINES).optional();
+
 export const imagegenStatusInputSchema = z.strictObject({
   refresh: z
     .boolean()
     .optional()
-    .describe("Paksa periksa ulang mesin generate yang dipilih."),
+    .describe("Paksa periksa ulang mesin generate."),
+  engine: engineInput.describe("Mesin yang diperiksa; kosong berarti mesin bawaan di Pengaturan."),
 });
 
 export const generationIdInputSchema = z.strictObject({
@@ -75,6 +78,7 @@ export const generateImageInputSchema = z.strictObject({
     .optional()
     .default("auto")
     .describe(`Rasio gambar hasil, khusus Reverse (${IMAGE_RATIOS.join(", ")}). Karakter dan Composer harus auto: rasionya mengikuti prompt, ubah lewat ratios di update_job_analysis.`),
+  engine: engineInput.describe("Mesin untuk gambar ini. Isi hanya bila pengguna memintanya; kosong berarti mesin bawaan di Pengaturan."),
   requestId: nonEmptyString("requestId tidak boleh kosong.")
     .optional()
     .describe("ID permintaan opsional untuk idempotensi saat pengulangan panggilan."),
@@ -128,9 +132,10 @@ function inFlightMap(store: Store): Map<string, InFlightGeneration> {
   return map;
 }
 
-function generationPayloadHash(jobId: string, panelIndex: number, ratio: ImageRatio): string {
+/** An absent `engine` is left out of the JSON, so requests recorded before it existed still match. */
+function generationPayloadHash({ jobId, panelIndex, ratio, engine }: z.infer<typeof generateImageInputSchema>): string {
   return createHash("sha256")
-    .update(JSON.stringify({ jobId, panelIndex, ratio }))
+    .update(JSON.stringify({ jobId, panelIndex, ratio, engine }))
     .digest("hex");
 }
 
@@ -395,14 +400,14 @@ async function handleStatus(
   secrets: string[],
   storeDir?: string,
 ): Promise<McpImagegenStatusView> {
-  const { refresh } = parseWithIndonesianError(imagegenStatusInputSchema, data ?? {});
+  const { refresh, engine } = parseWithIndonesianError(imagegenStatusInputSchema, data ?? {});
   const budget = createDeadline(services);
   const statusTimeoutMs = budget(
     resolveTimeoutMs(services.statusTimeoutMs, DEFAULT_STATUS_TIMEOUT_MS),
     "Pemeriksaan status generate gambar melewati batas waktu.",
   );
   const status = await withTimeout(
-    studio.imagegen.getStatus(refresh ?? false),
+    studio.imagegen.getStatus(refresh ?? false, engine),
     statusTimeoutMs,
     "Pemeriksaan status generate gambar melewati batas waktu.",
   );
@@ -436,8 +441,9 @@ async function handleGenerate(
   secrets: string[],
   storeDir?: string,
 ): Promise<McpGenerationView> {
-  const { jobId, panelIndex, ratio, requestId } = parseWithIndonesianError(generateImageInputSchema, data);
-  const payloadHash = generationPayloadHash(jobId, panelIndex, ratio);
+  const input = parseWithIndonesianError(generateImageInputSchema, data);
+  const { jobId, panelIndex, ratio, engine, requestId } = input;
+  const payloadHash = generationPayloadHash(input);
   const budget = createDeadline(services);
   const statusTimeoutMs = resolveTimeoutMs(services.statusTimeoutMs, DEFAULT_STATUS_TIMEOUT_MS);
   const confirmTimeoutMs = resolveTimeoutMs(services.confirmTimeoutMs, DEFAULT_CONFIRM_TIMEOUT_MS);
@@ -477,7 +483,7 @@ async function handleGenerate(
     }
 
     const initialSnapshot = await withTimeout(
-      studio.imagegen.prepareGenerate(jobId, panelIndex, ratio, { refreshStatus: true }),
+      studio.imagegen.prepareGenerate(jobId, panelIndex, ratio, { engine, refreshStatus: true }),
       budget(statusTimeoutMs, "Pemeriksaan kesiapan generate gambar melewati batas waktu."),
       "Pemeriksaan kesiapan generate gambar melewati batas waktu.",
     );
@@ -656,7 +662,7 @@ export function registerImagegenTools(
   }
 
   register("get_imagegen_status", IMAGEGEN_MCP_PATHS.status, "Cek Kesiapan Generate Gambar",
-    "Memeriksa mesin generate yang dipilih, kesiapannya, dan hasil uji terakhir tanpa memakai kuota.",
+    "Memeriksa mesin generate bawaan atau yang disebut, kesiapannya, dan hasil uji terakhir tanpa memakai kuota.",
     imagegenStatusInputSchema, mcpImagegenStatusOutputSchema, true);
   register("get_generation", IMAGEGEN_MCP_PATHS.get, "Ambil Hasil Generate",
     "Mengambil status, prompt, urutan lampiran, dan ID Galeri hasil generate.",
@@ -665,7 +671,7 @@ export function registerImagegenTools(
     "Membatalkan generate yang masih antre atau berjalan.",
     generationIdInputSchema, mcpGenerationOutputSchema, false);
   register("generate_image", IMAGEGEN_MCP_PATHS.generate, "Generate Gambar",
-    "Mengajukan satu gambar dari panel Karakter, Composer, atau Reverse. Menunggu konfirmasi lokal atas prompt, rasio, dan lampiran yang akan dipakai.",
+    "Mengajukan satu gambar dari panel Karakter, Composer, atau Reverse. Menunggu konfirmasi lokal atas mesin, prompt, rasio, dan lampiran yang akan dipakai.",
     generateImageInputSchema, mcpGenerationOutputSchema, false, true);
   register("test_imagegen", IMAGEGEN_MCP_PATHS.test, "Uji Generate Gambar",
     "Menjalankan satu uji (memakai kuota bila lewat Codex) setelah pengguna menyetujui dialog lokal. Gambar uji dibuang.",

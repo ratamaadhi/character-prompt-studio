@@ -145,10 +145,10 @@ Ditambahkan 2026-12-13 (D23). Rencana: [URL-IMPORT-PLAN.md](URL-IMPORT-PLAN.md).
 
 ## Generate gambar
 
-Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md). Pilihan mesin ComfyUI ditambahkan 2026-12-28 (D45).
+Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md). Pilihan mesin ComfyUI ditambahkan 2026-12-28 (D45), dan bisa dipilih per job sejak 2026-12-29 (D48).
 
 - Prompt Karakter (Base, Sheet), Composer (tiap varian), dan Reverse bisa dibuat menjadi gambar **hasil akhir** lewat mesin pilihan user. Motion tidak.
-- **Mesin:** Codex `$imagegen` (gpt-image-2, bawaan) atau ComfyUI milik user lewat alamatnya. App tidak pernah berpindah mesin sendiri. Mesin dan alamat hanya diubah di Pengaturan, dan tidak bisa diganti selama masih ada gambar yang dibuat.
+- **Mesin:** Codex `$imagegen` (gpt-image-2, bawaan) atau ComfyUI milik user lewat alamatnya. App tidak pernah berpindah mesin sendiri. Mesin bawaan dan alamat ComfyUI diatur di Pengaturan. Bila alamat ComfyUI terisi, mesin bisa dipilih per job di menu tombol Generate sampai halaman dimuat ulang. Alamat ComfyUI tidak bisa diganti selama masih ada gambar yang dibuat di sana.
 - **Syarat Codex:** versi ≥ 0.175.0 dengan login ChatGPT berpaket berbayar.
 - **Syarat ComfyUI:** server berjalan dengan file FLUX.2 Klein 4B. Workflow bawaan menerima paling banyak 4 foto; prompt dengan foto lebih banyak ditolak sebelum ada yang dikirim. Ukuran gambar sekitar 1 megapiksel mengikuti rasio yang tertulis di prompt, atau bentuk foto pertama bila tidak tertulis. Workflow buatan sendiri belum tersedia.
 - Runner analisis job boleh apa saja.
@@ -167,7 +167,7 @@ Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md). Pil
 - **Riwayat:** kartu job menampilkan thumbnail hasil terbaru dan jumlah hasil.
 - **Data per hasil:** teks prompt persis yang dikirim, urutan lampiran, rasio, versi Codex, model, waktu, dan durasi.
 - **Pengaturan → Generate gambar:**
-  - Pilihan mesin. Untuk ComfyUI ada kolom alamat, peringatan bahwa foto dikirim ke alamat itu dan tersimpan di sana, serta catatan bahwa hasilnya cocok untuk draf pakaian dan latar, wajah biasanya tidak sama dengan foto referensi, dan pose atau tangan bisa salah.
+  - Pilihan mesin bawaan dan kolom alamat ComfyUI, peringatan bahwa foto dikirim ke alamat itu dan tersimpan di sana, serta catatan bahwa hasilnya cocok untuk draf pakaian dan latar, wajah biasanya tidak sama dengan foto referensi, dan pose atau tangan bisa salah.
   - Status otomatis. Codex: terpasang, versi cukup, dan jenis login. ComfyUI: bisa dihubungi, serta file model dan node yang belum ada. Dicek saat app mulai dan saat Pengaturan dibuka; ComfyUI yang belum siap dicek lagi saat user kembali ke jendela app.
   - Tombol **Uji generate** opsional; lewat Codex memakai kuota.
   - Saklar untuk menyembunyikan fitur.

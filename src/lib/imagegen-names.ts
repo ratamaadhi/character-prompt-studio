@@ -6,7 +6,7 @@ import type { ImageEngineId } from "../core/runner/imagegen-availability.ts";
 import type { Menu, UploadOrigin } from "../server/contract.ts";
 
 export const ENGINE_NAMES: Record<ImageEngineId, string> = { codex: "Codex", comfyui: "ComfyUI" };
-const ENGINE_MODELS: Record<ImageEngineId, string> = { codex: "gpt-image-2", comfyui: "FLUX.2 Klein 4B" };
+export const ENGINE_MODELS: Record<ImageEngineId, string> = { codex: "gpt-image-2", comfyui: "FLUX.2 Klein 4B" };
 
 /** The engine and model a generated image was made with; undefined for uploads and imports. */
 export function madeWith(origin: UploadOrigin | undefined): string | undefined {

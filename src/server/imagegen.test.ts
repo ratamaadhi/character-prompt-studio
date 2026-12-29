@@ -409,33 +409,59 @@ describe('ComfyUI as the engine', () => {
     }
   });
 
-  it('keeps the engine and address while an image is generated', async () => {
+  it('keeps the address while ComfyUI has images to make, and a result per engine', async () => {
     job();
     const s = service();
     await s.imagegen.setComfyUrl('127.0.0.1:1');
-    const { id } = await s.imagegen.generate('job', 0, 'auto');
+    const { id } = await s.imagegen.generate('job', 0, 'auto', 'comfyui');
     await until(() => calls.length === 1);
-    await expect(s.imagegen.setEngine('comfyui')).rejects.toThrow(/still being generated/);
     await expect(s.imagegen.setComfyUrl('127.0.0.1:2')).rejects.toThrow(/still being generated/);
     s.imagegen.cancel(id);
     await until(() => db.generation(id).status === 'cancelled');
-    // A result says nothing about another engine.
+    // Written by 0.12: one result, for the engine chosen then.
     db.setSetting(IMAGEGEN_SETTINGS_KEY, { ...db.setting<object>(IMAGEGEN_SETTINGS_KEY), test: { passed: true, testedAt: 'x' } });
     const status = await s.imagegen.setEngine('comfyui');
     expect(status).toMatchObject({ engine: 'comfyui', comfyUrl: 'http://127.0.0.1:1' });
     expect(status.test).toBeUndefined();
+    expect((await s.imagegen.getStatus(false, 'codex')).test).toMatchObject({ passed: true });
     await expect(s.imagegen.setComfyUrl('file:///etc')).rejects.toThrow(/invalid/);
   });
 
-  it('refuses an approved request once the engine has changed', async () => {
+  it('makes one image on another engine than the default, without waiting for the default', async () => {
+    job();
+    const engines: string[] = [];
+    const s = new Service(db, undefined, undefined, async (_, engine) => { engines.push(engine); return backend; });
+    await s.imagegen.setComfyUrl('127.0.0.1:1');
+    const codex = [await s.imagegen.generate('job', 0, 'auto'), await s.imagegen.generate('job', 0, 'auto'), await s.imagegen.generate('job', 0, 'auto')];
+    const comfy = [await s.imagegen.generate('job', 1, 'auto', 'comfyui'), await s.imagegen.generate('job', 1, 'auto', 'comfyui')];
+    await until(() => calls.length === 3);
+    // Two on Codex and one on ComfyUI at a time; the third Codex request does not hold ComfyUI up.
+    expect([...codex, ...comfy].map((g) => db.generation(g.id).status)).toEqual(['running', 'running', 'queued', 'running', 'queued']);
+    expect(comfy[0]!.engine).toBe('comfyui');
+    expect((await s.imagegen.getStatus()).engine).toBe('codex');
+    // Changing the default leaves what was asked for on its engine.
+    await s.imagegen.setEngine('comfyui');
+    calls.find((c) => c.req.prompt === 'sheet prompt')!.release();
+    await until(() => db.generation(comfy[0]!.id).status === 'done');
+    expect(db.generation(comfy[0]!.id).image?.origin).toMatchObject({ engine: 'comfyui' });
+    expect(db.generation(codex[2]!.id)).toMatchObject({ status: 'queued', engine: 'codex' });
+    expect(new Set(engines)).toEqual(new Set(['codex', 'comfyui']));
+    await expect(s.imagegen.generate('job', 0, 'auto', 'midjourney' as never)).rejects.toThrow(/Unknown image engine/);
+    s.imagegen.cancel(codex[2]!.id);
+    await until(() => calls.length === 4);
+  });
+
+  it('keeps an approved request on the engine that was approved, but not at another address', async () => {
     job();
     const s = service();
-    const approved = await s.imagegen.prepareGenerate('job', 0, 'auto');
-    expect(approved.engine).toBe('codex');
     await s.imagegen.setComfyUrl('127.0.0.1:1');
+    const codex = await s.imagegen.prepareGenerate('job', 0, 'auto');
+    const comfy = await s.imagegen.prepareGenerate('job', 0, 'auto', { engine: 'comfyui' });
     await s.imagegen.setEngine('comfyui');
-    await expect(s.imagegen.generateFromSnapshot(approved)).rejects.toThrow(/engine changed/);
-    expect(db.generations()).toEqual([]);
+    await s.imagegen.setComfyUrl('127.0.0.1:2');
+    await expect(s.imagegen.generateFromSnapshot(comfy)).rejects.toThrow(/address changed/);
+    expect((await s.imagegen.generateFromSnapshot(codex)).engine).toBe('codex');
+    await until(() => calls.length === 1);
   });
 
   it('names the engine a check was made for, even when it changed meanwhile', async () => {

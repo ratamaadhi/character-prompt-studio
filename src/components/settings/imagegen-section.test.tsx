@@ -20,11 +20,12 @@ const show = (status: ImagegenStatus) => {
 beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
 
-it("shows the ComfyUI address only when ComfyUI is the engine", async () => {
+it("offers the ComfyUI address as optional while Codex is the default", async () => {
   show(codex);
   await waitFor(() => expect(screen.getByRole("button", { name: "Test generate" })).toHaveProperty("disabled", false));
   expect(screen.getByText("ChatGPT")).toBeTruthy();
-  expect(screen.queryByLabelText("ComfyUI address")).toBeNull();
+  expect(screen.getByLabelText("ComfyUI address")).toBeTruthy();
+  expect(screen.getByText(/Optional\. Fill it in to choose ComfyUI/)).toBeTruthy();
 });
 
 it("saves the address and names what ComfyUI lacks", async () => {

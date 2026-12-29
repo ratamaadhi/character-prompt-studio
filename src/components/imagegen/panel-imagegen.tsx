@@ -11,16 +11,18 @@ import {
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ImagePreview } from "@/components/workspace/image-preview";
 import { IMAGE_RATIOS } from "@/core/prompt/ratio";
-import { isActiveGeneration, madeWith, ratioLabel as formatRatioLabel, readiness, picksGenerateRatio, readRatio, useImagegenStatus, writeRatio } from "@/lib/imagegen";
+import { ENGINE_MODELS, ENGINE_NAMES, isActiveGeneration, loadOtherEngine, madeWith, ratioLabel as formatRatioLabel, readiness, picksGenerateRatio, readRatio, useJobEngine, writeRatio } from "@/lib/imagegen";
 import { panelMediaReason } from "@/lib/job-media";
 import { useLocale } from "@/lib/locale";
 import { trashGalleryItems, useGalleryChanged } from "@/lib/media-trash";
 import { cn } from "@/lib/utils";
 import { cancelGeneration, generateImage } from "@/server/api";
+import type { ImageEngineId } from "@/core/runner/imagegen-availability";
 import type { Generation, ImageRatio, Job } from "@/server/contract";
 
 export interface PanelImagegenProps {
@@ -30,22 +32,23 @@ export interface PanelImagegenProps {
   onChange: () => void;
 }
 
-/** "Generate gambar" beside "Salin prompt", with a ratio menu where the prompt has no ratio setting (Reverse). Hidden when switched off or for Motion. */
+/** "Generate gambar" beside "Salin prompt", with a menu for the engine (when ComfyUI is set up) and for the ratio where the prompt has none (Reverse). Hidden when switched off or for Motion. */
 export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps) {
   const { locale, t } = useLocale();
-  const status = useImagegenStatus();
+  const { status, choices, pick } = useJobEngine(job.id, locale);
   const state = readiness(status, job.menu, locale);
   const [ratio, setRatio] = useState<ImageRatio>("auto");
   const [busy, setBusy] = useState(false);
   const picksRatio = picksGenerateRatio(job.menu);
   useEffect(() => setRatio(picksRatio ? readRatio(job.menu) : "auto"), [job.menu, picksRatio]);
-  if (!state.show) return null;
+  if (!state.show || !status) return null;
+  const { engine } = status;
   const blocked = state.ready ? panelMediaReason(job, panelIndex, locale) : state.reason;
 
   async function generate() {
     setBusy(true);
     try {
-      await generateImage({ data: { jobId: job.id, panelIndex, ratio } });
+      await generateImage({ data: { jobId: job.id, panelIndex, ratio, engine } });
       onChange();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("Generate gambar gagal dimulai.", "Could not start image generation."));
@@ -54,13 +57,20 @@ export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps
     }
   }
 
+  const picksEngine = choices.length > 0;
+  const hasMenu = picksEngine || picksRatio;
   const ratioLabel = formatRatioLabel(ratio, locale);
+  const menuLabel = [
+    ...(picksEngine ? [`${t("Mesin", "Engine")}: ${ENGINE_NAMES[engine]}`] : []),
+    ...(picksRatio ? [`${t("Rasio gambar", "Image aspect ratio")}: ${ratioLabel}`] : []),
+  ].join(", ");
+  const shown = [...(picksEngine ? [ENGINE_NAMES[engine]] : []), ...(picksRatio && ratio !== "auto" ? [ratioLabel] : [])].join(" · ");
   return (
     <div className="flex flex-1 items-center gap-0.5 sm:flex-none">
       <Button
         type="button"
         variant="secondary"
-        className={cn("flex-1 sm:flex-none", picksRatio && "rounded-r-md")}
+        className={cn("flex-1 sm:flex-none", hasMenu && "rounded-r-md")}
         disabled={!!blocked || busy}
         title={blocked ?? undefined}
         onClick={() => void generate()}
@@ -68,30 +78,46 @@ export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps
         {busy ? <Loader2Icon className="animate-spin" /> : <ImagePlusIcon />}
         {t("Generate gambar", "Generate image")}
       </Button>
-      {picksRatio && (
-        <DropdownMenu>
+      {hasMenu && (
+        <DropdownMenu onOpenChange={(open) => { if (open && picksEngine) void loadOtherEngine().catch(() => {}); }}>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="secondary" className="rounded-l-md px-3 tabular-nums" disabled={!!blocked} aria-label={t(`Rasio gambar: ${ratioLabel}`, `Image aspect ratio: ${ratioLabel}`)}>
-              {ratio === "auto" ? null : <span className="text-xs font-semibold">{ratioLabel}</span>}
+            <Button type="button" variant="secondary" className="rounded-l-md px-3 tabular-nums" disabled={!!blocked && !picksEngine} aria-label={menuLabel}>
+              {shown && <span className="text-xs font-semibold">{shown}</span>}
               <ChevronDownIcon />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-40">
-            <DropdownMenuLabel className="text-xs text-muted-foreground">{t("Rasio gambar", "Image aspect ratio")}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={ratio}
-              onValueChange={(value) => {
-                const next = value as ImageRatio;
-                setRatio(next);
-                writeRatio(job.menu, next);
-              }}
-            >
-              {IMAGE_RATIOS.map((value) => (
-                <DropdownMenuRadioItem key={value} value={value} className="tabular-nums">
-                  {formatRatioLabel(value, locale)}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
+          <DropdownMenuContent align="end" className="w-auto max-w-72 min-w-40">
+            {picksEngine && <>
+              <DropdownMenuLabel>{t("Mesin", "Engine")}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={engine} onValueChange={(value) => pick(value as ImageEngineId)}>
+                {choices.map((choice) => (
+                  <DropdownMenuRadioItem key={choice.engine} value={choice.engine} disabled={!!choice.reason}>
+                    <span className="flex min-w-0 flex-col">
+                      <span>{ENGINE_NAMES[choice.engine]}{choice.isDefault && ` ${t("(bawaan)", "(default)")}`}</span>
+                      <span className="text-xs text-pretty text-muted-foreground">{choice.reason ?? ENGINE_MODELS[choice.engine]}</span>
+                    </span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </>}
+            {picksEngine && picksRatio && <DropdownMenuSeparator />}
+            {picksRatio && <>
+              <DropdownMenuLabel>{t("Rasio gambar", "Image aspect ratio")}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={ratio}
+                onValueChange={(value) => {
+                  const next = value as ImageRatio;
+                  setRatio(next);
+                  writeRatio(job.menu, next);
+                }}
+              >
+                {IMAGE_RATIOS.map((value) => (
+                  <DropdownMenuRadioItem key={value} value={value} className="tabular-nums">
+                    {formatRatioLabel(value, locale)}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </>}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
@@ -102,7 +128,7 @@ export function GenerateButton({ job, panelIndex, onChange }: PanelImagegenProps
 /** Images made from this panel, newest last, plus what is queued or running and the latest failure. */
 export function GenerationStrip({ job, panelIndex, onChange }: PanelImagegenProps) {
   const { locale, t } = useLocale();
-  const status = useImagegenStatus();
+  const { status } = useJobEngine(job.id, locale);
   const state = readiness(status, job.menu, locale);
   useGalleryChanged(onChange);
   const generations = useMemo(() => (job.generations ?? []).filter((g) => g.panelIndex === panelIndex), [job.generations, panelIndex]);

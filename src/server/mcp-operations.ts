@@ -357,6 +357,7 @@ export const mcpGenerationSchema = z.object({
   jobId: z.string(),
   panelIndex: z.number(),
   status: z.enum(generationStatuses),
+  engine: z.enum(IMAGE_ENGINES).optional().describe("Mesin yang dipilih untuk gambar ini."),
   ratio: z.enum(IMAGE_RATIOS),
   createdAt: z.string(),
   startedAt: z.string().optional(),
