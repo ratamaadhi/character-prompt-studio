@@ -116,13 +116,14 @@ describe("isKnownComputedWarning", () => {
           direction: "",
           refusal: null,
         },
-        { frameGrid: { label: "@image_1", image: img.image } },
+        { frameGrid: { label: "@image_1", image: img.image }, objects: "drop" },
         locale,
       );
       expect((motionRes.warnings ?? []).length).toBeGreaterThanOrEqual(5);
       for (const w of motionRes.warnings ?? []) {
         expect(isKnownComputedWarning(w, "motion")).toBe(true);
       }
+      expect(isKnownComputedWarning(motion.RETIRED_MOTION_WARNINGS.objectBound[locale], "motion")).toBe(true);
     }
 
     // Reverse: brands left out (excludes model notes)

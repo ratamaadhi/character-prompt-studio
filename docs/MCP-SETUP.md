@@ -158,6 +158,7 @@ Sebutkan file dengan path lengkap di komputer Anda.
 - "Pakai Prompt Studio: analisis `/path/foto.jpg` di menu Karakter dengan runner Codex, lalu tampilkan prompt Base dan Sheet."
 - "Composer preset Ganti Outfit: identitas dari `/path/model.jpg`, outfit dari `/path/baju.jpg`."
 - "Impor video dari URL ini, potong 15 detik mulai 0:05, lalu buat prompt Motion dengan foto `/path/karakter.jpg`."
+- "Ekspor video referensi job Motion terakhir tanpa suara ke `/path/gerakan.mp4`."
 - "Reverse `/path/poster.png`, lalu ganti subjeknya menjadi kucing oranye."
 - "Ubah rasio Base job terakhir menjadi 4:5, lalu generate gambarnya."
 

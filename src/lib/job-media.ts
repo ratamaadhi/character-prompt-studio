@@ -1,5 +1,6 @@
 import { translate, type Locale } from "../core/locale.ts";
 import { isOutfitPhoto, isStepPanel, separatesOutfit, STEP_PANELS, type Step } from "../core/prompt/composer.ts";
+import { attachmentGuideFor } from "../core/prompt/motion.ts";
 import type { Job, JobInput, Upload } from "../server/contract.ts";
 
 /** The labels and uploads a job was started with, in order. */
@@ -22,6 +23,23 @@ export function usableUpload(job: Pick<Job, "uploads">, uploadId: string | undef
 /** What an attachment tile shows for an upload. */
 export function attachmentMedia(upload: Upload | undefined): { url?: string; name?: string; deleted?: true } {
   return upload ? { url: upload.url, name: upload.name, ...(upload.deletedAt ? { deleted: true as const } : {}) } : {};
+}
+
+/** What a Motion job uses in Flow, in order: the video being edited, then the photo added to it (D49). */
+export function motionMedia(job: Pick<Job, "input" | "uploads" | "result">) {
+  if (job.input.menu !== "motion") return [];
+  const { photoUploadId, videoUploadId } = job.input;
+  const media = (order: number, label: "@video_1" | "@image_1", kind: "video" | "image", uploadId: string) => {
+    const upload = job.uploads.find((u) => u.id === uploadId);
+    return { order, label, kind, uploadId, upload, name: upload?.name ?? job.result?.attachments.find((a) => a.label === label)?.name };
+  };
+  return [media(1, "@video_1", "video", videoUploadId), media(2, "@image_1", "image", photoUploadId)];
+}
+
+/** Flow steps for a Motion job in the active language, whichever language it was made in. */
+export function motionGuide(job: Pick<Job, "input" | "uploads" | "result">, locale: Locale): string[] {
+  const [video, photo] = motionMedia(job);
+  return attachmentGuideFor(photo?.uploadId ? { photoName: photo.name } : null, video?.name, locale);
 }
 
 /** Why this job cannot be analysed or sent to an image model again; null when all its media exist (D32). */

@@ -5,12 +5,12 @@ import { randomUUID, createHash } from 'node:crypto';
 import sharp from 'sharp';
 import type * as z from 'zod';
 import { mkdir, writeFile, rm, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { MEDIA_EXTENSIONS, sniffMediaBytes } from '../core/media/url-import.ts';
 import { UrlImport, parseUrlOrigin, isHosted } from './url-import.server.ts';
 import { prepareImage } from '../core/media/resize.ts';
 import { ensureThumbnail } from '../core/media/thumbnail.ts';
-import { probeVideo, extractFrameGrid, checkFfmpeg, ensureVideoPoster } from '../core/media/frames.ts';
+import { probeVideo, extractFrameGrid, checkFfmpeg, ensureSilentVideo, ensureVideoPoster } from '../core/media/frames.ts';
 import { detectRunners, resolveRunnerCommand } from '../core/runner/detect.ts';
 import { Agents } from './agents.server.ts';
 import { accountEnv, hasToken, listAccountModels } from '../core/agents/account.ts';
@@ -253,6 +253,14 @@ export class Service {
    catch { /* sharp cannot read it: serve the original */ }
   }
   return {path:u.original,mime:u.mime,size:(await stat(u.original)).size};
+ }
+ /** A copy of an uploaded video without sound, for Flow's video editor (D49). */
+ async silentVideo(id:string): Promise<MediaFile> {
+  const u=this.db.upload(id);
+  if(u.view.kind!=='video') throw new Error(this.db.uiText('Salinan tanpa suara hanya tersedia untuk video.', 'A silent copy is available only for videos.'));
+  const path=join(this.db.dir,'media',id,`silent${extname(u.original)}`);
+  await ensureSilentVideo(u.original,path,{locale:this.db.appLocale()});
+  return {path,mime:u.mime,size:(await stat(path)).size};
  }
  async choices(refresh = false): Promise<RunnerChoice[]> {
   if (refresh) this.modelLists.clear();

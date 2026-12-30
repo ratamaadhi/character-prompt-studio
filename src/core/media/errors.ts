@@ -41,6 +41,7 @@ export type MediaMessage =
   | { id: "ffmpeg-missing" }
   | { id: "ffprobe-missing" }
   | { id: "video-poster-failed" }
+  | { id: "video-silent-failed" }
   | { id: "video-unreadable" }
   | { id: "video-no-stream" }
   | { id: "video-duration-unreadable" }
@@ -98,6 +99,8 @@ export function formatMediaMessage(spec: MediaMessage, locale: Locale): string {
       return translate(locale, "ffprobe belum terpasang atau tidak ditemukan.", "Could not find ffprobe.");
     case "video-poster-failed":
       return translate(locale, "ffmpeg gagal membuat gambar pratinjau video.", "ffmpeg could not create the video preview.");
+    case "video-silent-failed":
+      return translate(locale, "ffmpeg gagal membuat salinan video tanpa suara.", "ffmpeg could not create the silent video copy.");
     case "video-unreadable":
       return translate(locale, "Video tidak bisa dibaca. Coba file MP4 atau MOV lain.", "Could not read the video. Try a different MP4 or MOV file.");
     case "video-no-stream":

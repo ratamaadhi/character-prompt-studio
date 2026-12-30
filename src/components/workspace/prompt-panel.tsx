@@ -1,4 +1,4 @@
-import { CheckIcon, ChevronDownIcon, Loader2Icon, PencilLineIcon, SlidersHorizontalIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, DownloadIcon, Loader2Icon, PencilLineIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview";
 import { promptTextHash } from "@/core/prompt/shared";
 import { useLocale } from "@/lib/locale";
+import { silentFileName, silentVideoUrl } from "@/lib/media-url";
 import { BLOCK_WORD_LIMIT, PromptText, blockWords, type PromptChange } from "@/lib/prompt-marks";
 import { clockTime } from "@/lib/use-job";
 import { formatRunnerError } from "@/lib/runner-error";
@@ -463,6 +464,7 @@ export function PromptPanel({
 /** Attach in Flow in order — the copy drip lands here. */
 export function FlowStrip({ attachments, guide, pulse }: { attachments: PanelAttachment[]; guide?: string[]; pulse?: boolean }) {
   const { t } = useLocale();
+  const video = attachments.find((a) => a.kind === "video" && a.url && !a.deleted);
   return (
     <section
       data-drip-target
@@ -489,6 +491,13 @@ export function FlowStrip({ attachments, guide, pulse }: { attachments: PanelAtt
             <li key={g}>{g}</li>
           ))}
         </ul>
+      )}
+      {video?.url && (
+        <Button asChild variant="secondary" size="sm" className="mt-3 bg-card">
+          <a href={silentVideoUrl(video.url)} download={silentFileName(video.name ?? "video.mp4")}>
+            <DownloadIcon /> {t("Unduh video tanpa suara", "Download silent video")}
+          </a>
+        </Button>
       )}
     </section>
   );

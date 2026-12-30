@@ -19,13 +19,17 @@ import { avoid, realism } from "./realism.ts";
 import { warningTemplate, warningText, type WarningCatalog } from "./warning-text.ts";
 
 export const id = "motion";
-export const version = "2.1.0";
+export const version = "2.2.0";
 
 export const styleOptions = ["raw-mobile", "cinematic", "studio-clean"] as const;
 export type MotionStyle = (typeof styleOptions)[number];
 
 export const motionSpeedOptions = ["normal", "slow-motion", "fast-paced"] as const;
 export type MotionSpeed = (typeof motionSpeedOptions)[number];
+
+/** What happens to an object the person in the video handles: it stays in the clip, or Flow is told to remove it (D49). */
+export const objectOptions = ["keep", "drop"] as const;
+export type ObjectMode = (typeof objectOptions)[number];
 
 export type SceneOverride =
   | { mode: "same-as-image" }
@@ -45,6 +49,8 @@ export interface Input {
   style?: MotionStyle;
   scene?: SceneOverride;
   motionSpeed?: MotionSpeed;
+  /** Defaults to "keep". */
+  objects?: ObjectMode;
 }
 
 const fields = {
@@ -55,11 +61,11 @@ const fields = {
   motion: z.string().describe("Concise motion phrase or clauses, at most 50 words; no full sentences or repeated source references."),
   expression: z.string().describe("Concise expression phrase or clauses, at most 12 words; no full sentences or repeated source references."),
   outfit: z.string().describe("Concise outfit phrase or clauses, at most 45 words; no full sentences or repeated source references."),
-  clothDynamics: z.string().describe("Concise clothDynamics phrase or clauses, at most 10 words; no full sentences or repeated source references."),
+  clothDynamics: z.string().describe("Noun phrase naming only what moves, e.g. 'her shirt, loose hair and bag strap', at most 10 words; no verbs."),
   environment: z.string().describe("Concise environment phrase or clauses, at most 25 words; no full sentences or repeated source references."),
   lighting: z.string().describe("Concise lighting phrase or clauses, at most 12 words; no full sentences or repeated source references."),
   camera: z.string().describe("Concise camera phrase or clauses, at most 20 words; no full sentences or repeated source references."),
-  objectBoundMotion: z.boolean(),
+  objectBoundMotion: z.boolean().describe("True when the video subject holds, plays, operates, sits on or leans on any object, such as a guitar, phone or chair."),
   strippedReferenceItems: z.array(z.string()),
   variants: z.array(z.string().describe("Variation phrase, at most 20 words.")),
   direction: z.string().describe("Concise direction phrase or clauses, at most 35 words; no full sentences or repeated source references."),
@@ -91,31 +97,50 @@ const PRONOUN_FORMS: Record<
   it: { subject: "It", possessive: "its", execute: "executes", be: "is" },
 };
 
+/** Replaces the photo's setting and light in the request schema when the user describes a new scene. */
+const NEW_SCENE_FIELDS = {
+  environment: z.string().describe("The requested new scene in English with every detail the user gave, starting with an article ('a quiet city park with...'), at most 40 words; never the setting of either image."),
+  lighting: z.string().describe("Light that fits the new scene, at most 12 words; never the light of either image."),
+};
+
 const SLOT_GUIDANCE: Record<Slot, string> = {
   identity: "Describe only the subject's visible traits from @image_1 without guessing real identity.",
   pronoun: "Choose 'she', 'he', 'they', or 'it' solely from visible evidence in @image_1.",
   skinTone: "Describe visible skin tone (or coat/surface coloring for animals) from @image_1.",
   bodyProportions: "Describe visible body build and proportions from @image_1.",
-  motion: "Give a chronological beat-by-beat breakdown across all 9 frames, dropping video props.",
+  motion: "Give a chronological beat-by-beat breakdown across all 9 frames, following the object rule.",
   expression: "Describe gaze shifts, blinking, smiles, or head tilts from the grid; '' if already in motion.",
   outfit: "Describe ONLY clothing, accessories, and headwear/hair visible in @image_1.",
-  clothDynamics: "Name what moves with inertia in @image_1 (e.g. 'the fabric and loose hair strands').",
-  environment: "Describe the background setting locked from @image_1 (or new-scene if overridden).",
-  lighting: "Describe ambient lighting from @image_1; '' if already captured in environment.",
+  clothDynamics: "Name what moves with inertia in @image_1 as nouns only (e.g. 'the fabric and loose hair strands').",
+  environment: "Describe the background setting locked from @image_1, or the requested new scene in English.",
+  lighting: "Describe ambient lighting from @image_1, or the light of the requested new scene; '' if already captured in environment.",
   camera: "Describe camera motion/angle/distance from the grid; include 'no zoom, no pan' if static.",
-  objectBoundMotion: "True only if reference motion interacts with props/set-pieces absent in @image_1.",
-  strippedReferenceItems: "List any reference props, overlays, captions, or set pieces you stripped.",
+  objectBoundMotion: "True if the reference subject handles any object, following the object rule.",
+  strippedReferenceItems: "List what must not appear in the result, following the object rule.",
   variants: "Provide distinct motion/framing focus notes matching the requested variant count.",
   direction: "Translate user notes into English preserving @image_k mentions; '' when none.",
 };
 
-const systemFor = (locale: Locale) => [
+const OBJECT_RULE: Record<ObjectMode, string> = {
+  keep:
+    "Handled objects stay in the video: name each one plainly in motion together with the grip or " +
+    "contact, and do not list it in strippedReferenceItems. List only captions and overlays there.",
+  drop:
+    "Handled objects are removed: describe pure body and hand mechanics in motion without naming " +
+    "them, and list each one in strippedReferenceItems along with captions and overlays. A seat or " +
+    "support that carries the body stays, so do not list it. Never list clothing, body features or " +
+    "background either.",
+};
+
+const systemFor = (locale: Locale, objects: ObjectMode, scene: SceneOverride) => [
   safetyFor(locale),
   "Keep each displayed block under 80 words; follow the field budgets. Use concise clauses or phrases, not full sentences, and do not repeat source references in clause fields.",
   "You analyze inputs for a Motion Control video prompt following the Skenario B Lock Rule:",
   "1. LOCKED FROM @image_1 (when attached): face structure, eyes, skin tone, identity, body build",
-  "and proportions, exact clothing, accessories, visible hair or headwear, background environment,",
-  "and ambient lighting.",
+  "and proportions, exact clothing, accessories, visible hair or headwear.",
+  scene.mode === "new-scene"
+    ? "The background and lighting come from the new scene the user describes instead."
+    : "The background environment and ambient lighting are locked from it too.",
   "2. TRANSFERRED FROM THE 3x3 FRAME GRID: read the 9 evenly spaced frames strictly in reading",
   "order (left to right, top to bottom). Never summarize from a single frame; preserve the",
   "chronological beat sequence of body movement, weight shifts, steps, hand/arm gestures,",
@@ -123,11 +148,12 @@ const systemFor = (locale: Locale) => [
   "3. CLOTH & ACCESSORY DYNAMICS: clothing, loose hair, and any head accessories visibly present",
   "in @image_1 must flow, ripple, and drape naturally with momentum without clipping. Never",
   "assume or invent a hijab or headwear unless it is actually visible in @image_1.",
-  "4. NO REFERENCE LEAKS: never import the grid subject's identity, outfit, background, props,",
-  "burned-in captions, scoreboards, subtitles, or set pieces into the output.",
-  "5. OBJECT-BOUND MOTION: when the reference subject interacts with an object absent from @image_1",
-  "(e.g., steering wheel, phone, desk), set objectBoundMotion=true, transfer pure body/hand",
-  "mechanics with the object dropped, and list stripped items in strippedReferenceItems.",
+  "4. NO REFERENCE LEAKS: never import the grid subject's identity, outfit, background,",
+  "burned-in captions, scoreboards, or subtitles into the output.",
+  "5. OBJECTS: an object is handled when the reference subject holds, plays, operates, sits on or",
+  "leans on it (e.g., guitar, phone, steering wheel, chair); clothing and hair are not objects. Set",
+  "objectBoundMotion=true whenever the video shows a handled object, whatever @image_1 shows.",
+  OBJECT_RULE[objects],
   "6. CAMERA NEGATIVES & FRAMING: output stays vertical 9:16; carry reference camera angle and",
   "distance into camera, and explicitly state negatives ('no zoom, no pan') when static.",
   "7. PRONOUNS: determine pronoun ('she', 'he', 'they', 'it') from visible evidence; never hardcode.",
@@ -147,6 +173,7 @@ function setup(input: Input) {
     style: input.style ?? "raw-mobile",
     scene: input.scene ?? ({ mode: "same-as-image" } as const),
     motionSpeed: input.motionSpeed ?? "normal",
+    objects: input.objects ?? "keep",
   };
 }
 
@@ -158,7 +185,7 @@ function buildAnalysisPrompt(input: Input): string {
     lines.push(
       "Analyze @image_1 as the character anchor photo and @image_2 as a 3x3 grid of nine",
       "chronological frames (left-to-right, top-to-bottom) from the <=15s reference video.",
-      "Lock identity, body, outfit, environment, and lighting solely from @image_1.",
+      `Lock identity, body, ${scene.mode === "new-scene" ? "and outfit" : "outfit, environment, and lighting"} solely from @image_1.`,
       "Extract motion, expression, and camera movement solely from @image_2.",
     );
   } else {
@@ -174,14 +201,15 @@ function buildAnalysisPrompt(input: Input): string {
 
   lines.push(
     "In the 3x3 grid, inspect in order: body actions frame by frame, hand/arm gestures,",
-    "head turns, expression changes, and camera angle/tracking. Drop any video props, captions,",
-    "or overlays, listing them in strippedReferenceItems.",
+    "head turns, expression changes, and camera angle/tracking. Follow the object rule for",
+    "anything the subject handles.",
   );
 
   if (scene.mode === "new-scene") {
     lines.push(
-      `Scene override active (new-scene): set environment to "${scene.description.trim()}"`,
-      "and harmonize lighting for that setting instead of locking background from the photo.",
+      `New scene requested by the user: "${scene.description.trim()}".`,
+      "Write environment as that scene in English, translating it when needed and keeping every detail.",
+      "Write lighting that fits that scene. Do not describe the setting or light of the photo or the video.",
     );
   }
 
@@ -192,8 +220,7 @@ function buildAnalysisPrompt(input: Input): string {
   if (n > 1) {
     lines.push(
       `Provide exactly ${n} distinct motion/camera variation focus notes in variants`,
-      "(consistent with the reference; if objectBoundMotion is true and plausible, one variant",
-      "may suggest keeping the shared set piece).",
+      "(consistent with the reference).",
     );
   } else {
     lines.push("Set variants to [] because only 1 primary prompt is requested.");
@@ -211,12 +238,12 @@ function buildAnalysisPrompt(input: Input): string {
 
 /** Build the structured analysis request for all slots from a photo and 3x3 video frame grid. */
 export function buildAnalysisRequest(input: Input, locale: Locale = "id") {
-  const { images } = setup(input);
+  const { images, objects, scene } = setup(input);
   return {
-    system: systemFor(locale),
+    system: systemFor(locale, objects, scene),
     prompt: buildAnalysisPrompt(input),
     images: images.map((item) => item.image),
-    schema: analysisSchema,
+    schema: scene.mode === "new-scene" ? analysisSchema.extend(NEW_SCENE_FIELDS) : analysisSchema,
     schemaName: "motion_analysis",
   };
 }
@@ -231,7 +258,7 @@ export function buildSlotRequest(slot: Slot, input: Input, currentAnalysis: Anal
       `Regenerate ONLY "${slot}". Guidance: ${SLOT_GUIDANCE[slot]}`,
       `Existing analysis context: ${JSON.stringify(currentAnalysis)}`,
     ].join("\n"),
-    schema: z.strictObject({ [slot]: fields[slot], refusal: refusalField }),
+    schema: z.strictObject({ [slot]: base.schema.shape[slot], refusal: refusalField }),
     schemaName: `motion_${slot}`,
   };
 }
@@ -284,6 +311,43 @@ function formatMotionSlot(analysis: Analysis, speed: MotionSpeed, hasPhoto: bool
   );
 }
 
+/** Says what happens to handled objects; empty when there are none. Runners list objects to remove more reliably than they set the flag. */
+function formatObjectSlot(analysis: Analysis, objects: ObjectMode, hasPhoto: boolean): string {
+  if (objects === "keep") {
+    if (!analysis.objectBoundMotion) return "";
+    return "Every object handled in @video_1 stays exactly as filmed, with the same grip and contact points.";
+  }
+  const p = hasPhoto ? PRONOUN_FORMS[analysis.pronoun] : PRONOUN_FORMS.they;
+  const items = analysis.strippedReferenceItems.map((item) => inline(normalizeClause(item))).filter(Boolean);
+  if (!items.length && !analysis.objectBoundMotion) return "";
+  return (
+    `Remove ${items.length ? joinList(items) : "every handled object"} seen in @video_1, so ` +
+    `${p.subject.toLowerCase()} ${p.execute} the same body motion without them.`
+  );
+}
+
+function joinList(items: string[]): string {
+  return items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : (items[0] ?? "");
+}
+
+/** Clauses about things that hold still ("cap stays") or restrictions ("no clipping") name nothing that moves. */
+const STILL_CLAUSE = /^(?:no|not|none|without|with)\b|\b(?:stays?|keeps?|remains?)\b/i;
+/** From the verb on. Words that are also garment nouns ("sweatshirt creases and sleeves") only count when no noun follows. */
+const VERB_TAIL =
+  /(?:\s+\w+ly)?(?:^|\s+)(?:(?:moves?|sways?|swings?|flows?|shifts?|bobs?|bounces?|flutters?|settles?|stretch(?:es)?|is|are)\b|(?:creases?|ripples?|ruffles?|drapes?)\b(?=\s*$|\s+(?:\w+ly|with|as|at|over|in)\b)|(?:moving|swaying|swinging|flowing|bouncing|rippling|draping)\b(?=\s*$|\s+(?:\w+ly|with|as)\b)).*$/i;
+
+/** The template supplies the verbs, so only the moving things are kept: "Hair sways; bag moves" becomes "hair and bag". */
+function movingParts(clothDynamics: string): string {
+  const parts = normalizeClause(clothDynamics)
+    .split(/[;,.]\s+/)
+    .map((clause) => clause.replace(/^and\s+/i, ""))
+    .filter((clause) => !STILL_CLAUSE.test(clause))
+    .map((clause) => inline(clause.replace(VERB_TAIL, "").trim()))
+    .filter(Boolean);
+  // A last part such as "hair and bag" already closes the list.
+  return (parts.at(-1)?.includes(" and ") ? parts.join(", ") : joinList(parts)) || "the fabric";
+}
+
 function formatOutfitSlot(analysis: Analysis, hasPhoto: boolean): string {
   if (!hasPhoto) {
     return (
@@ -294,7 +358,7 @@ function formatOutfitSlot(analysis: Analysis, hasPhoto: boolean): string {
   }
   const p = PRONOUN_FORMS[analysis.pronoun];
   const outfit = inline(stripTrailingSourceRef(normalizeClause(analysis.outfit), "@image_1"), { dropArticle: true });
-  const dynamics = inline(normalizeClause(analysis.clothDynamics)) || "the fabric";
+  const dynamics = movingParts(analysis.clothDynamics);
 
   if (analysis.pronoun === "it") {
     return (
@@ -321,7 +385,8 @@ function formatSceneCameraSlot(
 
   let locationPhrase: string;
   if (scene.mode === "new-scene") {
-    const targetScene = inline(normalizeClause(scene.description));
+    // The runner's English version; the user's own words only when an edit left it empty.
+    const targetScene = inline(normalizeClause(analysis.environment) || normalizeClause(scene.description));
     locationPhrase = lighting ? `${targetScene} under ${lighting}` : targetScene;
   } else if (!hasPhoto) {
     locationPhrase =
@@ -338,12 +403,22 @@ function formatSceneCameraSlot(
   );
 }
 
-function formatRealismTail(style: MotionStyle, pronoun: Pronoun): string {
-  const surface = pronoun === "it" ? "animal" : "skin";
-  return `${SLOT_6_PREFIX}, ${realism(surface, { video: style })}. Avoid ${avoid(surface, "video").join(", ")}.`;
+const STATIC_CAMERA = /\b(static|tripod|locked-off|stationary|fixed)\b/i;
+const CAMERA_NEGATIVE = /\bno\s+(zoom|pan|tilt|drift|camera movement)\b/i;
+const MOVING_CAMERA = /\b(hand-?held|shak\w+|track\w*|follow\w*|dolly|push-?in|pull-?back|orbit\w*|pan|pans|panning|zoom\w*)\b/i;
+
+/** A camera that neither moves nor shakes; "no zoom, no handheld shake" does not count as movement. */
+function isStillCamera(camera: string): boolean {
+  if (MOVING_CAMERA.test(camera.replace(/\b(?:no|without)\s+[^,;.]+/gi, ""))) return false;
+  return STATIC_CAMERA.test(camera) || CAMERA_NEGATIVE.test(camera);
 }
 
-/** Flow attachment instructions for display, using the original filenames. */
+function formatRealismTail(style: MotionStyle, pronoun: Pronoun, camera: string): string {
+  const surface = pronoun === "it" ? "animal" : "skin";
+  return `${SLOT_6_PREFIX}, ${realism(surface, { video: style, stillCamera: isStillCamera(camera) })}. Avoid ${avoid(surface, "video").join(", ")}.`;
+}
+
+/** Flow steps for display, using the original filenames: the video is edited, the photo is its reference (D49). */
 export function attachmentGuideFor(
   photo: { photoName?: string | undefined } | null,
   videoName?: string,
@@ -351,18 +426,20 @@ export function attachmentGuideFor(
 ): string[] {
   const photoSuffix = photo?.photoName?.trim() ? ` (${photo.photoName.trim()})` : "";
   const videoSuffix = videoName?.trim() ? ` (${videoName.trim()})` : "";
-  const anchor = photo
-    ? translate(locale,
-      `@image_1: Lampirkan foto karakter${photoSuffix} pertama di Google Flow sebagai anchor yang dikunci.`,
-      `@image_1: Attach the character photo${photoSuffix} first in Google Flow to lock the character's identity.`)
-    : translate(locale,
-      "@image_1: Lampirkan foto anchor karakter pertama di Google Flow (sheet turnaround mengunci identitas lebih baik daripada satu foto).",
-      "@image_1: Attach the character reference first in Google Flow. A turnaround sheet preserves identity better than a single photo.");
   return [
-    anchor,
     translate(locale,
-      `@video_1: Lampirkan video referensi asli${videoSuffix} kedua di Google Flow sebagai referensi gerak (jangan lampirkan grid frame 3x3 hasil analisis).`,
-      `@video_1: Attach the original reference video${videoSuffix} second in Google Flow for motion. Use the video itself instead of the 3×3 analysis grid.`),
+      `@video_1: Buka video referensi${videoSuffix} di Google Flow sebagai video yang diedit. Pakai salinan tanpa suara karena Flow bisa menolak video yang berisi suara.`,
+      `@video_1: Open the reference video${videoSuffix} in Google Flow as the video to edit. Use the silent copy, because Flow may reject a video with sound.`),
+    photo
+      ? translate(locale,
+        `@image_1: Tambahkan foto karakter${photoSuffix} sebagai referensi, lalu tempel prompt.`,
+        `@image_1: Add the character photo${photoSuffix} as a reference, then paste the prompt.`)
+      : translate(locale,
+        "@image_1: Tambahkan foto karakter sebagai referensi, lalu tempel prompt. Sheet turnaround mengunci identitas lebih baik daripada satu foto.",
+        "@image_1: Add a character reference, then paste the prompt. A turnaround sheet preserves identity better than a single photo."),
+    translate(locale,
+      "Flow mengedit video sampai 10 detik, atau 15 detik di paket berbayar.",
+      "Flow edits videos of up to 10 seconds, or 15 seconds on paid plans."),
   ];
 }
 
@@ -374,11 +451,9 @@ export const MOTION_WARNINGS = {
       "sebagai @image_1 di Flow. Sheet turnaround mengunci identitas lebih baik daripada satu foto.",
     en: "No identity reference was provided. In Flow, clothing and background will follow the image you attach as @image_1. A turnaround sheet preserves identity better than a single photo.",
   },
-  objectBound: {
-    id:
-      "Gerakan di video referensi bergantung pada objek; objeknya dibuang dan hanya gerak tubuh " +
-      "yang dipakai. Minta varian dengan properti itu hanya bila foto anchor punya adegan yang sama.",
-    en: "The reference motion depends on an object. Only body movement is transferred. Request a variation with the prop only if the character reference shares that setting.",
+  objectDropped: {
+    id: "Prompt meminta Flow membuang objek yang dipegang di video, tetapi objeknya bisa tetap muncul. Periksa hasilnya.",
+    en: "The prompt asks Flow to remove the object handled in the video, but it may still appear. Check the result.",
   },
   staticCamera: {
     id: "Deskripsi kamera statis sebaiknya menyebut larangan secara eksplisit (mis. 'no zoom, no pan').",
@@ -398,6 +473,16 @@ export const MOTION_WARNINGS = {
   },
 } as const satisfies WarningCatalog;
 
+/** No longer written, but still stored in jobs made before D49. */
+export const RETIRED_MOTION_WARNINGS = {
+  objectBound: {
+    id:
+      "Gerakan di video referensi bergantung pada objek; objeknya dibuang dan hanya gerak tubuh " +
+      "yang dipakai. Minta varian dengan properti itu hanya bila foto anchor punya adegan yang sama.",
+    en: "The reference motion depends on an object. Only body movement is transferred. Request a variation with the prop only if the character reference shares that setting.",
+  },
+} as const satisfies WarningCatalog;
+
 /** Run mechanical QA checks derived from the skill checklist on an assembled prompt. */
 export function auditPrompt(prompt: string, analysis: Analysis, input: Input, locale: Locale = "id"): string[] {
   const warnings: string[] = [];
@@ -406,13 +491,7 @@ export function auditPrompt(prompt: string, analysis: Analysis, input: Input, lo
     warnings.push(warningText(locale, MOTION_WARNINGS.noAnchor));
   }
 
-  if (analysis.objectBoundMotion) {
-    warnings.push(warningText(locale, MOTION_WARNINGS.objectBound));
-  }
-
-  const staticCam = /\b(static|tripod|locked-off|stationary|fixed)\b/i.test(analysis.camera);
-  const hasNegatives = /\bno\s+(zoom|pan|tilt|drift|camera movement)\b/i.test(analysis.camera);
-  if (staticCam && !hasNegatives) {
+  if (isStillCamera(analysis.camera) && !CAMERA_NEGATIVE.test(analysis.camera)) {
     warnings.push(warningText(locale, MOTION_WARNINGS.staticCamera));
   }
 
@@ -443,7 +522,7 @@ export function auditPrompt(prompt: string, analysis: Analysis, input: Input, lo
 
 /** Assemble the validated per-slot analysis into final single-paragraph Motion prompts. */
 export function assemble(analysis: Analysis, input: Input, locale: Locale = "id"): PromptResult {
-  const { hasPhoto, n, style, scene, motionSpeed } = setup(input);
+  const { hasPhoto, n, style, scene, motionSpeed, objects } = setup(input);
   const flowImages = input.photo ? [input.photo] : [];
   const attachmentGuide = attachmentGuideFor(input.photo ? { photoName: input.photo.name } : null, input.videoName, locale);
 
@@ -471,27 +550,29 @@ export function assemble(analysis: Analysis, input: Input, locale: Locale = "id"
     outfit: limitFragments([analysis.outfit], "Outfit", trimWarnings, locale, trimmedBlocks)[0]!,
   };
   const direction = normalizeClause(analysis.direction);
-  const baseSentences = [
-    SLOT_1_FRAME,
-    formatSubjectSlot(limited, hasPhoto),
-    formatMotionSlot(limited, motionSpeed, hasPhoto),
-    formatOutfitSlot(limited, hasPhoto),
-    formatSceneCameraSlot(analysis, scene, hasPhoto),
-    ...(direction ? [`Additional direction: ${direction}.`] : []),
-  ];
-  const tail = formatRealismTail(style, hasPhoto ? analysis.pronoun : "they");
-
-  const prompts = Array.from({ length: n }, (_, i) => {
-    const variantClause = n > 1 ? normalizeClause(analysis.variants[i] ?? "") : "";
+  const objectSentence = formatObjectSlot(analysis, objects, hasPhoto);
+  const tail = formatRealismTail(style, hasPhoto ? analysis.pronoun : "they", analysis.camera);
+  const render = (variant: string, object: string) => {
     const parts = [
-      ...baseSentences,
-      ...(variantClause ? [`Motion variation: ${variantClause}.`] : []),
+      SLOT_1_FRAME,
+      formatSubjectSlot(limited, hasPhoto),
+      formatMotionSlot(limited, motionSpeed, hasPhoto),
+      object,
+      formatOutfitSlot(limited, hasPhoto),
+      formatSceneCameraSlot(analysis, scene, hasPhoto),
+      ...(direction ? [`Additional direction: ${direction}.`] : []),
+      ...(variant ? [`Motion variation: ${variant}.`] : []),
       tail,
     ];
     return normalizeTokens(parts.join(" ").replace(/\s+/g, " ").trim());
-  });
+  };
 
-  const warnings = [...trimWarnings, ...auditPrompt(prompts[0] ?? "", analysis, input, locale)];
+  const variants = Array.from({ length: n }, (_, i) => (n > 1 ? normalizeClause(analysis.variants[i] ?? "") : ""));
+  const prompts = variants.map((variant) => render(variant, objectSentence));
+  // The object sentence names what to remove on purpose, so the leak check reads the prompt without it.
+  const audits = variants.flatMap((variant) => auditPrompt(render(variant, ""), analysis, input, locale));
+  const objectWarning = objects === "drop" && objectSentence ? [warningText(locale, MOTION_WARNINGS.objectDropped)] : [];
+  const warnings = [...trimWarnings, ...objectWarning, ...new Set(audits)];
 
   return {
     prompts,

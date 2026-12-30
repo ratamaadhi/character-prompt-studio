@@ -4,7 +4,7 @@ import * as z from 'zod';
 import { resolveLocale, translate } from '../src/core/locale.ts';
 import type { Job, StartJobRequest, Upload } from '../src/server/contract.ts';
 import { registerJobTools } from '../src/server/mcp-tools.ts';
-import { registerWorkspaceTools } from '../src/server/mcp-workspace-tools.ts';
+import { registerWorkspaceTools, type MediaVariant } from '../src/server/mcp-workspace-tools.ts';
 import { registerImagegenTools } from '../src/server/mcp-imagegen.ts';
 import { registerImportTools } from '../src/server/mcp-import.ts';
 import { registerAdminTools } from '../src/server/mcp-admin.ts';
@@ -55,7 +55,7 @@ async function call<T>(path: string, data: FormData | object, signal?: AbortSign
   return await (await send(path, data, signal)).json() as T;
 }
 
-async function transferMedia(_operation: string, input: { uploadId: string; variant?: 'original' | 'preview'; destination?: string }, signal?: AbortSignal) {
+async function transferMedia(_operation: string, input: { uploadId: string; variant?: MediaVariant; destination?: string }, signal?: AbortSignal) {
   return transferLocalMedia(
     input,
     {

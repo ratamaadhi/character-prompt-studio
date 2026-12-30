@@ -2,11 +2,12 @@ import { stat } from "node:fs/promises";
 import * as z from "zod";
 import type { ReverseContentEdits } from "./contract.ts";
 import { filterAndSortGalleryItems } from "../lib/gallery.ts";
-import { PREVIEW_SIDE, THUMBNAIL_SIDE } from "../lib/media-url.ts";
+import { PREVIEW_SIDE, silentFileName, THUMBNAIL_SIDE } from "../lib/media-url.ts";
 import type { MediaFile } from "./media-response.server.ts";
 import { projectJob, projectUpload, runnerSelectionSchema, type McpUploadView } from "./mcp-operations.ts";
 import {
   WORKSPACE_MCP_PATHS,
+  type MediaVariant,
   archiveJobsInputSchema,
   duplicateJobInputSchema,
   editPanelTextInputSchema,
@@ -80,7 +81,7 @@ function previewFileName(originalName: string): string {
 }
 
 /**
- * Mencari berkas media internal (original atau preview WebP) untuk dilayani oleh handler biner terautentikasi.
+ * Mencari berkas media internal (original, preview WebP, atau video tanpa suara) untuk dilayani oleh handler biner terautentikasi.
  * Mengembalikan path internal hanya bagi pemanggil server, tidak pernah dikembalikan langsung oleh handleWorkspaceMcp.
  */
 export async function resolveWorkspaceMediaFile(
@@ -89,7 +90,7 @@ export async function resolveWorkspaceMediaFile(
 ): Promise<{
   file: MediaFile;
   upload: McpUploadView;
-  variant: "original" | "preview";
+  variant: MediaVariant;
   fileName: string;
 }> {
   const { uploadId, variant = "original" } = parseInput(mediaLookupInputSchema, data);
@@ -97,12 +98,14 @@ export async function resolveWorkspaceMediaFile(
   const file = variant === "preview" ? stored.view.kind === "video"
     ? await studio.media(uploadId, THUMBNAIL_SIDE)
     : await studio.preview(uploadId, PREVIEW_SIDE)
+    : variant === "silent" ? await studio.silentVideo(uploadId)
     : await studio.media(uploadId);
+  const { name } = stored.view;
   return {
     file,
     upload: projectUpload(stored.view),
     variant,
-    fileName: variant === "preview" ? previewFileName(stored.view.name) : stored.view.name,
+    fileName: variant === "preview" ? previewFileName(name) : variant === "silent" ? silentFileName(name) : name,
   };
 }
 

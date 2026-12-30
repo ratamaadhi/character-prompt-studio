@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MediaError } from "./errors.ts";
-import { checkFfmpeg, ensureVideoPoster, extractFrameGrid, MAX_GRID_SIDE, probeVideo } from "./frames.ts";
+import { checkFfmpeg, ensureSilentVideo, ensureVideoPoster, extractFrameGrid, MAX_GRID_SIDE, probeVideo } from "./frames.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -59,6 +59,18 @@ describe("frames", () => {
     expect((await sharp(poster).stats()).channels[0]!.mean).toBeGreaterThan(200);
     await rm(video);
     await expect(ensureVideoPoster(video, poster)).resolves.toBeUndefined();
+  });
+
+  it.skipIf(!hasFfmpeg)("copies a video without its sound and reuses the copy", async () => {
+    const video = join(workDir, "with-sound.mp4");
+    const silent = join(workDir, "with-sound-silent.mp4");
+    await execFileAsync(ffmpegStatus.ffmpegPath!, ["-y", "-v", "error", "-f", "lavfi", "-i", "color=red:size=320x180:rate=25:duration=1", "-f", "lavfi", "-i", "sine=duration=1", "-pix_fmt", "yuv420p", video]);
+    await ensureSilentVideo(video, silent);
+    const { stdout } = await execFileAsync(ffmpegStatus.ffprobePath!, ["-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", silent]);
+    expect(stdout.trim()).toBe("video");
+    expect((await probeVideo(silent)).duration).toBeCloseTo((await probeVideo(video)).duration, 1);
+    await rm(video);
+    await expect(ensureSilentVideo(video, silent)).resolves.toBeUndefined();
   });
 
   it.skipIf(!hasFfmpeg)("checkFfmpeg detects installed ffmpeg and ffprobe versions", () => {

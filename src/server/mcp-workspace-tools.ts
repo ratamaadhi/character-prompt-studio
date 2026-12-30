@@ -41,7 +41,7 @@ export interface WorkspaceMcpOptions {
 
 export interface WorkspaceMediaInput {
   uploadId: string;
-  variant?: "original" | "preview";
+  variant?: MediaVariant;
   destination?: string;
 }
 
@@ -92,6 +92,8 @@ const reverseItemStates = ["original", "ai", "user", "removed"] as const satisfi
 const galleryKinds = ["all", "image", "video", "generated"] as const;
 const gallerySorts = ["lastUsed", "created"] as const;
 const mediaVariants = ["original", "preview"] as const;
+const exportVariants = [...mediaVariants, "silent"] as const;
+export type MediaVariant = (typeof exportVariants)[number];
 const composerDraftSlots = ["identity", "variants", "outfit", "scene", "light", "direction"] as const;
 
 const regeneratableSlots = [
@@ -284,12 +286,12 @@ export const exportMediaInputSchema = z.strictObject({
   destination: nonEmptyString("Path tujuan ekspor wajib diisi.")
     .refine(isAbsoluteLocalPath, "Path tujuan ekspor harus berupa path absolut lokal.")
     .describe("Path absolut lokal file tujuan untuk menyimpan hasil ekspor."),
-  variant: z.enum(mediaVariants).optional().describe("Varian media yang diekspor: original (bawaan) atau preview."),
+  variant: z.enum(exportVariants).optional().describe("Varian media yang diekspor: original (bawaan), preview, atau silent (video tanpa suara, untuk diedit di Flow)."),
 });
 
 export const mediaLookupInputSchema = z.strictObject({
   uploadId: nonEmptyString("uploadId media wajib diisi."),
-  variant: z.enum(mediaVariants).optional(),
+  variant: z.enum(exportVariants).optional(),
 });
 
 // ---------- Output schemas & safe projections ----------
@@ -479,7 +481,7 @@ export const mcpSettingsOutputSchema = z.object({
 export const mcpMediaLookupOutputSchema = z.object({
   upload: mcpUploadOutputSchema,
   uploadId: z.string(),
-  variant: z.enum(mediaVariants),
+  variant: z.enum(exportVariants),
   fileName: z.string(),
   mimeType: z.string(),
   size: z.number(),
@@ -489,7 +491,7 @@ export const mcpMediaLookupOutputSchema = z.object({
 
 export const mcpMediaPreviewOutputSchema = z.object({
   uploadId: z.string(),
-  variant: z.enum(mediaVariants),
+  variant: z.enum(exportVariants),
   fileName: z.string().optional(),
   mimeType: z.string(),
   size: z.number().optional(),
@@ -502,7 +504,7 @@ export const mcpMediaPreviewOutputSchema = z.object({
 export const mcpMediaExportOutputSchema = z.object({
   exported: z.boolean(),
   uploadId: z.string(),
-  variant: z.enum(mediaVariants),
+  variant: z.enum(exportVariants),
   fileName: z.string().optional(),
   mimeType: z.string().optional(),
   size: z.number().optional(),
@@ -1138,7 +1140,7 @@ export function registerWorkspaceTools(
           const img = extractBase64Image(raw);
           const structured = mcpMediaPreviewOutputSchema.parse({
             uploadId: typeof raw.uploadId === "string" ? raw.uploadId : args.uploadId,
-            variant: raw.variant === "original" || raw.variant === "preview" ? raw.variant : variant,
+            variant: exportVariants.find((known) => known === raw.variant) ?? variant,
             ...(typeof raw.fileName === "string"
               ? { fileName: redactSensitiveText(raw.fileName) }
               : typeof raw.name === "string"
@@ -1189,7 +1191,7 @@ export function registerWorkspaceTools(
     {
       title: "Ekspor Media ke Path Lokal",
       description:
-        "Menyalin media dari Galeri (asli atau pratinjau) ke path lokal absolut tujuan melalui transport biner terautentikasi.",
+        "Menyalin media dari Galeri (asli, pratinjau, atau video tanpa suara) ke path lokal absolut tujuan melalui transport biner terautentikasi.",
       inputSchema: exportMediaInputSchema,
       outputSchema: mcpMediaExportOutputSchema,
       annotations: edit,
@@ -1216,7 +1218,7 @@ export function registerWorkspaceTools(
         const structured = mcpMediaExportOutputSchema.parse({
           exported: typeof raw.exported === "boolean" ? raw.exported : typeof raw.ok === "boolean" ? raw.ok : true,
           uploadId: typeof raw.uploadId === "string" ? raw.uploadId : args.uploadId,
-          variant: raw.variant === "original" || raw.variant === "preview" ? raw.variant : variant,
+          variant: exportVariants.find((known) => known === raw.variant) ?? variant,
           ...(typeof raw.fileName === "string"
             ? { fileName: redactSensitiveText(raw.fileName) }
             : typeof raw.name === "string"

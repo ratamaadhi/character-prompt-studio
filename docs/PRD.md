@@ -77,8 +77,11 @@ Persyaratan runner:
 ### 3. Motion
 
 - Input: 1 foto karakter + 1 video referensi (mp4/mov). Analisis memakai potongan **maks 15 detik**; video lebih panjang membuka pemilih titik mulai (D23).
-- ffmpeg sistem mengambil 9 frame merata → satu grid 3×3 untuk runner. ffmpeg tidak ada → menu Motion menampilkan petunjuk instalasi.
+- ffmpeg mengambil 9 frame merata → satu grid 3×3 untuk runner. ffmpeg tidak ada → menu Motion menampilkan petunjuk instalasi.
 - Terkunci dari foto: identitas, tubuh, outfit, background, cahaya. Ditransfer dari video: gerak tubuh, gestur, ekspresi, gerak kamera. Pakaian dan aksesori kepala bergerak alami mengikuti gerakan.
+- Pilihan: 1–4 varian, gaya (Raw mobile, Sinematik, Studio bersih), kecepatan gerak (normal, lambat, cepat), latar dari foto atau latar baru, dan catatan. Latar baru boleh ditulis dalam bahasa apa pun; prompt memakai versi Inggrisnya.
+- **Objek di video** (D49): Pertahankan objek (default) atau Buang objek. Bila dibuang, app memperingatkan bahwa Flow bisa tetap menampilkannya.
+- Di Flow, video dibuka sebagai video yang diedit, lalu foto karakter ditambahkan sebagai referensi. App menyediakan salinan video tanpa suara untuk langkah itu (D49).
 - Output default 1 prompt `MOTION`.
 
 ### 4. Reverse

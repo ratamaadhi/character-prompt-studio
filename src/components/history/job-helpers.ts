@@ -7,7 +7,7 @@ import type { Style } from "@/core/prompt/shared";
 import type { PanelAttachment, PanelBlock } from "@/components/workspace/prompt-panel";
 import type { Job, JobStatus, Menu } from "@/server/contract";
 import { statedRatio } from "@/lib/imagegen";
-import { attachmentMedia, composerPanelMedia, namesPoseGuide, stepPhoto } from "@/lib/job-media";
+import { attachmentMedia, composerPanelMedia, motionMedia, namesPoseGuide, stepPhoto } from "@/lib/job-media";
 import { clockTime } from "@/lib/use-job";
 
 export const MENU_LABELS: Record<Menu, string> = {
@@ -123,6 +123,10 @@ export function motionSpeedLabel(speed: motion.MotionSpeed, locale: Locale = DEF
   }
 }
 
+export function motionObjectsLabel(objects: motion.ObjectMode, locale: Locale = DEFAULT_LOCALE): string {
+  return objects === "keep" ? translate(locale, "Pertahankan objek", "Keep objects") : translate(locale, "Buang objek", "Remove objects");
+}
+
 export const COMPOSER_SLOT_LABELS: { key: keyof Mapping; label: string }[] = [
   { key: "identity", label: "Identitas" },
   { key: "outfit", label: "Outfit" },
@@ -224,14 +228,10 @@ export function jobAttachments(job: Job, panelIndex = 0, locale: Locale = DEFAUL
       name: name ?? translate(locale, "Belum ada gambar", "No image yet"),
     }));
   }
-  const list = baseAttachments(job);
-  // Motion's result only lists image attachments; the reference video is always
-  // attached second in Flow, so show it in the panel and strip too.
-  if (job.input.menu === "motion" && !list.some((a) => a.label === "@video_1")) {
-    const video = job.uploads.find((u) => u.id === (job.input as { videoUploadId: string }).videoUploadId);
-    list.push({ order: list.length + 1, label: "@video_1", kind: "video", ...attachmentMedia(video) });
+  if (job.input.menu === "motion") {
+    return motionMedia(job).map(({ order, label, kind, upload, name }) => ({ order, label, kind, ...attachmentMedia(upload), ...(name ? { name } : {}) }));
   }
-  return list;
+  return baseAttachments(job);
 }
 
 function baseAttachments(job: Job): PanelAttachment[] {
@@ -245,8 +245,6 @@ function baseAttachments(job: Job): PanelAttachment[] {
       let upload = undefined;
       if (job.input.menu === "character") {
         upload = uploadById.get(job.input.uploadId);
-      } else if (job.input.menu === "motion") {
-        upload = uploadById.get(job.input.photoUploadId);
       }
       const name = a.name ?? upload?.name;
       return {
@@ -276,12 +274,7 @@ function baseAttachments(job: Job): PanelAttachment[] {
       : [];
   }
 
-  const photo = uploadById.get(job.input.photoUploadId);
-  const video = uploadById.get(job.input.videoUploadId);
-  return [
-    { order: 1, label: "@image_1", ...attachmentMedia(photo) },
-    { order: 2, label: "@video_1", kind: "video" as const, ...attachmentMedia(video) },
-  ];
+  return [];
 }
 
 const CHARACTER_PANELS = [
@@ -418,6 +411,7 @@ export function jobInputChips(job: Job, locale: Locale = DEFAULT_LOCALE): string
     `${translate(locale, "Gaya:", "Style:")} ${styleLabel(opts.style ?? "raw-mobile", locale)}`,
     translate(locale, `${variants} varian`, `${variants} ${variants === 1 ? "variant" : "variants"}`),
   ];
+  if (opts.objects) chips.push(motionObjectsLabel(opts.objects, locale));
   if (opts.scene?.mode === "new-scene") chips.push(`${translate(locale, "Latar baru:", "New scene:")} ${opts.scene.description}`);
   return chips;
 }

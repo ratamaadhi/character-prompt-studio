@@ -51,37 +51,59 @@ export interface ExtractedFrameGrid extends ImageInput {
   frameCount: number;
 }
 
-const pendingPosters = new Map<string, Promise<void>>();
+const pendingFiles = new Map<string, Promise<void>>();
 
-/** Lazily extract an autorotated early frame, sharing concurrent requests for the same poster. */
-export function ensureVideoPoster(videoPath: string, outPath: string, options?: FfmpegOptions): Promise<void> {
-  let job = pendingPosters.get(outPath);
+/** Make a file derived from a video once, sharing concurrent requests for the same output. */
+function ensureDerived(outPath: string, create: () => Promise<void>): Promise<void> {
+  let job = pendingFiles.get(outPath);
   if (!job) {
-    job = createVideoPoster(videoPath, outPath, options).finally(() => pendingPosters.delete(outPath));
-    pendingPosters.set(outPath, job);
+    job = create().finally(() => pendingFiles.delete(outPath));
+    pendingFiles.set(outPath, job);
   }
   return job;
 }
 
-async function createVideoPoster(videoPath: string, outPath: string, options?: FfmpegOptions): Promise<void> {
+/** Lazily extract an autorotated early frame. */
+export function ensureVideoPoster(videoPath: string, outPath: string, options?: FfmpegOptions): Promise<void> {
+  return ensureDerived(outPath, () => deriveFile(outPath, "video-poster-failed", async (temp) => {
+    const probe = await probeVideo(videoPath, options);
+    return ["-ss", String(Math.min(probe.duration * 0.1, 1)), "-i", videoPath, "-frames:v", "1", "-q:v", "2", temp];
+  }, async (temp) => {
+    const meta = await sharp(temp).metadata();
+    if (!meta.width || !meta.height) throw new Error("Invalid poster dimensions");
+  }, options));
+}
+
+/** Lazily copy a video without its sound; the picture is not re-encoded. */
+export function ensureSilentVideo(videoPath: string, outPath: string, options?: FfmpegOptions): Promise<void> {
+  return ensureDerived(outPath, () => deriveFile(outPath, "video-silent-failed", async (temp) =>
+    ["-i", videoPath, "-map", "0:v:0", "-c", "copy", "-movflags", "+faststart", temp], undefined, options));
+}
+
+async function deriveFile(
+  outPath: string,
+  failure: "video-poster-failed" | "video-silent-failed",
+  argsFor: (temp: string) => Promise<string[]>,
+  check: ((temp: string) => Promise<void>) | undefined,
+  options?: FfmpegOptions,
+): Promise<void> {
   if ((await stat(outPath).catch(() => undefined))?.isFile()) return;
   const env = options?.env ?? process.env;
   const ffmpegPath = await resolveBinary("ffmpeg", env);
   if (!ffmpegPath) throw mediaError("ffmpeg-missing", { id: "ffmpeg-missing" }, { locale: options?.locale });
-  const probe = await probeVideo(videoPath, options);
-  const temp = `${outPath}.${randomUUID()}.jpg`;
+  const temp = `${outPath}.${randomUUID()}${extname(outPath)}`;
+  const args = await argsFor(temp);
   try {
     await mkdir(dirname(outPath), { recursive: true, mode: 0o700 });
-    await execFileAsync(ffmpegPath, ["-y", "-v", "error", "-ss", String(Math.min(probe.duration * 0.1, 1)), "-i", videoPath, "-frames:v", "1", "-q:v", "2", temp], { env, timeout: options?.timeoutMs ?? EXTRACT_TIMEOUT_MS });
-    const meta = await sharp(temp).metadata();
-    if (!meta.width || !meta.height) throw new Error("Invalid poster dimensions");
+    await execFileAsync(ffmpegPath, ["-y", "-v", "error", ...args], { env, timeout: options?.timeoutMs ?? EXTRACT_TIMEOUT_MS });
+    await check?.(temp);
     await chmod(temp, 0o600);
     await rename(temp, outPath);
   } catch (err) {
     await rm(temp, { force: true });
     const execErr = err as NodeJS.ErrnoException & { stderr?: string };
     if (execErr.code === "ENOENT") throw mediaError("ffmpeg-missing", { id: "ffmpeg-missing" }, { cause: err, locale: options?.locale });
-    throw mediaError("ffmpeg-failed", { id: "video-poster-failed" }, { ...(execErr.stderr?.trim() ? { detail: execErr.stderr.trim() } : {}), cause: err, locale: options?.locale });
+    throw mediaError("ffmpeg-failed", { id: failure }, { ...(execErr.stderr?.trim() ? { detail: execErr.stderr.trim() } : {}), cause: err, locale: options?.locale });
   }
 }
 
