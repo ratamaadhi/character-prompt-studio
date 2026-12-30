@@ -45,14 +45,14 @@ const baseAnalysis: motion.Analysis = {
 describe("motion prompt module", () => {
   it("keeps the required public API shape and bumped version", () => {
     expect(motion.id).toBe("motion");
-    expect(motion.version).toBe("2.2.0");
+    expect(motion.version).toBe("2.3.0");
     expect(motion.objectOptions).toEqual(["keep", "drop"]);
     expect(motion.styleOptions).toEqual(["raw-mobile", "cinematic", "studio-clean"]);
     expect(motion.motionSpeedOptions).toEqual(["normal", "slow-motion", "fast-paced"]);
   });
 
   it("produces strict JSON schemas compatible with all runners", () => {
-    const mainSchema = toStrictJsonSchema(motion.analysisSchema);
+    const mainSchema = toStrictJsonSchema(motion.buildAnalysisRequest({ photo, frameGrid }).schema);
     expect(mainSchema.type).toBe("object");
     expect(mainSchema.additionalProperties).toBe(false);
 
@@ -69,7 +69,9 @@ describe("motion prompt module", () => {
       "lighting",
       "camera",
       "objectBoundMotion",
+      "photoObjects",
       "strippedReferenceItems",
+      "overlays",
       "variants",
       "direction",
     ];
@@ -296,7 +298,7 @@ describe("motion prompt module", () => {
     const dropped: motion.Analysis = {
       ...guitarist,
       motion: "right hand moving in a steady strumming rhythm at waist height",
-      strippedReferenceItems: ["Electric guitar", "burned-in caption"],
+      strippedReferenceItems: ["Electric guitar", "Phone"],
     };
 
     it("keeps them by default without a warning", () => {
@@ -310,15 +312,51 @@ describe("motion prompt module", () => {
     it("names what to remove and warns that it may still appear", () => {
       const res = motion.assemble(dropped, { photo, frameGrid, objects: "drop" });
       expect(res.prompts[0]).toContain(
-        "Remove electric guitar and burned-in caption seen in @video_1, so he executes the same body motion without them.",
+        "Remove electric guitar and phone seen in @video_1, so he executes the same body motion without them.",
       );
       expect(res.prompts[0]).not.toContain("stays exactly as filmed");
       expect(res.warnings).toEqual([motion.MOTION_WARNINGS.objectDropped.id]);
     });
 
+    it("uses the photo's version of an object that both show", () => {
+      const analysis = { ...guitarist, photoObjects: ["Black electric guitar with a cream pickguard and strap", "The gray couch"] };
+      const res = motion.assemble(analysis, { photo, frameGrid });
+      expect(res.prompts[0]).toContain(
+        "Use the black electric guitar with a cream pickguard and strap, and the gray couch from @image_1 in place of the same kind of object in @video_1",
+      );
+      expect(res.prompts[0]).toContain("Any other object handled in @video_1 stays exactly as filmed.");
+      expect(res.prompts[0]).not.toContain("Every object handled");
+      expect(res.warnings).toBeUndefined();
+      expect(motion.assemble(analysis, { photo, frameGrid, objects: "drop" }).prompts[0]).not.toContain("cream pickguard");
+    });
+
+    it("asks Flow to remove text and graphics in both modes", () => {
+      const overlays = ["The green caption text", "The white chord grid"];
+      for (const analysis of [{ ...guitarist, overlays }, { ...dropped, overlays }]) {
+        const objects = analysis.strippedReferenceItems.length ? "drop" : "keep";
+        const res = motion.assemble(analysis, { photo, frameGrid, objects });
+        expect(res.prompts[0]).toContain(
+          "Remove the green caption text and the white chord grid from every frame of @video_1 and show the clean scene behind.",
+        );
+        expect(res.warnings).toEqual(objects === "drop" ? [motion.MOTION_WARNINGS.objectDropped.id] : undefined);
+      }
+    });
+
+    it("reports an overlay that leaks into another part of the prompt", () => {
+      const res = motion.assemble({ ...guitarist, overlays: ["scoreboard"], environment: "gym with a scoreboard" }, { photo, frameGrid });
+      expect(res.warnings).toEqual([motion.MOTION_WARNINGS.strippedItemPresent.id("scoreboard")]);
+    });
+
+    it("reads analyses saved without the newer fields, but asks runners for them", () => {
+      expect(motion.analysisSchema.safeParse(guitarist).success).toBe(true);
+      const { schema } = motion.buildAnalysisRequest({ photo, frameGrid });
+      expect(schema.safeParse(guitarist).success).toBe(false);
+      expect(schema.safeParse({ ...guitarist, photoObjects: [], overlays: [] }).success).toBe(true);
+    });
+
     it("removes listed objects even when the runner leaves the flag off", () => {
       const res = motion.assemble({ ...dropped, objectBoundMotion: false }, { photo, frameGrid, objects: "drop" });
-      expect(res.prompts[0]).toContain("Remove electric guitar and burned-in caption seen in @video_1");
+      expect(res.prompts[0]).toContain("Remove electric guitar and phone seen in @video_1");
       expect(res.warnings).toEqual([motion.MOTION_WARNINGS.objectDropped.id]);
     });
 

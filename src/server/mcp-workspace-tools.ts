@@ -123,7 +123,9 @@ const regeneratableSlots = [
   "lighting",
   "camera",
   "objectBoundMotion",
+  "photoObjects",
   "strippedReferenceItems",
+  "overlays",
 ] as const;
 
 const nonEmptyString = (message: string) => z.string().trim().min(1, message);
