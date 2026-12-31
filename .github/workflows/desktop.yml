@@ -4,8 +4,8 @@
 #   - workflow_dispatch    -> build every platform and keep the installers as workflow artifacts only.
 #                            Use it to check a branch before tagging: Actions -> desktop -> Run workflow,
 #                            or `gh workflow run desktop.yml --ref <branch>`.
-# Pull requests don't run this workflow (about 20 minutes); test.yml covers them. The tag build re-runs
-# typecheck and tests before packaging, and the draft release waits for every smoke test.
+# Pull requests run neither this workflow (about 20 minutes) nor test.yml. The tag build runs typecheck
+# and tests before packaging, and the draft release waits for every smoke test.
 # Each platform builds on its own runner so native modules (sharp's @img/*) match the runner arch.
 # Signing/notarization is stage 7: the commented `env:` blocks below mark where the secrets go.
 name: desktop

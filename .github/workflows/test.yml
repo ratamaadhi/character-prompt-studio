@@ -1,18 +1,20 @@
 name: test
 
-# A pushed PR branch is tested once, by its pull_request run; main is tested after every merge.
-# Docs-only changes skip the suite (no branch protection waits on these checks).
+# Pull requests don't run this workflow: the owner doesn't want to wait for CI on a PR, and macOS runners
+# often queue for long. Run `pnpm typecheck` and `pnpm test` locally before merging; main is tested after
+# every merge, and desktop.yml tests the tag build. To test a branch by hand:
+# `gh workflow run test.yml --ref <branch>`.
+# Docs-only pushes skip the suite.
 on:
   push:
     branches: [main]
     paths-ignore: ["docs/**", "**/*.md"]
-  pull_request:
-    paths-ignore: ["docs/**", "**/*.md"]
+  workflow_dispatch:
 
-# A new push to a PR cancels the run it supersedes. Runs on main are never cancelled.
+# A run in progress is never cancelled; a later run for the same ref waits its turn.
 concurrency:
-  group: test-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: test-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
