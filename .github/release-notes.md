@@ -5,13 +5,12 @@
      names. The website shows only that section, and the release job fails if it names another version. -->
 Character Prompt Studio {{VERSION}} untuk macOS, Windows, dan Linux.
 
-## Yang baru di 0.14.0
+## Yang baru di 0.15.0
 
-- **Motion lewat edit video di Flow:** buka videonya untuk diedit, lalu tambahkan foto karakter sebagai referensi. Flow bisa menolak video yang berisi suara, jadi pakai tombol video tanpa suara di halaman job. Flow mengedit video sampai 10 detik, atau 15 detik di paket berbayar.
-- **Objek dan teks di video Motion:** pilih **Pertahankan objek** atau **Buang objek** untuk benda yang dipegang atau dipakai bergerak. Objek yang diminta dibuang bisa tetap muncul. Teks dan grafis yang menempel di video selalu diminta untuk dihapus.
-- **Job Motion lama:** prompt-nya tidak berubah. Buka job-nya di Motion, lalu klik **Analisis ulang** untuk mendapat prompt baru.
-- **Galeri:** gambar dikelompokkan menjadi **Identitas**, **Outfit**, dan **Pose** dari pemakaiannya, dan bisa diubah manual. Saat mengisi slot gambar, Anda juga bisa memilih video lalu klik **Ambil frame**. Jika videonya tidak terlihat, pilih **Semua kelompok** dulu.
-- **Lewat MCP:** agent bisa melihat, menyaring, dan mengubah kelompok Galeri, serta mengekspor video tanpa suara. Buka sesi agent baru setelah memperbarui aplikasi.
+- **Trial 30 hari sejak hasil pertama:** untuk akun baru, hitungan tidak lagi dimulai saat masuk, tetapi saat job analisis atau Generate gambar pertama berhasil. Perlu sambungan internet untuk memulainya. Trial yang masih berjalan pada hari rilis digenapkan menjadi 30 hari; trial yang sudah habis tidak ditambah.
+- **Pilihan Bulanan, Tahunan, atau Permanen:** pilih paket di halaman **Akun**, lalu bayar lewat WhatsApp. Tidak ada tagihan otomatis. Harga ada di [situs kami](https://cps.tamaspace.web.id/#harga).
+- **Status dan pengingat langganan:** halaman **Akun** menampilkan paket dan tanggal habisnya. Aplikasi mengingatkan 3 hari (Bulanan) atau 14 hari (Tahunan) sebelum habis. Setelah habis ada tenggang 3 hari dengan semua fitur, lalu aplikasi menjadi baca saja.
+- **Sudah membeli Permanen?** Tidak ada yang berubah, dan Anda tidak perlu melakukan apa-apa.
 
 ## Unduh
 
@@ -27,18 +26,23 @@ Tidak yakin Mac Anda jenis yang mana? Klik menu Apple → **About This Mac**. Ji
 
 ## Yang dibutuhkan
 
-Aplikasi ini memakai agent AI dengan langganan Anda sendiri: Claude Code, Codex, OpenCode, atau Antigravity. Cukup satu. Jika sudah terpasang dan login di komputer Anda, agent itu langsung dipakai. Jika belum ada, pasang Codex atau Antigravity dari layar **Siapkan agent** di aplikasi (unduhan sekitar 100–335 MB). ffmpeg untuk mengolah video sudah disertakan, jadi tidak perlu dipasang sendiri.
+Aplikasi ini memakai agent AI dengan langganan Anda sendiri, terpisah dari paket Character Prompt Studio: Claude Code, Codex, OpenCode, atau Antigravity. Cukup satu. Jika sudah terpasang dan login di komputer Anda, agent itu langsung dipakai. Jika belum ada, pasang Codex atau Antigravity dari layar **Siapkan agent** di aplikasi (unduhan sekitar 100–335 MB). ffmpeg untuk mengolah video sudah disertakan, jadi tidak perlu dipasang sendiri.
 
 Jika agent Anda tidak terdeteksi, buka **Pengaturan**, bagian **Runner & tes vision**, lalu isi path ke file agent-nya secara manual.
 
 ## Akun dan trial
 
-Mulai versi 0.8.0, aplikasi meminta masuk dengan akun Google. Akun dibuat otomatis saat pertama kali masuk, dan trial 7 hari dengan semua fitur langsung dimulai. Ini juga berlaku untuk pengguna versi sebelumnya.
+Aplikasi meminta masuk dengan akun Google, dan akun dibuat otomatis saat pertama kali masuk. Trial 30 hari dengan semua fitur dimulai saat job analisis atau Generate gambar pertama berhasil. Perlu sambungan internet untuk memulainya: jika hasil pertama sudah jadi tetapi trial belum tercatat, job baru dan Generate menunggu sampai tercatat.
 
-Setelah trial habis, aplikasi menjadi baca saja. Riwayat, Galeri, dan prompt lama tetap bisa dibuka dan disalin. Job baru, Generate, dan alat MCP yang mengubah data terkunci sampai Anda membeli lewat tombol **Beli via WhatsApp** di halaman **Akun**.
+| Paket | Masa aktif |
+|---|---|
+| Bulanan | 30 hari |
+| Tahunan | 365 hari |
+| Permanen | Sekali bayar, update sampai sebelum versi 2.0 |
 
-- Sekali bayar, tanpa langganan. Semua versi 0.x dan 1.x sudah termasuk.
+- Semua paket membuka semua fitur, dibayar lewat WhatsApp dari halaman **Akun**, tanpa tagihan otomatis.
 - Satu akun untuk 3 komputer. Komputer lama bisa Anda lepas sendiri dari halaman **Akun**.
+- Setelah trial habis, atau setelah langganan dan tenggang 3 harinya lewat, aplikasi menjadi baca saja. Riwayat, Galeri, dan prompt lama tetap bisa dibuka dan disalin. Job baru, Generate, dan alat MCP yang mengubah data terkunci sampai Anda membeli atau memperpanjang.
 - Harga dan cara membeli ada di [cps.tamaspace.web.id](https://cps.tamaspace.web.id/#harga).
 
 ## Cara memasang
@@ -85,7 +89,7 @@ Mulai versi 0.2.0, aplikasi memeriksa versi baru saat dibuka lalu sehari sekali,
 
 Riwayat, karakter, dan media disimpan di komputer Anda di folder `~/.prompt-studio` (Windows: `C:\Users\<nama>\.prompt-studio`). Folder ini sama dengan yang dipakai versi web, jadi riwayat lama Anda tetap terbaca. Foto, video, prompt, Riwayat, dan Galeri tidak pernah dikirim ke server kami. Gambar dan video hanya dikirim ke agent AI yang Anda pilih. Jika Anda memilih ComfyUI, foto dan prompt untuk Generate dikirim ke alamat ComfyUI Anda dan bisa tersimpan di sana.
 
-Server akun hanya menerima data akun Google Anda (nama dan email) serta nama dan sistem operasi komputer, untuk trial dan batas perangkat. Rinciannya ada di [Kebijakan Privasi](https://cps.tamaspace.web.id/privacy).
+Server akun hanya menerima data akun Google Anda (nama dan email) serta nama dan sistem operasi komputer, untuk trial, pembelian, dan batas perangkat. Rinciannya ada di [Kebijakan Privasi](https://cps.tamaspace.web.id/privacy).
 
 ## Keterbatasan yang diketahui
 
