@@ -121,6 +121,7 @@ if (helperMode) {
 }
 
 async function start() {
+  if (app.commandLine.hasSwitch("user-data-dir")) process.env.PROMPT_STUDIO_ELECTRON_PROFILE = app.getPath("userData");
   const pathSource = loadLoginShellPath();
   configureBundledFfmpeg();
   await logStartup(pathSource);
@@ -247,6 +248,8 @@ async function serveDesktopRequest(path: string) {
   let install = false;
   try {
     await respondToDesktopOperation(path, dataDir, async (request, signal) => {
+      // D51: from the backend worker, not an MCP tool. It holds no session of its own.
+      if (request.operation === 'sync_trial') return account ? account.syncTrial() : 'offline';
       const operation = request.operation as DesktopBridgeOperation;
       if (!DESKTOP_BRIDGE_OPERATIONS.includes(operation)) throw new Error('Operasi desktop tidak dikenal.');
       await syncLocaleFromWorker(true);

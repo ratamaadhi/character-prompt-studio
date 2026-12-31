@@ -14,7 +14,8 @@ import {
 } from './backend-address.ts';
 import { backendTokenHeader, nodeBody, readHeaders } from './backend-http.ts';
 import { accountUrl } from './account/config.ts';
-import { currentGate, workBlock } from './account/entitlement.ts';
+import { createTrialGate, type TrialSync } from './account/trial.ts';
+import { requestDesktopOperation } from './desktop-bridge.ts';
 import { mcpServices } from './backend-helpers.ts';
 import { createRotatingLog, describeError } from './log.ts';
 import { loadLoginShellPath } from './shell-path.ts';
@@ -54,7 +55,14 @@ async function run() {
     const entry = (await import(/* @vite-ignore */ serverEntry)).default as WorkerEntry;
     await entry.initializeWorker();
     // D29: the desktop app gates new work on the entitlement token, once an account server is configured.
-    if (accountUrl()) await entry.setWorkGate(() => workBlock(currentGate(directory)));
+    // The main process holds the session, so starting a trial goes through the desktop bridge (D51).
+    if (accountUrl()) {
+      await entry.setWorkGate(createTrialGate({
+        dataDir: directory,
+        sync: async () => await requestDesktopOperation('sync_trial', {}) as TrialSync,
+        warn: message => log.warn(message),
+      }));
+    }
     const readWorkerLocale = async (): Promise<Locale> => {
       if (typeof entry.getAppLocale === 'function') {
         return resolveLocale(await entry.getAppLocale());

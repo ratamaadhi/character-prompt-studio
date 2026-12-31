@@ -12,7 +12,7 @@ import { comfyAddress } from '../core/runner/comfyui.ts';
 import { IMAGE_ENGINES, type ImageEngineId } from '../core/runner/imagegen-availability.ts';
 import { RunnerError, type ImageInput } from '../core/runner/types.ts';
 import type { Store } from './store.server.ts';
-import { assertWorkAllowed } from './work-gate.server.ts';
+import { assertWorkAllowed, prepareWork, workSucceeded } from './work-gate.server.ts';
 import { panelName, picksGenerateRatio } from '../lib/imagegen-names.ts';
 import { composerPanelMedia, missingStepPhoto } from '../lib/job-media.ts';
 import type { Generation, ImagegenStatus, Job, Upload, UploadOrigin } from './contract.ts';
@@ -308,6 +308,8 @@ export class Imagegen {
         return this.db.generation(existing.generationId);
       }
     }
+    await prepareWork(this.db);
+    assertWorkAllowed(this.db);
     await this.assertReady(expected.engine, true);
     const current = await this.prepareGenerate(expected.jobId, expected.panelIndex, expected.ratio, { engine: expected.engine, checkAvailability: false });
     if (current.snapshotHash !== expected.snapshotHash) {
@@ -336,6 +338,7 @@ export class Imagegen {
   }
 
   async generate(jobId: string, panelIndex: number, ratio: ImageRatio, engine = this.defaultEngine): Promise<Generation> {
+    await prepareWork(this.db);
     assertWorkAllowed(this.db);
     const locale = this.db.appLocale();
     await this.assertReady(engine);
@@ -452,9 +455,12 @@ export class Imagegen {
       const status = await this.getStatus(false, engine.id);
       const images = 'approved' in request ? await this.approvedImages(request.approved, workDir, locale) : this.present(request.images, locale);
       const backend = await this.backend(this.db, engine.id);
+      // A queued image waits, too, while the first result's trial is not recorded yet (D51).
+      await prepareWork(this.db);
       controller.signal.throwIfAborted();
       const result = await backend.generate({ prompt: g.sent.prompt, images, ratio: g.ratio, workDir, signal: controller.signal, locale });
       const image = await this.ingest(await readFile(result.path), this.fileName(job, g), { kind: 'generated', jobId: job.id, panelIndex: g.panelIndex, engine: engine.id });
+      workSucceeded();
       this.finish(g, { status: 'done', uploadId: image.id, durationMs: result.durationMs, sent: { ...g.sent, prompt: result.sentPrompt }, ...(engine.id === 'codex' && status.version ? { codexVersion: status.version } : {}) });
       if (!this.settings().tests?.[engine.id]?.passed) this.recordTest(engine.id, true);
     } catch (e) {

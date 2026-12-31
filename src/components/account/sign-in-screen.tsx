@@ -36,8 +36,8 @@ export function SignInScreen() {
             {state.deviceLimit
               ? t("Lepas satu perangkat untuk memakai akun di perangkat ini.", "Release one device to use the account on this one.")
               : t(
-                  "Masuk dengan akun Google. Akun baru mendapat trial 7 hari dengan fitur penuh. Media dan prompt tidak pernah dikirim ke server.",
-                  "Sign in with your Google account. A new account gets a 7-day full-feature trial. Media and prompts are never sent to the server.",
+                  "Masuk dengan akun Google. Akun baru mendapat trial 30 hari dengan fitur penuh, dihitung sejak hasil pertama yang berhasil. Media dan prompt tidak pernah dikirim ke server.",
+                  "Sign in with your Google account. A new account gets a 30-day full-feature trial, counted from the first successful result. Media and prompts are never sent to the server.",
                 )}
           </p>
         </div>

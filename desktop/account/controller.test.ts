@@ -76,7 +76,7 @@ describe("AccountController", () => {
     const [call] = calls;
     expect(call?.url).toBe("https://account.test/api/entitlement");
     expect(call?.init.headers).toMatchObject({ cookie: "better-auth.session_token=abc", origin: "promptstudio:/" });
-    expect(JSON.parse(String(call?.init.body))).toEqual({ deviceId: readDeviceId(dataDir), hostname: "laptop", os: "darwin" });
+    expect(JSON.parse(String(call?.init.body))).toEqual({ deviceId: readDeviceId(dataDir), hostname: "laptop", os: "darwin", supportsTrialStart: true });
   });
 
   it("builds the buy link from the number the server sends, and keeps it while offline", async () => {
@@ -93,6 +93,31 @@ describe("AccountController", () => {
     responses.push(init => Response.json({ token: tokenFor(init.body), whatsappNumber: null }));
     await account.refresh();
     expect(account.state().purchaseUrl).toBeNull();
+  });
+
+  it("offers each priced plan, keeps the prices offline, and stays one button for a lifetime-only price", async () => {
+    const whatsappNumber = "6281234567890";
+    responses.push(init => Response.json({ token: tokenFor(init.body), whatsappNumber, prices: { monthly: 8_000, yearly: null, lifetime: 150_000 } }));
+    const account = controller();
+    await account.completeSignIn("good-code");
+    const { offers } = account.state();
+    expect(offers.map(offer => [offer.plan, offer.price])).toEqual([["monthly", 8_000], ["lifetime", 150_000]]);
+    const message = decodeURIComponent(offers[0]!.url.split("text=")[1]!);
+    expect(message).toContain("paket Bulanan");
+    expect(message).toContain(USER.email);
+
+    await account.refresh();
+    expect(account.state()).toMatchObject({ error: "offline", offers });
+
+    responses.push(init => Response.json({ token: tokenFor(init.body), whatsappNumber, prices: { monthly: null, yearly: -1, lifetime: 150_000 } }));
+    await account.refresh();
+    expect(account.state().offers.map(offer => offer.plan)).toEqual(["lifetime"]);
+    expect(decodeURIComponent(account.state().purchaseUrl!)).toContain("paket Permanen");
+
+    responses.push(init => Response.json({ token: tokenFor(init.body), whatsappNumber }));
+    await account.refresh();
+    expect(account.state().offers).toEqual([]);
+    expect(decodeURIComponent(account.state().purchaseUrl!)).not.toContain("paket");
   });
 
   it("ignores other links and reports a code that does not work", async () => {

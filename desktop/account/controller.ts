@@ -3,8 +3,10 @@
 // AccountDeps, so this file runs in tests without either.
 import { purchaseUrl } from "./config.ts";
 import {
-  currentGate, ENTITLEMENT_KEYS, ensureDeviceId, readDeviceId, readWhatsappNumber, writeToken, writeWhatsappNumber, type Gate,
+  clearTrialPending, currentClaims, currentGate, ENTITLEMENT_KEYS, ensureDeviceId, PLANS, readDeviceId, readPrices, readTrialPending,
+  readWhatsappNumber, writePrices, writeToken, writeWhatsappNumber, type Gate, type PaidPlan,
 } from "./entitlement.ts";
+import type { TrialSync } from "./trial.ts";
 
 export interface AccountUser {
   email: string;
@@ -40,6 +42,15 @@ export interface AccountState {
   error: AccountError | null;
   /** wa.me link with the account email, or null when not signed in or no number is set yet. */
   purchaseUrl: string | null;
+  /** The plans that have a price, each with its own wa.me link; empty when there is no link to give. */
+  offers: Offer[];
+}
+
+export interface Offer {
+  plan: PaidPlan;
+  /** Whole rupiah. */
+  price: number;
+  url: string;
 }
 
 /** The slice of the Better Auth Electron client the controller needs. */
@@ -71,9 +82,14 @@ const describe = (error: unknown): string => (error instanceof Error ? `${error.
 
 const REFRESH_EVERY_MS = 6 * 60 * 60_000;
 const TICK_MS = 60_000;
+/** Work waits for this answer while a trial has not started, so a dead network has to fail in time. */
+const SERVER_TIMEOUT_MS = 10_000;
 
 export class AccountController {
   private user: AccountUser | null = null;
+  private loading: Promise<void> | null = null;
+  private syncing: Promise<unknown> = Promise.resolve();
+  private queued: Promise<TrialSync> | null = null;
   private signingIn = false;
   private checking = false;
   private deviceLimit: DeviceList | null = null;
@@ -94,6 +110,14 @@ export class AccountController {
   }
 
   state(): AccountState {
+    const number = readWhatsappNumber(this.deps.dataDir);
+    const prices = readPrices(this.deps.dataDir);
+    const offers = PLANS.flatMap((plan): Offer[] => {
+      const price = prices[plan];
+      const url = this.user && purchaseUrl(this.user.email, number, plan);
+      return price !== null && url ? [{ plan, price, url }] : [];
+    });
+    const only = offers.length === 1 && offers[0]!.plan === "lifetime" ? offers[0]!.url : null;
     return {
       gate: currentGate(this.deps.dataDir, this.now(), this.deps.keys ?? ENTITLEMENT_KEYS),
       user: this.user,
@@ -103,13 +127,19 @@ export class AccountController {
       deviceLimit: this.deviceLimit,
       devices: this.devices,
       error: this.error,
-      purchaseUrl: this.user ? purchaseUrl(this.user.email, readWhatsappNumber(this.deps.dataDir)) : null,
+      purchaseUrl: only ?? (this.user ? purchaseUrl(this.user.email, number) : null),
+      offers,
     };
   }
 
   onChange(listener: (state: AccountState) => void): () => void {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
+  }
+
+  private trialPending() {
+    const claims = currentClaims(this.deps.dataDir, this.now(), this.deps.keys ?? ENTITLEMENT_KEYS);
+    return claims !== null && readTrialPending(this.deps.dataDir) === claims.sub;
   }
 
   /** Sends the state when it changed. Also runs every minute, so the trial end shows without a restart. */
@@ -121,12 +151,21 @@ export class AccountController {
     for (const listener of this.listeners) listener(state);
   }
 
-  /** Loads the stored session and refreshes the token now and every 6 hours. */
+  /**
+   * Loads the stored session and refreshes the token now and every 6 hours. A trial that still has to be
+   * recorded is retried every minute (D51).
+   */
   async start() {
-    this.timers.push(setInterval(() => this.emit(), TICK_MS), setInterval(() => void this.refresh(), REFRESH_EVERY_MS));
+    const tick = () => {
+      this.emit();
+      if (this.trialPending()) void this.syncTrial();
+    };
+    this.timers.push(setInterval(tick, TICK_MS), setInterval(() => void this.refresh(), REFRESH_EVERY_MS));
     for (const timer of this.timers) timer.unref?.();
-    await this.loadUser();
-    await this.refresh();
+    this.loading = this.loadUser();
+    await this.loading;
+    if (this.trialPending()) await this.syncTrial();
+    else await this.refresh();
   }
 
   stop() {
@@ -209,11 +248,12 @@ export class AccountController {
     this.emit();
   }
 
-  private request(path: string, init: { method?: string; body?: object } = {}) {
+  private request(path: string, init: { method?: string; body?: object; signal?: AbortSignal } = {}) {
     return this.deps.fetch(`${this.deps.baseUrl}${path}`, {
       method: init.method ?? "GET",
       headers: { cookie: this.deps.auth.cookie(), origin: `${this.deps.scheme}:/`, "content-type": "application/json" },
       body: init.body ? JSON.stringify(init.body) : undefined,
+      signal: init.signal,
     });
   }
 
@@ -222,37 +262,81 @@ export class AccountController {
    * nothing: the token on disk keeps working until it expires (D29).
    */
   async refresh() {
-    if (!this.user || this.checking) return;
+    if (this.user) await this.syncTrial();
+  }
+
+  /**
+   * Fetches a fresh token, then records the trial when a first result is waiting for it (D51). Calls run
+   * one after another, and callers that are still waiting share one run.
+   */
+  syncTrial(): Promise<TrialSync> {
+    if (!this.queued) {
+      this.queued = this.syncing.then(() => {
+        this.queued = null;
+        return this.sync();
+      });
+      this.syncing = this.queued.catch(() => {});
+    }
+    return this.queued;
+  }
+
+  private async sync(): Promise<TrialSync> {
+    await this.loading;
     this.checking = true;
     this.emit();
     try {
-      const response = await this.request("/api/entitlement", {
-        method: "POST",
-        body: { deviceId: ensureDeviceId(this.deps.dataDir), ...this.deps.device },
-      });
-      if (response.ok) {
-        const { token, whatsappNumber } = (await response.json()) as { token: string; whatsappNumber?: unknown };
-        writeToken(this.deps.dataDir, token);
-        writeWhatsappNumber(this.deps.dataDir, whatsappNumber);
-        this.deviceLimit = null;
-        this.error = null;
-      } else if (response.status === 409) {
-        this.deviceLimit = (await response.json()) as DeviceList;
-        this.error = null;
-      } else if (response.status === 401) {
-        this.user = null;
-        this.error = "session_expired";
-      } else {
-        this.deps.log?.warn(`account: entitlement HTTP ${response.status}`);
-        this.error = "server";
+      let answer = await this.fetchToken("/api/entitlement", { supportsTrialStart: true });
+      if (answer === "ok" && this.trialPending()) {
+        answer = await this.fetchToken("/api/trial/start");
+        // Still "not started" means nothing was recorded.
+        if (answer === "ok" && this.trialPending()) answer = "offline";
       }
-    } catch (error) {
-      this.deps.log?.warn(`account: entitlement request failed: ${describe(error)}`);
-      this.error = "offline";
+      // The session could not be checked at launch (offline); it can be now.
+      if (answer === "ok" && !this.user) await this.loadUser();
+      return answer;
     } finally {
       this.checking = false;
       this.emit();
     }
+  }
+
+  /** One of the two calls that answer with a token. */
+  private async fetchToken(path: string, extra: object = {}): Promise<TrialSync> {
+    try {
+      const response = await this.request(path, {
+        method: "POST",
+        body: { deviceId: ensureDeviceId(this.deps.dataDir), ...this.deps.device, ...extra },
+        signal: AbortSignal.timeout(SERVER_TIMEOUT_MS),
+      });
+      if (response.ok) {
+        const { token, whatsappNumber, prices } = (await response.json()) as { token: string; whatsappNumber?: unknown; prices?: unknown };
+        writeToken(this.deps.dataDir, token);
+        writeWhatsappNumber(this.deps.dataDir, whatsappNumber);
+        writePrices(this.deps.dataDir, prices);
+        const claims = currentClaims(this.deps.dataDir, this.now(), this.deps.keys ?? ENTITLEMENT_KEYS);
+        // Nothing left to start (also after a purchase): the waiting result is settled.
+        if (claims && !claims.trialNotStarted) clearTrialPending(this.deps.dataDir);
+        this.deviceLimit = null;
+        this.error = null;
+        return "ok";
+      }
+      if (response.status === 409) {
+        this.deviceLimit = (await response.json()) as DeviceList;
+        this.error = null;
+        return "device_limit";
+      }
+      if (response.status === 401) {
+        this.user = null;
+        this.error = "session_expired";
+        return "session_expired";
+      }
+      this.deps.log?.warn(`account: ${path} HTTP ${response.status}`);
+      this.error = "server";
+    } catch (error) {
+      this.deps.log?.warn(`account: ${path} failed: ${describe(error)}`);
+      this.error = "offline";
+    }
+    return "offline";
   }
 
   async loadDevices() {

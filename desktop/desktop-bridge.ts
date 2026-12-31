@@ -49,7 +49,9 @@ export async function requestDesktopOperation(operation: string, data: Record<st
     const req = { operation, data, directory, expiresAt: Date.now() + wait } satisfies DesktopRequest;
     await writeFile(path, JSON.stringify(req), { mode: 0o600, flag: 'wx' });
     const command = await electronExecutable();
-    const profile = process.argv.find(arg => arg.startsWith('--user-data-dir='));
+    // The backend worker has no switch of its own; main.ts hands its profile down (desktop:preview).
+    const inherited = process.env.PROMPT_STUDIO_ELECTRON_PROFILE;
+    const profile = process.argv.find(arg => arg.startsWith('--user-data-dir=')) ?? (inherited && `--user-data-dir=${inherited}`);
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
     delete env.ELECTRON_DEV_URL;
