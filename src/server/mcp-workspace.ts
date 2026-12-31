@@ -41,6 +41,7 @@ import {
   renameSavedCharacterInputSchema,
   saveCharacterInputSchema,
   setReverseContentInputSchema,
+  setMediaGroupsInputSchema,
   trashMediaInputSchema,
   updateJobAnalysisInputSchema,
 } from "./mcp-workspace-tools.ts";
@@ -203,11 +204,11 @@ export async function handleWorkspaceMcp(studio: Service, path: string, data: un
       }
 
       case WORKSPACE_MCP_PATHS.galleryList: {
-        const { trashed = false, query = "", kind = "all", sort = "lastUsed" } = parseInput(
+        const { trashed = false, query = "", kind = "all", group = "all", sort = "lastUsed" } = parseInput(
           listGalleryInputSchema,
           data,
         );
-        const items = filterAndSortGalleryItems(studio.listGallery(trashed), { query, kind, sort });
+        const items = filterAndSortGalleryItems(studio.listGallery(trashed), { query, kind, group, sort });
         return {
           trashed,
           total: items.length,
@@ -240,6 +241,7 @@ export async function handleWorkspaceMcp(studio: Service, path: string, data: un
         return {
           item: projectGalleryItem({
             ...stored.view,
+            ...studio.grouping()(stored),
             usedBy,
             ...(originJob ? { originJob } : {}),
           }),
@@ -252,6 +254,11 @@ export async function handleWorkspaceMcp(studio: Service, path: string, data: un
         const { uploadIds, trashed } = parseInput(trashMediaInputSchema, data);
         const changedIds = studio.setUploadsTrashed(uploadIds, trashed);
         return { changedIds, trashed };
+      }
+
+      case WORKSPACE_MCP_PATHS.galleryGroups: {
+        const { uploadIds, groups } = parseInput(setMediaGroupsInputSchema, data);
+        return { changedIds: studio.setUploadGroups(uploadIds, { set: groups }) };
       }
 
       case WORKSPACE_MCP_PATHS.charactersList: {

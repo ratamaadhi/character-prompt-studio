@@ -1,3 +1,4 @@
+import { automaticGroups, MEDIA_GROUPS, orderedGroups } from '../lib/media-groups.ts';
 import { translate, type Locale } from '../core/locale.ts';
 import { uploadRefReason } from '../lib/upload-ref-reason.ts';
 import { deletedMediaReason, stepPhoto, withPosePrompts } from '../lib/job-media.ts';
@@ -38,7 +39,7 @@ import { imageBackend } from './image-engines.server.ts';
 import type { ImagegenBackendFactory } from './image-engine.server.ts';
 import { Imagegen } from './imagegen.server.ts';
 import { JOB_NAME_MAX } from './contract.ts';
-import type { ConnectionInput, FrameRatio, Job, JobInput, JobSummary, RatioEdit, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, StoredAgentAccount, Upload, UploadOrigin, PromptPanel, ReverseJobInput, GalleryItem, DeleteResult, DeleteJobsResult } from './contract.ts';
+import type { ConnectionInput, FrameRatio, Job, JobInput, JobSummary, RatioEdit, RunnerChoice, RunnerSelection, SavedCharacter, StartJobRequest, StoredAgentAccount, Upload, UploadOrigin, PromptPanel, ReverseJobInput, GalleryItem, DeleteResult, DeleteJobsResult, GroupChange } from './contract.ts';
 // libvips keeps recently read files open; on Windows an open file cannot be deleted, so a media
 // folder would survive "Hapus permanen". Nothing here rereads a file often enough to need the cache.
 sharp.cache(false);
@@ -206,7 +207,7 @@ export class Service {
     await writeFile(original,buffer,{mode:0o600});
     const {deletedAt:_,...kept}: Omit<Upload,'kind'>=existing?.view ?? {id,name,url:`/api/media/${id}`,sha256:hash,createdAt:now,...(origin ? {origin} : {})};
     const fields={...kept,lastUsedAt:now};
-    if(type.startsWith('image/')) { const prepared=await prepareImage(original,dir); return put({view:{...fields,kind:'image',width:prepared.width,height:prepared.height},original,mime:type,prepared}); }
+    if(type.startsWith('image/')) { const prepared=await prepareImage(original,dir); return put({view:{...fields,kind:'image',width:prepared.width,height:prepared.height},original,mime:type,prepared,...(existing?.groups ? {groups:existing.groups} : {})}); }
     const probe=await probeVideo(original); if(probe.duration>15) throw new Error(this.db.uiText('Video maksimal 15 detik. Potong video terlebih dahulu.', 'Videos are limited to 15 seconds. Trim the video first.'));
     return put({view:{...fields,kind:'video',width:probe.width,height:probe.height,durationSeconds:probe.duration},original,mime:type});
    } catch(e) { await rm(dir,{recursive:true,force:true}); throw e; }
@@ -223,8 +224,26 @@ export class Service {
   return refs;
  }
  /** Uploads without a hash lost their file before the gallery migration: nothing to show or reuse. */
- listGallery(trashed:boolean) { const refs=this.uploadReferences(); return this.db.uploads().filter(u=>u.view.sha256 && !u.view.deletedAt && !!u.view.trashedAt===trashed).map(u=>({...u.view,usedBy:refs.get(u.view.id) ?? {jobs:[],characters:[]},...this.originJob(u.view)})).sort((a,b)=>(b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '')); }
+ listGallery(trashed:boolean) { const refs=this.uploadReferences(), grouping=this.grouping(); return this.db.uploads().filter(u=>u.view.sha256 && !u.view.deletedAt && !!u.view.trashedAt===trashed).map(u=>({...u.view,...grouping(u),usedBy:refs.get(u.view.id) ?? {jobs:[],characters:[]},...this.originJob(u.view)})).sort((a,b)=>(b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? '')); }
  private originJob(view:Upload): Pick<GalleryItem,'originJob'> { if(view.origin?.kind!=='generated') return {}; try { const job=this.db.job(view.origin.jobId); return {originJob:{id:job.id,number:job.number,menu:job.menu}}; } catch { return {}; } }
+ /** Each upload's Gallery groups (D50), read from the jobs once for a whole listing. */
+ grouping(): (upload:StoredUpload)=>Pick<GalleryItem,'groups'|'groupsLocked'> {
+  const automatic=automaticGroups(this.db.jobs(),this.db.generations(),this.db.characters());
+  return u=>({groups:u.view.kind==='image' ? orderedGroups(u.groups ?? automatic.get(u.view.id) ?? []) : [],groupsLocked:u.view.kind==='image' && !!u.groups});
+ }
+ /** Changes images' groups by hand, which locks them; videos have none and are left alone. */
+ setUploadGroups(ids:string[],change:GroupChange): string[] {
+  const named='set' in change ? change.set ?? [] : ['add' in change ? change.add : change.remove];
+  if(!named.every(group=>MEDIA_GROUPS.includes(group))) throw new Error(this.db.uiText('Kelompok tidak valid.', 'The group is invalid.'));
+  const grouping=this.grouping(), changed:string[]=[];
+  for(const u of [...new Set(ids)].map(id=>this.db.upload(id))) {
+   if(u.view.kind!=='image' || u.view.deletedAt) continue;
+   if('set' in change && change.set===null) delete u.groups;
+   else u.groups=orderedGroups('set' in change ? change.set! : 'add' in change ? [...grouping(u).groups,change.add] : grouping(u).groups.filter(group=>group!==change.remove));
+   this.db.saveUpload(u); changed.push(u.view.id);
+  }
+  return changed;
+ }
  setUploadsTrashed(ids:string[],trashed:boolean) { const changed:string[]=[]; for(const id of new Set(ids)) { const u=this.db.upload(id); if(u.view.deletedAt || !!u.view.trashedAt===trashed) continue; if(trashed) u.view.trashedAt=new Date().toISOString(); else delete u.view.trashedAt; this.db.saveUpload(u); changed.push(id); } return changed; }
  /** Deletes media in Sampah for good. Jobs that used it show it as deleted; saved characters and working jobs keep theirs (D32). */
  deleteUploads(ids:string[]): Promise<DeleteResult> {

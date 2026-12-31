@@ -15,12 +15,18 @@ import { ImagePreviewContent } from "@/components/workspace/image-preview";
 import {
   countGridColumns,
   filterAndSortGalleryItems,
+  matchesGroup,
+  matchesKind,
+  NO_FILTERS,
+  type GalleryFilters,
+  type GalleryGroupFilter,
   formatMediaDuration,
   formatResolution,
   nextGalleryIndex,
   type GalleryKindFilter,
   type GallerySort,
 } from "@/lib/gallery";
+import { MEDIA_GROUPS, mediaGroupNames } from "@/lib/media-groups";
 import { previewUrl, thumbnailUrl } from "@/lib/media-url";
 import { madeWith } from "@/lib/imagegen-names";
 import { useLocale } from "@/lib/locale";
@@ -33,13 +39,15 @@ export interface MediaBrowserProps {
   items: GalleryItem[] | null;
   /** Enables multi-select; renders the tray's actions for the picked items. */
   renderSelectionActions?: (items: GalleryItem[], clear: () => void) => ReactNode;
+  /** A row of its own in the selection tray, above the actions. */
+  renderSelectionExtra?: (items: GalleryItem[]) => ReactNode;
   error?: string | null;
   onRetry?: () => void;
-  /** Fixed media kind restriction (used by the slot picker). */
-  kind?: "image" | "video";
-  /** Controlled kind filter tabs (used by /gallery). */
-  kindFilter?: GalleryKindFilter;
-  onKindFilterChange?: (kind: GalleryKindFilter) => void;
+  /** Restricts the list to videos and hides the filters (the picker of a video slot). */
+  videosOnly?: boolean;
+  /** Controlled media-type and group filter tabs. */
+  filters?: GalleryFilters;
+  onFiltersChange?: (filters: GalleryFilters) => void;
   /** Extra action rendered in the top bar (e.g. "Kosongkan Sampah"). */
   topAction?: ReactNode;
   /** Actions rendered in the preview pane (and bottom bar on narrow windows). */
@@ -60,11 +68,12 @@ export interface MediaBrowserProps {
 export function MediaBrowser({
   items,
   renderSelectionActions,
+  renderSelectionExtra,
   error,
   onRetry,
-  kind,
-  kindFilter = "all",
-  onKindFilterChange,
+  videosOnly = false,
+  filters = NO_FILTERS,
+  onFiltersChange,
   topAction,
   renderActions,
   renderMetaExtra,
@@ -82,6 +91,13 @@ export function MediaBrowser({
     { id: "video", label: t("Video", "Videos") },
     { id: "generated", label: t("Hasil generate", "Generated") },
   ];
+  const groupNames = mediaGroupNames(t);
+  const groupFilters: { id: GalleryGroupFilter; label: string }[] = [
+    { id: "all", label: t("Semua kelompok", "All groups") },
+    ...MEDIA_GROUPS.map((id) => ({ id, label: groupNames[id] })),
+    { id: "none", label: t("Tanpa kelompok", "Ungrouped") },
+  ];
+  const filterable = !!onFiltersChange && !videosOnly;
   const [query, setQuery] = useState("");
   // Bumped on every edit of the query, but not by Escape, which keeps the picks.
   const [queryEdits, setQueryEdits] = useState(0);
@@ -106,31 +122,26 @@ export function MediaBrowser({
     return () => cancelAnimationFrame(raf);
   }, [autoFocusSearch, items]);
 
-  const effectiveKind: GalleryKindFilter = kind ?? kindFilter;
+  const kind: GalleryKindFilter = videosOnly ? "video" : filters.kind;
+  const group: GalleryGroupFilter = videosOnly ? "all" : filters.group;
 
   const baseItems = useMemo(
-    () => (items ?? []).filter((item) => !kind || item.kind === kind),
-    [items, kind],
+    () => (items ?? []).filter((item) => !videosOnly || item.kind === "video"),
+    [items, videosOnly],
   );
 
-  const counts = useMemo(() => {
-    let images = 0;
-    let videos = 0;
-    let generated = 0;
-    for (const item of baseItems) {
-      if (item.kind === "image") images += 1;
-      else videos += 1;
-      if (item.origin?.kind === "generated") generated += 1;
-    }
-    return { all: baseItems.length, image: images, video: videos, generated };
-  }, [baseItems]);
+  // Each row counts within the other row's choice.
+  const count = <T extends string>(choices: { id: T }[], match: (item: GalleryItem, id: T) => boolean) =>
+    Object.fromEntries(choices.map(({ id }) => [id, baseItems.filter((item) => match(item, id)).length])) as Record<T, number>;
+  const kindCounts = count(kindFilters, (item, id) => matchesKind(item, id) && matchesGroup(item, group));
+  const groupCounts = count(groupFilters, (item, id) => matchesGroup(item, id) && matchesKind(item, kind));
 
   const filtered = useMemo(
-    () => filterAndSortGalleryItems(baseItems, { query, kind: effectiveKind, sort }),
-    [baseItems, query, effectiveKind, sort],
+    () => filterAndSortGalleryItems(baseItems, { query, kind, group, sort }),
+    [baseItems, query, kind, group, sort],
   );
 
-  const selection = useSelection(filtered, { resetKey: `${effectiveKind}|${queryEdits}` });
+  const selection = useSelection(filtered, { resetKey: `${kind}|${group}|${queryEdits}` });
 
   // Keep a valid selection whenever the filtered list changes.
   useEffect(() => {
@@ -259,7 +270,7 @@ export function MediaBrowser({
       >
         {title && <h1 className="text-sm font-bold">{title}</h1>}
 
-        <div className="relative min-w-44 flex-1 sm:max-w-72">
+        <div className="relative min-w-32 flex-1 sm:min-w-44 sm:max-w-72">
           <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <input
             ref={searchRef}
@@ -268,7 +279,7 @@ export function MediaBrowser({
             onChange={(e) => { setQuery(e.target.value); setQueryEdits((n) => n + 1); }}
             onKeyDown={handleSearchKeyDown}
             aria-label={t("Cari nama berkas", "Search file names")}
-            placeholder={t("Cari nama berkas…", "Search file names…")}
+            placeholder={t("Cari berkas…", "Search files…")}
             className="h-9 w-full rounded-full bg-chip pr-9 pl-9 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
           />
           {query && (
@@ -287,12 +298,15 @@ export function MediaBrowser({
           )}
         </div>
 
-        {onKindFilterChange && !kind && (
-          <FilterTabs label={t("Filter jenis media", "Filter media type")} value={kindFilter} filters={kindFilters} counts={counts} onChange={onKindFilterChange} />
+        {/* On narrow windows the sort stays beside the search, so the two filter rows sit together below. */}
+        {filterable && (
+          <div className="flex min-w-0 max-sm:order-1 max-sm:w-full">
+            <FilterTabs label={t("Filter jenis media", "Filter media type")} value={kind} filters={kindFilters} counts={kindCounts} onChange={(next) => onFiltersChange({ ...filters, kind: next })} />
+          </div>
         )}
 
         <Select value={sort} onValueChange={(v) => setSort(v as GallerySort)}>
-          <ChipSelectTrigger aria-label={t("Urutan media", "Sort media")} className="w-auto min-w-40">
+          <ChipSelectTrigger aria-label={t("Urutan media", "Sort media")} className="w-auto sm:min-w-40">
             <SelectValue />
           </ChipSelectTrigger>
           <SelectContent position="popper" align="end">
@@ -302,6 +316,12 @@ export function MediaBrowser({
         </Select>
 
         {topAction && <div className="ml-auto flex items-center gap-2">{topAction}</div>}
+
+        {filterable && (
+          <div className="flex w-full min-w-0 max-sm:order-1">
+            <FilterTabs label={t("Filter kelompok", "Filter group")} value={group} filters={groupFilters} counts={groupCounts} onChange={(next) => onFiltersChange({ ...filters, group: next })} />
+          </div>
+        )}
       </div>
 
       {/* Main content */}
@@ -342,9 +362,13 @@ export function MediaBrowser({
                 <p className="text-sm font-semibold">
                   {trimmedQuery
                     ? t(`Tidak ada yang cocok dengan '${trimmedQuery}'.`, `Nothing matches '${trimmedQuery}'.`)
-                    : effectiveKind === "video"
+                    : group !== "all"
+                      ? kind === "video"
+                        ? t("Video tidak punya kelompok.", "Videos have no groups.")
+                        : t("Belum ada gambar di kelompok ini.", "No images in this group yet.")
+                      : kind === "video"
                       ? t("Belum ada video.", "No videos yet.")
-                      : effectiveKind === "generated"
+                      : kind === "generated"
                         ? t("Belum ada hasil generate.", "No generated images yet.")
                         : t("Belum ada gambar.", "No images yet.")}
                 </p>
@@ -360,8 +384,8 @@ export function MediaBrowser({
                   >
                     {t("Hapus pencarian", "Clear search")}
                   </Button>
-                ) : onKindFilterChange ? (
-                  <Button variant="secondary" size="sm" onClick={() => onKindFilterChange("all")}>
+                ) : filterable ? (
+                  <Button variant="secondary" size="sm" onClick={() => onFiltersChange(NO_FILTERS)}>
                     {t("Tampilkan semua", "Show all")}
                   </Button>
                 ) : null}
@@ -421,7 +445,7 @@ export function MediaBrowser({
         </div>
       )}
 
-      {renderSelectionActions && <SelectionTray items={selection.selected.map((item) => ({ id: item.id, title: item.name, thumbnailUrl: thumbnailUrl(item.url) }))} onRemove={selection.toggle} onClear={selection.clear} actions={renderSelectionActions(selection.selected, selection.clear)} />}
+      {renderSelectionActions && <SelectionTray items={selection.selected.map((item) => ({ id: item.id, title: item.name, thumbnailUrl: thumbnailUrl(item.url) }))} onRemove={selection.toggle} onClear={selection.clear} actions={renderSelectionActions(selection.selected, selection.clear)}>{renderSelectionExtra?.(selection.selected)}</SelectionTray>}
 
       {/* Narrow bottom bar (< 1024px) */}
       {selectedItem && !selection.active && (
@@ -653,7 +677,7 @@ function MediaDetails({ item, actions, metaExtra, compact = false, scrollMeta = 
     </div>
     {engine && <p className="mt-2 text-xs text-muted-foreground">{t("Dibuat dengan", "Made with")} <span className="font-semibold text-foreground">{engine}</span></p>}
     {sourceLink}
-    {metaExtra && <div className="text-xs">{metaExtra}</div>}
+    {metaExtra && <div className="flex flex-col gap-3 text-xs">{metaExtra}</div>}
   </>;
   return <>
       <div className="flex flex-col gap-1.5">

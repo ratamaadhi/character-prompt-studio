@@ -65,3 +65,24 @@ describe('gallery',()=>{
   } finally {db.db.close(); rmSync(dir,{recursive:true,force:true});}
  });
 });
+
+describe('gallery groups',()=>{
+ it('follows the jobs until the user chooses, and can go back',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'gallery-groups-')); const db=new Store(dir);
+  try {
+   const s=new Service(db);
+   const bytes=await sharp({create:{width:8,height:8,channels:3,background:'#123456'}}).png().toBuffer();
+   const upload=await s.ingest(bytes,'ref.png');
+   const groups=()=>s.listGallery(false).map(({groups,groupsLocked})=>({groups,groupsLocked}))[0];
+   db.createJob({id:'job',menu:'character',status:'done',createdAt:'2026-01-01T00:00:00.000Z',runner:{} as never,input:{menu:'character',uploadId:upload.id,options:{} as never},uploads:[upload],panels:[],rawEdited:false});
+   expect(groups()).toEqual({groups:['identity'],groupsLocked:false});
+   expect(s.setUploadGroups([upload.id],{add:'pose'})).toEqual([upload.id]);
+   expect(groups()).toEqual({groups:['identity','pose'],groupsLocked:true});
+   s.setUploadGroups([upload.id],{set:[]});
+   expect(groups()).toEqual({groups:[],groupsLocked:true});
+   s.setUploadGroups([upload.id],{set:null});
+   expect(groups()).toEqual({groups:['identity'],groupsLocked:false});
+   expect(()=>s.setUploadGroups([upload.id],{add:'background' as never})).toThrow();
+  } finally {db.db.close(); rmSync(dir,{recursive:true,force:true});}
+ });
+});

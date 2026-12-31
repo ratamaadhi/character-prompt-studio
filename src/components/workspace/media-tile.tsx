@@ -10,6 +10,7 @@ import { ImagePreview, VideoPreview } from "@/components/workspace/image-preview
 import { useMediaImport } from "@/components/workspace/use-media-import";
 import { useLocale } from "@/lib/locale";
 import { pastedUrl } from "@/lib/media/import-ui";
+import type { MediaGroup } from "@/lib/media-groups";
 import { isOverlayOpen, isTypingTarget } from "@/lib/shortcuts";
 import type { Upload } from "@/server/contract";
 import { uploadMedia } from "@/server/api";
@@ -128,10 +129,13 @@ export function MediaTile({
   pasteFallback = false,
   onError,
   nameplate,
+  group,
 }: {
   upload: Upload | undefined;
   label?: string;
   nameplate?: string;
+  /** The slot's role, which the gallery picker opens filtered to. */
+  group?: MediaGroup | undefined;
   kind?: "image" | "video";
   lit?: boolean;
   onUploaded: (u: Upload) => void;
@@ -424,7 +428,12 @@ export function MediaTile({
         open={pickerOpen}
         onOpenChange={setPickerOpen}
         kind={kind}
+        group={group}
         onSelect={(selected) => {
+          if (kind === "image" && selected.kind === "video") {
+            importer.importFrame(selected, () => setPickerOpen(true));
+            return;
+          }
           restorePickerFocus.current = true;
           onUploaded(selected);
         }}

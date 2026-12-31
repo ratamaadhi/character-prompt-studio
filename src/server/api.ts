@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import type { ImageEngineId } from '../core/runner/imagegen-availability.ts';
-import type { ConnectionInput, RunnerSelection, StartJobRequest, Job, ReverseContentEdits, FrameRatio, ImageRatio, RatioEdit } from './contract.ts';
+import type { ConnectionInput, RunnerSelection, StartJobRequest, Job, ReverseContentEdits, FrameRatio, ImageRatio, RatioEdit, GroupChange } from './contract.ts';
 import type { ManagedAgentId } from '../core/agents/account.ts';
 import type { CliRunnerId } from '../core/runner/detect.ts';
 import type { Step } from '../core/prompt/composer.ts';
@@ -67,6 +67,7 @@ export const availableUploads = createServerFn({method:'POST'}).validator((data:
 
 export const listGallery = createServerFn().validator((data:{trashed:boolean})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().listGallery(data.trashed));
 export const setUploadsTrashed = createServerFn({method:'POST'}).validator((data:{ids:string[];trashed:boolean})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().setUploadsTrashed(data.ids,data.trashed));
+export const setUploadGroups = createServerFn({method:'POST'}).validator((data:{ids:string[];change:GroupChange})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().setUploadGroups(data.ids,data.change));
 export const deleteUploads = createServerFn({method:'POST'}).validator((data:{ids:string[]})=>data).handler(async ({data})=>(await import('./service.server.ts')).service().deleteUploads(data.ids));
 
 // Image generation (D22, D45).

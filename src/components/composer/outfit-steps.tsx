@@ -39,7 +39,7 @@ export function StepPhotoPicker({ job, step, label, onChoose }: { job: Job; step
   }[step];
   return (
     <section aria-label={text.name} className="flex flex-wrap items-start gap-4 rounded-[18px] bg-card p-4">
-      <MediaTile label={label} upload={current} onUploaded={onChoose} emptyText={t("Pilih foto", "Choose photo")} className="aspect-[3/4] w-28 shrink-0" />
+      <MediaTile label={label} group={step} upload={current} onUploaded={onChoose} emptyText={t("Pilih foto", "Choose photo")} className="aspect-[3/4] w-28 shrink-0" />
       <div className="flex min-w-0 flex-1 basis-56 flex-col items-start gap-3">
         <h3 className="text-sm font-bold">{text.name}</h3>
         <p role="status" className="text-sm text-pretty">{current ? text.used : text.empty}</p>

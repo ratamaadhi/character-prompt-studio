@@ -1,10 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDownIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
+import { GroupChips } from "@/components/gallery/group-chips";
 import { MediaBrowser } from "@/components/gallery/media-browser";
 import { UseInMenu } from "@/components/gallery/use-in-menu";
 import { Button } from "@/components/ui/button";
-import type { GalleryKindFilter } from "@/lib/gallery";
+import { NO_FILTERS } from "@/lib/gallery";
 import { panelName } from "@/lib/imagegen";
 import { useLocale } from "@/lib/locale";
 import { trashGalleryItems } from "@/lib/media-trash";
@@ -26,7 +27,7 @@ function GalleryPage() {
   const { locale, t } = useLocale();
   const { items, error, load } = useGallery(false);
   const { busy, run } = useGalleryAction();
-  const [kindFilter, setKindFilter] = useState<GalleryKindFilter>("all");
+  const [filters, setFilters] = useState(NO_FILTERS);
 
   return (
     <MediaBrowser
@@ -36,12 +37,13 @@ function GalleryPage() {
           {t("Buang", "Trash")}
         </Button>
       )}
+      renderSelectionExtra={(selected) => <GroupChips items={selected} busy={busy} run={run} />}
       title={t("Galeri", "Gallery")}
       items={items}
       error={error}
       onRetry={() => void load()}
-      kindFilter={kindFilter}
-      onKindFilterChange={setKindFilter}
+      filters={filters}
+      onFiltersChange={setFilters}
       renderActions={(item) => (
         <>
           <UseInMenu item={item} />
@@ -53,6 +55,7 @@ function GalleryPage() {
       )}
       renderMetaExtra={(item) => (
         <>
+          <GroupChips items={[item]} busy={busy} run={run} />
           <GeneratedFrom item={item} />
           <UsedByList key={item.id} item={item} />
         </>

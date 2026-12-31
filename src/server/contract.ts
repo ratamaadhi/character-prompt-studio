@@ -5,6 +5,7 @@
 // Secrets rule (D10): no type in this file may carry an API key back to the browser.
 // Connections come back masked (`sk-…abcd`).
 
+import type { MediaGroup } from "../lib/media-groups.ts";
 import type { Locale } from "../core/locale.ts";
 import type { ManagedAgentId } from "../core/agents/account.ts";
 import type { InstallProgress } from "../core/agents/installer.ts";
@@ -49,7 +50,14 @@ export type UploadOrigin =
   | { kind: "generated"; jobId: string; panelIndex: number; engine?: ImageEngineId }
   | { kind: "url"; url: string; startSeconds?: number; frameSeconds?: number };
 
+/** Add or remove one group, or set all of them; `set: null` goes back to automatic. */
+export type GroupChange = { add: MediaGroup } | { remove: MediaGroup } | { set: MediaGroup[] | null };
+
 export type GalleryItem = Upload & {
+  /** What the image is used as (D50); always empty for a video. */
+  groups: MediaGroup[];
+  /** The user chose `groups` by hand, so jobs no longer change them. */
+  groupsLocked: boolean;
   /** `busy`: that job is analysing or generating right now, so its media cannot be deleted yet. */
   usedBy: { jobs: {id:string;number:number;busy?:boolean}[]; characters: {id:string;name:string}[] };
   /** For a generated image: the job it came from, when that job still exists. */

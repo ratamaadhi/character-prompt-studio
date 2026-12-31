@@ -30,6 +30,7 @@ import { thumbnailUrl } from "@/lib/media-url";
 import { isOverlayOpen, isTypingTarget } from "@/lib/shortcuts";
 import { renumbersImages, usableUpload } from "@/lib/job-media";
 import { useJob } from "@/lib/use-job";
+import { slotGroup } from "@/lib/media-groups";
 import { useLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
 import { COMPOSER_CHARACTER_DRAFT_INDEX, composerDraftKey, characterDraftKeysAfterSave, COMPOSER_JOB_DRAFT_PREFIX, jobDraftKeysAfterSave, parseComposerDraft, reconcileComposerUploads, serializeComposerDraft } from "@/lib/composer-draft";
@@ -497,6 +498,7 @@ function ComposerPage() {
                 <div key={label} className="group/tile relative">
                   <MediaTile
                     label={label}
+                    group={slotGroup(mapping, label)}
                     upload={uploads[i]}
                     pasteFallback={i === pasteSlot}
                     lit={lit === label || reasonImage === label}

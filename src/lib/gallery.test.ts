@@ -9,9 +9,26 @@ function makeItem(overrides: Partial<GalleryItem> & Pick<GalleryItem, "id" | "na
     createdAt: "2026-12-01T10:00:00.000Z",
     lastUsedAt: "2026-12-01T10:00:00.000Z",
     usedBy: { jobs: [], characters: [] },
+    groups: [],
+    groupsLocked: false,
     ...overrides,
   };
 }
+
+describe("group filter", () => {
+  const items = [
+    makeItem({ id: "both", name: "both.png", groups: ["outfit", "pose"] }),
+    makeItem({ id: "none", name: "none.png" }),
+    makeItem({ id: "clip", name: "clip.mp4", kind: "video" }),
+  ];
+  const ids = (group: "all" | "pose" | "none") => filterAndSortGalleryItems(items, { query: "", group, sort: "lastUsed" }).map((item) => item.id);
+
+  it("leaves videos out of every choice but all", () => {
+    expect(ids("all")).toHaveLength(3);
+    expect(ids("pose")).toEqual(["both"]);
+    expect(ids("none")).toEqual(["none"]);
+  });
+});
 
 describe("filterAndSortGalleryItems", () => {
   const items: GalleryItem[] = [

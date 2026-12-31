@@ -13,11 +13,12 @@ export interface SelectionTrayItem {
 }
 
 /** The floating bar listing the picked items, with the actions that apply to them. */
-export function SelectionTray({ items, onRemove, onClear, actions }: {
+export function SelectionTray({ items, onRemove, onClear, actions, children }: {
   items: SelectionTrayItem[];
   onRemove: (id: string) => void;
   onClear: () => void;
   actions: ReactNode;
+  children?: ReactNode;
 }) {
   const { t } = useLocale();
   if (items.length === 0) return null;
@@ -47,6 +48,7 @@ export function SelectionTray({ items, onRemove, onClear, actions }: {
               </li>
           ))}
         </ul>
+        {children}
         <div className="flex items-center justify-between gap-2">
           <p aria-live="polite" className="pl-1 text-sm font-semibold tabular-nums">{t(`${items.length} dipilih`, `${items.length} selected`)}</p>
           <div className="flex gap-2">

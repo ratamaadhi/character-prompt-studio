@@ -371,6 +371,7 @@ function CharacterPage() {
         <section aria-label={t("Foto karakter", "Character photo")} className="flex gap-3">
           <MediaTile
             label="@image_1"
+            group="identity"
             upload={upload}
             pasteFallback
             lit={lit === "@image_1"}

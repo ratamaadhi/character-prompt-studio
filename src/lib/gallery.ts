@@ -1,17 +1,34 @@
 import { DEFAULT_LOCALE, translate, type Locale } from "@/core/locale";
+import type { MediaGroup } from "@/lib/media-groups";
 import type { GalleryItem } from "@/server/contract";
 
 export type GallerySort = "lastUsed" | "created";
 /** "generated": images the app made with Generate (D22). */
 export type GalleryKindFilter = "all" | "image" | "video" | "generated";
 
+/** "none": images in no group. Any choice but "all" leaves videos out (D50). */
+export type GalleryGroupFilter = "all" | MediaGroup | "none";
+export type GalleryFilters = { kind: GalleryKindFilter; group: GalleryGroupFilter };
+export const NO_FILTERS: GalleryFilters = { kind: "all", group: "all" };
+
+export function matchesKind(item: GalleryItem, kind: GalleryKindFilter): boolean {
+  if (kind === "generated") return item.origin?.kind === "generated";
+  return kind === "all" || item.kind === kind;
+}
+
+export function matchesGroup(item: GalleryItem, group: GalleryGroupFilter): boolean {
+  if (group === "all") return true;
+  if (item.kind !== "image") return false;
+  return group === "none" ? item.groups.length === 0 : item.groups.includes(group);
+}
+
 export function filterAndSortGalleryItems(
   items: readonly GalleryItem[],
-  { query, kind = "all", sort }: { query: string; kind?: GalleryKindFilter; sort: GallerySort },
+  { query, kind = "all", group = "all", sort }: { query: string; kind?: GalleryKindFilter; group?: GalleryGroupFilter; sort: GallerySort },
 ): GalleryItem[] {
   const term = query.trim().toLowerCase();
   const filtered = items.filter((item) => {
-    if (kind === "generated" ? item.origin?.kind !== "generated" : kind !== "all" && item.kind !== kind) return false;
+    if (!matchesKind(item, kind) || !matchesGroup(item, group)) return false;
     if (term && !item.name.toLowerCase().includes(term)) return false;
     return true;
   });
