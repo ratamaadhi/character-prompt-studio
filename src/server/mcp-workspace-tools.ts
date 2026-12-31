@@ -1,3 +1,4 @@
+import { MEDIA_GROUPS } from "../lib/media-groups.ts";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { DEFAULT_LOCALE, resolveLocale, type Locale } from "../core/locale.ts";
@@ -67,6 +68,7 @@ export const WORKSPACE_MCP_PATHS = {
   galleryList: "/workspace/gallery/list",
   galleryItem: "/workspace/gallery/item",
   galleryTrash: "/workspace/gallery/trash",
+  galleryGroups: "/workspace/gallery/groups",
   charactersList: "/workspace/characters/list",
   characterGet: "/workspace/characters/get",
   characterSave: "/workspace/characters/save",
@@ -91,6 +93,7 @@ const reverseItemKinds = ["person", "outfit", "object", "scene", "text", "theme"
 const reverseItemStates = ["original", "ai", "user", "removed"] as const satisfies readonly reverse.Item["state"][];
 const galleryKinds = ["all", "image", "video", "generated"] as const;
 const gallerySorts = ["lastUsed", "created"] as const;
+const galleryGroups = ["all", ...MEDIA_GROUPS, "none"] as const;
 const mediaVariants = ["original", "preview"] as const;
 const exportVariants = [...mediaVariants, "silent"] as const;
 export type MediaVariant = (typeof exportVariants)[number];
@@ -233,6 +236,7 @@ export const listGalleryInputSchema = z.strictObject({
   trashed: z.boolean().optional().describe("false untuk Galeri aktif (bawaan), true untuk Sampah."),
   query: z.string().optional().describe("Kata kunci pencarian pada nama file media."),
   kind: z.enum(galleryKinds).optional().describe("Filter jenis media: all, image, video, atau generated."),
+  group: z.enum(galleryGroups).optional().describe("Filter kelompok gambar: all, identity, outfit, pose, atau none (tanpa kelompok). Selain all, video tidak ikut."),
   sort: z.enum(gallerySorts).optional().describe("Urutan daftar: lastUsed (bawaan) atau created."),
 });
 
@@ -247,6 +251,18 @@ export const trashMediaInputSchema = z.strictObject({
     .max(100, "Maksimal 100 media per operasi.")
     .describe("Daftar ID media yang dipindahkan ke Sampah atau dipulihkan."),
   trashed: z.boolean().describe("true untuk memindahkan ke Sampah, false untuk memulihkan ke Galeri."),
+});
+
+export const setMediaGroupsInputSchema = z.strictObject({
+  uploadIds: z
+    .array(nonEmptyString("Setiap uploadId wajib diisi."))
+    .min(1, "Minimal satu uploadId wajib diisi.")
+    .max(100, "Maksimal 100 media per operasi.")
+    .describe("Daftar ID gambar yang kelompoknya diubah. Video dilewati."),
+  groups: z
+    .array(z.enum(MEDIA_GROUPS))
+    .nullable()
+    .describe("Kelompok baru yang menggantikan semua kelompok gambar ([] untuk tanpa kelompok), atau null untuk kembali ke otomatis."),
 });
 
 export const listSavedCharactersInputSchema = z.strictObject({
@@ -370,6 +386,8 @@ export const mcpGalleryUsageSchema = z.object({
 
 export const mcpGalleryItemOutputSchema = mcpUploadOutputSchema.extend({
   usedBy: mcpGalleryUsageSchema,
+  groups: z.array(z.enum(MEDIA_GROUPS)),
+  groupsLocked: z.boolean(),
   originJob: z
     .object({
       id: z.string(),
@@ -390,6 +408,8 @@ export const mcpMediaItemOutputSchema = z.object({
   inTrash: z.boolean(),
   availableForUse: z.boolean(),
 });
+
+export const mcpSetMediaGroupsOutputSchema = z.object({ changedIds: z.array(z.string()) });
 
 export const mcpTrashMediaOutputSchema = z.object({
   changedIds: z.array(z.string()),
@@ -637,6 +657,8 @@ export function projectJobSummary(summary: JobSummary): McpJobSummaryView {
 export function projectGalleryItem(item: GalleryItem): McpGalleryItemView {
   return mcpGalleryItemOutputSchema.parse({
     ...projectUpload(item),
+    groups: item.groups,
+    groupsLocked: item.groupsLocked,
     usedBy: {
       jobs: item.usedBy.jobs.map((j) => ({ id: j.id, number: j.number })),
       characters: item.usedBy.characters.map((c) => ({ id: c.id, name: redactSensitiveText(c.name) })),
@@ -1017,6 +1039,19 @@ export function registerWorkspaceTools(
       annotations: edit,
     },
     invoke(WORKSPACE_MCP_PATHS.galleryTrash, result => mcpTrashMediaOutputSchema.parse(result), "Status Sampah media gagal diubah."),
+  );
+
+  server.registerTool(
+    "set_media_groups",
+    {
+      title: "Ubah Kelompok Gambar",
+      description:
+        "Menetapkan kelompok Identitas, Outfit, atau Pose pada gambar Galeri, atau mengembalikannya ke otomatis. Pilihan manual tidak lagi diubah oleh job.",
+      inputSchema: setMediaGroupsInputSchema,
+      outputSchema: mcpSetMediaGroupsOutputSchema,
+      annotations: edit,
+    },
+    invoke(WORKSPACE_MCP_PATHS.galleryGroups, result => mcpSetMediaGroupsOutputSchema.parse(result), "Kelompok gambar gagal diubah."),
   );
 
   // ---------- Saved Characters ----------

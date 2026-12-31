@@ -117,8 +117,8 @@ Ditambahkan 2026-12-12 (D21).
 
 - Semua unggahan gambar dan video, termasuk yang tidak pernah dipakai job, tampil di halaman **Galeri** (`/gallery`, di sidebar di bawah Riwayat). Satu isi file = satu entri (dedupe SHA-256).
 - Satu tampilan dipakai di tiga tempat: kolom cari nama file dan urutan di atas, grid thumbnail di kiri, pratinjau di kanan. Bedanya hanya aksi di pratinjau:
-  - **Picker** (dari media tile): hanya jenis media slot itu; `Pakai di slot ini`.
-  - **Galeri**: filter Semua/Gambar/Video; `Pakai di…` (menu → slot, konfirmasi bila slot sudah berisi, menu yang jenisnya tidak cocok tidak muncul), `Buang`, dan daftar job pemakai yang bisa diklik.
+  - **Picker** (dari media tile): slot video hanya berisi video, tanpa filter; slot gambar berisi gambar dan video dengan filter yang sama dengan Galeri; `Pakai di slot ini`, atau `Ambil frame` untuk video di slot gambar.
+  - **Galeri**: filter Semua/Gambar/Video/Hasil generate dan filter [kelompok](#kelompok-gambar); `Pakai di…` (menu → slot, konfirmasi bila slot sudah berisi, menu yang jenisnya tidak cocok tidak muncul), `Buang`, dan daftar job pemakai yang bisa diklik.
   - **Sampah** (`/trash`, ikon di sidebar antara Arsip dan Ciutkan): `Pulihkan` dan `Hapus permanen`.
 - Urutan: terakhir dipakai (unggah, unggah ulang, atau job yang memakainya dimulai); Galeri juga bisa diurut menurut terakhir diunggah.
 - Grid: thumbnail persegi (WebP 480px), nama file hanya di tooltip, badge durasi untuk video, jarak lega. Pratinjau: gambar utuh dengan rasio asli dari WebP 1280px; video asli diputar tanpa suara dan berulang setelah dipilih; nama, resolusi, durasi, tanggal terakhir dipakai.
@@ -128,6 +128,43 @@ Ditambahkan 2026-12-12 (D21).
 - Hapus permanen dan Kosongkan Sampah (D32) juga berlaku untuk media yang dipakai job; dialognya menyebut job yang terdampak. Media Karakter Tersimpan dan media yang sedang dipakai job berjalan dilewati dengan alasan, misalnya "Sedang dipakai JOB 012".
 - Di job yang medianya dihapus, slot input kosong dan gambarnya ditandai "Dihapus". Menyalin dan menyunting tetap bisa; buat ulang blok dan Generate gambar tidak. Mengunggah file yang sama memulihkannya.
 - Pesan kosong: belum ada unggahan, dan tidak ada yang cocok dengan pencarian.
+
+### Kelompok gambar
+
+Ditambahkan 2026-12-31 (D50).
+
+- Tiga kelompok: **Identitas**, **Outfit**, dan **Pose**. Satu gambar boleh masuk lebih dari satu. Video tidak dikelompokkan.
+- **Otomatis**, dari semua job termasuk yang gagal atau diarsipkan:
+
+  | Kelompok | Sumber |
+  |---|---|
+  | Identitas | gambar Identitas di Composer, gambar input Karakter, foto karakter Motion, sumber Karakter Tersimpan, hasil generate Sheet dan Base Karakter |
+  | Outfit | gambar yang dipetakan sebagai Outfit di Composer, Foto outfit yang dipakai atau dihasilkan (D37) |
+  | Pose | gambar yang dipetakan sebagai Pose di Composer, Panduan pose yang dipakai atau dihasilkan (D37) |
+
+  Gambar yang menjadi Identitas di suatu job tidak mendapat Outfit atau Pose dari job itu. Gambar akhir Composer, hasil Reverse, dan input Reverse tidak dikelompokkan. Kalau job dihapus permanen, kelompok otomatis dari job itu ikut hilang.
+- **Manual**, hanya di halaman Galeri: chip kelompok di panel pratinjau. Sekali diubah, pilihan itu terkunci (termasuk bila dikosongkan) dan job berikutnya tidak menambah apa pun. `Kembali ke otomatis` membukanya.
+- **Pilihan banyak:** klik chip hanya menambah atau melepas kelompok itu, tanpa menyentuh kelompok lain. Chip yang dimiliki sebagian gambar tampil setengah aktif, dan klik pertama menambahkannya ke semua.
+- **Filter:** deret kedua `Semua kelompok · Identitas · Outfit · Pose · Tanpa kelompok`, bisa digabung dengan filter jenis. Video hanya tampil saat filter kelompok `Semua`.
+- **Picker** langsung tersaring menurut peran slot:
+
+  | Slot | Filter awal |
+  |---|---|
+  | Karakter, foto karakter Motion | Identitas |
+  | Composer | peran slot menurut pemetaan saat itu, didahulukan Identitas, lalu Outfit, lalu Pose |
+  | Foto outfit, Panduan pose | Outfit, Pose |
+  | Reverse, dan slot Composer yang hanya Latar/Cahaya | Semua |
+
+  Bila kelompok awalnya kosong, picker mulai dari `Semua`.
+
+### Frame dari video Galeri
+
+Ditambahkan 2026-12-31 (D50).
+
+- Memilih video di picker slot gambar membuka **pemilih frame** yang sama dengan impor video ([Impor dari URL](#impor-dari-url)).
+- Frame terpilih disimpan sebagai gambar baru di Galeri (dedupe tetap berlaku) dan langsung mengisi slot. Videonya tetap utuh. Gambar baru itu belum punya kelompok sampai dipakai job atau ditandai manual.
+- Membatalkan pemilih frame kembali ke picker.
+- Halaman Galeri tidak punya tombol ambil frame tersendiri.
 
 ### Modal pratinjau
 
@@ -183,7 +220,7 @@ Ditambahkan 2026-12-13 (D22). Rencana: [IMAGEGEN-PLAN.md](IMAGEGEN-PLAN.md). Pil
 Codex, Claude Code, Antigravity, dan OpenCode (D26) memakai backend lokal yang sama dengan desktop, termasuk saat jendela desktop ditutup. Lihat [panduan setup](MCP-SETUP.md) dan [rincian pengujian](MCP-PLAN.md#pengujian-mcp).
 
 - **Pemasangan.** Pengaturan → MCP (desktop) menyediakan prompt pasang dan perintah per agent dengan lokasi instalasi yang sudah terisi.
-- **Cakupan.** Agent bisa mengunggah atau memakai ulang media dari Galeri, mengimpor media dari URL, menjalankan Karakter, Composer, Motion, dan Reverse, memeriksa status, membatalkan job, serta membaca dan menyunting hasil. Cakupan juga meliputi Karakter Tersimpan, Riwayat, Arsip, Sampah, pengaturan, dan operasi desktop yang tersedia di platform tersebut.
+- **Cakupan.** Agent bisa mengunggah atau memakai ulang media dari Galeri, mengimpor media dari URL, menjalankan Karakter, Composer, Motion, dan Reverse, memeriksa status, membatalkan job, serta membaca dan menyunting hasil. Cakupan juga meliputi Karakter Tersimpan, Riwayat, Arsip, Sampah, pengaturan, dan operasi desktop yang tersedia di platform tersebut. Agent juga bisa melihat, menyaring, dan mengubah [kelompok gambar](#kelompok-gambar), termasuk mengembalikannya ke otomatis (D50).
 - **Data bersama.** Job, media, prompt, hasil edit, dan gambar hasil Generate dari agent dan desktop tersimpan di data lokal yang sama. User bisa memulai dari satu antarmuka dan melanjutkan dari yang lain.
 - **Generate gambar.** Agent hanya menjalankan Generate atau uji Generate yang memakai kuota saat user memintanya secara eksplisit. Hasilnya masuk ke Galeri dan Riwayat job yang sama.
 - **Konfirmasi administratif.** Tindakan administratif memerlukan konfirmasi user sebelum dijalankan, termasuk hapus permanen, perubahan pengaturan runner atau koneksi, dan pemasangan update. User bisa meninjau dan mengonfirmasi tindakan saat jendela desktop ditutup. API key dikelola secara lokal dan ditampilkan dalam bentuk tersamar.

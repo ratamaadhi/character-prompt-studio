@@ -2,6 +2,8 @@ import { Dialog } from "radix-ui";
 import { XIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { MediaBrowser } from "@/components/gallery/media-browser";
+import { matchesGroup, NO_FILTERS, type GalleryFilters } from "@/lib/gallery";
+import type { MediaGroup } from "@/lib/media-groups";
 import { Button } from "@/components/ui/button";
 import { useLocale } from "@/lib/locale";
 import { listGallery } from "@/server/api";
@@ -11,12 +13,15 @@ export function GalleryPicker({
   open,
   onOpenChange,
   kind,
+  group,
   onSelect,
   onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   kind: "image" | "video";
+  /** The slot's role, which the picker opens filtered to (D50). */
+  group?: MediaGroup | undefined;
   onSelect: (upload: Upload) => void;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
@@ -32,6 +37,10 @@ export function GalleryPicker({
       setRawError(e instanceof Error && e.message ? { message: e.message } : {});
     }
   }, []);
+  // Null until the user touches the filters, so the slot's role decides.
+  const [chosen, setChosen] = useState<GalleryFilters | null>(null);
+  const initialGroup = group && items?.some((item) => matchesGroup(item, group)) ? group : "all";
+  const filters = chosen ?? { ...NO_FILTERS, group: initialGroup };
   const error = rawError ? (rawError.message ?? t("Galeri gagal dimuat.", "Failed to load gallery.")) : null;
 
   useEffect(() => {
@@ -40,13 +49,23 @@ export function GalleryPicker({
     void load();
   }, [open, load]);
 
+  function changeOpen(next: boolean) {
+    if (!next) setChosen(null);
+    onOpenChange(next);
+  }
+
+  /** A video picked for an image slot: the frame picker takes over, and cancelling it returns here as it was left. */
+  const takesFrame = (item: GalleryItem) => kind === "image" && item.kind === "video";
+
   function choose(item: GalleryItem) {
+    if (takesFrame(item)) setChosen(filters);
+    else setChosen(null);
     onSelect(item);
     onOpenChange(false);
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={changeOpen}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/55 duration-150 supports-backdrop-filter:backdrop-blur-xs dark:bg-black/70 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
         <Dialog.Content
@@ -70,12 +89,14 @@ export function GalleryPicker({
             items={items}
             error={error}
             onRetry={() => void load()}
-            kind={kind}
+            videosOnly={kind === "video"}
+            filters={filters}
+            onFiltersChange={setChosen}
             autoFocusSearch
             onActivate={choose}
             renderActions={(item) => (
               <Button type="button" onClick={() => choose(item)}>
-                {t("Pakai di slot ini", "Use in this slot")}
+                {takesFrame(item) ? t("Ambil frame", "Grab a frame") : t("Pakai di slot ini", "Use in this slot")}
               </Button>
             )}
           />

@@ -171,7 +171,7 @@ Riwayat, Galeri, dan Karakter Tersimpan sama dengan yang ada di aplikasi desktop
 | Job inti | `upload_media`, `start_job`, `get_job`, `cancel_job` |
 | Riwayat dan Arsip | `list_jobs`, `rename_job`, `archive_jobs`, `duplicate_job`, `delete_archived_jobs`, `empty_archive` |
 | Penyuntingan hasil | `get_job_analysis`, `edit_panel_text`, `update_job_analysis`, `regenerate_job_slot`, `preview_composer_analysis`, `regenerate_composer_draft`, `get_reverse_content`, `set_reverse_content` |
-| Galeri dan Sampah | `list_gallery`, `get_media_item`, `preview_media`, `export_media`, `trash_media`, `delete_trash_items`, `empty_trash` |
+| Galeri dan Sampah | `list_gallery`, `get_media_item`, `preview_media`, `export_media`, `set_media_groups`, `trash_media`, `delete_trash_items`, `empty_trash` |
 | Karakter Tersimpan | `list_saved_characters`, `get_saved_character`, `save_character`, `rename_saved_character`, `delete_saved_character` |
 | Generate gambar | `get_imagegen_status`, `test_imagegen`, `generate_image`, `get_generation`, `cancel_generation`, `set_imagegen_enabled`, `set_imagegen_account` |
 | Impor URL dan video | `start_url_import`, `get_url_import_progress`, `get_url_import_thumbnail`, `download_url_import_item`, `finish_url_import`, `cancel_url_import`, `inspect_local_video`, `select_local_video`, `update_ytdlp`, `remove_ytdlp` |

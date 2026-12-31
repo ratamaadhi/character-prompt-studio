@@ -7,11 +7,12 @@ import { randomUUID, createHash } from 'node:crypto';
 import { loadEnvFile } from 'node:process';
 try { loadEnvFile(); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
 import { inputMedia, withPosePrompts } from '../lib/job-media.ts';
+import type { MediaGroup } from '../lib/media-groups.ts';
 import type { ConnectionInput, ConnectionView, Generation, Job, JobInput, SavedCharacter, StoredAgentAccount, Upload, VisionStatus } from './contract.ts';
 import type { StructuredMode } from '../core/runner/openai-compatible.ts';
 import type { CliRunnerId, RunnerOverrides } from '../core/runner/detect.ts';
 
-export interface StoredUpload { view: Upload; original: string; mime: string; prepared?: { path: string; mimeType: 'image/png'|'image/jpeg'|'image/webp' } }
+export interface StoredUpload { view: Upload; original: string; mime: string; prepared?: { path: string; mimeType: 'image/png'|'image/jpeg'|'image/webp' }; /** Gallery groups chosen by hand (D50); absent while they follow the jobs. */ groups?: MediaGroup[] }
 export function uploadIds(input: JobInput): string[] { return inputMedia(input).map(x=>x.uploadId); }
 export interface UploadReferences { jobs: {id:string;number:number}[]; characters: {id:string;name:string}[] }
 export interface Connection { id: string; name: string; baseUrl: string; defaultModel: string; apiKey: string; structuredMode?: StructuredMode; env?: boolean }

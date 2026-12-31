@@ -1,13 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDownIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
+import { GroupChips } from "@/components/gallery/group-chips";
 import { MediaBrowser } from "@/components/gallery/media-browser";
 import { UseInMenu } from "@/components/gallery/use-in-menu";
 import { Button } from "@/components/ui/button";
-import type { GalleryKindFilter } from "@/lib/gallery";
+import { NO_FILTERS } from "@/lib/gallery";
 import { panelName } from "@/lib/imagegen";
 import { useLocale } from "@/lib/locale";
 import { trashGalleryItems } from "@/lib/media-trash";
+import { useDesktop } from "@/lib/use-desktop";
 import { jobNumber } from "@/lib/use-job";
 import { useGallery, useGalleryAction } from "@/lib/use-gallery";
 import type { GalleryItem } from "@/server/contract";
@@ -26,7 +28,7 @@ function GalleryPage() {
   const { locale, t } = useLocale();
   const { items, error, load } = useGallery(false);
   const { busy, run } = useGalleryAction();
-  const [kindFilter, setKindFilter] = useState<GalleryKindFilter>("all");
+  const [filters, setFilters] = useState(NO_FILTERS);
 
   return (
     <MediaBrowser
@@ -36,12 +38,13 @@ function GalleryPage() {
           {t("Buang", "Trash")}
         </Button>
       )}
+      renderSelectionExtra={(selected) => <GroupChips items={selected} busy={busy} run={run} />}
       title={t("Galeri", "Gallery")}
       items={items}
       error={error}
       onRetry={() => void load()}
-      kindFilter={kindFilter}
-      onKindFilterChange={setKindFilter}
+      filters={filters}
+      onFiltersChange={setFilters}
       renderActions={(item) => (
         <>
           <UseInMenu item={item} />
@@ -53,6 +56,7 @@ function GalleryPage() {
       )}
       renderMetaExtra={(item) => (
         <>
+          <GroupChips items={[item]} busy={busy} run={run} />
           <GeneratedFrom item={item} />
           <UsedByList key={item.id} item={item} />
         </>
@@ -88,6 +92,7 @@ function GeneratedFrom({ item }: { item: GalleryItem }) {
 function UsedByList({ item }: { item: GalleryItem }) {
   const { t } = useLocale();
   const [expanded, setExpanded] = useState(false);
+  const desktop = useDesktop();
   const { jobs, characters } = item.usedBy;
   const total = jobs.length + characters.length;
   if (total === 0) {
@@ -111,20 +116,37 @@ function UsedByList({ item }: { item: GalleryItem }) {
     )),
   ];
   const hiddenCount = Math.max(0, total - USED_BY_COLLAPSED_COUNT);
+  const toggle = () => setExpanded((value) => !value);
+  const grid = "grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2";
+  const chevron = <ChevronDownIcon className={expanded ? "rotate-180" : undefined} />;
+  const heading = (
+    <>
+      {t("Dipakai di", "Used in")}
+      <span className="font-numeral rounded-full bg-chip px-1.5 py-px text-[11px] text-foreground">{total}</span>
+    </>
+  );
+
+  // On narrow screens this sits in the bottom bar over the grid, so it starts closed and scrolls on its own.
+  if (!desktop) {
+    return (
+      <div className="flex flex-col gap-2.5">
+        <Button type="button" variant="ghost" size="sm" aria-expanded={expanded} onClick={toggle} className="-mx-2.5 justify-between font-bold text-muted-foreground">
+          <span className="flex items-baseline gap-2">{heading}</span>
+          {chevron}
+        </Button>
+        {expanded && <div className={`${grid} -m-1 max-h-40 overflow-y-auto p-1`}>{chips}</div>}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-2.5">
-      <p className="flex items-baseline gap-2 text-xs font-bold text-muted-foreground">
-        {t("Dipakai di", "Used in")}
-        <span className="font-numeral rounded-full bg-chip px-1.5 py-px text-[11px] text-foreground">{total}</span>
-      </p>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
-        {expanded ? chips : chips.slice(0, USED_BY_COLLAPSED_COUNT)}
-      </div>
+      <p className="flex items-baseline gap-2 text-xs font-bold text-muted-foreground">{heading}</p>
+      <div className={grid}>{expanded ? chips : chips.slice(0, USED_BY_COLLAPSED_COUNT)}</div>
       {hiddenCount > 0 && (
-        <Button type="button" variant="ghost" size="sm" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)} className="-ml-2.5 w-fit">
+        <Button type="button" variant="ghost" size="sm" aria-expanded={expanded} onClick={toggle} className="-ml-2.5 w-fit">
           {expanded ? t("Tampilkan lebih sedikit", "Show less") : t(`Tampilkan semua (${total})`, `Show all (${total})`)}
-          <ChevronDownIcon className={expanded ? "rotate-180" : undefined} />
+          {chevron}
         </Button>
       )}
     </div>

@@ -159,6 +159,7 @@ describe("MCP Phase 3 workspace tools", () => {
         "list_gallery",
         "get_media_item",
         "trash_media",
+        "set_media_groups",
         "list_saved_characters",
         "get_saved_character",
         "save_character",
