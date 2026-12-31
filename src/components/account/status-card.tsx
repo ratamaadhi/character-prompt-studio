@@ -1,11 +1,10 @@
-import { MessageCircleIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { StatusPill } from "@/components/settings/shared";
-import { Button } from "@/components/ui/button";
 import { describeGate, type AccountState } from "@/lib/account-status";
 import { useLocale } from "@/lib/locale";
+import { BuyOptions } from "./buy-options";
 
-/** Email, plan pill and one sentence, with "Buy via WhatsApp" until purchased. Shared by Akun and Pengaturan. */
+/** Email, plan pill and one sentence, with the ways to buy until purchased. Shared by Akun and Pengaturan. */
 export function AccountStatusCard({ state, children }: { state: AccountState; children?: ReactNode }) {
   const { t, locale } = useLocale();
   const summary = describeGate(state.gate, locale);
@@ -17,14 +16,7 @@ export function AccountStatusCard({ state, children }: { state: AccountState; ch
           <StatusPill tone={summary.tone} busy={state.checking}>{summary.label}</StatusPill>
         </div>
         <p className="mt-1.5 text-sm text-pretty text-muted-foreground" role="status">{summary.detail}</p>
-        {state.gate.state !== "purchased" && state.purchaseUrl && (
-          <Button className="mt-3" asChild>
-            <a href={state.purchaseUrl} target="_blank" rel="noreferrer">
-              <MessageCircleIcon />
-              {t("Beli via WhatsApp", "Buy via WhatsApp")}
-            </a>
-          </Button>
-        )}
+        {state.gate.state !== "purchased" && <BuyOptions state={state} />}
       </div>
       {children && <div className="flex flex-wrap items-center gap-2 px-2.5 pt-3 pb-2">{children}</div>}
     </div>

@@ -399,3 +399,21 @@ Disetujui pemilik 2026-12-31. Pemilik ingin gambar di Galeri terpisah menurut pe
 - **Penyimpanan.** Hanya pilihan manual yang disimpan. Kelompok otomatis dihitung dari job saat dibaca, sehingga gambar lama ikut terkelompok tanpa migrasi, dan kelompok dari job yang dihapus permanen ikut hilang.
 - **MCP.** Agent bisa melihat, menyaring, dan mengubah kelompok.
 - **Ditolak:** dikenali AI saat diunggah (memakai kuota tiap unggahan dan bisa salah); otomatis tanpa manual (gambar yang belum dipakai tidak bisa dikelompokkan); kelompok Latar dan Cahaya; mengelompokkan video.
+
+## D51 — Trial 30 hari sejak hasil pertama, dan paket langganan (mengubah bagian trial dan pembelian D29)
+
+Disetujui pemilik 2026-12-31 setelah sesi grilling. Bagian D29 yang lain (server, kunci token, perangkat, update) tetap berlaku.
+
+**Paket.** Bulanan (30 hari), Tahunan (365 hari), dan Permanen (update sampai sebelum 2.0). Semua paket membuka semua fitur di maksimal 3 komputer, tanpa refund kecuali salah administrasi. Harga diatur di admin dan dikirim server; app tidak memuat angkanya. Pelanggan aktif mendapat semua versi termasuk 2.0. Pembeli permanen tidak berubah, juga bila mereka berlangganan lalu berhenti. Perpanjangan memakai harga saat itu, tanpa tagihan otomatis, dan tidak ada potongan saat pindah ke Permanen.
+
+**Masa aktif.** Pembayaran tetap manual lewat WhatsApp. Bayar saat trial, langganan, atau tenggang disambung dari tanggal habis lama; setelah itu dihitung dari hari aktivasi. Langganan punya tenggang 3 hari dengan fitur penuh dan peringatan, lalu baca saja. App mengingatkan 3 hari (Bulanan) atau 14 hari (Tahunan) sebelum habis, tanpa email.
+
+**Trial.** 30 hari, mulai saat job analisis atau Generate gambar pertama yang berhasil. App versi lama tetap memulainya saat login.
+
+**Token.** `plan` tetap hanya `trial` atau `purchased`, karena app lama menolak nilai lain; langganan adalah `trial`. Claim tambahan `term`, `subscriptionEndsAt`, `graceEndsAt`, dan `trialNotStarted` semuanya opsional, jadi token lama tetap terbaca. Pada token `trial`, `trialEndsAt` adalah akhir semua akses; claim lain tidak memperpanjangnya.
+
+**Memulai dan menahan trial.** Selama `trialNotStarted`, pekerjaan baru hanya jalan setelah server akun menjawab dengan sesi yang sah. Sesudah hasil pertama berhasil, app menulis `<data>/account/trial-pending` lalu memanggil `/api/trial/start`. Bila gagal, hasil tetap diberikan, dan job baru serta Generate ditolak sampai trial tercatat, juga setelah app dimulai ulang. App mencoba lagi saat start, setiap menit, dan sebelum pekerjaan baru. Refinement Reverse dan buat ulang slot diperlakukan sama dengan job. Trial yang sedang berjalan dan paket berbayar tidak menunggu jaringan.
+
+**Worker dan main process.** Sesi hanya dipegang main process: di Windows dan Linux cookie-nya dienkripsi `safeStorage`, yang tidak bisa dibuka backend worker. Worker karena itu meminta main process (`sync_trial`) lewat jembatan desktop yang sudah dipakai MCP (D24): instance yang berjalan menerimanya, dan bila jendela tidak terbuka app dijalankan tanpa jendela. Ditolak: worker membaca sesi sendiri (hanya bisa di macOS), dan socket kedua ke main process (tidak ada saat app tertutup dan MCP dipakai).
+
+**Batas yang diterima.** Job yang sudah berjalan bersamaan sebelum hasil pertama tetap diselesaikan. Gambar yang masih antre tidak dimulai selama trial belum tercatat. Seperti D29, gerbang ini bukan proteksi anti-crack: jam komputer dan berkas di folder data dipercaya.

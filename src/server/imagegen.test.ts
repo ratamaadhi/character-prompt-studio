@@ -11,6 +11,7 @@ import { STEP_PANELS } from '../core/prompt/composer.ts';
 import { IMAGEGEN_SETTINGS_KEY, type ImagegenBackend } from './image-engine.server.ts';
 import type { Job } from './contract.ts';
 import { fakeComfy } from '../core/runner/comfyui.fake.ts';
+import { setWorkGate, type WorkBlock } from './work-gate.server.ts';
 
 let dir: string;
 let db: Store;
@@ -102,6 +103,47 @@ describe('image generation', () => {
     await until(() => db.generations('job').every((g) => g.status === 'done'));
     expect(db.generations('job').map((g) => g.image?.name)).toEqual(['JOB 001 Sheet 01.png', 'JOB 001 Sheet 02.png', 'JOB 001 Sheet 03.png']);
     expect(s.list()[0]).toMatchObject({ generationCount: 3, latestGenerationUrl: db.generations('job')[2]!.image!.url });
+  });
+
+  it('reports each successful image to the work gate, and holds a queued one while the gate refuses (D51)', async () => {
+    let refusal: WorkBlock | null = null;
+    let succeeded = 0;
+    setWorkGate({ block: () => refusal, prepare: async () => refusal, succeeded: () => { succeeded++; refusal = 'trial_offline'; } });
+    try {
+      job();
+      const s = service();
+      const [a, b, c] = [await s.imagegen.generate('job', 0, 'auto'), await s.imagegen.generate('job', 0, 'auto'), await s.imagegen.generate('job', 0, 'auto')];
+      await until(() => calls.length === 2);
+      calls[0]!.release(new RunnerError('codex', 'runner-failed', 'broke'));
+      await until(() => calls.length === 3);
+      expect(succeeded).toBe(0);
+      calls[1]!.release();
+      await until(() => [a, b, c].filter((g) => db.generation(g.id).status === 'done').length === 1);
+      expect(succeeded).toBe(1);
+      await expect(s.imagegen.generate('job', 0, 'auto')).rejects.toThrow('Connect to the internet');
+    } finally {
+      setWorkGate();
+    }
+  });
+
+  it('does not start a queued image once the gate refuses it (D51)', async () => {
+    let refusal: WorkBlock | null = null;
+    setWorkGate({ block: () => refusal, prepare: async () => refusal, succeeded: () => { refusal = 'trial_offline'; } });
+    try {
+      job();
+      const s = service();
+      const ids: string[] = [];
+      for (let i = 0; i < 3; i++) ids.push((await s.imagegen.generate('job', 0, 'auto')).id);
+      await until(() => calls.length === 2);
+      calls[0]!.release();
+      await until(() => db.generations('job').filter((g) => g.status === 'failed').length === 1);
+      expect(db.generation(ids[2]!).error).toBe('Connect to the internet to start your trial.');
+      expect(calls).toHaveLength(2);
+      calls[1]!.release();
+      await until(() => db.generations('job').filter((g) => g.status === 'done').length === 2);
+    } finally {
+      setWorkGate();
+    }
   });
 
   it('cancels queued and running generations', async () => {

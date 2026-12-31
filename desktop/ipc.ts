@@ -3,8 +3,8 @@
 import type { Locale } from "../src/core/locale.ts";
 import type { AccountState } from "./account/controller.ts";
 
-export type { AccountError, AccountState, DeviceList, DeviceView } from "./account/controller.ts";
-export type { Gate } from "./account/entitlement.ts";
+export type { AccountError, AccountState, DeviceList, DeviceView, Offer } from "./account/controller.ts";
+export type { Gate, PaidPlan, Subscription } from "./account/entitlement.ts";
 
 export const IPC = {
   info: "desktop:info",

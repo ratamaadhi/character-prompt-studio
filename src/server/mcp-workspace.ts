@@ -200,7 +200,7 @@ export async function handleWorkspaceMcp(studio: Service, path: string, data: un
           ...(source.runner.accountId !== undefined ? { accountId: source.runner.accountId } : {}),
           ...(source.runner.model !== undefined ? { model: source.runner.model } : {}),
         };
-        return studio.start({ runner, input: source.input }, requestId);
+        return studio.launch({ runner, input: source.input }, requestId);
       }
 
       case WORKSPACE_MCP_PATHS.galleryList: {

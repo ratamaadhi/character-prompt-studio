@@ -1,4 +1,4 @@
-// D29: after the trial (read-only) or when signed out, the desktop MCP server refuses tools that change
+// D29: after the trial or subscription (read-only) or when signed out, the desktop MCP server refuses tools that change
 // data. The app window keeps editing old results; agents only read. Tools that stop work, update the
 // app, or open, export and read files stay open, like Riwayat and Galeri do.
 import type { McpServer } from '@modelcontextprotocol/server';
@@ -12,18 +12,23 @@ export const OPEN_WRITE_TOOLS: ReadonlySet<string> = new Set([
   'open_media', 'export_media', 'open_log_folder', 'select_local_video',
 ]);
 
+const BLOCKED: Record<WorkBlock, [id: string, en: string]> = {
+  signed_out: [
+    'Masuk ke akun di app Character Prompt Studio agar alat MCP bisa mengubah data.',
+    'Sign in to your account in the Character Prompt Studio app so MCP tools can change data.',
+  ],
+  trial_ended: [
+    'Trial sudah berakhir, jadi alat MCP hanya bisa membaca. Beli lewat WhatsApp di halaman Akun app untuk mengubah data lagi.',
+    'Your trial has ended, so MCP tools can only read. Buy via WhatsApp on the app\'s Account page to change data again.',
+  ],
+  subscription_ended: [
+    'Langganan sudah habis, jadi alat MCP hanya bisa membaca. Perpanjang lewat WhatsApp di halaman Akun app untuk mengubah data lagi.',
+    'Your subscription has ended, so MCP tools can only read. Renew via WhatsApp on the app\'s Account page to change data again.',
+  ],
+};
+
 export function writeBlockedText(locale: Locale, block: WorkBlock): string {
-  return block === 'signed_out'
-    ? translate(
-      locale,
-      'Masuk ke akun di app Character Prompt Studio agar alat MCP bisa mengubah data.',
-      'Sign in to your account in the Character Prompt Studio app so MCP tools can change data.',
-    )
-    : translate(
-      locale,
-      'Trial sudah berakhir, jadi alat MCP hanya bisa membaca. Beli lewat WhatsApp di halaman Akun app untuk mengubah data lagi.',
-      'Your trial has ended, so MCP tools can only read. Buy via WhatsApp on the app\'s Account page to change data again.',
-    );
+  return translate(locale, ...BLOCKED[block]);
 }
 
 /**

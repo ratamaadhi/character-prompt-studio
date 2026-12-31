@@ -2,6 +2,8 @@
 
 Status: disetujui pemilik 2026-12-22, dicatat sebagai **D29** di [DECISIONS.md](DECISIONS.md). Tahap 0 (spike login) selesai 2026-12-22, tahap 1 selesai kecuali deploy, tahap 2 dan 3 selesai, tahap 4 selesai di macOS dev, tahap 5 selesai; hasilnya di [spike/results/deeplink.md](../spike/results/deeplink.md) dan [spike/results/auth.md](../spike/results/auth.md). Harga dan domain masih menunggu pemilik.
 
+**2026-12-31:** trial dan pembelian diubah oleh **D51**: trial 30 hari sejak hasil pertama, dan paket Bulanan, Tahunan, serta Permanen. Urutan kerjanya: (1) server dan admin di `prompt-studio-web` — selesai; (2) app, rilis 0.15.0; (3) landing, Ketentuan, dan aktivasi trial 30 hari, di-merge pada hari app terbit. Bagian di bawah mencatat rencana dan hasil D29 apa adanya.
+
 ## Tujuan
 
 Prompt Studio dijual sekali beli dengan update sampai sebelum `2.0.0`. App desktop meminta login Google, memberi trial 7 hari dengan fitur penuh, lalu masuk mode baca saja sampai pembelian diaktifkan. Pembayaran manual lewat WhatsApp, dan aktivasi dilakukan pemilik di halaman admin.

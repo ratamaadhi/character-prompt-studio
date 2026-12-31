@@ -1,6 +1,7 @@
 import handler from '@tanstack/react-start/server-entry';
 import type { StartJobRequest } from './server/contract.ts';
 import type { McpServices } from './server/mcp-services.ts';
+import type { WorkGate } from './server/work-gate.server.ts';
 
 // Export both surfaces from the same server bundle so they share the same Service and Store.
 // TanStack's web entry calls fetch only. The private operations are called by the IPC worker.
@@ -13,8 +14,8 @@ export default {
     (await import('./server/service.server.ts')).service().reconcileInterrupted();
   },
   /** Desktop only (D29): the worker passes the entitlement check for new work. */
-  async setWorkGate(check: () => 'signed_out' | 'trial_ended' | null) {
-    (await import('./server/work-gate.server.ts')).setWorkGate(check);
+  async setWorkGate(gate: WorkGate) {
+    (await import('./server/work-gate.server.ts')).setWorkGate(gate);
   },
   async hasActiveJobs() {
     return (await import('./server/service.server.ts')).service().hasActiveJobs();
@@ -32,7 +33,7 @@ export default {
         }
         case '/start': {
           const { job, requestId } = await request.json() as { job: StartJobRequest; requestId?: string };
-          return Response.json(await studio.start(job, requestId));
+          return Response.json(await studio.launch(job, requestId));
         }
         case '/job': return Response.json(studio.db.job((await request.json() as { jobId: string }).jobId));
         case '/cancel': return Response.json(studio.cancel((await request.json() as { jobId: string }).jobId));

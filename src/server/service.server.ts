@@ -34,7 +34,7 @@ import { IMAGE_RATIOS } from '../core/prompt/ratio.ts';
 import { promptTextHash, type LabeledImage, type PromptResult } from '../core/prompt/shared.ts';
 import { Store, store, uploadIds, type StoredUpload, type UploadReferences } from './store.server.ts';
 import type { MediaFile } from './media-response.server.ts';
-import { assertWorkAllowed } from './work-gate.server.ts';
+import { assertWorkAllowed, prepareWork, workSucceeded } from './work-gate.server.ts';
 import { imageBackend } from './image-engines.server.ts';
 import type { ImagegenBackendFactory } from './image-engine.server.ts';
 import { Imagegen } from './imagegen.server.ts';
@@ -336,6 +336,11 @@ export class Service {
   if(!label) throw invalid();
   return label;
  }
+ /** `start` for callers: a trial that has not started is checked against the server first (D51). */
+ async launch(req:StartJobRequest,requestId?:string) {
+  await prepareWork(this.db);
+  return this.start(req,requestId);
+ }
  start(req:StartJobRequest,requestId?:string) {
   assertWorkAllowed(this.db);
   let idempotency: { requestId: string; payloadHash: string } | undefined;
@@ -385,7 +390,10 @@ export class Service {
     finishedAt: new Date().toISOString(),
     ...(result.refusal ? { error: { kind: 'refused', message: result.refusal } } : {}),
    });
-   if (this.db.job(id).status === 'running') this.db.saveJob(job, output.rawOutput);
+   if (this.db.job(id).status === 'running') {
+    if (!result.refusal) workSucceeded();
+    this.db.saveJob(job, output.rawOutput);
+   }
   } catch (error) {
    const kind = controller.signal.aborted ? 'aborted' : error instanceof RunnerError ? error.kind : 'input';
    const message = error instanceof RunnerError && (kind === 'refused' || kind === 'quota') ? error.messageFor(locale) : jobFailureMessage(locale, kind);
@@ -519,12 +527,15 @@ export class Service {
   return merged;
  }
  private async runEdit<S extends z.ZodType>(job: Job, request: StructuredRequest<S>, locale: Locale, runner: RunnerSelection) {
+  await prepareWork(this.db);
   assertWorkAllowed(this.db);
   this.runnerLabel(runner);
   if(request.images.length) this.assertMedia(job);
   this.editing.set(job.id,(this.editing.get(job.id) ?? 0)+1);
   try {
-   return await runStructured(await this.adapter(runner, this.db), { ...request, model: runner.model || undefined });
+   const output = await runStructured(await this.adapter(runner, this.db), { ...request, model: runner.model || undefined });
+   if (!(output.data as { refusal?: string }).refusal) workSucceeded();
+   return output;
   } catch (error) {
    if (!(error instanceof RunnerError)) throw error;
    if (error.kind === 'quota') throw new Error(error.messageFor(locale), { cause: error });

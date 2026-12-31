@@ -65,7 +65,7 @@ describe("gateOf", () => {
 
   it("is purchased whatever the trial says", () => {
     expect(gateOf(claims({ plan: "purchased", trialEndsAt: 0 }), DEVICE, now)).toEqual({
-      state: "purchased", expiresAt: new Date((seconds(now) + 29 * DAY) * 1000).toISOString(),
+      state: "purchased", subscription: null, expiresAt: new Date((seconds(now) + 29 * DAY) * 1000).toISOString(),
     });
   });
 
@@ -79,6 +79,66 @@ describe("gateOf", () => {
     expect(workBlock({ state: "signed_out" })).toBe("signed_out");
     expect(workBlock(gateOf(claims({ trialEndsAt: 0 }), DEVICE, now))).toBe("trial_ended");
     expect(workBlock(gateOf(claims(), DEVICE, now))).toBeNull();
+  });
+});
+
+describe("gateOf with subscriptions (D51)", () => {
+  const at = seconds(now);
+  const sub = (end: number, overrides: Partial<EntitlementClaims> = {}) =>
+    claims({ term: "monthly", subscriptionEndsAt: end, graceEndsAt: end + 3 * DAY, trialEndsAt: end + 3 * DAY, ...overrides });
+  const state = (body: EntitlementClaims) => gateOf(body, DEVICE, now).state;
+
+  it("keeps reading a token without the new claims as before", () => {
+    expect(verifyEntitlement(token(claims()), keys, now)).toEqual(claims());
+    expect(state(claims())).toBe("trial");
+    expect(gateOf(claims({ trialEndsAt: at }), DEVICE, now)).toMatchObject({ state: "read_only", lapsed: "trial" });
+  });
+
+  it("is subscribed until subscriptionEndsAt, then in grace until graceEndsAt, then lapsed", () => {
+    expect(state(sub(at + 1))).toBe("subscribed");
+    expect(state(sub(at))).toBe("grace");
+    expect(state(sub(at - 3 * DAY + 1))).toBe("grace");
+    const lapsed = gateOf(sub(at - 3 * DAY), DEVICE, now);
+    expect(lapsed).toMatchObject({ state: "read_only", lapsed: "subscription", endedAt: new Date((at - 3 * DAY) * 1000).toISOString() });
+    expect(workBlock(lapsed)).toBe("subscription_ended");
+    expect(workBlock(gateOf(sub(at), DEVICE, now))).toBeNull();
+  });
+
+  it("reminds 3 days before a monthly end and 14 days before a yearly one", () => {
+    const remind = (end: number, term: "monthly" | "yearly") => (gateOf(sub(end, { term }), DEVICE, now) as { remind: boolean }).remind;
+    expect(remind(at + 3 * DAY, "monthly")).toBe(true);
+    expect(remind(at + 3 * DAY + 1, "monthly")).toBe(false);
+    expect(remind(at + 14 * DAY, "yearly")).toBe(true);
+    expect(remind(at + 14 * DAY + 1, "yearly")).toBe(false);
+  });
+
+  it("never opens access past trialEndsAt, whatever the other claims say", () => {
+    expect(state(sub(at + 30 * DAY, { trialEndsAt: at }))).toBe("read_only");
+    expect(state(claims({ trialEndsAt: at, graceEndsAt: at + DAY }))).toBe("read_only");
+    expect(state(claims({ trialEndsAt: at, subscriptionEndsAt: at + DAY }))).toBe("read_only");
+    // A subscription end without a grace end is just the trial end that the token signed.
+    expect(state(claims({ subscriptionEndsAt: at - 1 }))).toBe("trial");
+  });
+
+  it("is a trial again when the admin extended one after a subscription lapsed", () => {
+    expect(state(sub(at - 30 * DAY, { trialEndsAt: at + DAY }))).toBe("trial");
+  });
+
+  it("is not started while trialNotStarted, unless a lifetime license covers it", () => {
+    expect(state(claims({ trialNotStarted: true, trialEndsAt: 0 }))).toBe("not_started");
+    expect(state(sub(at - 30 * DAY, { trialNotStarted: true }))).toBe("not_started");
+    expect(state(claims({ plan: "purchased", trialNotStarted: true }))).toBe("purchased");
+  });
+
+  it("shows a running subscription on top of a lifetime license", () => {
+    const owner = sub(at + DAY, { plan: "purchased" });
+    expect(gateOf(owner, DEVICE, now)).toMatchObject({ state: "purchased", subscription: { term: "monthly" } });
+    expect(gateOf(sub(at - 4 * DAY, { plan: "purchased" }), DEVICE, now)).toMatchObject({ state: "purchased", subscription: null });
+  });
+
+  it("drops optional claims it cannot read instead of rejecting the token", () => {
+    const odd = { ...claims(), term: "weekly", subscriptionEndsAt: "soon", graceEndsAt: 1e300, trialNotStarted: "yes" };
+    expect(verifyEntitlement(token(odd), keys, now)).toEqual(claims());
   });
 });
 
