@@ -4,7 +4,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { attachmentGuideFor, type Analysis, type MotionSpeed, type MotionStyle, type SceneOverride } from "@/core/prompt/motion";
+import { objectOptions, type Analysis, type MotionSpeed, type MotionStyle, type ObjectMode, type SceneOverride } from "@/core/prompt/motion";
 import type { VariantCount } from "@/core/prompt/shared";
 import type { MotionJobInput, Upload } from "@/server/contract";
 import { availableUploads, cancelJob, checkMotionAvailability, markCopied, setPanelText, startJob } from "@/server/api";
@@ -17,11 +17,12 @@ import { MediaTile } from "@/components/workspace/media-tile";
 import { RecentHistory } from "@/components/workspace/recent-history";
 import { GettingStarted, GettingStartedSteps } from "@/components/workspace/getting-started";
 import { RailHeader } from "@/components/workspace/control-rail";
-import { FlowStrip, PromptPanel, type PanelAttachment } from "@/components/workspace/prompt-panel";
+import { FlowStrip, PromptPanel } from "@/components/workspace/prompt-panel";
 import { JobProblem, JobStatusLine, JobUnavailable, RunningPanel, Warnings } from "@/components/workspace/job-status";
 import { useRunner } from "@/lib/runner-context";
 import { readMotionDraft, reconcileMotionDraft, writeMotionDraft } from "@/lib/menu-draft";
-import { attachmentMedia, usableUpload } from "@/lib/job-media";
+import { motionGuide, usableUpload } from "@/lib/job-media";
+import { jobAttachments, motionObjectsLabel } from "@/components/history/job-helpers";
 import { useJob } from "@/lib/use-job";
 import { cn } from "@/lib/utils";
 
@@ -55,6 +56,7 @@ function MotionPage() {
   const [variants, setVariants] = useState<VariantCount>(1);
   const [style, setStyle] = useState<MotionStyle>("raw-mobile");
   const [speed, setSpeed] = useState<MotionSpeed>("normal");
+  const [objects, setObjects] = useState<ObjectMode>("keep");
   const [sceneMode, setSceneMode] = useState<SceneOverride["mode"]>("same-as-image");
   const [sceneDescription, setSceneDescription] = useState("");
   const [starting, setStarting] = useState(false);
@@ -67,7 +69,7 @@ function MotionPage() {
   const draftEditsRef = useRef<{ photo?: Upload | null; video?: Upload | null }>({});
   useJobTransition(jobId, seededFrom, () => {
     setPhoto(undefined); setVideo(undefined); setNotes(""); setVariants(1); setStyle("raw-mobile");
-    setSpeed("normal"); setSceneMode("same-as-image"); setSceneDescription("");
+    setSpeed("normal"); setObjects("keep"); setSceneMode("same-as-image"); setSceneDescription("");
   });
   const photoUploaded = useCallback((u: Upload) => { draftEditsRef.current.photo = u; setPhoto(u); setUploadErrors((e) => ({ ...e, photo: undefined })); }, []);
   const videoUploaded = useCallback((u: Upload) => { draftEditsRef.current.video = u; setVideo(u); setUploadErrors((e) => ({ ...e, video: undefined })); }, []);
@@ -91,6 +93,7 @@ function MotionPage() {
       setVariants(1);
       setStyle("raw-mobile");
       setSpeed("normal");
+      setObjects("keep");
       setSceneMode("same-as-image");
       setSceneDescription("");
       writeMotionDraft({});
@@ -129,6 +132,7 @@ function MotionPage() {
     setVariants(input.options.variants ?? 1);
     setStyle(input.options.style ?? "raw-mobile");
     setSpeed(input.options.motionSpeed ?? "normal");
+    setObjects(input.options.objects ?? "keep");
     setSceneMode(input.options.scene?.mode ?? "same-as-image");
     setSceneDescription(input.options.scene?.mode === "new-scene" ? input.options.scene.description : "");
     setSeededFrom(job.id);
@@ -151,7 +155,7 @@ function MotionPage() {
     const input: MotionJobInput = {
       menu: "motion", photoUploadId: photo.id, videoUploadId: video.id,
       options: {
-        variants, style, motionSpeed: speed,
+        variants, style, motionSpeed: speed, objects,
         scene: sceneMode === "new-scene" ? { mode: "new-scene", description: sceneDescription.trim() } : { mode: "same-as-image" },
         ...(notes.trim() ? { notes: notes.trim() } : {}),
       },
@@ -181,12 +185,7 @@ function MotionPage() {
   const result = job?.status === "done" ? job.result : undefined;
   const analysis = job?.analysis as Analysis | undefined;
   const motionInput = job?.input.menu === "motion" ? job.input : undefined;
-  const jobPhoto = job?.uploads.find((u) => u.id === motionInput?.photoUploadId);
-  const jobVideo = job?.uploads.find((u) => u.id === motionInput?.videoUploadId);
-  const attachments: PanelAttachment[] = [
-    { order: 1, label: "@image_1", ...attachmentMedia(jobPhoto) },
-    { order: 2, label: "@video_1", kind: "video", ...attachmentMedia(jobVideo) },
-  ];
+  const attachments = job ? jobAttachments(job, 0, locale) : [];
 
   return (
     <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 gap-4 px-4 pb-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:pr-6 lg:pl-0 lg:pt-4">
@@ -203,13 +202,14 @@ function MotionPage() {
           {(uploadErrors.photo || uploadErrors.video) && <div role="alert" className="mt-2 text-xs font-semibold text-destructive">{uploadErrors.photo && <p>{t("Foto", "Photo")}: {uploadErrors.photo}</p>}{uploadErrors.video && <p>Video: {uploadErrors.video}</p>}</div>}
           <p className="mt-2 text-xs text-pretty text-muted-foreground">{t("Tempel foto dengan ⌘V atau Ctrl+V. Pilih potongan 15 detik untuk video MP4 atau MOV yang lebih panjang.", "Paste a photo with ⌘V or Ctrl+V. For longer MP4 or MOV videos, select a 15-second clip.")}</p>
         </section>
-        <div className="rounded-[12px] bg-chip p-3 text-sm text-muted-foreground lg:[@media(max-height:880px)]:py-2 lg:[@media(max-height:880px)]:text-xs"><p><strong className="text-foreground">{t("Foto", "Photo")}</strong> {t("mengunci identitas, outfit, latar, dan cahaya.", "locks identity, outfit, background, and lighting.")}</p><p className="mt-1"><strong className="text-foreground">Video</strong> {t("memberi gerak, ekspresi, dan gerak kamera.", "provides body movement, expression, and camera movement.")}</p></div>
+        <div className="rounded-[12px] bg-chip p-3 text-sm text-muted-foreground lg:[@media(max-height:880px)]:py-2 lg:[@media(max-height:880px)]:text-xs"><p><strong className="text-foreground">{t("Foto", "Photo")}</strong> {t("mengunci identitas, outfit, latar, dan cahaya.", "locks identity, outfit, background, and lighting.")}</p><p className="mt-1"><strong className="text-foreground">Video</strong> {objects === "keep" ? t("memberi gerak, ekspresi, gerak kamera, dan objek yang dipegang.", "provides body movement, expression, camera movement, and handled objects.") : t("memberi gerak, ekspresi, dan gerak kamera.", "provides body movement, expression, and camera movement.")}</p></div>
         <section><label htmlFor="motion-notes" className="mb-1 block text-xs font-bold text-muted-foreground">{t("Catatan", "Notes")}</label><Textarea id="motion-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("mis. gerakan tangan lebih halus", "e.g. smoother hand movements")} className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none lg:[@media(max-height:880px)]:min-h-16" /></section>
         <div className="grid grid-cols-2 gap-2">
           <Select value={String(variants)} onValueChange={(v) => setVariants(Number(v) as VariantCount)}><SelectTrigger aria-label={t("Jumlah varian", "Number of variants")} className="h-11 w-full min-w-0 rounded-full border-0 bg-chip shadow-none"><SelectValue>{variantLabel(variants)}</SelectValue></SelectTrigger><SelectContent>{[1, 2, 3, 4].map((n) => <SelectItem key={n} value={String(n)}>{variantLabel(n)}</SelectItem>)}</SelectContent></Select>
           <Select value={style} onValueChange={(v) => setStyle(v as MotionStyle)}><SelectTrigger aria-label={t("Gaya", "Style")} className="h-11 w-full min-w-0 rounded-full border-0 bg-chip shadow-none"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="raw-mobile">Raw mobile</SelectItem><SelectItem value="cinematic">{t("Sinematik", "Cinematic")}</SelectItem><SelectItem value="studio-clean">{t("Studio bersih", "Clean studio")}</SelectItem></SelectContent></Select>
           <Select value={speed} onValueChange={(v) => setSpeed(v as MotionSpeed)}><SelectTrigger aria-label={t("Kecepatan gerak", "Motion speed")} className="h-11 w-full min-w-0 rounded-full border-0 bg-chip shadow-none"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="normal">{t("Gerak normal", "Normal speed")}</SelectItem><SelectItem value="slow-motion">{t("Gerak lambat", "Slow motion")}</SelectItem><SelectItem value="fast-paced">{t("Gerak cepat", "Fast motion")}</SelectItem></SelectContent></Select>
           <Select value={sceneMode} onValueChange={(v) => setSceneMode(v as SceneOverride["mode"])}><SelectTrigger aria-label={t("Latar", "Background")} className="h-11 w-full min-w-0 rounded-full border-0 bg-chip shadow-none"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="same-as-image">{t("Latar dari foto", "Background from photo")}</SelectItem><SelectItem value="new-scene">{t("Latar baru", "New background")}</SelectItem></SelectContent></Select>
+          <Select value={objects} onValueChange={(v) => setObjects(v as ObjectMode)}><SelectTrigger aria-label={t("Objek di video", "Objects in the video")} className="col-span-2 h-11 w-full min-w-0 rounded-full border-0 bg-chip shadow-none"><SelectValue /></SelectTrigger><SelectContent>{objectOptions.map((mode) => <SelectItem key={mode} value={mode}>{motionObjectsLabel(mode, locale)}</SelectItem>)}</SelectContent></Select>
         </div>
         {sceneMode === "new-scene" && <section><label htmlFor="motion-scene" className="mb-1 block text-xs font-bold text-muted-foreground">{t("Deskripsi latar baru", "New background description")}</label><Textarea id="motion-scene" required aria-invalid={missingScene || undefined} aria-describedby={missingScene ? "motion-scene-error" : undefined} value={sceneDescription} onChange={(e) => setSceneDescription(e.target.value)} placeholder={t("Deskripsikan latar yang diinginkan", "Describe the background you want")} className="min-h-20 rounded-[12px] border-0 bg-chip shadow-none lg:[@media(max-height:880px)]:min-h-16" />{missingScene && <p id="motion-scene-error" className="mt-1 text-xs font-semibold text-destructive">{t("Deskripsi latar baru wajib diisi.", "Enter a description for the new background.")}</p>}</section>}
         <div className="flex flex-col gap-2 bg-card lg:sticky lg:-bottom-5 lg:-mx-5 lg:-mt-2 lg:-mb-5 lg:px-5 lg:pt-2 lg:pb-5">
@@ -229,13 +229,7 @@ function MotionPage() {
             <div className={cn("grid gap-4", job.panels.length > 1 && "@3xl:grid-cols-2")}>{job.panels.map((p) => <PromptPanel draftKey={job.id} warnings={result.warnings} trimmedBlocks={result.trimmedBlocks} key={`${job.id}-${p.index}`} index={p.index} wide={job.panels.length === 1} title={`MOTION ${p.index + 1}`} text={p.text} edited={p.edited} {...(p.copiedAt ? { copiedAt: p.copiedAt } : {})} {...(p.copiedHash ? { copiedHash: p.copiedHash } : {})} attachments={attachments} {...(analysis?.camera ? { camera: analysis.camera } : {})} blocks={[{ name: t("Identitas", "Identity"), text: analysis?.identity }, { name: t("Gerak", "Motion"), text: analysis?.motion }, { name: "Outfit", text: analysis?.outfit }]} litLabel={lit} onHoverLabel={setLit} onCopy={(button) => void copy(p.index, p.text, button)} onSaveText={async (text) => setJob(await setPanelText({ data: { jobId: job.id, index: p.index, text } }))} />)}</div>
             <FlowStrip
               attachments={attachments}
-              guide={attachmentGuideFor(
-                motionInput?.photoUploadId
-                  ? { photoName: jobPhoto?.name ?? result.attachments.find((a) => a.label === "@image_1")?.name }
-                  : null,
-                jobVideo?.name ?? result.attachments.find((a) => a.label === "@video_1")?.name,
-                locale,
-              )}
+              guide={motionGuide(job, locale)}
               pulse={pulse}
             />
             <Warnings items={result.warnings} />

@@ -226,6 +226,7 @@ describe("registerJobTools", () => {
             options: {
               style: "studio-clean",
               motionSpeed: "slow-motion",
+              objects: "drop",
               scene: { mode: "new-scene", description: "Rainy neon alley at night" },
             },
           },
@@ -554,8 +555,8 @@ describe("registerJobTools", () => {
       });
       expect(motionResult.isError).toBeFalsy();
       expect((motionResult.structuredContent as { attachments: unknown[] }).attachments).toEqual([
-        { order: 1, label: "@image_1", kind: "image", uploadId: "up-photo", name: "char.png" },
-        { order: 2, label: "@video_1", kind: "video", uploadId: "up-video", name: "dance.mp4" },
+        { order: 1, label: "@video_1", kind: "video", uploadId: "up-video", name: "dance.mp4" },
+        { order: 2, label: "@image_1", kind: "image", uploadId: "up-photo", name: "char.png" },
       ]);
       expect(JSON.stringify(motionResult)).not.toContain("/Users/tama");
 
@@ -632,8 +633,9 @@ describe("registerJobTools", () => {
 
     // Isolated projectJob caller defaults compatibly to English
     expect(projectJob(olderMotionJob).attachmentGuide).toEqual([
-      "@image_1: Attach the character photo (hero.png) first in Google Flow to lock the character's identity.",
-      "@video_1: Attach the original reference video (move.mp4) second in Google Flow for motion. Use the video itself instead of the 3×3 analysis grid.",
+      "@video_1: Open the reference video (move.mp4) in Google Flow as the video to edit. Use the silent copy, because Flow may reject a video with sound.",
+      "@image_1: Add the character photo (hero.png) as a reference, then paste the prompt.",
+      "Flow edits videos of up to 10 seconds, or 15 seconds on paid plans.",
     ]);
 
     // Backend locale preference ('id' then 'en') flows through get_job & cancel_job
@@ -647,8 +649,9 @@ describe("registerJobTools", () => {
       const idRes = await client.callTool({ name: "get_job", arguments: { jobId: "job-motion-legacy" } });
       expect(idRes.isError).toBeFalsy();
       expect((idRes.structuredContent as { attachmentGuide: string[]; warnings: string[] }).attachmentGuide).toEqual([
-        "@image_1: Lampirkan foto karakter (hero.png) pertama di Google Flow sebagai anchor yang dikunci.",
-        "@video_1: Lampirkan video referensi asli (move.mp4) kedua di Google Flow sebagai referensi gerak (jangan lampirkan grid frame 3x3 hasil analisis).",
+        "@video_1: Buka video referensi (move.mp4) di Google Flow sebagai video yang diedit. Pakai salinan tanpa suara karena Flow bisa menolak video yang berisi suara.",
+        "@image_1: Tambahkan foto karakter (hero.png) sebagai referensi, lalu tempel prompt.",
+        "Flow mengedit video sampai 10 detik, atau 15 detik di paket berbayar.",
       ]);
       expect((idRes.structuredContent as { warnings: string[] }).warnings).toEqual(["Peringatan diagnostik tersimpan."]);
 
@@ -656,8 +659,9 @@ describe("registerJobTools", () => {
       const enRes = await client.callTool({ name: "cancel_job", arguments: { jobId: "job-motion-legacy" } });
       expect(enRes.isError).toBeFalsy();
       expect((enRes.structuredContent as { attachmentGuide: string[] }).attachmentGuide).toEqual([
-        "@image_1: Attach the character photo (hero.png) first in Google Flow to lock the character's identity.",
-        "@video_1: Attach the original reference video (move.mp4) second in Google Flow for motion. Use the video itself instead of the 3×3 analysis grid.",
+        "@video_1: Open the reference video (move.mp4) in Google Flow as the video to edit. Use the silent copy, because Flow may reject a video with sound.",
+        "@image_1: Add the character photo (hero.png) as a reference, then paste the prompt.",
+        "Flow edits videos of up to 10 seconds, or 15 seconds on paid plans.",
       ]);
     } finally {
       await close();
@@ -691,8 +695,9 @@ describe("registerJobTools", () => {
         attachments: [],
         refusal: null,
         attachmentGuide: [
-          "@image_1: Lampirkan foto karakter (char.png) pertama di Google Flow sebagai anchor yang dikunci.",
-          "@video_1: Lampirkan video referensi asli (dance.mp4) kedua di Google Flow sebagai referensi gerak (jangan lampirkan grid frame 3x3 hasil analisis).",
+          "@video_1: Buka video referensi (dance.mp4) di Google Flow sebagai video yang diedit. Pakai salinan tanpa suara karena Flow bisa menolak video yang berisi suara.",
+          "@image_1: Tambahkan foto karakter (char.png) sebagai referensi, lalu tempel prompt.",
+          "Flow mengedit video sampai 10 detik, atau 15 detik di paket berbayar.",
         ],
         warnings: ["Catatan model tetap."],
       },
@@ -720,8 +725,9 @@ describe("registerJobTools", () => {
       const enGet = await client.callTool({ name: "get_job", arguments: { jobId: "job-motion-stale-guide" } });
       expect(enGet.isError).toBeFalsy();
       expect((enGet.structuredContent as { attachmentGuide: string[] }).attachmentGuide).toEqual([
-        "@image_1: Attach the character photo (char.png) first in Google Flow to lock the character's identity.",
-        "@video_1: Attach the original reference video (dance.mp4) second in Google Flow for motion. Use the video itself instead of the 3×3 analysis grid.",
+        "@video_1: Open the reference video (dance.mp4) in Google Flow as the video to edit. Use the silent copy, because Flow may reject a video with sound.",
+        "@image_1: Add the character photo (char.png) as a reference, then paste the prompt.",
+        "Flow edits videos of up to 10 seconds, or 15 seconds on paid plans.",
       ]);
       // Internal provenance fields are stripped by MCP output schema
       expect(JSON.stringify(enGet.structuredContent)).not.toContain("assemblyLocale");
@@ -734,8 +740,9 @@ describe("registerJobTools", () => {
         result: {
           ...oppositeGuideMotionJob.result!,
           attachmentGuide: [
-            "@image_1: Attach the character photo (char.png) first in Google Flow to lock the character's identity.",
-            "@video_1: Attach the original reference video (dance.mp4) second in Google Flow for motion. Use the video itself instead of the 3×3 analysis grid.",
+            "@video_1: Open the reference video (dance.mp4) in Google Flow as the video to edit. Use the silent copy, because Flow may reject a video with sound.",
+            "@image_1: Add the character photo (char.png) as a reference, then paste the prompt.",
+            "Flow edits videos of up to 10 seconds, or 15 seconds on paid plans.",
           ],
         },
       };
@@ -744,13 +751,15 @@ describe("registerJobTools", () => {
 
       const idGet = await client.callTool({ name: "get_job", arguments: { jobId: "job-motion-stale-guide" } });
       expect((idGet.structuredContent as { attachmentGuide: string[] }).attachmentGuide).toEqual([
-        "@image_1: Lampirkan foto karakter (char.png) pertama di Google Flow sebagai anchor yang dikunci.",
-        "@video_1: Lampirkan video referensi asli (dance.mp4) kedua di Google Flow sebagai referensi gerak (jangan lampirkan grid frame 3x3 hasil analisis).",
+        "@video_1: Buka video referensi (dance.mp4) di Google Flow sebagai video yang diedit. Pakai salinan tanpa suara karena Flow bisa menolak video yang berisi suara.",
+        "@image_1: Tambahkan foto karakter (char.png) sebagai referensi, lalu tempel prompt.",
+        "Flow mengedit video sampai 10 detik, atau 15 detik di paket berbayar.",
       ]);
       const idCancel = await client.callTool({ name: "cancel_job", arguments: { jobId: "job-motion-stale-guide" } });
       expect((idCancel.structuredContent as { attachmentGuide: string[] }).attachmentGuide).toEqual([
-        "@image_1: Lampirkan foto karakter (char.png) pertama di Google Flow sebagai anchor yang dikunci.",
-        "@video_1: Lampirkan video referensi asli (dance.mp4) kedua di Google Flow sebagai referensi gerak (jangan lampirkan grid frame 3x3 hasil analisis).",
+        "@video_1: Buka video referensi (dance.mp4) di Google Flow sebagai video yang diedit. Pakai salinan tanpa suara karena Flow bisa menolak video yang berisi suara.",
+        "@image_1: Tambahkan foto karakter (char.png) sebagai referensi, lalu tempel prompt.",
+        "Flow mengedit video sampai 10 detik, atau 15 detik di paket berbayar.",
       ]);
 
       // Defensive relative-path / Windows-UNC / FS error localization

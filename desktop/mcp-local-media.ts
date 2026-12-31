@@ -4,6 +4,7 @@ import { basename, posix, win32 } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { DEFAULT_LOCALE, resolveLocale, translate, type Locale } from '../src/core/locale.ts';
 import type { Upload } from '../src/server/contract.ts';
+import type { MediaVariant } from '../src/server/mcp-workspace-tools.ts';
 import { nodeBody } from './backend-http.ts';
 
 export function isLocalPath(filePath: string, platform: NodeJS.Platform = process.platform): boolean {
@@ -60,14 +61,14 @@ export async function uploadLocalMedia(filePath: string, deps: UploadLocalMediaD
 
 export interface TransferLocalMediaDeps {
   getLocale?: () => Promise<Locale> | Locale;
-  fetchMedia: (uploadId: string, variant: 'original' | 'preview', signal?: AbortSignal) => Promise<Response>;
+  fetchMedia: (uploadId: string, variant: MediaVariant, signal?: AbortSignal) => Promise<Response>;
   platform?: NodeJS.Platform;
   openFn?: typeof open;
   rmFn?: typeof rm;
 }
 
 export async function transferLocalMedia(
-  input: { uploadId: string; variant?: 'original' | 'preview'; destination?: string },
+  input: { uploadId: string; variant?: MediaVariant; destination?: string },
   deps: TransferLocalMediaDeps,
   signal?: AbortSignal,
 ) {

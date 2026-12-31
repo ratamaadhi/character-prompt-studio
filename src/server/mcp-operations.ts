@@ -3,10 +3,10 @@ import * as z from "zod";
 import { DEFAULT_LOCALE, type Locale } from "../core/locale.ts";
 import { sheetVariants } from "../core/prompt/character.ts";
 import { defaultMappings, isOutfitPhoto, STEP_PANELS, type Preset as ComposerPreset } from "../core/prompt/composer.ts";
-import { attachmentGuideFor, motionSpeedOptions, styleOptions as motionStyleOptions } from "../core/prompt/motion.ts";
+import { motionSpeedOptions, objectOptions, styleOptions as motionStyleOptions } from "../core/prompt/motion.ts";
 import { frameRatios, IMAGE_RATIOS } from "../core/prompt/ratio.ts";
 import { styles } from "../core/prompt/shared.ts";
-import { composerPanelMedia, namesPoseGuide } from "../lib/job-media.ts";
+import { composerPanelMedia, motionGuide, motionMedia, namesPoseGuide } from "../lib/job-media.ts";
 import type { RunnerId } from "../core/runner/types.ts";
 import type {
   GenerationStatus,
@@ -223,6 +223,7 @@ export const motionOptionsSchema = z.strictObject({
   style: z.enum(motionStyleOptions).optional().describe("Preset gaya visual Motion."),
   scene: motionSceneSchema.optional().describe("Pengaturan latar untuk video hasil."),
   motionSpeed: z.enum(motionSpeedOptions).optional().describe("Tempo gerak video referensi."),
+  objects: z.enum(objectOptions).optional().describe("Objek yang dipegang orang di video: keep (bawaan) mempertahankannya, drop meminta Flow membuangnya."),
 });
 
 export const motionJobInputSchema = z.strictObject({
@@ -431,25 +432,9 @@ function resolveAttachmentUploadId(job: Job, label: string): string | undefined 
 function projectAttachments(job: Job): McpAttachmentView[] {
   if (job.status !== "done" || !job.result || job.result.refusal != null) return [];
   if (job.input.menu === "motion") {
-    const { photoUploadId, videoUploadId } = job.input;
-    const photo = job.uploads.find((upload) => upload.id === photoUploadId);
-    const video = job.uploads.find((upload) => upload.id === videoUploadId);
-    return [
-      {
-        order: 1,
-        label: "@image_1",
-        kind: "image",
-        uploadId: photoUploadId,
-        ...(photo?.name !== undefined ? { name: photo.name } : {}),
-      },
-      {
-        order: 2,
-        label: "@video_1",
-        kind: "video",
-        uploadId: videoUploadId,
-        ...(video?.name !== undefined ? { name: video.name } : {}),
-      },
-    ];
+    return motionMedia(job).map(({ order, label, kind, uploadId, name }) => ({
+      order, label, kind, uploadId, ...(name !== undefined ? { name } : {}),
+    }));
   }
 
   const guide = namesPoseGuide(job, 0) ? job.result.poseGuide : undefined;
@@ -478,12 +463,7 @@ function projectAttachmentGuide(job: Job, locale: Locale = DEFAULT_LOCALE): stri
     job.result &&
     ((job.status === "done" && job.result.refusal == null) || Boolean(job.result.attachmentGuide?.length))
   ) {
-    const { photoUploadId, videoUploadId } = job.input;
-    const photo = job.uploads.find((upload) => upload.id === photoUploadId);
-    const video = job.uploads.find((upload) => upload.id === videoUploadId);
-    const photoName = photo?.name ?? job.result.attachments.find((attachment) => attachment.label === "@image_1")?.name;
-    const videoName = video?.name ?? job.result.attachments.find((attachment) => attachment.label === "@video_1")?.name;
-    return attachmentGuideFor(photoUploadId ? { photoName } : null, videoName, locale);
+    return motionGuide(job, locale);
   }
   if (job.result?.attachmentGuide?.length) {
     return [...job.result.attachmentGuide];

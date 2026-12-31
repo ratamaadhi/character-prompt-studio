@@ -612,6 +612,12 @@ describe("MCP Phase 3 workspace tools", () => {
       expect(resolved.fileName).toBe("wide-photo-preview.webp");
       expect(resolved.file.path).toContain(dir);
 
+      const silentVideo = vi.spyOn(studio, "silentVideo").mockResolvedValueOnce(resolved.file);
+      const silent = await resolveWorkspaceMediaFile(studio, { uploadId: "vid-1", variant: "silent" });
+      expect(silent).toMatchObject({ variant: "silent", fileName: "sample-clip-silent.mp4" });
+      silentVideo.mockRestore();
+      await expect(resolveWorkspaceMediaFile(studio, { uploadId: imageUpload.id, variant: "silent" })).rejects.toThrow(/video/);
+
       // Without binary handler: preview_media uses /workspace/media/lookup and omits raw paths
       const lookupRes = await client.callTool({
         name: "preview_media",
@@ -802,13 +808,14 @@ describe("MCP Phase 3 workspace tools", () => {
       expect(enEdit.isError).toBeFalsy();
       expect(enEdit.structuredContent).toMatchObject({
         attachments: [
-          { order: 1, label: "@image_1", kind: "image", uploadId: "photo-1", name: "hero.png" },
-          { order: 2, label: "@video_1", kind: "video", uploadId: "video-1", name: "dance.mp4" },
+          { order: 1, label: "@video_1", kind: "video", uploadId: "video-1", name: "dance.mp4" },
+          { order: 2, label: "@image_1", kind: "image", uploadId: "photo-1", name: "hero.png" },
         ],
         warnings: ["Diagnostik lama."],
         attachmentGuide: [
-          "@image_1: Attach the character photo (hero.png) first in Google Flow to lock the character's identity.",
-          "@video_1: Attach the original reference video (dance.mp4) second in Google Flow for motion. Use the video itself instead of the 3×3 analysis grid.",
+          "@video_1: Open the reference video (dance.mp4) in Google Flow as the video to edit. Use the silent copy, because Flow may reject a video with sound.",
+          "@image_1: Add the character photo (hero.png) as a reference, then paste the prompt.",
+          "Flow edits videos of up to 10 seconds, or 15 seconds on paid plans.",
         ],
       });
 
@@ -820,8 +827,9 @@ describe("MCP Phase 3 workspace tools", () => {
       });
       expect(idEdit.isError).toBeFalsy();
       expect((idEdit.structuredContent as { attachmentGuide: string[] }).attachmentGuide).toEqual([
-        "@image_1: Lampirkan foto karakter (hero.png) pertama di Google Flow sebagai anchor yang dikunci.",
-        "@video_1: Lampirkan video referensi asli (dance.mp4) kedua di Google Flow sebagai referensi gerak (jangan lampirkan grid frame 3x3 hasil analisis).",
+        "@video_1: Buka video referensi (dance.mp4) di Google Flow sebagai video yang diedit. Pakai salinan tanpa suara karena Flow bisa menolak video yang berisi suara.",
+        "@image_1: Tambahkan foto karakter (hero.png) sebagai referensi, lalu tempel prompt.",
+        "Flow mengedit video sampai 10 detik, atau 15 detik di paket berbayar.",
       ]);
     } finally {
       await close();
@@ -889,8 +897,9 @@ describe("MCP Phase 3 workspace tools", () => {
           attachments: [],
           refusal: null,
           attachmentGuide: [
-            "@image_1: Lampirkan foto karakter (hero.png) pertama di Google Flow sebagai anchor yang dikunci.",
-            "@video_1: Lampirkan video referensi asli (dance.mp4) kedua di Google Flow sebagai referensi gerak (jangan lampirkan grid frame 3x3 hasil analisis).",
+            "@video_1: Buka video referensi (dance.mp4) di Google Flow sebagai video yang diedit. Pakai salinan tanpa suara karena Flow bisa menolak video yang berisi suara.",
+            "@image_1: Tambahkan foto karakter (hero.png) sebagai referensi, lalu tempel prompt.",
+            "Flow mengedit video sampai 10 detik, atau 15 detik di paket berbayar.",
           ],
           warnings: [],
         },
@@ -904,8 +913,9 @@ describe("MCP Phase 3 workspace tools", () => {
       });
       expect(enMotionPanel.isError).toBeFalsy();
       expect((enMotionPanel.structuredContent as { attachmentGuide: string[] }).attachmentGuide).toEqual([
-        "@image_1: Attach the character photo (hero.png) first in Google Flow to lock the character's identity.",
-        "@video_1: Attach the original reference video (dance.mp4) second in Google Flow for motion. Use the video itself instead of the 3×3 analysis grid.",
+        "@video_1: Open the reference video (dance.mp4) in Google Flow as the video to edit. Use the silent copy, because Flow may reject a video with sound.",
+        "@image_1: Add the character photo (hero.png) as a reference, then paste the prompt.",
+        "Flow edits videos of up to 10 seconds, or 15 seconds on paid plans.",
       ]);
 
       // Composer job created in ID -> regenerated in EN -> manual update_job_analysis in ID keeps EN

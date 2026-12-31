@@ -42,16 +42,17 @@ const baseAnalysis: motion.Analysis = {
   refusal: null,
 };
 
-describe("motion prompt module (v2.1.0)", () => {
+describe("motion prompt module", () => {
   it("keeps the required public API shape and bumped version", () => {
     expect(motion.id).toBe("motion");
-    expect(motion.version).toBe("2.1.0");
+    expect(motion.version).toBe("2.3.0");
+    expect(motion.objectOptions).toEqual(["keep", "drop"]);
     expect(motion.styleOptions).toEqual(["raw-mobile", "cinematic", "studio-clean"]);
     expect(motion.motionSpeedOptions).toEqual(["normal", "slow-motion", "fast-paced"]);
   });
 
   it("produces strict JSON schemas compatible with all runners", () => {
-    const mainSchema = toStrictJsonSchema(motion.analysisSchema);
+    const mainSchema = toStrictJsonSchema(motion.buildAnalysisRequest({ photo, frameGrid }).schema);
     expect(mainSchema.type).toBe("object");
     expect(mainSchema.additionalProperties).toBe(false);
 
@@ -68,7 +69,9 @@ describe("motion prompt module (v2.1.0)", () => {
       "lighting",
       "camera",
       "objectBoundMotion",
+      "photoObjects",
       "strippedReferenceItems",
+      "overlays",
       "variants",
       "direction",
     ];
@@ -145,7 +148,7 @@ describe("motion prompt module (v2.1.0)", () => {
     expect(p).toContain("identical facial features, light-to-medium skin with a warm undertone,");
     expect(p).toContain(", a direct, steady gaze into the lens.");
     expect(p).toContain("her exact dark navy crew-neck sweatshirt from @image_1");
-    expect(p).toContain("with the sweatshirt creases naturally flowing");
+    expect(p).toContain("with the sweatshirt naturally flowing");
     expect(p).toContain("the exact plain lavender studio backdrop under LED panel light from the left from @image_1");
     expect(p).toContain("the camera matches the vertical 9:16 low angle with a slow push-in from @video_1");
   });
@@ -192,6 +195,8 @@ describe("motion prompt module (v2.1.0)", () => {
     const result = motion.assemble(
       {
         ...baseAnalysis,
+        environment: "a rain-slicked neon night market",
+        lighting: "magenta and teal neon light",
         variants: [
           "tighter medium close-up framing emphasizing hand gesture clarity",
           "slightly wider full-body framing highlighting footwork and stride",
@@ -202,7 +207,7 @@ describe("motion prompt module (v2.1.0)", () => {
         frameGrid,
         variants: 2,
         style: "cinematic",
-        scene: { mode: "new-scene", description: "a rain-slicked neon night market" },
+        scene: { mode: "new-scene", description: "pasar malam neon yang basah oleh hujan" },
         motionSpeed: "slow-motion",
       },
     );
@@ -211,7 +216,8 @@ describe("motion prompt module (v2.1.0)", () => {
     expect(result.prompts).toHaveLength(2);
     for (const prompt of result.prompts) {
       expect(prompt).toContain("shown in @video_1 at a slow-motion pace:");
-      expect(prompt).toContain("The scene is set in a rain-slicked neon night market under warm late-afternoon sunlight,");
+      expect(prompt).toContain("The scene is set in a rain-slicked neon night market under magenta and teal neon light,");
+      expect(prompt).not.toContain("pasar malam");
       expect(prompt).not.toContain("a rain-slicked neon night market from @image_1");
       expect(prompt).toContain("from @image_1");
       expect(prompt).toContain("from @video_1");
@@ -264,8 +270,9 @@ describe("motion prompt module (v2.1.0)", () => {
     expect(res.attachments[0]?.label).toBe("@image_1");
     expect(res.attachments[0]?.image.path).toBe("/tmp/character.jpg");
     expect(res.attachmentGuide).toEqual([
-      "@image_1: Lampirkan foto karakter (character.jpg) pertama di Google Flow sebagai anchor yang dikunci.",
-      "@video_1: Lampirkan video referensi asli (wave-clip.mp4) kedua di Google Flow sebagai referensi gerak (jangan lampirkan grid frame 3x3 hasil analisis).",
+      "@video_1: Buka video referensi (wave-clip.mp4) di Google Flow sebagai video yang diedit. Pakai salinan tanpa suara karena Flow bisa menolak video yang berisi suara.",
+      "@image_1: Tambahkan foto karakter (character.jpg) sebagai referensi, lalu tempel prompt.",
+      "Flow mengedit video sampai 10 detik, atau 15 detik di paket berbayar.",
     ]);
     const prompt = res.prompts[0] ?? "";
     expect(prompt).toContain("Additional direction: keep focus on the silver bracelet from @image_1.");
@@ -282,19 +289,152 @@ describe("motion prompt module (v2.1.0)", () => {
     ).toThrow(/Unknown image mention: @image_3/);
   });
 
-  it("handles object-bound motion by keeping body mechanics and emitting warning", () => {
-    const objectBoundAnalysis: motion.Analysis = {
+  describe("objects handled in the video (D49)", () => {
+    const guitarist: motion.Analysis = {
       ...baseAnalysis,
-      motion:
-        "right arm bent with the hand held steady at chest height in a light relaxed grip " +
-        "that never rotates, left shoulder dipping slightly forward",
+      motion: "strumming the electric guitar with a steady right-hand rhythm",
       objectBoundMotion: true,
-      strippedReferenceItems: ["steering wheel", "scoreboard"],
     };
-    const res = motion.assemble(objectBoundAnalysis, { photo, frameGrid });
-    expect(res.prompts[0]).toContain("light relaxed grip that never rotates");
-    expect(res.prompts[0]).not.toContain("steering wheel");
-    expect(res.warnings?.some((w) => w.includes("bergantung pada objek"))).toBe(true);
+    const dropped: motion.Analysis = {
+      ...guitarist,
+      motion: "right hand moving in a steady strumming rhythm at waist height",
+      strippedReferenceItems: ["Electric guitar", "Phone"],
+    };
+
+    it("keeps them by default without a warning", () => {
+      const byDefault = motion.assemble(guitarist, { photo, frameGrid });
+      expect(byDefault.prompts[0]).toContain("Every object handled in @video_1 stays exactly as filmed");
+      expect(byDefault.prompts[0]).toContain("strumming the electric guitar");
+      expect(byDefault.warnings).toBeUndefined();
+      expect(motion.assemble(guitarist, { photo, frameGrid, objects: "keep" })).toEqual(byDefault);
+    });
+
+    it("names what to remove and warns that it may still appear", () => {
+      const res = motion.assemble(dropped, { photo, frameGrid, objects: "drop" });
+      expect(res.prompts[0]).toContain(
+        "Remove electric guitar and phone seen in @video_1, so he executes the same body motion without them.",
+      );
+      expect(res.prompts[0]).not.toContain("stays exactly as filmed");
+      expect(res.warnings).toEqual([motion.MOTION_WARNINGS.objectDropped.id]);
+    });
+
+    it("uses the photo's version of an object that both show", () => {
+      const analysis = { ...guitarist, photoObjects: ["Black electric guitar with a cream pickguard and strap", "The gray couch"] };
+      const res = motion.assemble(analysis, { photo, frameGrid });
+      expect(res.prompts[0]).toContain(
+        "Use the black electric guitar with a cream pickguard and strap, and the gray couch from @image_1 in place of the same kind of object in @video_1",
+      );
+      expect(res.prompts[0]).toContain("Any other object handled in @video_1 stays exactly as filmed.");
+      expect(res.prompts[0]).not.toContain("Every object handled");
+      expect(res.warnings).toBeUndefined();
+      expect(motion.assemble(analysis, { photo, frameGrid, objects: "drop" }).prompts[0]).not.toContain("cream pickguard");
+    });
+
+    it("asks Flow to remove text and graphics in both modes", () => {
+      const overlays = ["The green caption text", "The white chord grid"];
+      for (const analysis of [{ ...guitarist, overlays }, { ...dropped, overlays }]) {
+        const objects = analysis.strippedReferenceItems.length ? "drop" : "keep";
+        const res = motion.assemble(analysis, { photo, frameGrid, objects });
+        expect(res.prompts[0]).toContain(
+          "Remove the green caption text and the white chord grid from every frame of @video_1 and show the clean scene behind.",
+        );
+        expect(res.warnings).toEqual(objects === "drop" ? [motion.MOTION_WARNINGS.objectDropped.id] : undefined);
+      }
+    });
+
+    it("reports an overlay that leaks into another part of the prompt", () => {
+      const res = motion.assemble({ ...guitarist, overlays: ["scoreboard"], environment: "gym with a scoreboard" }, { photo, frameGrid });
+      expect(res.warnings).toEqual([motion.MOTION_WARNINGS.strippedItemPresent.id("scoreboard")]);
+    });
+
+    it("reads analyses saved without the newer fields, but asks runners for them", () => {
+      expect(motion.analysisSchema.safeParse(guitarist).success).toBe(true);
+      const { schema } = motion.buildAnalysisRequest({ photo, frameGrid });
+      expect(schema.safeParse(guitarist).success).toBe(false);
+      expect(schema.safeParse({ ...guitarist, photoObjects: [], overlays: [] }).success).toBe(true);
+    });
+
+    it("removes listed objects even when the runner leaves the flag off", () => {
+      const res = motion.assemble({ ...dropped, objectBoundMotion: false }, { photo, frameGrid, objects: "drop" });
+      expect(res.prompts[0]).toContain("Remove electric guitar and phone seen in @video_1");
+      expect(res.warnings).toEqual([motion.MOTION_WARNINGS.objectDropped.id]);
+    });
+
+    it("still reports a removed object that leaks into another part of the prompt", () => {
+      const res = motion.assemble({ ...dropped, motion: "strumming the electric guitar" }, { photo, frameGrid, objects: "drop" });
+      expect(res.warnings).toContain(motion.MOTION_WARNINGS.strippedItemPresent.id("Electric guitar"));
+    });
+
+    it("says nothing about objects when the motion involves none", () => {
+      for (const objects of motion.objectOptions) {
+        const prompt = motion.assemble(baseAnalysis, { photo, frameGrid, objects }).prompts[0];
+        expect(prompt).not.toMatch(/Every object|Remove /);
+      }
+    });
+
+    it("gives the runner the matching object rule", () => {
+      expect(motion.buildAnalysisRequest({ photo, frameGrid }).system).toContain("Handled objects stay in the video");
+      const drop = motion.buildAnalysisRequest({ photo, frameGrid, objects: "drop" }).system;
+      expect(drop).toContain("Handled objects are removed");
+      expect(drop).not.toContain("Handled objects stay in the video");
+    });
+  });
+
+  it("asks for an English new scene with its own light, not the photo's", () => {
+    const input: motion.Input = { photo, frameGrid, scene: { mode: "new-scene", description: "taman kota sore hari" } };
+    const req = motion.buildAnalysisRequest(input);
+    expect(req.prompt).toContain('New scene requested by the user: "taman kota sore hari".');
+    expect(req.prompt).toContain("in English");
+    expect(req.prompt).not.toContain("environment, and lighting solely from @image_1");
+    expect(req.system).not.toContain("ambient lighting are locked");
+    expect(req.schema.shape.environment.description).toContain("requested new scene in English");
+    expect(motion.buildSlotRequest("environment", input, baseAnalysis).schema.shape.environment?.description).toContain("requested new scene in English");
+    expect(motion.buildAnalysisRequest({ photo, frameGrid }).system).toContain("ambient lighting are locked");
+  });
+
+  it.each([
+    ["static eye-level medium shot, no zoom, no pan", true],
+    ["steady eye-level medium shot, no zoom, no pan", true],
+    ["locked-off full-body shot, no zoom, no handheld shake", true],
+    ["handheld high-angle shot, subtle sway, no zoom", false],
+    ["slow steady push-in, no pan, no cuts", false],
+    ["tracking shot at a fixed distance", false],
+    ["smooth eye-level movement", false],
+  ])("matches the capture finish to the camera: %s", (camera, still) => {
+    const prompt = motion.assemble({ ...baseAnalysis, camera }, { photo, frameGrid }).prompts[0] ?? "";
+    expect(prompt.includes("steady locked-off camera")).toBe(still);
+    expect(prompt.includes("subtle camera shake")).toBe(!still);
+  });
+
+  it.each([
+    ["Shirt, hair and bag move naturally without clipping", "shirt, hair and bag"],
+    ["hair flows, shorts ripple, chain bag sways, no clipping", "hair, shorts and chain bag"],
+    ["Hair swings, cargo pants ripple, cap stays", "hair and cargo pants"],
+    ["fitted fabric stretches, shifts naturally", "fitted fabric"],
+    ["hijab folds and long sleeves ripple naturally with movement", "hijab folds and long sleeves"],
+    ["hijab flowing", "hijab"],
+    ["loose flowing hair", "loose flowing hair"],
+    ["the fabric, loose hair, and bag", "the fabric, loose hair and bag"],
+    ["Not applicable", "the fabric"],
+  ])("keeps only what moves from the cloth dynamics: %s", (clothDynamics, parts) => {
+    const prompt = motion.assemble({ ...baseAnalysis, clothDynamics }, { photo, frameGrid }).prompts[0];
+    expect(prompt).toContain(`from @image_1, with ${parts} naturally flowing, rippling, and draping`);
+  });
+
+  it("checks every variant and reports a repeated problem once", () => {
+    const res = motion.assemble(
+      {
+        ...baseAnalysis,
+        camera: "static tripod",
+        strippedReferenceItems: ["scoreboard"],
+        variants: ["tighter framing", "wider framing with the scoreboard in view"],
+      },
+      { photo, frameGrid, variants: 2 },
+    );
+    expect(res.warnings).toEqual([
+      motion.MOTION_WARNINGS.staticCamera.id,
+      motion.MOTION_WARNINGS.strippedItemPresent.id("scoreboard"),
+    ]);
   });
 
   it("handles anchor-missing mode safely without inventing identity or scene", () => {
@@ -342,7 +482,7 @@ describe("motion prompt module (v2.1.0)", () => {
     expect(res.prompts).toEqual([]);
     expect(res.refusal).toBe("Subject appears to be a minor.");
     expect(res.attachments).toHaveLength(1);
-    expect(res.attachmentGuide).toHaveLength(2);
+    expect(res.attachmentGuide).toHaveLength(3);
   });
 
   it("runs mechanical QA checks on formatting, tokens, camera negatives, and leaked items", () => {

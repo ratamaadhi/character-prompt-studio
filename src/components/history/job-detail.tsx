@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon, CopyIcon, FilmIcon, ImageIcon, Loader2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
-import { attachmentGuideFor } from "@/core/prompt/motion";
 import { PROMPT_PANEL } from "@/core/prompt/reverse";
 import type { Job } from "@/server/contract";
 import { Button } from "@/components/ui/button";
@@ -11,7 +10,7 @@ import { FlowStrip, PromptPanel, ReverseGuide } from "@/components/workspace/pro
 import { isStepPanel } from "@/core/prompt/composer";
 import { policySwapWarning } from "@/lib/composer-input";
 import { useLocale } from "@/lib/locale";
-import { inputMedia, renumbersImages } from "@/lib/job-media";
+import { motionGuide, inputMedia, renumbersImages } from "@/lib/job-media";
 import { cn } from "@/lib/utils";
 
 const MENU_ROUTE: Record<Job["menu"], "/composer" | "/character" | "/motion" | "/reverse"> = {
@@ -62,14 +61,7 @@ export function JobDetail({
   const { locale, intlLocale, t } = useLocale();
   const [lit, setLit] = useState<string | null>(null);
   const attachments = useMemo(() => jobAttachments(job, 0, locale), [job, locale]);
-  const motionGuide = useMemo(() => {
-    if (job.input.menu !== "motion") return undefined;
-    const { photoUploadId, videoUploadId } = job.input;
-    const name = (id: string) => job.uploads.find((u) => u.id === id)?.name;
-    const photoName = name(photoUploadId) ?? job.result?.attachments.find((a) => a.label === "@image_1")?.name;
-    const videoName = name(videoUploadId) ?? job.result?.attachments.find((a) => a.label === "@video_1")?.name;
-    return attachmentGuideFor(photoUploadId ? { photoName } : null, videoName, locale);
-  }, [job, locale]);
+  const flowGuide = useMemo(() => (job.input.menu === "motion" ? motionGuide(job, locale) : job.result?.attachmentGuide), [job, locale]);
   const chips = useMemo(() => jobInputChips(job, locale), [job, locale]);
   const notes =
     job.input.menu === "composer"
@@ -161,7 +153,7 @@ export function JobDetail({
           ) : (
             <FlowStrip
               attachments={attachments}
-              {...(motionGuide ? { guide: motionGuide } : result?.attachmentGuide ? { guide: result.attachmentGuide } : {})}
+              {...(flowGuide ? { guide: flowGuide } : {})}
               pulse={pulse}
             />
           )}

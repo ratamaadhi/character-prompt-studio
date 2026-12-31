@@ -9,6 +9,15 @@ export function thumbnailUrl(url: string): string {
   return `${url}${url.includes("?") ? "&" : "?"}thumb=${THUMBNAIL_SIDE}`;
 }
 
+/** Download URL of a video copy without sound, for Flow's video editor. */
+export function silentVideoUrl(url: string): string {
+  return `${url}?silent=1&download=1`;
+}
+
+export function silentFileName(name: string): string {
+  return name.replace(/(\.[^.]+)?$/, "-silent$1");
+}
+
 /** Maximum long side of the cached image preview. */
 export const PREVIEW_SIDE = 1280;
 

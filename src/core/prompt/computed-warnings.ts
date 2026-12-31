@@ -1,6 +1,6 @@
 import { CHARACTER_WARNINGS } from "./character.ts";
 import { COMPOSER_WARNINGS } from "./composer.ts";
-import { MOTION_WARNINGS } from "./motion.ts";
+import { MOTION_WARNINGS, RETIRED_MOTION_WARNINGS } from "./motion.ts";
 import { REVERSE_WARNINGS } from "./reverse.ts";
 import { TRIMMED_BLOCK_WARNING } from "./shared.ts";
 import { warningMatcher } from "./warning-text.ts";
@@ -12,7 +12,7 @@ const trimmed = { trimmedBlock: TRIMMED_BLOCK_WARNING };
 const MATCHERS: Record<PromptMenu, (warning: string) => boolean> = {
   character: warningMatcher(CHARACTER_WARNINGS, trimmed),
   composer: warningMatcher(COMPOSER_WARNINGS, trimmed),
-  motion: warningMatcher(MOTION_WARNINGS, trimmed),
+  motion: warningMatcher(MOTION_WARNINGS, RETIRED_MOTION_WARNINGS, trimmed),
   reverse: warningMatcher(REVERSE_WARNINGS),
 };
 

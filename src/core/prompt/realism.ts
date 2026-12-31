@@ -33,6 +33,9 @@ const VIDEO_FINISH: Record<VideoStyle, string> = {
   "studio-clean": "steady studio footage, true-to-life colour, natural motion blur",
 };
 
+/** "Handheld" and "camera shake" would contradict a camera the prompt describes as static (D49). */
+const STILL_MOBILE_FINISH = "smartphone footage, steady locked-off camera, natural motion blur, slight sensor noise";
+
 const SURFACE_FAILURE: Record<Surface, string> = {
   skin: "waxy airbrushed skin",
   animal: "smooth plastic-looking coat",
@@ -42,8 +45,10 @@ const COMMON_FAILURES = ["plastic sheen", "oversharpened detail", "CGI render lo
 const VIDEO_FAILURES = ["face morphing", "jittery limbs", "floaty weightless motion"];
 
 /** Lowercase realism phrase without a final period, for the end of a camera or style sentence. */
-export function realism(surface: Surface, finish: { photo: Style } | { video: VideoStyle }, { hairCovered = false } = {}): string {
-  const capture = "photo" in finish ? PHOTO_FINISH[finish.photo] : VIDEO_FINISH[finish.video];
+export function realism(surface: Surface, finish: { photo: Style } | { video: VideoStyle; stillCamera?: boolean }, { hairCovered = false } = {}): string {
+  const capture = "photo" in finish ? PHOTO_FINISH[finish.photo]
+    : finish.video === "raw-mobile" && finish.stillCamera ? STILL_MOBILE_FINISH
+    : VIDEO_FINISH[finish.video];
   const texture = surface === "skin" && !hairCovered ? `${SURFACE.skin}, ${LOOSE_HAIR}` : SURFACE[surface];
   return `${texture}, ${capture}, photorealistic`;
 }
