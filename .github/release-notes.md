@@ -5,13 +5,13 @@
      names. The website shows only that section, and the release job fails if it names another version. -->
 Character Prompt Studio {{VERSION}} untuk macOS, Windows, dan Linux.
 
-## Yang baru di 0.13.0
+## Yang baru di 0.14.0
 
-- **Reverse kini punya satu tujuan:** tiru gaya sebuah gambar, lalu ganti isinya. Unggah foto, poster, atau kolase, ketik objek, orang, latar, atau teks yang baru, dan dapatkan satu prompt siap pakai. Bagian lain yang tidak cocok lagi disesuaikan AI.
-- **Rincian di Reverse:** tulisan, benda, dan merek di gambar bisa diganti atau dibuang. Merek tidak ikut ke prompt kecuali Anda menandainya sebagai milik sendiri atau mengetik penggantinya.
-- **Job Reverse lama tetap aman:** prompt-nya masih bisa dibuka, disalin, dan dipakai Generate. Untuk mengganti isinya, klik **Analisis ulang**.
-- **Pilih mesin per job:** kalau alamat ComfyUI sudah diisi, pilih Codex atau ComfyUI dari menu di samping tombol **Generate gambar**. Mesin di **Pengaturan** menjadi bawaannya, dan keduanya bisa bekerja bersamaan.
-- **Reverse lewat MCP:** nama tool-nya berubah. Buka sesi agent baru setelah memperbarui aplikasi.
+- **Motion lewat edit video di Flow:** buka videonya untuk diedit, lalu tambahkan foto karakter sebagai referensi. Flow bisa menolak video yang berisi suara, jadi pakai tombol video tanpa suara di halaman job. Flow mengedit video sampai 10 detik, atau 15 detik di paket berbayar.
+- **Objek dan teks di video Motion:** pilih **Pertahankan objek** atau **Buang objek** untuk benda yang dipegang atau dipakai bergerak. Objek yang diminta dibuang bisa tetap muncul. Teks dan grafis yang menempel di video selalu diminta untuk dihapus.
+- **Job Motion lama:** prompt-nya tidak berubah. Buka job-nya di Motion, lalu klik **Analisis ulang** untuk mendapat prompt baru.
+- **Galeri:** gambar dikelompokkan menjadi **Identitas**, **Outfit**, dan **Pose** dari pemakaiannya, dan bisa diubah manual. Saat mengisi slot gambar, Anda juga bisa memilih video lalu klik **Ambil frame**. Jika videonya tidak terlihat, pilih **Semua kelompok** dulu.
+- **Lewat MCP:** agent bisa melihat, menyaring, dan mengubah kelompok Galeri, serta mengekspor video tanpa suara. Buka sesi agent baru setelah memperbarui aplikasi.
 
 ## Unduh
 
@@ -96,3 +96,4 @@ Server akun hanya menerima data akun Google Anda (nama dan email) serta nama dan
 - ComfyUI: wajah biasanya tidak sama dengan foto referensi, dan pose atau tangan bisa salah. Pakai Codex bila itu harus tepat. Workflow ComfyUI buatan sendiri belum bisa dipakai.
 - Reverse: gaya hasil bisa sedikit berbeda dari gambar asli, misalnya tebal garis, bentuk huruf, atau warna latar.
 - Karakter di Google Flow: perubahan bentuk tubuh dan panjang rambut sering kurang terlihat. Untuk bentuk tubuh, buat Base di Codex dulu, lalu pakai gambarnya sebagai referensi di Flow.
+- Motion: jika latar diganti lewat foto karakter, gerakan tangan yang cepat bisa kurang mengikuti video asli.
