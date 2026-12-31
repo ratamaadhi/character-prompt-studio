@@ -391,3 +391,11 @@ Disetujui pemilik 2026-12-31. Panduan lama meminta foto dan video dilampirkan se
 - **Job lama** tidak berubah sampai analisisnya disimpan lagi atau diulang. Job tanpa pilihan objek dianggap Pertahankan.
 - **Hasil uji.** Empat video diuji di Flow. Dua yang pertama memakai prompt versi sebelumnya. Di klip 5 detik, gerakan, identitas, pakaian, dan ruangan terjaga. Di klip gitar 15 detik, gitar tetap ada walau prompt tidak menyebutnya, gerakan kepala cocok, tetapi gerak tangan kiri berkurang. Dengan prompt versi baru dan objek dipertahankan, klip gitar 15 detik kedua menjaga gitar, gerakan kepala, posisi tangan, dan latar; di kasus itu foto karakter sudah memegang gitar serupa di ruangan yang sama. Di klip gitar ketiga, gitar mengikuti foto dan teks di video hilang setelah kalimatnya ditulis manual; sekarang app menulis kalimat serupa. Buang objek dan pilihan Latar baru belum diuji di Flow.
 - **Batas yang sudah diketahui.** Saat ruangan diganti lewat foto karakter (satu uji 15 detik, dua uji 5 detik), ruangannya terganti, tetapi petikan gitar yang cepat lebih meleset daripada di ruangan asli.
+
+## D50 — Kelompok Identitas, Outfit, dan Pose di Galeri, dan frame video dari picker (memperluas D21)
+Disetujui pemilik 2026-12-31. Pemilik ingin gambar di Galeri terpisah menurut perannya, dan bisa mengambil frame dari video Galeri saat mengisi slot gambar. Rinciannya di [PRD](PRD.md#kelompok-gambar).
+
+- **Otomatis plus manual.** Kelompok gambar dihitung dari pemakaiannya di job, tanpa analisis AI. Perubahan manual mengunci pilihan gambar itu, dan bisa dikembalikan ke otomatis.
+- **Penyimpanan.** Hanya pilihan manual yang disimpan. Kelompok otomatis dihitung dari job saat dibaca, sehingga gambar lama ikut terkelompok tanpa migrasi, dan kelompok dari job yang dihapus permanen ikut hilang.
+- **MCP.** Agent bisa melihat, menyaring, dan mengubah kelompok.
+- **Ditolak:** dikenali AI saat diunggah (memakai kuota tiap unggahan dan bisa salah); otomatis tanpa manual (gambar yang belum dipakai tidak bisa dikelompokkan); kelompok Latar dan Cahaya; mengelompokkan video.
